@@ -2,9 +2,11 @@
 What the dashboard did since it started, for the Activity page: the log, the saves it imported
 (with their timings), the state of the save watcher and how long the startup took.
 
-Everything is kept in memory, bounded, and lost when the dashboard stops. The import worker
-processes do not use this module: their log records and ImportResults come back to the dashboard
-process (import_worker), which records them here.
+Everything here is kept in memory, bounded, and lost when the dashboard stops. The import worker
+processes send their log records and ImportResults to the dashboard process (import_worker), which
+records them here. Each worker also stores its imports in the game's database (the import_log
+table, see encode_import_details), so that a game's Activity page shows its import history across
+restarts.
 
 This module only depends on the standard library, so that config can install the log capture
 before anything else is imported.
@@ -12,11 +14,13 @@ before anything else is imported.
 
 import collections
 import dataclasses
+import json
 import logging
 import pathlib
 import statistics
 import threading
 import time
+import zlib
 from typing import Any, Deque, Dict, Iterable, List, Optional, Tuple
 
 # log records may name the game they are about with this attribute, e.g. extra={GAME_ATTR: game_id}
@@ -28,6 +32,10 @@ DETAIL = {DETAIL_ATTR: True}
 MAX_LOG_ENTRIES = 5000
 MAX_IMPORTS = 2000
 _MAX_DETAIL_CHARS = 12000
+
+# the log of one import, see ImportLogCollector
+MAX_IMPORT_LOG_LINES = 200
+_MAX_IMPORT_LOG_CHARS = 4000  # per message, with its traceback
 
 # ActivityStore.startup_steps
 STEP_GAME_TEXT = "game_text"
@@ -183,6 +191,36 @@ class ImportRecord:
     commit_seconds: Optional[float]
     processors: Tuple[ProcessorTiming, ...]
     errors: Tuple[str, ...]  # one line per failure
+    # what the import logged (ImportLogCollector): (ms since started_at, level, logger, text)
+    log: Tuple[Tuple[int, int, str, str], ...] = ()
+    log_dropped: int = 0  # messages beyond MAX_IMPORT_LOG_LINES
+    log_id: Optional[int] = None  # its row in the game's import_log table, if it was stored
+
+    @property
+    def key(self) -> str:
+        """Identifies the import on the page, whether it was read from the database or not."""
+        return f"db-{self.log_id}" if self.log_id is not None else f"run-{self.seq}"
+
+    def log_entries(self) -> List[LogEntry]:
+        """The log of the import as entries of the page's log, oldest first."""
+        start = self.started_at or self.finished_at
+        entries = []
+        for offset_ms, level, logger_name, text in self.log:
+            first, _, rest = text.partition("\n")
+            entries.append(
+                LogEntry(
+                    seq=0,
+                    time=start + offset_ms / 1000,
+                    level=level,
+                    level_name=logging.getLevelName(level),
+                    logger=logger_name,
+                    message=first,
+                    detail=rest.rstrip(),
+                    game_id=self.game_id,
+                    is_detail=False,
+                )
+            )
+        return entries
 
     @property
     def total_seconds(self) -> Optional[float]:
@@ -260,6 +298,9 @@ class ActivityStore:
                 commit_seconds=getattr(result, "commit_seconds", None),
                 processors=processors,
                 errors=tuple(result.error_messages()),
+                log=tuple(tuple(line) for line in (getattr(result, "log", None) or [])),
+                log_dropped=getattr(result, "log_dropped", 0) or 0,
+                log_id=getattr(result, "log_id", None),
             )
             self._imports.append(record)
         return record
@@ -320,6 +361,146 @@ class ActivityStore:
         self.watcher = WatcherState()
         self.started_at = time.time()
         LOG.clear()
+
+
+# ----------------------------------------------------------------------------- the log of an import
+
+
+def short_logger_name(name: str) -> str:
+    return name[len("stellarisdashboard.") :] if name.startswith("stellarisdashboard.") else name
+
+
+class ImportLogCollector(logging.Handler):
+    """
+    Collects what one import logs, compactly: the messages, without the per-step progress (the
+    timings of the steps are kept anyway) and without the routine lines of the database migration.
+    Used by the import worker around each job, in the thread that runs the job.
+    """
+
+    def __init__(self, started_at: float):
+        super().__init__()
+        self.started_at = started_at
+        self.lines: List[Tuple[int, int, str, str]] = []
+        self.dropped = 0
+        self._thread = threading.get_ident()
+        self._formatter = logging.Formatter("%(message)s")
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if record.thread != self._thread or _is_routine(record):
+            return
+        if getattr(record, DETAIL_ATTR, False) and record.levelno < logging.WARNING:
+            return
+        if len(self.lines) >= MAX_IMPORT_LOG_LINES:
+            self.dropped += 1
+            return
+        try:
+            text = self._formatter.format(record)
+        except Exception:
+            text = str(record.msg)
+        if len(text) > _MAX_IMPORT_LOG_CHARS:
+            text = text[:_MAX_IMPORT_LOG_CHARS] + "\n…"
+        offset_ms = max(0, round((record.created - self.started_at) * 1000))
+        self.lines.append((offset_ms, record.levelno, short_logger_name(record.name), text.rstrip()))
+
+
+def without_prefix(lines: List[Tuple[int, int, str, str]], prefix: str) -> List[Tuple[int, int, str, str]]:
+    """
+    The lines without the prefix the import's messages start with, e.g. "<game ID> <date>" (the
+    import names its game and save already), and without the indentation of the terminal.
+    """
+    result = []
+    for offset_ms, level, logger_name, text in lines:
+        if prefix and text.startswith(prefix):
+            text = text[len(prefix) :].lstrip(" -")
+        result.append((offset_ms, level, logger_name, text))
+    return result
+
+
+# status of a processor in the stored details; "ok" is left out
+_STATUS_CODES = {"failed": 1, "skipped": 2}
+_STATUS_NAMES = {code: name for name, code in _STATUS_CODES.items()}
+
+
+def encode_import_details(
+    processors: Iterable[Tuple[str, float, str]],
+    errors: Iterable[str],
+    log: Iterable[Tuple[int, int, str, str]],
+    log_dropped: int = 0,
+    save_path: str = "",
+) -> bytes:
+    """
+    The details of an import for its row in the import_log table: the timing of each data
+    processor (in ms), the errors and the log, as zlib-compressed JSON (about 1-2 KB per import).
+    """
+    data: Dict[str, Any] = {"v": 1}
+    if save_path:
+        data["f"] = save_path
+    procs = []
+    for name, seconds, status in processors:
+        item = [name, round(seconds * 1000, 1)]
+        if status in _STATUS_CODES:
+            item.append(_STATUS_CODES[status])
+        procs.append(item)
+    if procs:
+        data["p"] = procs
+    errors = list(errors)
+    if errors:
+        data["e"] = errors
+    log = [list(line) for line in log]
+    if log:
+        data["l"] = log
+    if log_dropped:
+        data["x"] = log_dropped
+    return zlib.compress(json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode("utf-8"), 9)
+
+
+def decode_import_details(blob: Optional[bytes]) -> Dict[str, Any]:
+    """The inverse of encode_import_details; empty details if the blob is missing or unreadable."""
+    result: Dict[str, Any] = dict(save_path="", processors=(), errors=(), log=(), log_dropped=0)
+    if not blob:
+        return result
+    try:
+        data = json.loads(zlib.decompress(blob).decode("utf-8"))
+        result["save_path"] = str(data.get("f", ""))
+        result["processors"] = tuple(
+            ProcessorTiming(str(item[0]), float(item[1]) / 1000, _STATUS_NAMES.get(item[2], "ok") if len(item) > 2 else "ok")
+            for item in data.get("p", ())
+        )
+        result["errors"] = tuple(str(e) for e in data.get("e", ()))
+        result["log"] = tuple((int(o), int(lv), str(name), str(text)) for o, lv, name, text in data.get("l", ()))
+        result["log_dropped"] = int(data.get("x", 0))
+    except Exception:
+        logging.getLogger(__name__).warning("Could not read the details of a stored import", exc_info=True)
+    return result
+
+
+def _ms_to_seconds(ms: Optional[int]) -> Optional[float]:
+    return ms / 1000 if ms is not None else None
+
+
+def record_from_row(row, game_id: str) -> ImportRecord:
+    """An ImportRecord of a row of the import_log table (datamodel.ImportLog)."""
+    details = decode_import_details(row.details)
+    return ImportRecord(
+        seq=0,
+        game_id=game_id,
+        save_name=row.save_name,
+        save_path=details["save_path"] or row.save_name,
+        game_date=row.game_date,
+        source=row.source,
+        outcome=row.outcome,
+        started_at=row.started_at,
+        finished_at=row.finished_at,
+        save_size=row.save_size,
+        parse_seconds=_ms_to_seconds(row.parse_ms),
+        import_seconds=_ms_to_seconds(row.import_ms),
+        commit_seconds=_ms_to_seconds(row.commit_ms),
+        processors=details["processors"],
+        errors=details["errors"],
+        log=details["log"],
+        log_dropped=details["log_dropped"],
+        log_id=row.import_log_id,
+    )
 
 
 def summarize_timings(records: Iterable[ImportRecord]) -> Dict[str, Any]:

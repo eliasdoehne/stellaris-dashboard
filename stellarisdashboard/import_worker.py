@@ -5,7 +5,9 @@ Parsing and importing a save take seconds of CPU time that mostly holds the GIL.
 dashboard's process, they would stall the web server (a thread of the same process), so they run
 in a process pool. The parsed gamestate never leaves the worker: it reads the save file, imports
 it and sends back a small ImportResult. Log records of the workers are handled by the logging of
-the submitting process (stdout, log.txt). See docs/import-worker.md.
+the submitting process (stdout, log.txt). After each job the worker also stores what came of it,
+its timings and its log in the game's database (datamodel.ImportLog), for the Activity page.
+See docs/import-worker.md.
 
 This module is imported by the worker processes, so it must not import the dashboard app (dash,
 plotly, flask), ``cli`` or ``bulk_import``, not even indirectly. test/import_worker_test.py checks that.
@@ -50,6 +52,11 @@ class ImportResult:
     started_at: Optional[float] = None  # wall clock time
     finished_at: Optional[float] = None
     save_size: Optional[int] = None  # bytes
+    source: str = activity.SOURCE_WATCHER  # what submitted the job, one of the activity.SOURCE_* values
+    # what the job logged: (ms since started_at, level, logger, text), see activity.ImportLogCollector
+    log: List[Tuple[int, int, str, str]] = dataclasses.field(default_factory=list)
+    log_dropped: int = 0
+    log_id: Optional[int] = None  # the job's row in the game's import_log table, if it was stored
 
     def error_messages(self) -> List[str]:
         """One line per failure, e.g. for the error list of the import page."""
@@ -174,10 +181,13 @@ def _apply_settings(settings: Dict[str, Any]) -> None:
     logging.getLogger().setLevel(config.LOG_LEVELS.get(config.CONFIG.log_level, logging.INFO))
 
 
-def _run_job(save_file: pathlib.Path, game_id: str, replace_existing: bool, settings) -> ImportResult:
+def _run_job(save_file: pathlib.Path, game_id: str, replace_existing: bool, source: str, settings) -> ImportResult:
     global _job_game_id
     _job_game_id = game_id
-    result = ImportResult(game_id=game_id, save_file=save_file, started_at=time.time())
+    result = ImportResult(game_id=game_id, save_file=save_file, started_at=time.time(), source=source)
+    job_log = activity.ImportLogCollector(result.started_at)
+    root = logging.getLogger()
+    root.addHandler(job_log)
     gamestate = None
     tle = None
     try:
@@ -216,8 +226,47 @@ def _run_job(save_file: pathlib.Path, game_id: str, replace_existing: bool, sett
             result.processor_timings = list(tle.processor_timings)
             result.commit_seconds = tle.commit_seconds
         result.finished_at = time.time()
+        root.removeHandler(job_log)
+        result.log, result.log_dropped = job_log.lines, job_log.dropped
+        if isinstance(result.game_date, str):
+            result.log = activity.without_prefix(result.log, f"{game_id} {result.game_date}")
+        _store_import_log(result)
         _job_game_id = None
     return result
+
+
+def _store_import_log(result: ImportResult) -> None:
+    """Store the job in the game's import_log table. Never fails the job."""
+    try:
+        if not (config.CONFIG.db_path / f"{result.game_id}.db").exists():
+            return  # the save of a new game failed: don't make a database just for that
+        ms = lambda seconds: round(seconds * 1000) if seconds is not None else None
+        row = datamodel.ImportLog(
+            save_name=result.save_file.name,
+            game_date=result.game_date if isinstance(result.game_date, str) else None,
+            source=result.source,
+            outcome=activity.outcome_of(result),
+            started_at=result.started_at,
+            finished_at=result.finished_at,
+            save_size=result.save_size,
+            parse_ms=ms(result.timings.get("parse")),
+            import_ms=ms(result.timings.get("import")),
+            commit_ms=ms(result.commit_seconds),
+            details=activity.encode_import_details(
+                result.processor_timings, result.error_messages(), result.log, result.log_dropped, str(result.save_file)
+            ),
+        )
+        with datamodel.get_db_session(result.game_id, write=True) as session:
+            session.add(row)
+            session.flush()
+            # keep the most recent imports only
+            session.query(datamodel.ImportLog).filter(
+                datamodel.ImportLog.import_log_id <= row.import_log_id - datamodel.ImportLog.MAX_STORED_IMPORTS
+            ).delete(synchronize_session=False)
+            session.commit()
+            result.log_id = row.import_log_id
+    except Exception:
+        logger.warning(f"Could not store the import of {result.save_file} in the database", exc_info=True)
 
 
 # ----------------------------------------------------------------------------- UI process
@@ -279,7 +328,7 @@ class ImportWorkerPool:
             handed = {id(job[1]): (running, self._handed_at.get(running)) for running, job in self._running.items()}
             jobs = []
             for game_id, game_jobs in self._games.items():
-                for (save_file, _, _), future in game_jobs:
+                for (save_file, *_), future in game_jobs:
                     running, since = handed.get(id(future), (None, None))
                     if running is not None and running.running():
                         state = QueuedJob.RUNNING
@@ -303,20 +352,26 @@ class ImportWorkerPool:
                 self._get_executor().submit(int)
 
     def submit(
-        self, save_file: pathlib.Path, game_id: str, replace_existing: bool = False
+        self,
+        save_file: pathlib.Path,
+        game_id: str,
+        replace_existing: bool = False,
+        source: str = activity.SOURCE_WATCHER,
     ) -> "concurrent.futures.Future[ImportResult]":
         """
         Queue a save for import with the settings as they are now. The future resolves to an
         ImportResult, also (with an error) if the worker dies. It can be cancelled until the job
         starts, and fails with ImportWorkerError if the pool is shut down first. Callbacks added
         to it run in a thread of the pool.
+
+        :param source: What submits the job (activity.SOURCE_*), stored with the import.
         """
         future = concurrent.futures.Future()
         with self._lock:
             if self._closed:
                 raise ImportWorkerError("The import workers have been shut down")
             jobs = self._games.setdefault(game_id, collections.deque())
-            jobs.append(((pathlib.Path(save_file), game_id, replace_existing), future))
+            jobs.append(((pathlib.Path(save_file), game_id, replace_existing, source), future))
             if len(jobs) == 1:
                 self._start_next(game_id)
         return future
@@ -343,12 +398,13 @@ class ImportWorkerPool:
         # called with the lock held: send the game's next job that was not cancelled to the executor
         jobs = self._games[game_id]
         while jobs:
-            (save_file, _, _), future = job = jobs[0]
+            (save_file, _, _, source), future = job = jobs[0]
             if future.set_running_or_notify_cancel():
                 try:
                     running = self._submit(job[0])
                 except Exception as e:
-                    future.set_result(self._failed(game_id, save_file, f"could not start the import worker: {e!r}"))
+                    error = f"could not start the import worker: {e!r}"
+                    future.set_result(self._failed(game_id, save_file, error, source))
                 else:
                     self._running[running] = job
                     self._handed_at[running] = time.time()
@@ -374,22 +430,22 @@ class ImportWorkerPool:
             self._handed_at.pop(running, None)
             if job is None or running.cancelled():
                 return  # stopped by shutdown(), which fails the job
-            (save_file, _, _), future = job
+            (save_file, _, _, source), future = job
             try:
                 result = running.result()
             except Exception as e:
                 # A worker died (a crash of the parser, the out-of-memory killer). The executor then
                 # fails all the jobs it had, so each of them keeps a copy of its save.
-                result = self._failed(game_id, save_file, f"the import worker failed: {e!r}")
+                result = self._failed(game_id, save_file, f"the import worker failed: {e!r}", source)
             if not self._closed:
                 self._games[game_id].popleft()
                 self._start_next(game_id)
         future.set_result(result)
 
     @staticmethod
-    def _failed(game_id: str, save_file: pathlib.Path, error: str) -> ImportResult:
+    def _failed(game_id: str, save_file: pathlib.Path, error: str, source: str = activity.SOURCE_WATCHER) -> ImportResult:
         logger.error(f"Not importing {save_file}: {error}")
-        result = ImportResult(game_id, save_file, error=error)
+        result = ImportResult(game_id, save_file, error=error, source=source, finished_at=time.time())
         result.failures.append(save_copies.failure(save_copies.STAGE_IMPORT, error))
         save_copies.keep_failed_save(save_file, game_id, result.failures)
         return result

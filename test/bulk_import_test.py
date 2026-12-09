@@ -461,7 +461,7 @@ class _ManualPool:
         self.lock = threading.Lock()
         self.shut_down = False
 
-    def submit(self, save_file, game_id, replace_existing=False):
+    def submit(self, save_file, game_id, replace_existing=False, source="watcher"):
         future = concurrent.futures.Future()
         with self.lock:
             self.jobs.append((save_file, game_id, replace_existing, future))
@@ -485,8 +485,8 @@ class _ManualPool:
 class _AutoPool(_ManualPool):
     """Completes every job when it is submitted."""
 
-    def submit(self, save_file, game_id, replace_existing=False):
-        future = super().submit(save_file, game_id, replace_existing)
+    def submit(self, save_file, game_id, replace_existing=False, source="watcher"):
+        future = super().submit(save_file, game_id, replace_existing, source)
         self.complete(save_file.name, game_date="2200.01.01")
         return future
 

@@ -412,6 +412,15 @@ details[open] > .log-row--more .log-msg::after { content: " ▾"; }
     border-radius: var(--radius-sm);
 }
 .log-empty { padding: 0.75rem; }
+/* the log of one import, in its row of the imports */
+.act-import-log {
+    max-height: 22rem;
+    overflow: auto;
+    background: var(--inset);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-sm);
+    overscroll-behavior: contain;
+}
 .act-log-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .act-follow {
     margin-top: 0.6rem;

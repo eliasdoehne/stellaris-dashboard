@@ -25,7 +25,7 @@ class FakeWorker:
     def num_waiting(self):
         return sum(not future.done() for _, _, future in self.jobs)
 
-    def submit(self, save_file, game_id, replace_existing=False):
+    def submit(self, save_file, game_id, replace_existing=False, source="watcher"):
         future = concurrent.futures.Future()
         self.jobs.append((save_file, game_id, future))
         if self.auto_complete:

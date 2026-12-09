@@ -82,13 +82,13 @@ Check that the save file location is correctly configured in the dashboard setti
 The **Activity** page (`localhost:28053/activity/`, in the sidebar, or the `A` key) shows what the dashboard did since it started, so you never need its terminal window:
 
 - whether it is watching the save files folder, and the save it is importing right now (also from the **Import Saves** page);
-- each imported save with its in-game date, the result (imported, partly imported, already imported or failed) and how long reading the save, processing its data and writing it to the database took; open a row for the time of each data processor and the errors;
+- each imported save with its in-game date, the result (imported, partly imported, already imported or failed) and how long reading the save, processing its data and writing it to the database took; open a row for the time of each data processor, the errors and what the import logged;
 - the slowest data processors on average, the typical import time, and the size of the game's database;
 - the log, which updates as messages are logged. It can be filtered by level and text, copied, or downloaded as a text file, e.g. for a bug report.
 
 Opened from a game, the page shows that game only (its saves, its log messages, its database and save folder, and how many of its saves are not imported yet); *Whole dashboard* shows all games, the settings files and folders, and how long the startup took. The small chip at the top right of every page shows the date of the game's latest save with a dot for the import status (green: up to date, amber and pulsing: importing, red: the last save had errors, hollow: not watching for saves) and links to the page. When a save of the open game fails to import, a short message also appears on the page you are looking at.
 
-The page keeps the most recent 5,000 log messages and 2,000 imports in memory; they are gone after a restart. The terminal output and `log.txt` are unchanged.
+Each game's database keeps its most recent 2,000 imports with their timings, errors and log messages (compressed, under 1 KB per import), so a game's page also shows the imports of earlier runs. The whole-dashboard view and the log section show the current run: the most recent 5,000 log messages and 2,000 imports, kept in memory. The terminal output and `log.txt` are unchanged.
 
 ## Failed Saves and Backups
 

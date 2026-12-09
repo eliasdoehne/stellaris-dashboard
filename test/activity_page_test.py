@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from stellarisdashboard import activity, config, import_worker
+from stellarisdashboard import activity, config, datamodel, import_worker
 from stellarisdashboard.dashboard_app import activity_page, flask_app
 
 
@@ -163,3 +163,73 @@ def test_format_bytes():
     assert activity_page.format_bytes(512) == "512 B"
     assert activity_page.format_bytes(2.5 * 1024 * 1024) == "2.5 MB"
     assert activity_page.format_bytes(None) == "–"
+
+
+def store(game_id="game1", save="stored.sav", log=(), outcome_failed=False, **fields):
+    """An import stored in the game's database by the worker (import_worker._store_import_log)."""
+    with datamodel.get_db_session(game_id, write=True):
+        pass  # makes the database
+    r = import_worker.ImportResult(game_id=game_id, save_file=pathlib.Path("/saves") / game_id / save, game_date="2205.01.01")
+    r.parsed = not outcome_failed
+    r.imported = not outcome_failed
+    r.timings = {"parse": 1.0, "import": 2.0}
+    r.processor_timings = [("planet_models", 1.5, "ok")]
+    r.started_at, r.finished_at = time.time() - 86400 * 400, time.time() - 86400 * 400 + 3
+    r.log = list(log)
+    for key, value in fields.items():
+        setattr(r, key, value)
+    import_worker._store_import_log(r)
+    assert r.log_id is not None
+    return r
+
+
+@pytest.fixture
+def engines():
+    datamodel.dispose_engines()  # engines of earlier tests point into their output folders
+    yield
+    datamodel.dispose_engines()
+
+
+def test_game_page_lists_the_imports_stored_in_its_database(client, engines):
+    store(save="old.sav", log=[(1200, logging.WARNING, "parsing.timeline", "Something odd\nwith more text")])
+    store(save="older_failure.sav", outcome_failed=True)
+    # this run: an import that was stored (listed once) and one that was not (e.g. the worker died)
+    stored_now = store(save="new.sav")
+    activity.STORE.record_import(stored_now, activity.SOURCE_WATCHER)
+    record(save="unstored.sav")
+    html = client.get("/activity/game1").get_data(as_text=True)
+    for save in ("old.sav", "older_failure.sav", "new.sav", "unstored.sav"):
+        assert html.count(f">{save}<") == 1, save
+    assert "Something odd" in html and "with more text" in html  # the log of the import
+    assert "Log of this import" in html
+    assert 'data-import-key="db-1"' in html and 'data-import-key="run-' in html
+    assert ">3<" in html  # saves imported: old, new and unstored
+    assert "1 with errors" in html
+    # a year ago: shown with its date
+    assert time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400 * 400)) in html
+    # the whole dashboard's page shows this run only
+    html = client.get("/activity/").get_data(as_text=True)
+    assert "new.sav" in html and "unstored.sav" in html and "old.sav" not in html
+
+
+def test_status_after_a_restart_names_the_last_stored_import(client, engines):
+    store(save="old.sav")
+    html = client.get("/activity/status?game=game1").get_data(as_text=True)
+    assert "Last save imported" in html and "2205.01.01" in html
+    assert "Last save imported" in client.get("/activity/game1").get_data(as_text=True)
+
+
+def test_game_page_without_a_database(client, engines):
+    record("brand_new", save="first.sav", imported=False, parsed=False, error="boom")
+    html = client.get("/activity/brand_new").get_data(as_text=True)
+    assert "first.sav" in html
+    assert not (config.CONFIG.db_path / "brand_new.db").exists()
+
+
+@pytest.mark.parametrize(
+    "offset, pattern",
+    [(0, "%H:%M:%S"), (-86400 * 400, "%Y-%m-%d")],
+)
+def test_format_when(offset, pattern):
+    now = time.time()
+    assert activity_page.format_when(now + offset, now) == time.strftime(pattern, time.localtime(now + offset))

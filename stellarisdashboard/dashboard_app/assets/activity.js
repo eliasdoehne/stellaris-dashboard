@@ -179,14 +179,14 @@
     document.addEventListener("htmx:beforeSwap", function (e) {
         if (e.detail.target && e.detail.target.id === "activity-imports") {
             openImports = Array.prototype.map.call(
-                e.detail.target.querySelectorAll("details[data-import-seq][open]"),
-                function (d) { return d.getAttribute("data-import-seq"); });
+                e.detail.target.querySelectorAll("details[data-import-key][open]"),
+                function (d) { return d.getAttribute("data-import-key"); });
         }
     });
     document.addEventListener("htmx:afterSwap", function () {
         if (!openImports) return;
-        openImports.forEach(function (seq) {
-            var d = document.querySelector('#activity-imports details[data-import-seq="' + seq + '"]');
+        openImports.forEach(function (key) {
+            var d = document.querySelector('#activity-imports details[data-import-key="' + key + '"]');
             if (d) d.open = true;
         });
         openImports = null;

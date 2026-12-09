@@ -347,6 +347,59 @@ def test_the_result_has_the_timings_of_each_processor(worker, output, tmp_path):
     assert result.started_at <= result.finished_at
 
 
+
+def stored_imports(game_id="game1"):
+    datamodel.dispose_engines()  # an engine of an earlier test points into its output folder
+    with datamodel.get_db_session(game_id) as session:
+        return session.query(datamodel.ImportLog).order_by(datamodel.ImportLog.import_log_id).all()
+
+
+def test_each_import_is_stored_in_the_database_with_its_log(worker, output, tmp_path):
+    from stellarisdashboard import activity
+
+    first = worker.submit(make_save(tmp_path / "saves", "first.sav", date="2200.03.01"), "game1").result(60)
+    again = worker.submit(
+        make_save(tmp_path / "saves", "again.sav", date="2200.03.01"), "game1", source=activity.SOURCE_IMPORT
+    ).result(60)
+    assert first.log and first.log_id is not None and again.log_id == first.log_id + 1
+    assert any("Reading save file" in text for _ms, _level, _logger, text in first.log)
+    # without the "<game> <date>" every message of the import starts with
+    assert "Processing Gamestate" in [text for _ms, _level, _logger, text in first.log]
+    rows = stored_imports()[-2:]
+    assert [(r.save_name, r.outcome, r.source) for r in rows] == [
+        ("first.sav", activity.OUTCOME_PARTIAL, activity.SOURCE_WATCHER),
+        ("again.sav", activity.OUTCOME_SKIPPED, activity.SOURCE_IMPORT),
+    ]
+    stored = activity.record_from_row(rows[0], "game1")
+    assert stored.game_date == "2200.03.01" and stored.save_path == str(first.save_file)
+    assert stored.errors == tuple(first.error_messages())
+    assert [p.processor for p in stored.processors] == [name for name, _s, _st in first.processor_timings]
+    assert stored.log == tuple(tuple(line) for line in first.log)
+    assert abs(stored.parse_seconds - first.timings["parse"]) < 0.001
+
+
+def test_a_failed_save_of_a_new_game_makes_no_database(worker, output, tmp_path):
+    bad = tmp_path / "saves" / "newgame" / "bad.sav"
+    bad.parent.mkdir(parents=True)
+    bad.write_bytes(b"not a save")
+    result = worker.submit(bad, "newgame").result(60)
+    assert result.log and result.log_id is None
+    assert not (output / "db" / "newgame.db").exists()
+
+
+def test_stored_imports_are_limited(output, tmp_path, monkeypatch):
+    from stellarisdashboard import activity
+
+    monkeypatch.setattr(datamodel.ImportLog, "MAX_STORED_IMPORTS", 3)
+    datamodel.dispose_engines()  # the job runs in this process, where earlier tests opened game1
+    save = make_save(tmp_path / "saves", "tiny.sav")
+    import_worker._run_job(save, "game1", False, activity.SOURCE_WATCHER, import_worker.settings_snapshot())
+    for i in range(4):
+        result = import_worker.ImportResult("game1", save, parsed=True, finished_at=time.time())
+        import_worker._store_import_log(result)
+    assert [r.import_log_id for r in stored_imports()] == [3, 4, 5]
+
+
 def test_log_records_of_a_job_name_its_game(output, tmp_path, caplog):
     from stellarisdashboard import activity
 

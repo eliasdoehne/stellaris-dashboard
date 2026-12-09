@@ -34,9 +34,11 @@
             </p>
         {% elif status.state == "off" %}
             <p class="act-status-title">{{ _("Not watching for new saves") }}</p>
+            {% if status.earlier %}{% set last = status.earlier %}<p class="act-status-meta">{{ _("Last save imported %(ago)s: %(date)s in %(duration)s", ago=format_ago(last.finished_at), date=last.game_date or "?", duration=format_duration(last.total_seconds)) }}</p>{% endif %}
         {% else %}
             <p class="act-status-title">{{ _("Waiting for new saves") }}</p>
-            <p class="act-status-meta">{% if scope %}{{ _("No save of this game was imported since the dashboard started.") }}{% else %}{{ _("No save was imported since the dashboard started.") }}{% endif %}</p>
+            <p class="act-status-meta">{% if status.earlier %}{% set last = status.earlier %}{{ _("Last save imported %(ago)s: %(date)s in %(duration)s", ago=format_ago(last.finished_at), date=last.game_date or "?", duration=format_duration(last.total_seconds)) }}
+                {% elif scope %}{{ _("No save of this game was imported since the dashboard started.") }}{% else %}{{ _("No save was imported since the dashboard started.") }}{% endif %}</p>
         {% endif %}
         {% if job and job.is_active %}
             {# the running Import Saves job #}

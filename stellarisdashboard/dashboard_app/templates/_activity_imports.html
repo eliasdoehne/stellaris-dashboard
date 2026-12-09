@@ -37,9 +37,9 @@
                 </div>
                 {% for row in rows %}
                 {% set r = row.record %}
-                <details class="act-item act-item--{{ r.outcome }}" role="rowgroup" data-import-seq="{{ r.seq }}">
+                <details class="act-item act-item--{{ r.outcome }}" role="rowgroup" data-import-key="{{ r.key }}">
                     <summary class="act-row" role="row">
-                        <span class="act-mono act-dim" role="cell" title="{{ format_ago(r.finished_at) }}">{{ format_clock(r.finished_at) }}</span>
+                        <span class="act-mono act-dim act-ellipsis" role="cell" title="{{ format_timestamp(r.finished_at) }} · {{ format_ago(r.finished_at) }}">{{ format_when(r.finished_at) }}</span>
                         <span class="act-save" role="cell">
                             <span class="act-mono act-ellipsis" title="{{ r.save_path }}">{{ r.save_name }}</span>
                             {% if show_game_column %}<a class="act-save-game act-ellipsis" href="{{ url_for('activity_page', game_id=r.game_id) }}">{{ r.game_id }}</a>{% endif %}
@@ -63,6 +63,11 @@
                             {% for seg in row.segments %}<dt><span class="act-swatch act-seg--{{ seg.key }}"></span>{{ seg.label }}</dt><dd>{{ format_duration(seg.seconds) }}</dd>{% endfor %}
                             <dt>{{ _("File") }}</dt><dd class="act-mono act-break">{{ r.save_path }}</dd>
                         </dl>
+                        {% if r.log %}
+                        <h3 class="act-subtitle">{{ _("Log of this import") }}</h3>
+                        <ol class="log-lines act-import-log">{% with entries = r.log_entries(), scope = r.game_id %}{% include "_activity_log_lines.html" %}{% endwith %}</ol>
+                        {% if r.log_dropped %}<p class="act-note">{{ ngettext("and %(num)s more message", "and %(num)s more messages", r.log_dropped) }}</p>{% endif %}
+                        {% endif %}
                         {% if row.processors %}
                         <h3 class="act-subtitle">{{ _("Slowest data processors of this save") }}</h3>
                         <ul class="act-hbars">
@@ -82,6 +87,7 @@
                 {% endfor %}
             </div>
             {% if num_imports > rows|length %}<p class="act-note">{{ _("The %(shown)s most recent of %(total)s imports.", shown=rows|length, total=num_imports) }}</p>{% endif %}
+            {% if not show_game_column %}<p class="act-note">{{ _("The game's database keeps its %(num)s most recent imports with their timings and logs.", num="{:,}".format(stored_limit)) }}</p>{% endif %}
             {% else %}
             <p class="act-empty">{{ _("Saves imported while the dashboard runs are listed here, with how long each step took.") }}</p>
             {% endif %}

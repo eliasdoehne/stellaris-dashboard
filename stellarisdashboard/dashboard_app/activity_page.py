@@ -1,13 +1,15 @@
 """
 The Activity page: what the dashboard did since it started, so nobody needs its terminal.
 
-/activity/<game_id> shows one game: whether its saves are being imported, the saves imported
-since the start with their timings, the slowest import steps, the game's log messages and where
-its data is. /activity/ shows the same for the whole dashboard, plus the save watcher, the import
-workers and the startup. The topbar of every page has a small status chip that links here.
+/activity/<game_id> shows one game: whether its saves are being imported, its imported saves
+with their timings and logs, the slowest import steps, the game's log messages and where its data
+is. /activity/ shows the same for the whole dashboard since it started, plus the save watcher, the
+import workers and the startup. The topbar of every page has a small status chip that links here.
 
-The data comes from stellarisdashboard.activity (in memory) and is refreshed by polling:
-the status part every few seconds, the imports when there is a new one, the log incrementally.
+The data comes from stellarisdashboard.activity (in memory) and, for a game's imports, from the
+game's database (datamodel.ImportLog, which keeps them across restarts). It is refreshed by
+polling: the status part every few seconds, the imports when there is a new one, the log
+incrementally.
 """
 
 import dataclasses
@@ -16,9 +18,10 @@ import os
 import platform
 import sys
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import flask
+import sqlalchemy
 from flask import render_template, request
 from markupsafe import escape
 
@@ -31,6 +34,7 @@ from stellarisdashboard.version import VERSION
 logger = logging.getLogger(__name__)
 
 MAX_LISTED_IMPORTS = 60
+STORED_IMPORTS_READ = 200  # of a game's stored imports, the most recent ones are listed and timed
 MAX_LOG_LINES = 600  # sent when the log is (re)loaded; polling then appends
 MAX_LISTED_PROCESSORS = 10
 
@@ -80,6 +84,22 @@ def format_clock(timestamp: Optional[float]) -> str:
     return time.strftime("%H:%M:%S", time.localtime(timestamp)) if timestamp else "–"
 
 
+def format_when(timestamp: Optional[float], now: Optional[float] = None) -> str:
+    """The time of day if `timestamp` is today, otherwise the date (and the time, if this year)."""
+    if not timestamp:
+        return "–"
+    then, today = time.localtime(timestamp), time.localtime(now or time.time())
+    if then[:3] == today[:3]:
+        return time.strftime("%H:%M:%S", then)
+    if then.tm_year == today.tm_year:
+        return time.strftime("%m-%d %H:%M", then)
+    return time.strftime("%Y-%m-%d", then)
+
+
+def format_timestamp(timestamp: Optional[float]) -> str:
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(timestamp)) if timestamp else "–"
+
+
 def format_ago(timestamp: Optional[float], now: Optional[float] = None) -> str:
     if not timestamp:
         return ""
@@ -123,6 +143,8 @@ def inject_activity_helpers():
         format_duration=format_duration,
         format_bytes=format_bytes,
         format_clock=format_clock,
+        format_when=format_when,
+        format_timestamp=format_timestamp,
         format_ago=format_ago,
         source_label=source_label,
         outcome_label=outcome_label,
@@ -144,6 +166,8 @@ class Status:
     watcher: activity.WatcherState
     warnings: int
     errors: int
+    # on a game's page, if no save of the game was imported in this run: its last stored import
+    earlier: Optional[activity.ImportRecord] = None
 
     @property
     def summary(self) -> str:
@@ -194,6 +218,14 @@ def get_status(game_id: Optional[str] = None) -> Status:
     else:
         state = STATE_IDLE
     return Status(state, running, waiting, job, last, watcher, warnings, errors)
+
+
+def page_status(game_id: Optional[str]) -> Status:
+    """The status for the card of the Activity page (the chip uses get_status, which is cheaper)."""
+    status = get_status(game_id)
+    if game_id and status.last is None:
+        status.earlier = _last_stored_import(game_id)
+    return status
 
 
 def run_chip(game_id: Optional[str] = None, date: Optional[str] = None, seen: Optional[int] = None) -> Dict[str, Any]:
@@ -313,10 +345,16 @@ def _timing_rows(records: List[activity.ImportRecord]) -> List[Dict[str, Any]]:
     return rows
 
 
-def _kpis(game_id: Optional[str], records: List[activity.ImportRecord], summary: Dict[str, Any], db: Optional[Dict[str, Any]]):
-    count = lambda outcome: sum(1 for r in records if r.outcome == outcome)
-    imported, partial = count(activity.OUTCOME_IMPORTED), count(activity.OUTCOME_PARTIAL)
-    failed, skipped = count(activity.OUTCOME_FAILED), count(activity.OUTCOME_SKIPPED)
+def _count_outcomes(records: List[activity.ImportRecord]) -> Dict[str, int]:
+    counts: Dict[str, int] = {}
+    for r in records:
+        counts[r.outcome] = counts.get(r.outcome, 0) + 1
+    return counts
+
+
+def _kpis(game_id: Optional[str], counts: Dict[str, int], summary: Dict[str, Any], db: Optional[Dict[str, Any]]):
+    imported, partial = counts.get(activity.OUTCOME_IMPORTED, 0), counts.get(activity.OUTCOME_PARTIAL, 0)
+    failed, skipped = counts.get(activity.OUTCOME_FAILED, 0), counts.get(activity.OUTCOME_SKIPPED, 0)
     tiles = []
     if db is not None:
         tiles.append(dict(
@@ -333,7 +371,7 @@ def _kpis(game_id: Optional[str], records: List[activity.ImportRecord], summary:
     if skipped:
         meta.append(ngettext("%(num)s already imported", "%(num)s already imported", skipped))
     tiles.append(dict(
-        label=_("Saves imported since the start"),
+        label=_("Saves imported") if game_id else _("Saves imported since the start"),
         value=str(imported + partial),
         meta=" · ".join(meta),
         tone="neg" if partial or failed else "",
@@ -357,19 +395,76 @@ def _processor_bars(summary: Dict[str, Any]) -> List[Dict[str, Any]]:
     ]
 
 
+def _stored_imports(game_id: str) -> Tuple[List[activity.ImportRecord], Dict[str, int]]:
+    """
+    The most recent imports stored in the game's database, oldest first, and the number of all
+    stored imports per outcome.
+    """
+    if not (config.CONFIG.db_path / f"{game_id}.db").exists():
+        return [], {}
+    try:
+        with datamodel.get_db_session(game_id) as session:
+            rows = (
+                session.query(datamodel.ImportLog)
+                .order_by(datamodel.ImportLog.import_log_id.desc())
+                .limit(STORED_IMPORTS_READ)
+                .all()
+            )
+            counts = dict(
+                session.query(datamodel.ImportLog.outcome, sqlalchemy.func.count())
+                .group_by(datamodel.ImportLog.outcome)
+                .all()
+            )
+            return [activity.record_from_row(row, game_id) for row in reversed(rows)], counts
+    except Exception:
+        logger.warning(f"Could not read the stored imports of {game_id}", exc_info=True)
+        return [], {}
+
+
+def _last_stored_import(game_id: str) -> Optional[activity.ImportRecord]:
+    if not (config.CONFIG.db_path / f"{game_id}.db").exists():
+        return None
+    try:
+        with datamodel.get_db_session(game_id) as session:
+            row = session.query(datamodel.ImportLog).order_by(datamodel.ImportLog.import_log_id.desc()).first()
+            return activity.record_from_row(row, game_id) if row is not None else None
+    except Exception:
+        logger.warning(f"Could not read the stored imports of {game_id}", exc_info=True)
+        return None
+
+
+def game_imports(game_id: str) -> Tuple[List[activity.ImportRecord], Dict[str, int]]:
+    """
+    The game's recent imports, oldest first: those stored in its database and those of this run
+    that were not stored (e.g. the worker died, or the game has no database). Also the number of
+    all of them per outcome.
+    """
+    stored, counts = _stored_imports(game_id)
+    unstored = [r for r in activity.STORE.imports(game_id) if r.log_id is None]
+    for outcome, n in _count_outcomes(unstored).items():
+        counts[outcome] = counts.get(outcome, 0) + n
+    records = sorted(stored + unstored, key=lambda r: r.finished_at)
+    return records, counts
+
+
 def _imports_context(game_id: Optional[str]) -> Dict[str, Any]:
-    records = activity.STORE.imports(game_id)
+    if game_id:
+        records, counts = game_imports(game_id)
+    else:
+        records = activity.STORE.imports()
+        counts = _count_outcomes(records)
     summary = activity.summarize_timings(records)
     db = _database_facts(game_id) if game_id else None
     return dict(
         game_id=game_id or "",
         imports_seq=activity.STORE.last_import_seq,
-        kpis=_kpis(game_id, records, summary, db),
+        kpis=_kpis(game_id, counts, summary, db),
         rows=_timing_rows(records),
-        num_imports=len(records),
+        num_imports=sum(counts.values()),
         processor_bars=_processor_bars(summary),
         summary=summary,
         show_game_column=game_id is None,
+        stored_limit=datamodel.ImportLog.MAX_STORED_IMPORTS,
     )
 
 
@@ -475,7 +570,7 @@ def activity_page(game_id=""):
         game = _game_info(scope)
     context = dict(
         scope=scope,
-        status=get_status(scope),
+        status=page_status(scope),
         facts=_game_facts(scope, game) if scope else _dashboard_facts(),
         games=_games_list() if scope is None else [],
         log=_log_context(scope),
@@ -494,7 +589,7 @@ def activity_page(game_id=""):
 def activity_status():
     """The status card, polled while the page is open."""
     scope = request.args.get("game") or None
-    return render_template("_activity_status.html", scope=scope, status=get_status(scope))
+    return render_template("_activity_status.html", scope=scope, status=page_status(scope))
 
 
 @flask_app.route("/activity/imports")

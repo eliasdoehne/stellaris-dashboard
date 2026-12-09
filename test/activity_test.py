@@ -154,3 +154,99 @@ def test_watcher_state(tmp_path):
     assert store.watcher.saves_seen == 3 and not store.watcher.path_exists and store.watcher.last_scan_at
     store.watcher_stopped()
     assert store.watcher.stopped
+
+
+def _collect(collector, record):
+    collector.handle(record)
+    return collector.lines
+
+
+def test_import_log_collector_keeps_the_messages_compactly():
+    collector = activity.ImportLogCollector(started_at=100.0)
+    record = make_record("stellarisdashboard.parsing.timeline", msg="Processed Gamestate")
+    record.created = 101.25
+    _collect(collector, record)
+    try:
+        raise ValueError("boom")
+    except ValueError:
+        failed = make_record("stellarisdashboard.parsing.timeline", logging.ERROR, "planets failed", exc_info=sys.exc_info())
+    _collect(collector, failed)
+    # left out: progress of the steps, the migration's routine lines and other threads' records
+    _collect(collector, make_record(msg="Processing planets", **activity.DETAIL))
+    _collect(collector, make_record("alembic.runtime.migration", msg="Context impl SQLiteImpl."))
+    _collect(collector, make_record(msg="from elsewhere", thread=-1))
+    # ... but a problem is kept even if it is a step's
+    _collect(collector, make_record(level=logging.WARNING, msg="slow step", **activity.DETAIL))
+    assert collector.lines[0] == (1250, logging.INFO, "parsing.timeline", "Processed Gamestate")
+    assert collector.lines[1][3].startswith("planets failed\nTraceback")
+    assert "ValueError: boom" in collector.lines[1][3]
+    assert [line[3] for line in collector.lines[2:]] == ["slow step"]
+
+
+def test_import_log_collector_is_bounded(monkeypatch):
+    monkeypatch.setattr(activity, "MAX_IMPORT_LOG_LINES", 3)
+    collector = activity.ImportLogCollector(started_at=0.0)
+    for i in range(5):
+        collector.handle(make_record(msg=f"line {i}"))
+    assert [line[3] for line in collector.lines] == ["line 0", "line 1", "line 2"]
+    assert collector.dropped == 2
+
+
+def test_stored_import_details_round_trip():
+    processors = [("planets", 1.2345, "ok"), ("systems", 0.5, "failed"), ("wars", 0.0, "skipped")]
+    log = [(0, logging.INFO, "parsing.save_parser", "Reading save file"), (1500, logging.ERROR, "parsing.timeline", "x\nTraceback")]
+    blob = activity.encode_import_details(processors, ["systems failed: KeyError"], log, 4, "/saves/game1/a.sav")
+    assert len(blob) < 300
+    details = activity.decode_import_details(blob)
+    assert details["processors"] == (
+        activity.ProcessorTiming("planets", 1.2345, "ok"),
+        activity.ProcessorTiming("systems", 0.5, "failed"),
+        activity.ProcessorTiming("wars", 0.0, "skipped"),
+    )
+    assert details["errors"] == ("systems failed: KeyError",)
+    assert details["log"] == tuple(log)
+    assert (details["log_dropped"], details["save_path"]) == (4, "/saves/game1/a.sav")
+    # nothing stored, or something unreadable: empty details
+    assert activity.decode_import_details(None)["log"] == ()
+    assert activity.decode_import_details(b"garbage")["processors"] == ()
+
+
+def test_record_of_a_stored_import():
+    class Row:
+        import_log_id = 7
+        save_name = "a.sav"
+        game_date = "2200.02.01"
+        source = activity.SOURCE_REPROCESS
+        outcome = activity.OUTCOME_PARTIAL
+        started_at = 1000.0
+        finished_at = 1004.0
+        save_size = 1234
+        parse_ms, import_ms, commit_ms = 1500, 2500, 250
+        details = activity.encode_import_details(
+            [("planets", 1.2, "ok")], ["planets failed: x"], [(1500, logging.WARNING, "t", "careful\nmore")]
+        )
+
+    r = activity.record_from_row(Row, "game1")
+    assert (r.game_id, r.save_name, r.save_path, r.source, r.outcome) == ("game1", "a.sav", "a.sav", "reprocess", "partial")
+    assert (r.parse_seconds, r.import_seconds, r.commit_seconds, r.total_seconds) == (1.5, 2.5, 0.25, 4.0)
+    assert r.processors == (activity.ProcessorTiming("planets", 1.2, "ok"),)
+    assert r.errors == ("planets failed: x",)
+    assert (r.log_id, r.key) == (7, "db-7")
+    [entry] = r.log_entries()
+    assert (entry.time, entry.level_name, entry.message, entry.detail) == (1001.5, "WARNING", "careful", "more")
+
+
+def test_recorded_import_keeps_its_log():
+    record = activity.STORE.record_import(result(log=[(5, logging.INFO, "x", "hello")], log_dropped=1, log_id=3))
+    assert record.log == ((5, logging.INFO, "x", "hello"),)
+    assert (record.log_dropped, record.log_id, record.key) == (1, 3, "db-3")
+    assert activity.STORE.record_import(result()).key == f"run-{activity.STORE.last_import_seq}"
+
+
+def test_without_prefix():
+    lines = [(0, 20, "t", "game1 2200.01.01 Processing Gamestate"), (1, 20, "t", "game1 2200.01.01   - Could not process x"), (2, 20, "t", "other")]
+    assert [text for *_rest, text in activity.without_prefix(lines, "game1 2200.01.01")] == [
+        "Processing Gamestate",
+        "Could not process x",
+        "other",
+    ]
