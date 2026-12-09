@@ -132,6 +132,10 @@ def _init_worker(log_queue) -> None:
         # the stdout and log.txt handlers of config.initialize(): the submitting process logs for us
         root.removeHandler(handler)
         handler.close()
+    # If another worker was terminated while it sent a record, the queue's write lock stays taken and
+    # records can no longer be sent; then this worker must still be able to exit (see
+    # ImportWorkerPool._get_executor). Records are sent as they are logged, so none wait at the exit.
+    log_queue.cancel_join_thread()
     queue_handler = logging.handlers.QueueHandler(log_queue)
     queue_handler.addFilter(_tag_with_job_game)
     root.addHandler(queue_handler)
@@ -322,6 +326,10 @@ class ImportWorkerPool:
         if self._executor is None:
             if self._log_queue is None:
                 self._log_queue = self._context.Queue()
+                # This process only puts the end marker of shutdown() into the queue. A worker
+                # terminated while it sends a record keeps the queue's write lock forever, and the
+                # marker can then never be sent: don't let the exit of this process wait for that.
+                self._log_queue.cancel_join_thread()
                 threading.Thread(
                     target=_handle_worker_logs, args=(self._log_queue,), name="import-worker-logs", daemon=True
                 ).start()

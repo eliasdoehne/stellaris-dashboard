@@ -390,3 +390,30 @@ def test_snapshot_of_the_queued_and_running_jobs(output, tmp_path, monkeypatch):
         assert pool.snapshot() == []
     finally:
         pool.shutdown(timeout=2)
+
+
+@needs_posix_signals
+def test_the_dashboard_exits_when_a_terminated_worker_left_the_log_queue_locked(tmp_path):
+    # A worker terminated while it sends a log record keeps the queue's write lock forever. The
+    # dashboard's shutdown then cannot send the queue its end marker, and Python's exit used to wait
+    # for that send without end. Here the lock is held by the dashboard process itself instead.
+    code = (
+        "from stellarisdashboard import import_worker\n"
+        "pool = import_worker.ImportWorkerPool(1)\n"
+        "pool.start()\n"
+        "assert pool._log_queue._wlock.acquire(timeout=5)\n"
+        "pool.shutdown(timeout=5)\n"
+        "print('shut down')\n"
+    )
+    root = str(pathlib.Path(stellarisdashboard.__file__).parent.parent)
+    env = dict(
+        os.environ,
+        PYTHONPATH=os.pathsep.join(filter(None, [root, os.environ.get("PYTHONPATH")])),
+        STELLARIS_DASHBOARD_CONFIG=str(tmp_path / "config.yml"),
+    )
+    try:
+        done = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        pytest.fail("the process did not exit")
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert "shut down" in done.stdout

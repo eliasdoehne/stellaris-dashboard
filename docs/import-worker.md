@@ -34,7 +34,10 @@ an `ImportResult` back. The parsed gamestate never leaves the worker.
   import page can reprocess. The game's later saves go to a new executor.
 - Workers exit when the dashboard process is gone, also if it was killed. `shutdown()` lets
   running jobs finish for up to a timeout, then terminates the workers; jobs that did not finish
-  fail with `ImportWorkerError`.
+  fail with `ImportWorkerError`. A worker terminated while it sends a log record leaves the log
+  queue's write lock taken for good, so nothing can be sent through the queue after that. Both
+  sides therefore call `cancel_join_thread()` on it: neither the dashboard nor a worker waits at its
+  exit for records that can no longer be sent.
 - After each result the submitting process calls `import_worker.after_import(result)`, which clears
   the country color and available games caches. The plot data is updated by the next request.
 

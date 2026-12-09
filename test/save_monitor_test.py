@@ -138,7 +138,8 @@ def test_a_game_with_a_running_import_is_left_to_it(monitor_env, monkeypatch):
     env.add("game1", "a.sav")
     env.add("game2", "b.sav")
     env.add("game1", "c.sav")
-    env.wait_for(lambda: len(env.handled) == 2)
+    # c.sav can be found in the same scan as b.sav and sorts before it, so wait for both
+    env.wait_for(lambda: len(env.handled) == 2 and deferred)
     assert [job[0].name for job in env.fake.jobs] == ["a.sav", "c.sav"]
     assert deferred == ["game2"]
     time.sleep(0.2)
