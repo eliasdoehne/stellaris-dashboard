@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from stellarisdashboard import bulk_import, cli, config, import_worker
+from stellarisdashboard import activity, bulk_import, cli, config, import_worker
 from stellarisdashboard.parsing import save_parser
 
 
@@ -25,7 +25,7 @@ class FakeWorker:
     def num_waiting(self):
         return sum(not future.done() for _, _, future in self.jobs)
 
-    def submit(self, save_file, game_id, replace_existing=False):
+    def submit(self, save_file, game_id, replace_existing=False, source="watcher"):
         future = concurrent.futures.Future()
         self.jobs.append((save_file, game_id, future))
         if self.auto_complete:
@@ -55,7 +55,11 @@ def monitor_env(tmp_path, monkeypatch):
     handled = []  # save names, in the order after_import saw the results
     monkeypatch.setattr(import_worker, "get_import_worker", lambda: fake)
     monkeypatch.setattr(import_worker, "shutdown_import_worker", lambda timeout=0: handled.append("shutdown"))
-    monkeypatch.setattr(import_worker, "after_import", lambda result: handled.append(result.save_file.name))
+    def after_import(result, source):
+        # a wrong source shows up in the list the tests compare (saves found by the watcher)
+        handled.append(result.save_file.name if source == activity.SOURCE_WATCHER else f"wrong source: {source}")
+
+    monkeypatch.setattr(import_worker, "after_import", after_import)
     monkeypatch.setattr(bulk_import, "defer_to_running_import", lambda game_id: False)
     monkeypatch.setattr(config.CONFIG, "skip_saves", 0)
     monkeypatch.setattr(cli, "POLLING_INTERVAL", 0.02)
@@ -134,7 +138,8 @@ def test_a_game_with_a_running_import_is_left_to_it(monitor_env, monkeypatch):
     env.add("game1", "a.sav")
     env.add("game2", "b.sav")
     env.add("game1", "c.sav")
-    env.wait_for(lambda: len(env.handled) == 2)
+    # c.sav can be found in the same scan as b.sav and sorts before it, so wait for both
+    env.wait_for(lambda: len(env.handled) == 2 and deferred)
     assert [job[0].name for job in env.fake.jobs] == ["a.sav", "c.sav"]
     assert deferred == ["game2"]
     time.sleep(0.2)

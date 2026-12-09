@@ -8,7 +8,7 @@ import zipfile
 
 import pytest
 
-from stellarisdashboard import bulk_import, cli, config, datamodel, import_worker
+from stellarisdashboard import activity, bulk_import, cli, config, datamodel, import_worker
 from stellarisdashboard.dashboard_app import visualization_data
 from stellarisdashboard.parsing import save_copies, save_parser, timeline
 
@@ -461,7 +461,7 @@ class _ManualPool:
         self.lock = threading.Lock()
         self.shut_down = False
 
-    def submit(self, save_file, game_id, replace_existing=False):
+    def submit(self, save_file, game_id, replace_existing=False, source="watcher"):
         future = concurrent.futures.Future()
         with self.lock:
             self.jobs.append((save_file, game_id, replace_existing, future))
@@ -485,8 +485,8 @@ class _ManualPool:
 class _AutoPool(_ManualPool):
     """Completes every job when it is submitted."""
 
-    def submit(self, save_file, game_id, replace_existing=False):
-        future = super().submit(save_file, game_id, replace_existing)
+    def submit(self, save_file, game_id, replace_existing=False, source="watcher"):
+        future = super().submit(save_file, game_id, replace_existing, source)
         self.complete(save_file.name, game_date="2200.01.01")
         return future
 
@@ -501,7 +501,12 @@ def _wait_for(condition, timeout=10):
 @pytest.fixture
 def after_import_calls(monkeypatch):
     calls = []
-    monkeypatch.setattr(import_worker, "after_import", lambda result: calls.append(result.save_file.name))
+
+    def after_import(result, source):
+        # a wrong source shows up in the list the tests compare (f_parse_saves' default)
+        calls.append(result.save_file.name if source == activity.SOURCE_IMPORT else f"wrong source: {source}")
+
+    monkeypatch.setattr(import_worker, "after_import", after_import)
     monkeypatch.setattr(cli, "POLLING_INTERVAL", 0.02)
     return calls
 

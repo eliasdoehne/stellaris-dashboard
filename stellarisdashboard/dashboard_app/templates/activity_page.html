@@ -1,0 +1,91 @@
+{% extends "layout.html" %}
+{% from "_icons.html" import icon %}
+{% block body %}
+<div class="activity page">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">{{ _("Activity") }}</h1>
+            <p class="page-subtitle">
+                {% if scope %}{{ _("How the saves of this game were imported, how long each step took and what was logged.") }}
+                {% else %}{{ _("What the dashboard did since it started: imported saves, timings and the log.") }}{% endif %}
+            </p>
+        </div>
+        {% if scope %}
+        <div class="page-actions" hx-boost="true">
+            <nav class="segmented" aria-label="{{ _('Scope') }}">
+                <a class="segmented-option is-active" href="{{ url_for('activity_page', game_id=scope) }}" aria-current="page">{{ pgettext("activity scope", "This game") }}</a>
+                <a class="segmented-option" href="{{ url_for('activity_page') }}">{{ pgettext("activity scope", "Whole dashboard") }}</a>
+            </nav>
+        </div>
+        {% endif %}
+    </div>
+
+    {% include "_activity_status.html" %}
+
+    {% include "_activity_imports.html" %}
+
+    <section class="act-card act-log" id="activity-log" aria-labelledby="act-log-title"
+             data-log-url="{{ url_for('activity_log') }}" data-log-text-url="{{ url_for('activity_log_text') }}"
+             data-log-game="{{ scope or '' }}" data-log-seq="{{ log.last_seq }}">
+        <header class="act-card-head act-log-head">
+            <h2 class="act-card-title" id="act-log-title">{{ _("Log") }}</h2>
+            <form class="act-log-tools" data-log-filters onsubmit="return false">
+                <nav class="segmented segmented--small" aria-label="{{ _('Log level') }}">
+                    <button type="button" class="segmented-option is-active" data-log-level="all" aria-pressed="true">{{ pgettext("log filter", "All") }}</button>
+                    <button type="button" class="segmented-option" data-log-level="problems" aria-pressed="false">{{ pgettext("log filter", "Warnings & errors") }}</button>
+                </nav>
+                <label class="act-check" title="{{ _('Routine steps: each data processor of each import, database setup') }}">
+                    <input type="checkbox" name="details"> {{ _("Details") }}
+                </label>
+                {% if scope %}
+                <label class="act-check" title="{{ _('Messages that are not about one game, e.g. from the startup') }}">
+                    <input type="checkbox" name="general"> {{ _("General messages") }}
+                </label>
+                {% endif %}
+                <input type="search" name="q" class="act-log-search" placeholder="{{ _('Filter the log…') }}" aria-label="{{ _('Filter the log') }}" autocomplete="off" spellcheck="false">
+                <span class="act-log-actions">
+                    <button type="button" class="icon-button" data-log-copy title="{{ _('Copy the shown lines') }}" aria-label="{{ _('Copy the shown lines') }}">{{ icon("copy") }}</button>
+                    <a class="icon-button" data-log-download href="{{ url_for('activity_log_text', game=scope) }}" title="{{ _('Download as a text file') }}" aria-label="{{ _('Download as a text file') }}" hx-boost="false">{{ icon("download") }}</a>
+                </span>
+            </form>
+        </header>
+        <div class="act-log-view" data-log-view tabindex="0" aria-label="{{ _('Log') }}">
+            <ol class="log-lines" data-log-lines>{% with entries = log.entries %}{% include "_activity_log_lines.html" %}{% endwith %}</ol>
+            <p class="act-empty log-empty" data-log-empty {% if log.entries %}hidden{% endif %}>{{ _("No log messages match.") }}</p>
+        </div>
+        <footer class="act-log-foot">
+            <span class="act-note">{{ _("Kept in memory since the start, up to the most recent %(num)s messages; the page shows at most %(max)s. New messages appear as they are logged.", num="{:,}".format(log.capacity), max=log.max_lines) }}</span>
+            <button type="button" class="act-follow" data-log-follow hidden>{{ _("Jump to the newest") }} ↓</button>
+        </footer>
+    </section>
+
+    <div class="act-columns act-columns--even">
+        <section class="act-card" aria-labelledby="act-facts-title">
+            <header class="act-card-head"><h2 class="act-card-title" id="act-facts-title">{% if scope %}{{ _("This game") }}{% else %}{{ _("Dashboard") }}{% endif %}</h2></header>
+            <dl class="act-facts">
+                {% for f in facts %}
+                <dt>{{ f.label }}</dt>
+                <dd class="{% if f.mono %}act-mono act-break{% endif %}{% if f.ok is defined and not f.ok %} act-tone--{{ 'warn' if f.warn_only else 'neg' }}{% endif %}">
+                    {% if f.ok is defined and not f.ok %}<span class="act-flag-mark" aria-hidden="true">!</span>{% endif %}
+                    {% if f.href %}<a class="textlink" href="{{ f.href }}">{{ f.value }}</a>{% else %}{{ f.value }}{% endif %}
+                </dd>
+                {% endfor %}
+            </dl>
+        </section>
+        {% if games %}
+        <section class="act-card" aria-labelledby="act-games-title">
+            <header class="act-card-head"><h2 class="act-card-title" id="act-games-title">{{ _("Games") }}</h2></header>
+            <ul class="act-games">
+                {% for g in games %}
+                <li><a href="{{ g.href }}">
+                    <span class="act-games-name">{{ g.name }}</span>
+                    <span class="act-games-meta act-mono">{{ g.game_id }}{% if g.date %} · {{ g.date }}{% endif %}</span>
+                    <span class="act-games-count">{% if g.imported %}{{ ngettext("%(num)s save imported", "%(num)s saves imported", g.imported) }}{% endif %}{% if g.problems %} <span class="act-badge act-badge--failed">{{ ngettext("%(num)s with errors", "%(num)s with errors", g.problems) }}</span>{% endif %}</span>
+                </a></li>
+                {% endfor %}
+            </ul>
+        </section>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

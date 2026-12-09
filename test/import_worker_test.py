@@ -332,3 +332,141 @@ def test_opening_a_new_database_in_two_processes_at_once(tmp_path):
     for p in procs:
         _, err = p.communicate(timeout=120)
         assert p.returncode == 0, err[-3000:]
+
+
+def test_the_result_has_the_timings_of_each_processor(worker, output, tmp_path):
+    save = make_save(tmp_path / "saves", "timed.sav", date="2200.02.01")
+    result = worker.submit(save, "game1").result(60)
+    assert result.imported
+    statuses = {name: status for name, _seconds, status in result.processor_timings}
+    assert statuses["systems"] == "failed"  # see test_import_of_a_tiny_save
+    assert "ok" in statuses.values()
+    assert all(seconds >= 0 for _name, seconds, _status in result.processor_timings)
+    assert 0 <= result.commit_seconds <= result.timings["import"]
+    assert result.save_size == save.stat().st_size
+    assert result.started_at <= result.finished_at
+
+
+
+def stored_imports(game_id="game1"):
+    datamodel.dispose_engines()  # an engine of an earlier test points into its output folder
+    with datamodel.get_db_session(game_id) as session:
+        return session.query(datamodel.ImportLog).order_by(datamodel.ImportLog.import_log_id).all()
+
+
+def test_each_import_is_stored_in_the_database_with_its_log(worker, output, tmp_path):
+    from stellarisdashboard import activity
+
+    first = worker.submit(make_save(tmp_path / "saves", "first.sav", date="2200.03.01"), "game1").result(60)
+    again = worker.submit(
+        make_save(tmp_path / "saves", "again.sav", date="2200.03.01"), "game1", source=activity.SOURCE_IMPORT
+    ).result(60)
+    assert first.log and first.log_id is not None and again.log_id == first.log_id + 1
+    assert any("Reading save file" in text for _ms, _level, _logger, text in first.log)
+    # without the "<game> <date>" every message of the import starts with
+    assert "Processing Gamestate" in [text for _ms, _level, _logger, text in first.log]
+    rows = stored_imports()[-2:]
+    assert [(r.save_name, r.outcome, r.source) for r in rows] == [
+        ("first.sav", activity.OUTCOME_PARTIAL, activity.SOURCE_WATCHER),
+        ("again.sav", activity.OUTCOME_SKIPPED, activity.SOURCE_IMPORT),
+    ]
+    stored = activity.record_from_row(rows[0], "game1")
+    assert stored.game_date == "2200.03.01" and stored.save_path == str(first.save_file)
+    assert stored.errors == tuple(first.error_messages())
+    assert [p.processor for p in stored.processors] == [name for name, _s, _st in first.processor_timings]
+    assert stored.log == tuple(tuple(line) for line in first.log)
+    assert abs(stored.parse_seconds - first.timings["parse"]) < 0.001
+
+
+def test_a_failed_save_of_a_new_game_makes_no_database(worker, output, tmp_path):
+    bad = tmp_path / "saves" / "newgame" / "bad.sav"
+    bad.parent.mkdir(parents=True)
+    bad.write_bytes(b"not a save")
+    result = worker.submit(bad, "newgame").result(60)
+    assert result.log and result.log_id is None
+    assert not (output / "db" / "newgame.db").exists()
+
+
+def test_stored_imports_are_limited(output, tmp_path, monkeypatch):
+    from stellarisdashboard import activity
+
+    monkeypatch.setattr(datamodel.ImportLog, "MAX_STORED_IMPORTS", 3)
+    datamodel.dispose_engines()  # the job runs in this process, where earlier tests opened game1
+    save = make_save(tmp_path / "saves", "tiny.sav")
+    import_worker._run_job(save, "game1", False, activity.SOURCE_WATCHER, import_worker.settings_snapshot())
+    for i in range(4):
+        result = import_worker.ImportResult("game1", save, parsed=True, finished_at=time.time())
+        import_worker._store_import_log(result)
+    assert [r.import_log_id for r in stored_imports()] == [3, 4, 5]
+
+
+def test_log_records_of_a_job_name_its_game(output, tmp_path, caplog):
+    from stellarisdashboard import activity
+
+    caplog.set_level(logging.INFO)
+    pool = import_worker.ImportWorkerPool(1, "spawn")
+    bad = tmp_path / "saves" / "game7" / "bad.sav"
+    bad.parent.mkdir(parents=True)
+    bad.write_bytes(b"not a save")
+    try:
+        pool.submit(bad, "game7").result(60)
+        deadline = time.time() + 10
+        while not (records := [r for r in caplog.records if "Error while reading save file" in r.getMessage()]):
+            assert time.time() < deadline, "no record arrived"
+            time.sleep(0.01)
+    finally:
+        pool.shutdown()
+    assert getattr(records[0], activity.GAME_ATTR) == "game7"
+    assert [e for e in activity.LOG.entries(game_id="game7", include_general=False) if "Error while reading" in e.message]
+
+
+@needs_fifo
+def test_snapshot_of_the_queued_and_running_jobs(output, tmp_path, monkeypatch):
+    monkeypatch.setattr(config.CONFIG, "keep_failed_saves", False)  # copying the pipe would block
+    pool = import_worker.ImportWorkerPool(1)
+    try:
+        assert pool.snapshot() == []
+        hanging = make_hanging_save(tmp_path / "saves")
+        first = pool.submit(hanging, "game1")
+        second = pool.submit(make_save(tmp_path / "saves", "s1.sav"), "game1")
+        deadline = time.time() + 30
+        while (jobs := pool.snapshot())[0].state != import_worker.QueuedJob.RUNNING:
+            assert time.time() < deadline, jobs
+            time.sleep(0.05)
+        assert [(j.save_file.name, j.state) for j in jobs] == [("hang.sav", "running"), ("s1.sav", "queued")]
+        assert jobs[0].since is not None and jobs[1].since is None
+        release(hanging)
+        first.result(60)
+        # finish before the shutdown: terminating a worker that is sending log records can leave
+        # the log queue locked
+        second.result(60)
+        assert pool.snapshot() == []
+    finally:
+        pool.shutdown(timeout=2)
+
+
+@needs_posix_signals
+def test_the_dashboard_exits_when_a_terminated_worker_left_the_log_queue_locked(tmp_path):
+    # A worker terminated while it sends a log record keeps the queue's write lock forever. The
+    # dashboard's shutdown then cannot send the queue its end marker, and Python's exit used to wait
+    # for that send without end. Here the lock is held by the dashboard process itself instead.
+    code = (
+        "from stellarisdashboard import import_worker\n"
+        "pool = import_worker.ImportWorkerPool(1)\n"
+        "pool.start()\n"
+        "assert pool._log_queue._wlock.acquire(timeout=5)\n"
+        "pool.shutdown(timeout=5)\n"
+        "print('shut down')\n"
+    )
+    root = str(pathlib.Path(stellarisdashboard.__file__).parent.parent)
+    env = dict(
+        os.environ,
+        PYTHONPATH=os.pathsep.join(filter(None, [root, os.environ.get("PYTHONPATH")])),
+        STELLARIS_DASHBOARD_CONFIG=str(tmp_path / "config.yml"),
+    )
+    try:
+        done = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        pytest.fail("the process did not exit")
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert "shut down" in done.stdout

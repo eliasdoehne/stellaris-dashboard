@@ -1,0 +1,13 @@
+{# Lines of the Activity page's log (activity.LogEntry), oldest first. A line with more text
+   (e.g. a traceback) expands. #}
+{% for e in entries %}
+{% set row %}
+    <time class="log-time" datetime="{{ e.time }}" title="{{ format_ago(e.time) }}">{{ format_clock(e.time) }}</time>
+    <span class="log-level">{{ e.level_name }}</span>
+    <span class="log-msg">{% if not scope and e.game_id %}<a class="log-game" href="{{ url_for('activity_page', game_id=e.game_id) }}">{{ e.game_id }}</a> {% endif %}{{ e.message }}<span class="log-src">{{ e.logger }}</span></span>
+{% endset %}
+<li class="log-line log-line--{{ e.level_name|lower }}{% if e.is_detail %} log-line--step{% endif %}" data-seq="{{ e.seq }}">
+    {% if e.detail %}<details><summary class="log-row log-row--more">{{ row }}</summary><pre class="log-detail">{{ e.detail }}</pre></details>
+    {% else %}<div class="log-row">{{ row }}</div>{% endif %}
+</li>
+{% endfor %}

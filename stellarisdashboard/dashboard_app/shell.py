@@ -19,6 +19,8 @@ SECTION_LABELS = {
     **{key: label for key, label, _icon, _shortcut in GAME_SECTIONS},
     "games": N_("Games"),
     "import": N_("Import Saves"),
+    # Translators: name of the page that shows what the dashboard did: imported saves, timings and log
+    "activity": N_("Activity"),
     "settings": N_("Settings"),
 }
 
@@ -29,6 +31,7 @@ _ENDPOINT_SECTIONS = {
     "codex_page": "codex",
     "index_page": "games",
     "import_page": "import",
+    "activity_page": "activity",
     "settings_page": "settings",
 }
 
@@ -39,7 +42,13 @@ def section_url(section: str, game_id: str, tab: str = None) -> str:
         if tab:
             args["tab"] = tab
         return flask.url_for("/timeline/", **args)
-    endpoint = {"overview": "overview_page", "galaxy": "galaxy_page", "ledger": "history_page", "codex": "codex_page"}[section]
+    endpoint = {
+        "overview": "overview_page",
+        "galaxy": "galaxy_page",
+        "ledger": "history_page",
+        "codex": "codex_page",
+        "activity": "activity_page",
+    }[section]
     return flask.url_for(endpoint, game_id=game_id)
 
 

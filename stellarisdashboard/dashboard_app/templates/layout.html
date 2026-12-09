@@ -12,6 +12,7 @@
     <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='ledger.css') }}">
     <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='overview.css') }}">
     <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='preview.css') }}">
+    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='activity.css') }}">
     <script src="{{ url_for('static', filename='htmx.min.js') }}" defer></script>
     <script src="{{ url_for('static', filename='shell.js') }}" defer></script>
     <script src="{{ url_for('static', filename='search.js') }}" defer></script>
@@ -19,6 +20,7 @@
     <script src="{{ url_for('static', filename='overview.js') }}" defer></script>
     <script src="{{ url_for('static', filename='preview.js') }}" defer></script>
     <script src="{{ url_for('static', filename='settings.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='activity.js') }}" defer></script>
     {% block head_extra %}{% endblock %}
 </head>
 <body>
@@ -48,7 +50,7 @@
                 <ul class="game-switch-menu">
                     {% for g in shell_games() %}
                     <li><a hx-boost="false" class="{% if g.game_id == game_name %}is-active{% endif %}"
-                           href="{{ section_url(active if active in ('overview', 'graphs', 'galaxy', 'ledger', 'codex') else 'overview', g.game_id) }}">
+                           href="{{ section_url(active if active in ('overview', 'graphs', 'galaxy', 'ledger', 'codex', 'activity') else 'overview', g.game_id) }}">
                         <span class="game-switch-name">{{ g.country_name }}</span>
                         <span class="game-switch-meta">{{ g.game_date }} · {{ g.game_id }}</span>
                     </a></li>
@@ -88,6 +90,9 @@
             <div class="rail-group rail-group--utility">
                 <a class="rail-link{% if active == 'games' %} is-active{% endif %}" href="/">{{ icon("games") }}<span class="rail-label">{{ _("All Games") }}</span></a>
                 <a class="rail-link{% if active == 'import' %} is-active{% endif %}" href="/import/">{{ icon("import") }}<span class="rail-label">{{ _("Import Saves") }}</span></a>
+                {# imports, timings and the log; scoped to the open game #}
+                <a class="rail-link{% if active == 'activity' %} is-active{% endif %}" href="{{ section_url('activity', game_name) if game_name else url_for('activity_page') }}"
+                   data-shortcut="a" title="{{ _('Activity') }} (A)">{{ icon("activity") }}<span class="rail-label">{{ _("Activity") }}</span></a>
                 <a class="rail-link{% if active == 'settings' %} is-active{% endif %}" href="/settings/">{{ icon("settings") }}<span class="rail-label">{{ _("Settings") }}</span></a>
                 <a class="rail-link rail-link--ext" href="https://stellaris.paradoxwikis.com/Stellaris_Wiki" target="_blank" rel="noopener">{{ icon("external") }}<span class="rail-label">{{ _("Stellaris Wiki") }}</span></a>
             </div>
@@ -126,7 +131,8 @@
             </div>
             {% endif %}
             <div class="topbar-meta">
-                {% if current_date %}<span class="stardate" title="{{ _('Date of the latest save') }}">{{ current_date }}</span>{% endif %}
+                {# the date of the latest save and the import status; links to the Activity page #}
+                {% with chip = run_chip(game_name, current_date) %}{% include "_run_chip.html" %}{% endwith %}
             </div>
         </header>
         {% if active == "graphs" and game_name %}

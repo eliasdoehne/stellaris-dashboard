@@ -11,7 +11,7 @@ import time
 from typing import Dict, List, Union, Optional, Iterable, Collection, Tuple
 
 import sqlalchemy
-from sqlalchemy import Column, Integer, String, ForeignKey, Float, Boolean, Enum
+from sqlalchemy import Column, Integer, String, ForeignKey, Float, Boolean, Enum, LargeBinary
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship, scoped_session, selectinload
 
@@ -897,6 +897,31 @@ class GameState(Base):
 
     def __str__(self):
         return f"Gamestate of {self.game.game_name} @ {days_to_date(self.date)}"
+
+
+class ImportLog(Base):
+    """
+    One import of a save of this game, for the game's Activity page: what came of it, how long it
+    took and what it logged. Written by the import worker after each import (import_worker), and
+    limited to the most recent MAX_STORED_IMPORTS of the game.
+    """
+
+    __tablename__ = "import_log"
+    MAX_STORED_IMPORTS = 2000
+
+    import_log_id = Column(Integer, primary_key=True)
+    save_name = Column(String, nullable=False)
+    game_date = Column(String)  # "2200.01.01", if the save could be read
+    source = Column(String, nullable=False)  # activity.SOURCE_*
+    outcome = Column(String, nullable=False)  # activity.OUTCOME_*
+    started_at = Column(Float)  # unix time
+    finished_at = Column(Float, nullable=False)
+    save_size = Column(Integer)  # bytes
+    parse_ms = Column(Integer)
+    import_ms = Column(Integer)  # the data processors and the commit
+    commit_ms = Column(Integer)
+    # the processors' timings, the errors and the log: compressed JSON, see activity.encode_import_details
+    details = Column(LargeBinary)
 
 
 # Countries of the galaxy-wide crises: special countries without routine data whose events and
