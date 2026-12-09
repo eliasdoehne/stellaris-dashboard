@@ -15,7 +15,7 @@ from typing import Any, Callable, Dict, Iterable, Iterator, List, Mapping, Optio
 
 import yaml
 
-from stellarisdashboard import i18n, legacy_config_defaults
+from stellarisdashboard import activity, i18n, legacy_config_defaults
 from stellarisdashboard.i18n import N_
 
 LOG_LEVELS = {
@@ -42,6 +42,8 @@ def initialize_logger():
     stdout_ch.setLevel(logging.INFO)
     stdout_ch.setFormatter(LOG_FORMAT)
     root_logger.addHandler(stdout_ch)
+    # the log of the Activity page
+    activity.install_log_capture(root_logger)
 
 
 def _get_default_stellaris_user_data_path():

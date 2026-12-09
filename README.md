@@ -30,7 +30,7 @@ You can also access the dashboard by opening [http://localhost:28053](http://loc
 
 1. Download the latest release of the dashboard from the [releases page](https://github.com/eliasdoehne/stellaris-dashboard/releases) for your OS.
 2. Extract the zip archive to a location of your choice.
-3. Run the `stellarisdashboard` application. (recommended to run from a terminal in Linux and macOs to see the dashboard output)
+3. Run the `stellarisdashboard` application. What it does (imported saves, errors and its log) is shown on its **Activity** page, see [Activity page](#activity-page).
 
 The packaged app tracks new saves as they appear while it runs. To import the saves
 a game already has, open the **Import Saves** page, select the game and start the
@@ -76,6 +76,19 @@ An invalid value in `config.yml` is reported in the dashboard output and at the 
 If the dashboard is not showing any data, first make sure that you play the game until at least one autosave is triggered while the dashboard is running in the background. If the dashboard does not react to the new save file, the most likely explanation is that it cannot find it. 
 
 Check that the save file location is correctly configured in the dashboard settings page, when you go to that path you should see one folder for each of your Stellaris games. By default, the dashboard assumes the values described [in the Stellaris wiki](https://stellaris.paradoxwikis.com/Save-game_editing#Location_.28Steam_Version.29). If you have enabled Steam cloud sync for your save files, you may need to change this location.
+
+## Activity page
+
+The **Activity** page (`localhost:28053/activity/`, in the sidebar, or the `A` key) shows what the dashboard did since it started, so you never need its terminal window:
+
+- whether it is watching the save files folder, and the save it is importing right now (also from the **Import Saves** page);
+- each imported save with its in-game date, the result (imported, partly imported, already imported or failed) and how long reading the save, processing its data and writing it to the database took; open a row for the time of each data processor and the errors;
+- the slowest data processors on average, the typical import time, and the size of the game's database;
+- the log, which updates as messages are logged. It can be filtered by level and text, copied, or downloaded as a text file, e.g. for a bug report.
+
+Opened from a game, the page shows that game only (its saves, its log messages, its database and save folder, and how many of its saves are not imported yet); *Whole dashboard* shows all games, the settings files and folders, and how long the startup took. The small chip at the top right of every page shows the date of the game's latest save with a dot for the import status (green: up to date, amber and pulsing: importing, red: the last save had errors, hollow: not watching for saves) and links to the page. When a save of the open game fails to import, a short message also appears on the page you are looking at.
+
+The page keeps the most recent 5,000 log messages and 2,000 imports in memory; they are gone after a restart. The terminal output and `log.txt` are unchanged.
 
 ## Failed Saves and Backups
 

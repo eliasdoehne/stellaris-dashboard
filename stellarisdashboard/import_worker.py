@@ -27,7 +27,7 @@ import threading
 import time
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
-from stellarisdashboard import config, country_color_cache, datamodel
+from stellarisdashboard import activity, config, country_color_cache, datamodel
 from stellarisdashboard.parsing import save_copies, save_parser, timeline
 
 logger = logging.getLogger(__name__)
@@ -43,6 +43,13 @@ class ImportResult:
     failures: List[Dict[str, Any]] = dataclasses.field(default_factory=list)  # save_copies.failure
     error: Optional[str] = None  # an unexpected exception, or the worker died
     timings: Dict[str, float] = dataclasses.field(default_factory=dict)  # seconds: "parse", "import"
+    # of the import: seconds to write the gamestate to the database, part of timings["import"]
+    commit_seconds: Optional[float] = None
+    # (processor ID, seconds, "ok"/"failed"/"skipped") of each data processor, in order
+    processor_timings: List[Tuple[str, float, str]] = dataclasses.field(default_factory=list)
+    started_at: Optional[float] = None  # wall clock time
+    finished_at: Optional[float] = None
+    save_size: Optional[int] = None  # bytes
 
     def error_messages(self) -> List[str]:
         """One line per failure, e.g. for the error list of the import page."""
@@ -102,13 +109,16 @@ def import_gamestate(
     return tle
 
 
-def after_import(result: ImportResult) -> None:
+def after_import(result: ImportResult, source: str = activity.SOURCE_WATCHER) -> None:
     """
     What the UI process does after each result, whoever submitted the job. Light work only.
     The plot data is not updated here: the next request updates it incrementally.
+
+    :param source: What submitted the job, one of the activity.SOURCE_* values.
     """
     country_color_cache.clear_cached_country_colors()
     datamodel.clear_available_games_cache()
+    activity.STORE.record_import(result, source)
 
 
 # ----------------------------------------------------------------------------- worker process
@@ -122,7 +132,9 @@ def _init_worker(log_queue) -> None:
         # the stdout and log.txt handlers of config.initialize(): the submitting process logs for us
         root.removeHandler(handler)
         handler.close()
-    root.addHandler(logging.handlers.QueueHandler(log_queue))
+    queue_handler = logging.handlers.QueueHandler(log_queue)
+    queue_handler.addFilter(_tag_with_job_game)
+    root.addHandler(queue_handler)
     # The pool's workers wait for jobs forever, also when the dashboard was killed: exit with it.
     threading.Thread(target=_exit_with_parent, daemon=True).start()
     try:
@@ -131,6 +143,17 @@ def _init_worker(log_queue) -> None:
         game_info.get_global_renderer()  # load the game's text now rather than during the first job
     except Exception:
         logger.exception("Failed to load the game text, it will be loaded on first use")
+
+
+# the game of the job this worker runs, see _tag_with_job_game
+_job_game_id: Optional[str] = None
+
+
+def _tag_with_job_game(record: logging.LogRecord) -> bool:
+    """Name the game of the running job in the worker's log records, for the Activity page."""
+    if _job_game_id is not None and getattr(record, activity.GAME_ATTR, None) is None:
+        setattr(record, activity.GAME_ATTR, _job_game_id)
+    return True
 
 
 def _exit_with_parent() -> None:
@@ -148,10 +171,16 @@ def _apply_settings(settings: Dict[str, Any]) -> None:
 
 
 def _run_job(save_file: pathlib.Path, game_id: str, replace_existing: bool, settings) -> ImportResult:
-    result = ImportResult(game_id=game_id, save_file=save_file)
+    global _job_game_id
+    _job_game_id = game_id
+    result = ImportResult(game_id=game_id, save_file=save_file, started_at=time.time())
     gamestate = None
     tle = None
     try:
+        try:
+            result.save_size = save_file.stat().st_size
+        except OSError:
+            pass
         _apply_settings(settings)
         t_start = time.perf_counter()
         try:
@@ -180,6 +209,10 @@ def _run_job(save_file: pathlib.Path, game_id: str, replace_existing: bool, sett
     finally:
         if tle is not None:
             result.failures.extend(tle.failures)
+            result.processor_timings = list(tle.processor_timings)
+            result.commit_seconds = tle.commit_seconds
+        result.finished_at = time.time()
+        _job_game_id = None
     return result
 
 
@@ -192,6 +225,18 @@ def _handle_worker_logs(log_queue) -> None:
             logging.getLogger(record.name).handle(record)
     except (EOFError, OSError):
         pass  # the queue was closed at exit
+
+
+@dataclasses.dataclass(frozen=True)
+class QueuedJob:
+    QUEUED = "queued"  # waits for an earlier save of the same game
+    STARTING = "starting"  # waits for a free worker process
+    RUNNING = "running"
+
+    game_id: str
+    save_file: pathlib.Path
+    state: str
+    since: Optional[float]  # when it was handed to the workers
 
 
 class ImportWorkerPool:
@@ -216,7 +261,30 @@ class ImportWorkerPool:
         # per game: the jobs not finished yet, the first one is with the executor
         self._games: Dict[str, Deque[Tuple[tuple, concurrent.futures.Future]]] = {}
         self._running: Dict[concurrent.futures.Future, Tuple[tuple, concurrent.futures.Future]] = {}
+        # when each running job was handed to the executor
+        self._handed_at: Dict[concurrent.futures.Future, float] = {}
         self._closed = False
+
+    @property
+    def size(self) -> int:
+        return self._size
+
+    def snapshot(self) -> List["QueuedJob"]:
+        """The jobs that are queued or running, per game in import order. For the Activity page."""
+        with self._lock:
+            handed = {id(job[1]): (running, self._handed_at.get(running)) for running, job in self._running.items()}
+            jobs = []
+            for game_id, game_jobs in self._games.items():
+                for (save_file, _, _), future in game_jobs:
+                    running, since = handed.get(id(future), (None, None))
+                    if running is not None and running.running():
+                        state = QueuedJob.RUNNING
+                    elif running is not None:
+                        state = QueuedJob.STARTING  # with the executor, waiting for a free worker
+                    else:
+                        state = QueuedJob.QUEUED
+                    jobs.append(QueuedJob(game_id, pathlib.Path(save_file), state, since))
+            return jobs
 
     @property
     def num_waiting(self) -> int:
@@ -275,6 +343,7 @@ class ImportWorkerPool:
                     future.set_result(self._failed(game_id, save_file, f"could not start the import worker: {e!r}"))
                 else:
                     self._running[running] = job
+                    self._handed_at[running] = time.time()
                     running.add_done_callback(lambda running, game_id=game_id: self._done.put((game_id, running)))
                     return
             jobs.popleft()
@@ -294,6 +363,7 @@ class ImportWorkerPool:
     def _finished(self, game_id: str, running: concurrent.futures.Future) -> None:
         with self._lock:
             job = self._running.pop(running, None)
+            self._handed_at.pop(running, None)
             if job is None or running.cancelled():
                 return  # stopped by shutdown(), which fails the job
             (save_file, _, _), future = job
@@ -333,6 +403,7 @@ class ImportWorkerPool:
             _, not_done = concurrent.futures.wait(running, timeout)
             with self._lock:
                 self._running.clear()  # the jobs left fail below
+                self._handed_at.clear()
             if not_done:
                 logger.warning("The import workers did not stop in time, terminating them")
                 executor.terminate_workers()
@@ -348,6 +419,11 @@ class ImportWorkerPool:
 
 _worker: Optional[ImportWorkerPool] = None
 _worker_lock = threading.Lock()
+
+
+def current_import_worker() -> Optional[ImportWorkerPool]:
+    """The import workers of this process if they exist, without creating them."""
+    return _worker
 
 
 def get_import_worker() -> ImportWorkerPool:

@@ -332,3 +332,61 @@ def test_opening_a_new_database_in_two_processes_at_once(tmp_path):
     for p in procs:
         _, err = p.communicate(timeout=120)
         assert p.returncode == 0, err[-3000:]
+
+
+def test_the_result_has_the_timings_of_each_processor(worker, output, tmp_path):
+    save = make_save(tmp_path / "saves", "timed.sav", date="2200.02.01")
+    result = worker.submit(save, "game1").result(60)
+    assert result.imported
+    statuses = {name: status for name, _seconds, status in result.processor_timings}
+    assert statuses["systems"] == "failed"  # see test_import_of_a_tiny_save
+    assert "ok" in statuses.values()
+    assert all(seconds >= 0 for _name, seconds, _status in result.processor_timings)
+    assert 0 <= result.commit_seconds <= result.timings["import"]
+    assert result.save_size == save.stat().st_size
+    assert result.started_at <= result.finished_at
+
+
+def test_log_records_of_a_job_name_its_game(output, tmp_path, caplog):
+    from stellarisdashboard import activity
+
+    caplog.set_level(logging.INFO)
+    pool = import_worker.ImportWorkerPool(1, "spawn")
+    bad = tmp_path / "saves" / "game7" / "bad.sav"
+    bad.parent.mkdir(parents=True)
+    bad.write_bytes(b"not a save")
+    try:
+        pool.submit(bad, "game7").result(60)
+        deadline = time.time() + 10
+        while not (records := [r for r in caplog.records if "Error while reading save file" in r.getMessage()]):
+            assert time.time() < deadline, "no record arrived"
+            time.sleep(0.01)
+    finally:
+        pool.shutdown()
+    assert getattr(records[0], activity.GAME_ATTR) == "game7"
+    assert [e for e in activity.LOG.entries(game_id="game7", include_general=False) if "Error while reading" in e.message]
+
+
+@needs_fifo
+def test_snapshot_of_the_queued_and_running_jobs(output, tmp_path, monkeypatch):
+    monkeypatch.setattr(config.CONFIG, "keep_failed_saves", False)  # copying the pipe would block
+    pool = import_worker.ImportWorkerPool(1)
+    try:
+        assert pool.snapshot() == []
+        hanging = make_hanging_save(tmp_path / "saves")
+        first = pool.submit(hanging, "game1")
+        second = pool.submit(make_save(tmp_path / "saves", "s1.sav"), "game1")
+        deadline = time.time() + 30
+        while (jobs := pool.snapshot())[0].state != import_worker.QueuedJob.RUNNING:
+            assert time.time() < deadline, jobs
+            time.sleep(0.05)
+        assert [(j.save_file.name, j.state) for j in jobs] == [("hang.sav", "running"), ("s1.sav", "queued")]
+        assert jobs[0].since is not None and jobs[1].since is None
+        release(hanging)
+        first.result(60)
+        # finish before the shutdown: terminating a worker that is sending log records can leave
+        # the log queue locked
+        second.result(60)
+        assert pool.snapshot() == []
+    finally:
+        pool.shutdown(timeout=2)

@@ -16,7 +16,7 @@ from typing import Dict, Any, Set, Iterable, Optional, Union, List, Tuple, Colle
 import sqlalchemy
 from sqlalchemy.orm import joinedload
 
-from stellarisdashboard import datamodel, game_info, config
+from stellarisdashboard import activity, datamodel, game_info, config
 from stellarisdashboard.country_color_cache import clear_cached_country_colors
 
 from stellarisdashboard.parsing import galaxy_events, save_copies, save_format
@@ -264,12 +264,18 @@ class TimelineExtractor:
         self._other_players = set()
         # failures of the last processed gamestate, see save_copies.failure
         self.failures: List[Dict[str, Any]] = []
+        # of the last processed gamestate: (processor ID, wall clock seconds, "ok"/"failed"/"skipped")
+        self.processor_timings: List[Tuple[str, float, str]] = []
+        # of the last processed gamestate: seconds to write it to the database
+        self.commit_seconds: Optional[float] = None
 
     def process_gamestate(
         self, game_id: str, gamestate_dict: Dict[str, Any], replace_existing: bool = False
     ):
         """Import a gamestate. With replace_existing, a gamestate of the same date is deleted and imported again."""
         self.failures = []
+        self.processor_timings = []
+        self.commit_seconds = None
         self._gamestate_dict = gamestate_dict
         self._read_basic_game_info(game_id)
         logger.info(f"{self.basic_info.logger_str} Processing Gamestate")
@@ -295,7 +301,9 @@ class TimelineExtractor:
                     f"{self.basic_info.logger_str} Processed Gamestate in {time.process_time() - t_start_gs:.3f} s, "
                     f"writing changes to database"
                 )
+                t_commit = time.perf_counter()
                 self._session.commit()
+                self.commit_seconds = time.perf_counter() - t_commit
                 self.number_of_parsed_saves += 1
             except Exception as e:
                 self._session.rollback()
@@ -348,6 +356,7 @@ class TimelineExtractor:
         all_dependencies = {}
         for data_processor in self._data_processors():
             t_start = time.process_time()
+            t_wall = time.perf_counter()
             data_processor.initialize(
                 db_game,
                 self._gamestate_dict,
@@ -367,9 +376,11 @@ class TimelineExtractor:
                     f"{self.basic_info.logger_str}   - Could not process {data_processor.ID} due to missing "
                     f"dependencies {', '.join(missing_dependencies)}"
                 )
+                self.processor_timings.append((data_processor.ID, 0.0, "skipped"))
             else:
                 logger.info(
-                    f"{self.basic_info.logger_str}   - Processing {data_processor.ID}"
+                    f"{self.basic_info.logger_str}   - Processing {data_processor.ID}",
+                    extra=activity.DETAIL,
                 )
                 # a failing processor only loses its own rows; processors depending on it are skipped
                 savepoint = self._session.begin_nested()
@@ -395,6 +406,9 @@ class TimelineExtractor:
                             processor=data_processor.ID,
                         )
                     )
+                    self.processor_timings.append(
+                        (data_processor.ID, time.perf_counter() - t_wall, "failed")
+                    )
                     if config.CONFIG.debug_mode:
                         raise
                     logger.exception(
@@ -404,8 +418,10 @@ class TimelineExtractor:
                     continue
                 savepoint.commit()
                 all_dependencies[data_processor.ID] = data
+                self.processor_timings.append((data_processor.ID, time.perf_counter() - t_wall, "ok"))
                 logger.info(
-                    f"{self.basic_info.logger_str}         done ({time.process_time() - t_start:.3f} s)"
+                    f"{self.basic_info.logger_str}         done ({time.process_time() - t_start:.3f} s)",
+                    extra=activity.DETAIL,
                 )
 
     def _get_or_add_game_to_db(self, game_id: str):

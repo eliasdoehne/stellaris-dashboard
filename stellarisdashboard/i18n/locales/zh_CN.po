@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-22 22:00+0000\n"
+"POT-Creation-Date: 2026-12-09 16:05+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -18,122 +18,442 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
-#: stellarisdashboard/bulk_import.py:182
+#: stellarisdashboard/bulk_import.py:178
 #, python-format
 msgid "No save files found for game %(game_id)s in %(save_path)s."
 msgstr "在 %(save_path)s 中未找到游戏 %(game_id)s 的存档文件。"
 
-#: stellarisdashboard/bulk_import.py:260
+#: stellarisdashboard/bulk_import.py:253
 msgid "all games"
 msgstr "所有游戏"
 
-#: stellarisdashboard/bulk_import.py:420
+#: stellarisdashboard/bulk_import.py:374
 #, python-format
 msgid "The save files folder %(save_path)s does not exist. Check the settings."
 msgstr "存档文件夹 %(save_path)s 不存在。请检查设置。"
 
-#: stellarisdashboard/bulk_import.py:425
+#: stellarisdashboard/bulk_import.py:379
 #, python-format
 msgid "All saves of %(game_id)s are already imported."
 msgstr "%(game_id)s 的所有存档均已导入。"
 
-#: stellarisdashboard/bulk_import.py:443 stellarisdashboard/bulk_import.py:451
+#: stellarisdashboard/bulk_import.py:397 stellarisdashboard/bulk_import.py:405
 msgid "There are no kept copies of failed saves to reprocess."
 msgstr "没有可供重新处理的失败存档副本。"
 
-#: stellarisdashboard/bulk_import.py:474
+#: stellarisdashboard/bulk_import.py:428
 #, python-format
 msgid "An import of %(game_id)s is already running. Wait for it to finish or cancel it."
 msgstr "%(game_id)s 的导入已在运行。请等待其完成或将其取消。"
 
-#: stellarisdashboard/config.py:329
+#: stellarisdashboard/config.py:331
 #, python-format
 msgid "Expected true or false, got %(value)s."
 msgstr "需要 true 或 false，但得到的是 %(value)s。"
 
-#: stellarisdashboard/config.py:339
+#: stellarisdashboard/config.py:341
 #, python-format
 msgid "Must be between %(min)s and %(max)s."
 msgstr "必须介于 %(min)s 和 %(max)s 之间。"
 
-#: stellarisdashboard/config.py:342
+#: stellarisdashboard/config.py:344
 #, python-format
 msgid "Must be at least %(min)s."
 msgstr "必须至少为 %(min)s。"
 
-#: stellarisdashboard/config.py:343
+#: stellarisdashboard/config.py:345
 #, python-format
 msgid "Must be at most %(max)s."
 msgstr "必须至多为 %(max)s。"
 
-#: stellarisdashboard/config.py:358
+#: stellarisdashboard/config.py:360
 #, python-format
 msgid "%(value)s is not a whole number."
 msgstr "%(value)s 不是整数。"
 
-#: stellarisdashboard/config.py:372
+#: stellarisdashboard/config.py:374
 #, python-format
 msgid "%(value)s is not a number."
 msgstr "%(value)s 不是数字。"
 
-#: stellarisdashboard/config.py:381
+#: stellarisdashboard/config.py:383
 #, python-format
 msgid "Expected text, got %(value)s."
 msgstr "需要文本，但得到的是 %(value)s。"
 
-#: stellarisdashboard/config.py:386
+#: stellarisdashboard/config.py:388
 #, python-format
 msgid "Expected a folder path, got %(value)s."
 msgstr "需要文件夹路径，但得到的是 %(value)s。"
 
-#: stellarisdashboard/config.py:393 stellarisdashboard/config.py:396
+#: stellarisdashboard/config.py:395 stellarisdashboard/config.py:398
 #, python-format
 msgid "%(value)s is not a folder."
 msgstr "%(value)s 不是文件夹。"
 
-#: stellarisdashboard/config.py:394
+#: stellarisdashboard/config.py:396
 #, python-format
 msgid "The folder %(value)s does not exist."
 msgstr "文件夹 %(value)s 不存在。"
 
-#: stellarisdashboard/config.py:403 stellarisdashboard/config.py:424
+#: stellarisdashboard/config.py:405 stellarisdashboard/config.py:426
 #, python-format
 msgid "%(value)s is not one of the available options."
 msgstr "%(value)s 不是可用的选项。"
 
-#: stellarisdashboard/config.py:438
+#: stellarisdashboard/config.py:440
 #, python-format
 msgid "%(value)s is not a Stellaris language key, such as l_english."
 msgstr "%(value)s 不是 Stellaris 语言键，例如 l_english。"
 
-#: stellarisdashboard/config.py:450
+#: stellarisdashboard/config.py:452
 #, python-format
 msgid "%(value)s is not a valid host name or address."
 msgstr "%(value)s 不是有效的主机名或地址。"
 
-#: stellarisdashboard/config.py:484
+#: stellarisdashboard/config.py:486
 msgid "Expected a mapping of tab names to lists of graph IDs."
 msgstr "需要标签页名称到图表 ID 列表的映射。"
 
-#: stellarisdashboard/config.py:513
+#: stellarisdashboard/config.py:515
 msgid "Expected a list of resources."
 msgstr "需要资源列表。"
 
-#: stellarisdashboard/config.py:522
+#: stellarisdashboard/config.py:524
 #, python-format
 msgid ""
 "Every resource needs a name and a base_price (a number, or null if it cannot be traded), got "
 "%(value)s."
 msgstr "每种资源都需要 name 和 base_price（数字；无法交易则为 null），但得到的是 %(value)s。"
 
-#: stellarisdashboard/config.py:533
+#: stellarisdashboard/config.py:535
 msgid "Expected a list of market fees."
 msgstr "需要市场手续费列表。"
 
-#: stellarisdashboard/config.py:541
+#: stellarisdashboard/config.py:543
 #, python-format
 msgid "Every market fee needs a date (like 2200.01.01) and a fee (like 0.3), got %(value)s."
 msgstr "每项市场手续费都需要 date（如 2200.01.01）和 fee（如 0.3），但得到的是 %(value)s。"
+
+#. how long ago something happened
+#: stellarisdashboard/dashboard_app/activity_page.py:89
+msgid "just now"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/activity_page.py:91
+#, fuzzy, python-format
+msgid "%(num)s second ago"
+msgid_plural "%(num)s seconds ago"
+msgstr[0] "%(num)s 项设置"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:93
+#, fuzzy, python-format
+msgid "%(num)s minute ago"
+msgid_plural "%(num)s minutes ago"
+msgstr[0] "%(num)s 个阶段"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:95
+#, fuzzy, python-format
+msgid "%(num)s hour ago"
+msgid_plural "%(num)s hours ago"
+msgstr[0] "%(num)s 个阶段"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:96
+#, fuzzy, python-format
+msgid "%(num)s day ago"
+msgid_plural "%(num)s days ago"
+msgstr[0] "%(num)s 个阶段"
+
+#. how a save was imported, shown in the list of imports on the Activity page
+#: stellarisdashboard/dashboard_app/activity_page.py:102
+#, fuzzy
+msgctxt "import source"
+msgid "New save"
+msgstr "存档"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:103
+#, fuzzy
+msgctxt "import source"
+msgid "Import Saves"
+msgstr "导入存档"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:104
+#, fuzzy, python-format
+msgctxt "import source"
+msgid "Reprocessed"
+msgstr "正在重新处理 %(name)s"
+
+#. result of importing a save, shown in the list of imports on the Activity page
+#: stellarisdashboard/dashboard_app/activity_page.py:111
+#, fuzzy
+msgctxt "import result"
+msgid "Imported"
+msgstr "已导入"
+
+#. result of importing a save: imported, but some of its data could not be read
+#: stellarisdashboard/dashboard_app/activity_page.py:113
+#, fuzzy
+msgctxt "import result"
+msgid "Partly imported"
+msgstr "已导入"
+
+#. result of importing a save whose date was already imported
+#: stellarisdashboard/dashboard_app/activity_page.py:115
+#, fuzzy
+msgctxt "import result"
+msgid "Already imported"
+msgstr "已导入"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:116
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:73
+#, fuzzy
+msgctxt "import result"
+msgid "Failed"
+msgstr "已失败"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:152
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:11
+#, fuzzy, python-format
+msgid "Importing %(save)s"
+msgstr "正在导入 %(name)s"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:154
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:19
+#, fuzzy, python-format
+msgid "Importing saves: %(done)s of %(total)s"
+msgstr "错误（共 %(total)s 个，显示前 %(shown)s 个）"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:156
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:21
+#, fuzzy, python-format
+msgid "%(num)s save waiting to be imported"
+msgid_plural "%(num)s saves waiting to be imported"
+msgstr[0] "有 %(num)s 项设置未保存"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:158
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:24
+msgid "The last save had errors"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/activity_page.py:161
+#, fuzzy
+msgid "The save files folder was not found"
+msgstr "存档文件夹无效"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:162
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:36
+msgid "Not watching for new saves"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/activity_page.py:164
+#, python-format
+msgid "Up to date, last save imported %(ago)s"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/activity_page.py:165
+#, fuzzy
+msgid "Watching for new saves"
+msgstr "检查新版本"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:213
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:17
+#, fuzzy
+msgid "Importing"
+msgstr "已导入"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:214
+#, fuzzy
+msgid "Import errors"
+msgstr "已导入"
+
+#. status in the topbar: the dashboard waits for new saves
+#: stellarisdashboard/dashboard_app/activity_page.py:216
+msgid "Watching"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/activity_page.py:217
+msgid "Not watching"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/activity_page.py:293
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:23
+msgid "Reading the save"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/activity_page.py:294
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:24
+#, fuzzy, python-format
+msgid "Processing the data"
+msgstr "正在重新处理 %(name)s"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:295
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:25
+msgid "Writing to the database"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/activity_page.py:323
+msgid "Gamestates in the database"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/activity_page.py:327
+msgid "Database size"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/activity_page.py:329 stellarisdashboard/dashboard_app/shell.py:20
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:77
+#: stellarisdashboard/dashboard_app/templates/game_index.html:7
+msgid "Games"
+msgstr "游戏"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:332
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:83
+#, fuzzy, python-format
+msgid "%(num)s with errors"
+msgid_plural "%(num)s with errors"
+msgstr[0] "%(num)s 个错误"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:334
+#, fuzzy, python-format
+msgid "%(num)s already imported"
+msgid_plural "%(num)s already imported"
+msgstr[0] "%(game_id)s 的所有存档均已导入。"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:336
+msgid "Saves imported since the start"
+msgstr ""
+
+#. the median time to import a save, a tile on the Activity page
+#: stellarisdashboard/dashboard_app/activity_page.py:343
+msgid "Typical import time"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/activity_page.py:345
+#, python-format
+msgid "last %(last)s · slowest %(slowest)s"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/activity_page.py:380
+msgid "Loading the game's text"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/activity_page.py:381
+msgid "Opening the databases"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/activity_page.py:384
+#, fuzzy, python-format
+msgid "failed after %(duration)s"
+msgstr "联邦"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:389
+#, fuzzy
+msgid "Version"
+msgstr "扩张"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:390
+msgid "Running since"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/activity_page.py:392
+#, fuzzy
+msgid "Import worker processes"
+msgstr "导入进程数"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:393
+#: stellarisdashboard/dashboard_app/settings.py:127
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:33
+msgid "Log level"
+msgstr "日志级别"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:394
+#, fuzzy
+msgid "Log file"
+msgstr "日志级别"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:394
+msgid "Off"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/activity_page.py:395
+#: stellarisdashboard/dashboard_app/templates/_settings_content.html:160
+msgid "Settings file"
+msgstr "设置文件"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:396
+#: stellarisdashboard/dashboard_app/templates/_settings_content.html:162
+msgid "Output folder"
+msgstr "输出文件夹"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:397
+#: stellarisdashboard/dashboard_app/settings.py:43
+msgid "Save files folder"
+msgstr "存档文件夹"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:398
+#: stellarisdashboard/dashboard_app/settings.py:51
+msgid "Stellaris install folder"
+msgstr "群星安装文件夹"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:399
+#: stellarisdashboard/dashboard_app/settings.py:47
+msgid "Stellaris user data folder"
+msgstr "群星用户数据文件夹"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:400
+msgid "Python"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/activity_page.py:408
+#, fuzzy
+msgid "Game ID"
+msgstr "游戏"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:410
+#, fuzzy
+msgid "Galaxy"
+msgstr "银河"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:411
+#, fuzzy
+msgid "Last written"
+msgstr "最后活跃"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:412
+#, fuzzy
+msgid "Database file"
+msgstr "游戏文件"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:414
+#: stellarisdashboard/dashboard_app/activity_page.py:425
+#, fuzzy
+msgid "Save folder"
+msgstr "存档文件夹"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:417
+#, fuzzy
+msgid "Saves in the folder"
+msgstr "存档文件夹"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:419
+#, fuzzy, python-format
+msgid "%(num)s not imported"
+msgid_plural "%(num)s not imported"
+msgstr[0] "%(num)s 个章节"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:425
+#, fuzzy
+msgid "Not found in the save files folder"
+msgstr "存档文件夹"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:427
+#, fuzzy
+msgid "Kept copies of failed saves"
+msgstr "保留失败存档的副本"
+
+#: stellarisdashboard/dashboard_app/activity_page.py:581
+#, python-format
+msgid "%(save)s of %(game)s: %(result)s"
+msgstr ""
 
 #. label of a small chart in the hover preview of an empire
 #: stellarisdashboard/dashboard_app/entity_preview.py:33
@@ -2849,58 +3169,58 @@ msgstr "延时摄影导出已加入队列（另有 %(num)s 个正在进行）。
 msgid "Timelapse export started in the background. Check your output folder when it finishes."
 msgstr "延时摄影导出已在后台开始。完成后请查看输出文件夹。"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:193
+#: stellarisdashboard/dashboard_app/graph_ledger.py:235
 msgid "Click to enlarge"
 msgstr "点击放大"
 
 #. entry of the country perspective dropdown that selects no country
-#: stellarisdashboard/dashboard_app/graph_ledger.py:228
+#: stellarisdashboard/dashboard_app/graph_ledger.py:270
 msgctxt "country perspective"
 msgid "None"
 msgstr "无"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:260
+#: stellarisdashboard/dashboard_app/graph_ledger.py:302
 #: stellarisdashboard/dashboard_app/templates/404_page.html:7
 msgid "Game not found"
 msgstr "未找到游戏"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:261
+#: stellarisdashboard/dashboard_app/graph_ledger.py:303
 #, python-format
 msgid "No game matches \"%(game)s\"."
 msgstr "没有与“%(game)s”匹配的游戏。"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:262
+#: stellarisdashboard/dashboard_app/graph_ledger.py:304
 msgid "Back to game selection"
 msgstr "返回游戏选择"
 
 #. legend label of the line showing the sum of all budget items
-#: stellarisdashboard/dashboard_app/graph_ledger.py:511
+#: stellarisdashboard/dashboard_app/graph_ledger.py:562
 msgid "Net result"
 msgstr "净收支"
 
 #. hover text of a point in a graph. Placeholders: the in-game date, the value and the name of the
 #. plotted item
-#: stellarisdashboard/dashboard_app/graph_ledger.py:536
+#: stellarisdashboard/dashboard_app/graph_ledger.py:596
 #, python-format
 msgid "%(date)s: %(value)s - %(label)s"
 msgstr "%(date)s：%(value)s - %(label)s"
 
 #. label of the dropdown that selects the country from whose perspective the graphs are shown
-#: stellarisdashboard/dashboard_app/graph_ledger.py:579
+#: stellarisdashboard/dashboard_app/graph_ledger.py:671
 msgid "Perspective"
 msgstr "视角"
 
 #. shown in the country perspective dropdown when no country is selected, the graphs then show the
 #. default view of the whole galaxy
-#: stellarisdashboard/dashboard_app/graph_ledger.py:588
+#: stellarisdashboard/dashboard_app/graph_ledger.py:680
 msgid "Galaxy default"
 msgstr "银河默认"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:598
+#: stellarisdashboard/dashboard_app/graph_ledger.py:690
 msgid "Normalize stacked plots"
 msgstr "归一化堆叠图"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:639
+#: stellarisdashboard/dashboard_app/graph_ledger.py:731
 msgid "Close"
 msgstr "关闭"
 
@@ -3472,8 +3792,9 @@ msgid "Multiplayer"
 msgstr "多人游戏"
 
 #: stellarisdashboard/dashboard_app/settings.py:21 stellarisdashboard/dashboard_app/shell.py:21
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:49
 #: stellarisdashboard/dashboard_app/templates/import_page.html:6
-#: stellarisdashboard/dashboard_app/templates/layout.html:90
+#: stellarisdashboard/dashboard_app/templates/layout.html:92
 msgid "Import Saves"
 msgstr "导入存档"
 
@@ -3509,10 +3830,6 @@ msgstr "语言、图表及其他显示选项。"
 msgid "Network and logging options of the dashboard app."
 msgstr "仪表盘应用的网络和日志选项。"
 
-#: stellarisdashboard/dashboard_app/settings.py:43
-msgid "Save files folder"
-msgstr "存档文件夹"
-
 #: stellarisdashboard/dashboard_app/settings.py:44
 msgid ""
 "Where the dashboard will look for new Stellaris save files. It should contain a folder for each "
@@ -3520,19 +3837,11 @@ msgid ""
 "default."
 msgstr "仪表盘查找新的 Stellaris 存档文件的位置。该位置应包含每局游戏各自的文件夹，且每个文件夹中应包含一个或多个 .sav 文件。留空则重置为默认值。"
 
-#: stellarisdashboard/dashboard_app/settings.py:47
-msgid "Stellaris user data folder"
-msgstr "群星用户数据文件夹"
-
 #: stellarisdashboard/dashboard_app/settings.py:48
 msgid ""
 "Where the dashboard will look for user data such as enabled mods. It should contain the "
 "dlc_load.json file. Leave blank to reset to default."
 msgstr "仪表盘查找用户数据（例如已启用的模组）的位置。该文件夹内应包含 dlc_load.json 文件。留空则恢复默认值。"
-
-#: stellarisdashboard/dashboard_app/settings.py:51
-msgid "Stellaris install folder"
-msgstr "群星安装文件夹"
 
 #: stellarisdashboard/dashboard_app/settings.py:52
 msgid "Where the dashboard will look for Stellaris game data. Leave blank to reset to default."
@@ -3707,10 +4016,6 @@ msgstr "端口"
 msgid "The port the dashboard listens on, as in http://localhost:28053/."
 msgstr "仪表盘监听的端口，如 http://localhost:28053/ 中所示。"
 
-#: stellarisdashboard/dashboard_app/settings.py:127
-msgid "Log level"
-msgstr "日志级别"
-
 #: stellarisdashboard/dashboard_app/settings.py:128
 msgid "How much detail is written to the console log. Use DEBUG when reporting a problem."
 msgstr "写入控制台日志的详细程度。报告问题时请使用 DEBUG。"
@@ -3831,59 +4136,64 @@ msgstr "事件记录"
 msgid "Codex"
 msgstr "图鉴"
 
-#: stellarisdashboard/dashboard_app/shell.py:20
-#: stellarisdashboard/dashboard_app/templates/game_index.html:7
-msgid "Games"
-msgstr "游戏"
+#. name of the page that shows what the dashboard did: imported saves, timings and log
+#: stellarisdashboard/dashboard_app/shell.py:23
+#: stellarisdashboard/dashboard_app/templates/_run_chip.html:4
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:7
+#: stellarisdashboard/dashboard_app/templates/layout.html:95
+#, fuzzy
+msgid "Activity"
+msgstr "在任"
 
-#: stellarisdashboard/dashboard_app/shell.py:22
-#: stellarisdashboard/dashboard_app/templates/layout.html:91
+#: stellarisdashboard/dashboard_app/shell.py:24
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:60
+#: stellarisdashboard/dashboard_app/templates/layout.html:96
 #: stellarisdashboard/dashboard_app/templates/settings_page.html:6
 msgid "Settings"
 msgstr "设置"
 
-#: stellarisdashboard/dashboard_app/shell.py:58
+#: stellarisdashboard/dashboard_app/shell.py:67
 msgctxt "graph tab"
 msgid "Markets"
 msgstr "市场"
 
-#: stellarisdashboard/dashboard_app/shell.py:59
+#: stellarisdashboard/dashboard_app/shell.py:68
 msgctxt "graph tab"
 msgid "Budget"
 msgstr "预算"
 
-#: stellarisdashboard/dashboard_app/shell.py:60
+#: stellarisdashboard/dashboard_app/shell.py:69
 msgctxt "graph tab"
 msgid "Economy"
 msgstr "经济"
 
-#: stellarisdashboard/dashboard_app/shell.py:61
+#: stellarisdashboard/dashboard_app/shell.py:70
 msgctxt "graph tab"
 msgid "Demographics"
 msgstr "人口统计"
 
 #. name of a tab with graphs about the pops (population units)
-#: stellarisdashboard/dashboard_app/shell.py:63
+#: stellarisdashboard/dashboard_app/shell.py:72
 msgctxt "graph tab"
 msgid "Pops"
 msgstr "人口"
 
-#: stellarisdashboard/dashboard_app/shell.py:64
+#: stellarisdashboard/dashboard_app/shell.py:73
 msgctxt "graph tab"
 msgid "Planets"
 msgstr "行星"
 
-#: stellarisdashboard/dashboard_app/shell.py:65
+#: stellarisdashboard/dashboard_app/shell.py:74
 msgctxt "graph tab"
 msgid "Science"
 msgstr "科学"
 
-#: stellarisdashboard/dashboard_app/shell.py:66
+#: stellarisdashboard/dashboard_app/shell.py:75
 msgctxt "graph tab"
 msgid "Military"
 msgstr "军事"
 
-#: stellarisdashboard/dashboard_app/shell.py:67
+#: stellarisdashboard/dashboard_app/shell.py:76
 msgctxt "graph tab"
 msgid "Victory"
 msgstr "胜利"
@@ -3896,6 +4206,210 @@ msgstr "没有与前缀“%(game_name)s”匹配的游戏。"
 #: stellarisdashboard/dashboard_app/templates/404_page.html:11
 msgid "Back to all games"
 msgstr "返回所有游戏"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:20
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:30
+#, fuzzy
+msgid "Imported saves"
+msgstr "导入存档"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:22
+#, fuzzy
+msgid "Legend"
+msgstr "性别"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:32
+#, fuzzy
+msgid "Time"
+msgstr "在任"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:33
+msgid "Save and game"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:33
+#, fuzzy
+msgid "Save"
+msgstr "存档"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:34
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:34
+msgid "Date"
+msgstr "日期"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:35
+#, fuzzy
+msgid "Result"
+msgstr "净收支"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:36
+#, fuzzy
+msgid "Duration"
+msgstr "联邦"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:61
+#, fuzzy
+msgid "Started by"
+msgstr "开始日期"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:62
+msgid "Size"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:64
+#: stellarisdashboard/dashboard_app/templates/import_failed_saves.html:32
+msgid "File"
+msgstr "文件"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:67
+msgid "Slowest data processors of this save"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:77
+#, fuzzy, python-format
+msgid "and %(num)s faster processor"
+msgid_plural "and %(num)s faster processors"
+msgstr[0] "%(num)s 个错误"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:79
+msgid "Skipped because a processor they depend on failed:"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:84
+#, python-format
+msgid "The %(shown)s most recent of %(total)s imports."
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:86
+msgid "Saves imported while the dashboard runs are listed here, with how long each step took."
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:92
+#, fuzzy
+msgid "Slowest import steps"
+msgstr "导入存档"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:97
+#, python-format
+msgid "average %(mean)s, at most %(worst)s, %(num)s saves"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:104
+#, python-format
+msgid "Average time of each data processor over %(num)s imported save."
+msgid_plural "Average time of each data processor over %(num)s imported saves."
+msgstr[0] ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:106
+msgid "Shows which data processors take the most time, once a save was imported."
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:13
+#, python-format
+msgid "Running for %(duration)s"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:14
+#, python-format
+msgid "%(num)s more save is being imported"
+msgid_plural "%(num)s more saves are being imported"
+msgstr[0] ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:15
+#, fuzzy, python-format
+msgid "%(num)s save waiting"
+msgid_plural "%(num)s saves waiting"
+msgstr[0] "%(num)s 项设置"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:27
+msgid ""
+"A copy of the save was kept. Once the problem is fixed, it can be imported again on the <a "
+"class=\"textlink\" href=\"/import/#failed-saves\">Import Saves</a> page."
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:30
+#, fuzzy
+msgid "Up to date"
+msgstr "跳转到年代"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:32
+#, python-format
+msgid "Last save imported %(ago)s: %(date)s in %(duration)s"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:33
+#, python-format
+msgid "Last save imported %(ago)s: %(game)s, %(date)s in %(duration)s"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:38
+msgid "Waiting for new saves"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:39
+msgid "No save of this game was imported since the dashboard started."
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:39
+msgid "No save was imported since the dashboard started."
+msgstr ""
+
+#. progress of the import: %(done)s saves processed out of %(num)s in total; the plural form follows
+#. the total
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:46
+#: stellarisdashboard/dashboard_app/templates/import_status.html:22
+#, python-format
+msgid "%(done)s / %(num)s save"
+msgid_plural "%(done)s / %(num)s saves"
+msgstr[0] "%(done)s / %(num)s 个存档"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:47
+#: stellarisdashboard/dashboard_app/templates/import_status.html:23
+#, python-format
+msgid "current date %(date)s"
+msgstr "当前日期 %(date)s"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:48
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:68
+#: stellarisdashboard/dashboard_app/templates/import_status.html:24
+#, python-format
+msgid "%(num)s error"
+msgid_plural "%(num)s errors"
+msgstr[0] "%(num)s 个错误"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:57
+msgid "This dashboard does not watch for new saves."
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:59
+#, fuzzy
+msgid "Save files folder not found"
+msgstr "存档文件夹"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:62
+msgid "The save watcher stopped."
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:64
+#, python-format
+msgid "Watching %(path)s"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:65
+#, fuzzy, python-format
+msgid "checked %(ago)s"
+msgstr "隐藏%(category)s"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:68
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:71
+msgid "Show them in the log"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:71
+#, fuzzy, python-format
+msgid "%(num)s warning"
+msgid_plural "%(num)s warnings"
+msgstr[0] "%(num)s 项设置"
 
 #. marks the event ledger page of the empire controlled by the player
 #: stellarisdashboard/dashboard_app/templates/_entity_preview.html:4
@@ -4049,14 +4563,6 @@ msgstr "保存设置"
 msgid "Files"
 msgstr "文件"
 
-#: stellarisdashboard/dashboard_app/templates/_settings_content.html:160
-msgid "Settings file"
-msgstr "设置文件"
-
-#: stellarisdashboard/dashboard_app/templates/_settings_content.html:162
-msgid "Output folder"
-msgstr "输出文件夹"
-
 #: stellarisdashboard/dashboard_app/templates/_settings_content.html:165
 #, python-format
 msgid ""
@@ -4080,6 +4586,115 @@ msgstr "这会将此页面上的所有设置恢复为默认值并立即保存。
 #: stellarisdashboard/dashboard_app/templates/_settings_content.html:172
 msgid "Reset all settings"
 msgstr "重置所有设置"
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:9
+msgid "How the saves of this game were imported since the dashboard started, and what was logged."
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:10
+#, fuzzy
+msgid "What the dashboard did since it started: imported saves, timings and the log."
+msgstr "仪表盘查找存档和游戏文件的位置。"
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:15
+#, fuzzy
+msgid "Scope"
+msgstr "图鉴"
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:16
+#, fuzzy
+msgctxt "activity scope"
+msgid "This game"
+msgstr "搜索此游戏"
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:17
+msgctxt "activity scope"
+msgid "Whole dashboard"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:31
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:52
+msgid "Log"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:34
+#, fuzzy
+msgctxt "log filter"
+msgid "All"
+msgstr "合金"
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:35
+msgctxt "log filter"
+msgid "Warnings & errors"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:37
+msgid "Routine steps: each data processor of each import, database setup"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:38
+#, fuzzy
+msgid "Details"
+msgstr "详细"
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:41
+msgid "Messages that are not about one game, e.g. from the startup"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:42
+#, fuzzy
+msgid "General messages"
+msgstr "将军"
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:45
+#, fuzzy
+msgid "Filter the log…"
+msgstr "已筛选"
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:45
+#, fuzzy
+msgid "Filter the log"
+msgstr "已筛选"
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:47
+msgid "Copy the shown lines"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:48
+msgid "Download as a text file"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:54
+msgid "No log messages match."
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:57
+#, python-format
+msgid ""
+"Kept in memory since the start, up to the most recent %(num)s messages; the page shows at most "
+"%(max)s. New messages appear as they are logged."
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:58
+#, fuzzy
+msgid "Jump to the newest"
+msgstr "跳转到年代"
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:64
+#, fuzzy
+msgid "This game"
+msgstr "搜索此游戏"
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:64
+#, fuzzy
+msgid "Dashboard"
+msgstr "仪表盘语言"
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:83
+#, fuzzy, python-format
+msgid "%(num)s save imported"
+msgid_plural "%(num)s saves imported"
+msgstr[0] "%(num)s 个步骤"
 
 #: stellarisdashboard/dashboard_app/templates/codex_page.html:8
 msgid "A browsable index of this game's entities. Select one to open its event ledger."
@@ -4128,10 +4743,6 @@ msgstr "正在加载银河系…"
 #, python-format
 msgid "Galaxy Map at <strong id=\"galaxy-date-label\">%(date)s</strong>"
 msgstr "<strong id=\"galaxy-date-label\">%(date)s</strong> 的银河地图"
-
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:34
-msgid "Date"
-msgstr "日期"
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:37
 msgid "Click the map to select a system"
@@ -4283,10 +4894,6 @@ msgstr[0] "重新处理全部 %(num)s 个失败存档"
 msgid "Reprocess %(num)s save of this game"
 msgid_plural "Reprocess %(num)s saves of this game"
 msgstr[0] "重新处理本游戏的 %(num)s 个存档"
-
-#: stellarisdashboard/dashboard_app/templates/import_failed_saves.html:32
-msgid "File"
-msgstr "文件"
 
 #: stellarisdashboard/dashboard_app/templates/import_failed_saves.html:32
 msgid "In-game date"
@@ -4443,25 +5050,6 @@ msgstr "重新处理失败：%(name)s"
 msgid "Import failed: %(name)s"
 msgstr "导入失败：%(name)s"
 
-#. progress of the import: %(done)s saves processed out of %(num)s in total; the plural form follows
-#. the total
-#: stellarisdashboard/dashboard_app/templates/import_status.html:22
-#, python-format
-msgid "%(done)s / %(num)s save"
-msgid_plural "%(done)s / %(num)s saves"
-msgstr[0] "%(done)s / %(num)s 个存档"
-
-#: stellarisdashboard/dashboard_app/templates/import_status.html:23
-#, python-format
-msgid "current date %(date)s"
-msgstr "当前日期 %(date)s"
-
-#: stellarisdashboard/dashboard_app/templates/import_status.html:24
-#, python-format
-msgid "%(num)s error"
-msgid_plural "%(num)s errors"
-msgstr[0] "%(num)s 个错误"
-
 #: stellarisdashboard/dashboard_app/templates/import_status.html:28
 msgid "New saves of this game written during the import are imported after the others."
 msgstr "导入期间写入的本游戏新存档将在其他存档之后导入。"
@@ -4501,91 +5089,87 @@ msgstr "取消"
 msgid "Timeline Graphs"
 msgstr "时间线图表"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:27
+#: stellarisdashboard/dashboard_app/templates/layout.html:29
 msgid "Navigation"
 msgstr "导航"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:29
+#: stellarisdashboard/dashboard_app/templates/layout.html:31
 msgid "All games"
 msgstr "所有游戏"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:33
+#: stellarisdashboard/dashboard_app/templates/layout.html:35
 msgid "Collapse sidebar"
 msgstr "收起侧边栏"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:41
+#: stellarisdashboard/dashboard_app/templates/layout.html:43
 msgid "Switch game"
 msgstr "切换游戏"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:56
+#: stellarisdashboard/dashboard_app/templates/layout.html:58
 msgid "All games & details"
 msgstr "所有游戏及详情"
 
 #. link in the sidebar to the event ledger of the whole galaxy
-#: stellarisdashboard/dashboard_app/templates/layout.html:79
+#: stellarisdashboard/dashboard_app/templates/layout.html:81
 msgctxt "ledger scope"
 msgid "Galaxy"
 msgstr "银河"
 
 #. link in the sidebar to the event ledger of the player's empire
-#: stellarisdashboard/dashboard_app/templates/layout.html:81
+#: stellarisdashboard/dashboard_app/templates/layout.html:83
 msgctxt "ledger scope"
 msgid "Your empire"
 msgstr "你的帝国"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:89
+#: stellarisdashboard/dashboard_app/templates/layout.html:91
 msgid "All Games"
 msgstr "所有游戏"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:92
+#: stellarisdashboard/dashboard_app/templates/layout.html:97
 msgid "Stellaris Wiki"
 msgstr "群星维基"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:100
+#: stellarisdashboard/dashboard_app/templates/layout.html:105
 msgid "Open navigation"
 msgstr "打开导航"
 
 #. last part of the breadcrumb on an event ledger page that shows only the events of one empire,
 #. leader, war, ...
-#: stellarisdashboard/dashboard_app/templates/layout.html:108
+#: stellarisdashboard/dashboard_app/templates/layout.html:113
 msgctxt "breadcrumb"
 msgid "Filtered"
 msgstr "已筛选"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:115
+#: stellarisdashboard/dashboard_app/templates/layout.html:120
 msgid "Search"
 msgstr "搜索"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:115
 #: stellarisdashboard/dashboard_app/templates/layout.html:120
+#: stellarisdashboard/dashboard_app/templates/layout.html:125
 msgid "Search this game"
 msgstr "搜索此游戏"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:118
+#: stellarisdashboard/dashboard_app/templates/layout.html:123
 msgid "Find an empire, leader, war, system…"
 msgstr "查找帝国、领袖、战争、星系…"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:122
+#: stellarisdashboard/dashboard_app/templates/layout.html:127
 msgid "Press / to search"
 msgstr "按 / 搜索"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:123
+#: stellarisdashboard/dashboard_app/templates/layout.html:128
 msgid "Close search"
 msgstr "关闭搜索"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:125
+#: stellarisdashboard/dashboard_app/templates/layout.html:130
 msgid "Search results"
 msgstr "搜索结果"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:129
-msgid "Date of the latest save"
-msgstr "最新存档的日期"
-
-#: stellarisdashboard/dashboard_app/templates/layout.html:134
+#: stellarisdashboard/dashboard_app/templates/layout.html:140
 msgid "Graph categories"
 msgstr "图表类别"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:145
+#: stellarisdashboard/dashboard_app/templates/layout.html:151
 #, python-format
 msgid ""
 "You may be using an old version of the stellaris dashboard program. You are using version "
@@ -4596,7 +5180,7 @@ msgstr ""
 "href=\"https://github.com/eliasdoehne/stellaris-dashboard\" class=\"textlink\">在 Github "
 "上</a>获取当前版本。"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:147
+#: stellarisdashboard/dashboard_app/templates/layout.html:153
 msgid "This update notice can be disabled in the <a href=\"/settings/\" class=\"textlink\">Settings</a>."
 msgstr "此更新提示可在<a href=\"/settings/\" class=\"textlink\">设置</a>中关闭。"
 
@@ -4708,575 +5292,575 @@ msgstr "选择“保存设置”后，更改将保存到设置文件中。"
 msgid "Year"
 msgstr "年份"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:631
+#: stellarisdashboard/dashboard_app/visualization_data.py:560
 msgid "Physics"
 msgstr "物理学"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:632
+#: stellarisdashboard/dashboard_app/visualization_data.py:561
 msgid "Society"
 msgstr "社会学"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:633
+#: stellarisdashboard/dashboard_app/visualization_data.py:562
 msgid "Engineering"
 msgstr "工程学"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:654
+#: stellarisdashboard/dashboard_app/visualization_data.py:583
 msgid "Frigates"
 msgstr "巡防舰"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:655
+#: stellarisdashboard/dashboard_app/visualization_data.py:584
 msgid "Corvettes"
 msgstr "护卫舰"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:656
+#: stellarisdashboard/dashboard_app/visualization_data.py:585
 msgid "Destroyers"
 msgstr "驱逐舰"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:657
+#: stellarisdashboard/dashboard_app/visualization_data.py:586
 msgid "Cruisers"
 msgstr "巡洋舰"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:658
+#: stellarisdashboard/dashboard_app/visualization_data.py:587
 msgid "Battleships"
 msgstr "战列舰"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:659
+#: stellarisdashboard/dashboard_app/visualization_data.py:588
 msgid "Titans"
 msgstr "泰坦"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:660
+#: stellarisdashboard/dashboard_app/visualization_data.py:589
 msgid "Colossi"
 msgstr "巨像"
 
 #. legend label of the market price graph, price without market fee
-#: stellarisdashboard/dashboard_app/visualization_data.py:697
+#: stellarisdashboard/dashboard_app/visualization_data.py:626
 #, python-format
 msgid "%(resource)s base price"
 msgstr "%(resource)s基础价格"
 
 #. legend label of the market price graph, price to buy the resource (includes the market fee)
-#: stellarisdashboard/dashboard_app/visualization_data.py:700
+#: stellarisdashboard/dashboard_app/visualization_data.py:629
 #, python-format
 msgid "%(resource)s buy price"
 msgstr "%(resource)s买入价格"
 
 #. legend label of the market price graph, price to sell the resource (after the market fee)
-#: stellarisdashboard/dashboard_app/visualization_data.py:703
+#: stellarisdashboard/dashboard_app/visualization_data.py:632
 #, python-format
 msgid "%(resource)s sell price"
 msgstr "%(resource)s卖出价格"
 
 #. legend label of the market price graph, marks the period in which the player could trade on the
 #. galactic market
-#: stellarisdashboard/dashboard_app/visualization_data.py:706
+#: stellarisdashboard/dashboard_app/visualization_data.py:635
 msgid "Traded on galactic market"
 msgstr "在银河市场交易"
 
 #. legend label of the market price graph, marks the period in which the player could only trade on
 #. their internal market
-#: stellarisdashboard/dashboard_app/visualization_data.py:709
+#: stellarisdashboard/dashboard_app/visualization_data.py:638
 msgid "Traded on internal market"
 msgstr "在内部市场交易"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1204
+#: stellarisdashboard/dashboard_app/visualization_data.py:1133
 msgid "Owned Planets"
 msgstr "拥有的行星"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1210
+#: stellarisdashboard/dashboard_app/visualization_data.py:1139
 msgid "Controlled Systems"
 msgstr "控制的星系"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1216
+#: stellarisdashboard/dashboard_app/visualization_data.py:1145
 msgid "Net Mineral Income"
 msgstr "矿物净收入"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1222
+#: stellarisdashboard/dashboard_app/visualization_data.py:1151
 msgid "Net Energy Income"
 msgstr "能量币净收入"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1228
+#: stellarisdashboard/dashboard_app/visualization_data.py:1157
 msgid "Net Alloys Income"
 msgstr "合金净收入"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1234
+#: stellarisdashboard/dashboard_app/visualization_data.py:1163
 msgid "Net Trade Income"
 msgstr "贸易净收入"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1240
+#: stellarisdashboard/dashboard_app/visualization_data.py:1169
 msgid "Net Consumer Goods Income"
 msgstr "消费品净收入"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1246
+#: stellarisdashboard/dashboard_app/visualization_data.py:1175
 msgid "Net Food Income"
 msgstr "食物净收入"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1252
+#: stellarisdashboard/dashboard_app/visualization_data.py:1181
 msgid "Net Biomass Income"
 msgstr "生物质净收入"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1258
+#: stellarisdashboard/dashboard_app/visualization_data.py:1187
 msgid "Empire Size"
 msgstr "帝国规模"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1264
+#: stellarisdashboard/dashboard_app/visualization_data.py:1193
 msgid "Researched Technologies"
 msgstr "已研究的科技"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1270
+#: stellarisdashboard/dashboard_app/visualization_data.py:1199
 msgid "Research Output"
 msgstr "研究产出"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1276
+#: stellarisdashboard/dashboard_app/visualization_data.py:1205
 msgid "Total Research Output"
 msgstr "总研究产出"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1282
+#: stellarisdashboard/dashboard_app/visualization_data.py:1211
 msgid "Military Strength"
 msgstr "军事实力"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1288
+#: stellarisdashboard/dashboard_app/visualization_data.py:1217
 msgid "Fleet Size"
 msgstr "舰队规模"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1294
+#: stellarisdashboard/dashboard_app/visualization_data.py:1223
 msgid "Fleet Composition"
 msgstr "舰队构成"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1300
+#: stellarisdashboard/dashboard_app/visualization_data.py:1229
 msgid "Species Demographics"
 msgstr "物种人口统计"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1306
+#: stellarisdashboard/dashboard_app/visualization_data.py:1235
 msgid "Happiness by Species"
 msgstr "各物种幸福度"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1312
+#: stellarisdashboard/dashboard_app/visualization_data.py:1241
 msgid "Power by Species"
 msgstr "各物种势力"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1318
+#: stellarisdashboard/dashboard_app/visualization_data.py:1247
 msgid "Crime by Species"
 msgstr "各物种犯罪率"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1324
+#: stellarisdashboard/dashboard_app/visualization_data.py:1253
 msgid "Faction Demographics"
 msgstr "派系人口统计"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1330
+#: stellarisdashboard/dashboard_app/visualization_data.py:1259
 msgid "Faction Support"
 msgstr "派系支持度"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1336
+#: stellarisdashboard/dashboard_app/visualization_data.py:1265
 msgid "Faction Approval"
 msgstr "派系认可度"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1342
+#: stellarisdashboard/dashboard_app/visualization_data.py:1271
 msgid "Crime by Faction"
 msgstr "各派系犯罪率"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1348
+#: stellarisdashboard/dashboard_app/visualization_data.py:1277
 msgid "Power by Faction"
 msgstr "各派系势力"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1354
+#: stellarisdashboard/dashboard_app/visualization_data.py:1283
 msgid "Happiness by Faction"
 msgstr "各派系幸福度"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1360
+#: stellarisdashboard/dashboard_app/visualization_data.py:1289
 msgid "Population by Planet"
 msgstr "各行星人口"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1366
+#: stellarisdashboard/dashboard_app/visualization_data.py:1295
 msgid "Free Amenities by Planet"
 msgstr "各行星空闲福利"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1372
+#: stellarisdashboard/dashboard_app/visualization_data.py:1301
 msgid "Stability by Planet"
 msgstr "各行星稳定度"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1378
+#: stellarisdashboard/dashboard_app/visualization_data.py:1307
 msgid "Free Housing by Planet"
 msgstr "各行星空闲住房"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1384
+#: stellarisdashboard/dashboard_app/visualization_data.py:1313
 msgid "Crime by Planet"
 msgstr "各行星犯罪率"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1390
+#: stellarisdashboard/dashboard_app/visualization_data.py:1319
 msgid "Power by Planet"
 msgstr "各行星势力"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1396
+#: stellarisdashboard/dashboard_app/visualization_data.py:1325
 msgid "Happiness by Planet"
 msgstr "各行星幸福度"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1402
+#: stellarisdashboard/dashboard_app/visualization_data.py:1331
 msgid "Ethos Demographics"
 msgstr "思潮人口统计"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1409
+#: stellarisdashboard/dashboard_app/visualization_data.py:1338
 msgid "Crime by Ethos"
 msgstr "各思潮犯罪率"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1416
+#: stellarisdashboard/dashboard_app/visualization_data.py:1345
 msgid "Power by Ethos"
 msgstr "各思潮势力"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1422
+#: stellarisdashboard/dashboard_app/visualization_data.py:1351
 msgid "Happiness by Ethos"
 msgstr "各思潮幸福度"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1428
+#: stellarisdashboard/dashboard_app/visualization_data.py:1357
 msgid "Stratum Demographics"
 msgstr "阶层人口统计"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1434
+#: stellarisdashboard/dashboard_app/visualization_data.py:1363
 msgid "Crime by Stratum"
 msgstr "各阶层犯罪率"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1440
+#: stellarisdashboard/dashboard_app/visualization_data.py:1369
 msgid "Power by Stratum"
 msgstr "各阶层势力"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1446
+#: stellarisdashboard/dashboard_app/visualization_data.py:1375
 msgid "Happiness by Stratum"
 msgstr "各阶层幸福度"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1453
+#: stellarisdashboard/dashboard_app/visualization_data.py:1382
 msgid "Job Demographics"
 msgstr "工作人口统计"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1459
+#: stellarisdashboard/dashboard_app/visualization_data.py:1388
 msgid "Crime by Job"
 msgstr "各工作犯罪率"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1465
+#: stellarisdashboard/dashboard_app/visualization_data.py:1394
 msgid "Power by Job"
 msgstr "各工作势力"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1471
+#: stellarisdashboard/dashboard_app/visualization_data.py:1400
 msgid "Happiness by Job"
 msgstr "各工作幸福度"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1478
+#: stellarisdashboard/dashboard_app/visualization_data.py:1407
 msgid "Energy Budget"
 msgstr "能量币预算"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1484
+#: stellarisdashboard/dashboard_app/visualization_data.py:1413
 msgid "Mineral Budget"
 msgstr "矿物预算"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1490
+#: stellarisdashboard/dashboard_app/visualization_data.py:1419
 msgid "Consumer Goods Budget"
 msgstr "消费品预算"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1496
+#: stellarisdashboard/dashboard_app/visualization_data.py:1425
 msgid "Trade Budget"
 msgstr "贸易预算"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1502
+#: stellarisdashboard/dashboard_app/visualization_data.py:1431
 msgid "Alloys Budget"
 msgstr "合金预算"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1509
+#: stellarisdashboard/dashboard_app/visualization_data.py:1438
 msgid "Food"
 msgstr "食物"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1516
+#: stellarisdashboard/dashboard_app/visualization_data.py:1445
 msgid "Volatile Motes"
 msgstr "挥发性微粒"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1523
+#: stellarisdashboard/dashboard_app/visualization_data.py:1452
 msgid "Exotic Gases"
 msgstr "奇异气体"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1530
+#: stellarisdashboard/dashboard_app/visualization_data.py:1459
 msgid "Rare Crystals"
 msgstr "稀有水晶"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1537
+#: stellarisdashboard/dashboard_app/visualization_data.py:1466
 msgid "Living Metal"
 msgstr "活体金属"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1544
+#: stellarisdashboard/dashboard_app/visualization_data.py:1473
 msgid "Zro"
 msgstr "佐罗"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1551
+#: stellarisdashboard/dashboard_app/visualization_data.py:1480
 msgid "Dark Matter"
 msgstr "暗物质"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1558
+#: stellarisdashboard/dashboard_app/visualization_data.py:1487
 msgid "Nanites"
 msgstr "纳米机器人"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1564
+#: stellarisdashboard/dashboard_app/visualization_data.py:1493
 msgid "Minor Artifacts Budget"
 msgstr "次要文物预算"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1570
+#: stellarisdashboard/dashboard_app/visualization_data.py:1499
 msgid "Astral Threads Budget"
 msgstr "星界丝线预算"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1576
+#: stellarisdashboard/dashboard_app/visualization_data.py:1505
 msgid "Biomass Budget"
 msgstr "生物质预算"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1583
+#: stellarisdashboard/dashboard_app/visualization_data.py:1512
 msgid "Influence"
 msgstr "影响力"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1590
+#: stellarisdashboard/dashboard_app/visualization_data.py:1519
 msgid "Unity"
 msgstr "凝聚力"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1596
+#: stellarisdashboard/dashboard_app/visualization_data.py:1525
 msgid "Victory Rank"
 msgstr "胜利排名"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1603
+#: stellarisdashboard/dashboard_app/visualization_data.py:1532
 msgid "Victory Score"
 msgstr "胜利分数"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1609
+#: stellarisdashboard/dashboard_app/visualization_data.py:1538
 msgid "Victory Economic Score"
 msgstr "胜利经济分数"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1617
+#: stellarisdashboard/dashboard_app/visualization_data.py:1546
 msgid "Total Mineral Income"
 msgstr "矿物总收入"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1625
+#: stellarisdashboard/dashboard_app/visualization_data.py:1554
 msgid "Total Energy Income"
 msgstr "能量币总收入"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1633
+#: stellarisdashboard/dashboard_app/visualization_data.py:1562
 msgid "Total Alloys Income"
 msgstr "合金总收入"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1641
+#: stellarisdashboard/dashboard_app/visualization_data.py:1570
 msgid "Total Consumer Goods Income"
 msgstr "消费品总收入"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1649
+#: stellarisdashboard/dashboard_app/visualization_data.py:1578
 msgid "Total Food Income"
 msgstr "食物总收入"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1658
+#: stellarisdashboard/dashboard_app/visualization_data.py:1587
 msgid "Total Mineral Expenses"
 msgstr "矿物总支出"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1666
+#: stellarisdashboard/dashboard_app/visualization_data.py:1595
 msgid "Total Energy Expenses"
 msgstr "能量币总支出"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1674
+#: stellarisdashboard/dashboard_app/visualization_data.py:1603
 msgid "Total Alloys Expenses"
 msgstr "合金总支出"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1682
+#: stellarisdashboard/dashboard_app/visualization_data.py:1611
 msgid "Total Consumer Goods Expenses"
 msgstr "消费品总支出"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1690
+#: stellarisdashboard/dashboard_app/visualization_data.py:1619
 msgid "Total Food Expenses"
 msgstr "食物总支出"
 
 #. title of the price graph of a resource on the market, e.g. "Energy Credits market price"
-#: stellarisdashboard/dashboard_app/visualization_data.py:1798
+#: stellarisdashboard/dashboard_app/visualization_data.py:1727
 #, python-format
 msgid "%(resource)s market price"
 msgstr "%(resource)s市场价格"
 
 #. separates the items of a list of names, e.g. "A, B, C"
-#: stellarisdashboard/dashboard_app/history_ledger.py:21 stellarisdashboard/datamodel.py:31
+#: stellarisdashboard/dashboard_app/history_ledger.py:21 stellarisdashboard/datamodel.py:32
 msgctxt "list separator"
 msgid ", "
 msgstr "、"
 
 #. the last item of a list of names, e.g. "A, B and C".
 #. %(others)s is the comma-separated list of all other items ("A, B").
-#: stellarisdashboard/datamodel.py:41
+#: stellarisdashboard/datamodel.py:42
 #, python-format
 msgid "%(others)s and %(last)s"
 msgstr "%(others)s和%(last)s"
 
-#: stellarisdashboard/datamodel.py:239
+#: stellarisdashboard/datamodel.py:278
 msgctxt "war outcome"
 msgid "In Progress"
 msgstr "进行中"
 
-#: stellarisdashboard/datamodel.py:240
+#: stellarisdashboard/datamodel.py:279
 msgctxt "war outcome"
 msgid "Truce"
 msgstr "休战"
 
-#: stellarisdashboard/datamodel.py:241
+#: stellarisdashboard/datamodel.py:280
 msgctxt "war outcome"
 msgid "Resolution Unknown"
 msgstr "结果未知"
 
-#: stellarisdashboard/datamodel.py:242
+#: stellarisdashboard/datamodel.py:281
 msgctxt "war outcome"
 msgid "Attacker Victory"
 msgstr "进攻方胜利"
 
-#: stellarisdashboard/datamodel.py:243
+#: stellarisdashboard/datamodel.py:282
 msgctxt "war outcome"
 msgid "Defender Victory"
 msgstr "防守方胜利"
 
 #. a bypass (wormhole, gateway, ...) that is not working; %(bypass)s is its name
-#: stellarisdashboard/datamodel.py:838
+#: stellarisdashboard/datamodel.py:877
 #, python-format
 msgid "%(bypass)s (inactive)"
 msgstr "%(bypass)s（未激活）"
 
 #. the type of a regular country, as opposed to e.g. "Fallen Empire" or "Primitive"
-#: stellarisdashboard/datamodel.py:969
+#: stellarisdashboard/datamodel.py:1008
 msgctxt "country type"
 msgid "Empire"
 msgstr "帝国"
 
 #. %(old)s and %(new)s are government types
-#: stellarisdashboard/datamodel.py:1126
+#: stellarisdashboard/datamodel.py:1165
 #, python-format
 msgid "Type changed from \"%(old)s\" to \"%(new)s\"."
 msgstr "类型由“%(old)s”变为“%(new)s”。"
 
 #. %(old)s and %(new)s are authorities, e.g. "Democratic"
-#: stellarisdashboard/datamodel.py:1136
+#: stellarisdashboard/datamodel.py:1175
 #, python-format
 msgid "Authority changed from %(old)s to %(new)s."
 msgstr "政体由%(old)s变为%(new)s。"
 
 #. %(civics)s is a comma-separated list of civics
-#: stellarisdashboard/datamodel.py:1150
+#: stellarisdashboard/datamodel.py:1189
 #, python-format
 msgid "Removed civics %(civics)s."
 msgstr "移除了国民性：%(civics)s。"
 
 #. %(civics)s is a comma-separated list of civics
-#: stellarisdashboard/datamodel.py:1154
+#: stellarisdashboard/datamodel.py:1193
 #, python-format
 msgid "Adopted civics %(civics)s."
 msgstr "采纳了国民性：%(civics)s。"
 
 #. %(ethics)s is a comma-separated list of ethics
-#: stellarisdashboard/datamodel.py:1158
+#: stellarisdashboard/datamodel.py:1197
 #, python-format
 msgid "Abandoned ethics %(ethics)s."
 msgstr "放弃了思潮：%(ethics)s。"
 
 #. %(ethics)s is a comma-separated list of ethics
-#: stellarisdashboard/datamodel.py:1162
+#: stellarisdashboard/datamodel.py:1201
 #, python-format
 msgid "Embraced ethics %(ethics)s."
 msgstr "接纳了思潮：%(ethics)s。"
 
 #. name of a war that several wars share, followed by the main
 #. empires of both sides, e.g. "War in Heaven (Empire A vs Empire B)".
-#: stellarisdashboard/datamodel.py:1623
+#: stellarisdashboard/datamodel.py:1662
 #, python-format
 msgid "%(name)s (%(attackers)s vs %(defenders)s)"
 msgstr "%(name)s（%(attackers)s 对 %(defenders)s）"
 
 #. name of a war without a name in the game: the empires on both sides,
 #. e.g. "Empire A, Empire B vs Empire C". %(attackers)s and %(defenders)s are lists of empires.
-#: stellarisdashboard/datamodel.py:1631
+#: stellarisdashboard/datamodel.py:1670
 #, python-format
 msgid "%(attackers)s vs %(defenders)s"
 msgstr "%(attackers)s 对 %(defenders)s"
 
 #: stellarisdashboard/dashboard_app/history_ledger.py:930
-#: stellarisdashboard/dashboard_app/history_ledger.py:934 stellarisdashboard/datamodel.py:1701
+#: stellarisdashboard/dashboard_app/history_ledger.py:934 stellarisdashboard/datamodel.py:1740
 msgid "Unknown"
 msgstr "未知"
 
 #. a dig site and the chapter of its excavation, e.g. "Under the Ice (chapter 3)"
-#: stellarisdashboard/datamodel.py:2135
+#: stellarisdashboard/datamodel.py:2174
 #, python-format
 msgid "%(name)s (chapter %(chapter)s)"
 msgstr "%(name)s（第 %(chapter)s 章）"
 
 #. an astral rift and the name of the event of its exploration, e.g. "The Corridors: Rift Anomaly"
-#: stellarisdashboard/datamodel.py:2164
+#: stellarisdashboard/datamodel.py:2203
 #, python-format
 msgid "%(name)s: %(title)s"
 msgstr "%(name)s：%(title)s"
 
-#: stellarisdashboard/datamodel.py:2196
+#: stellarisdashboard/datamodel.py:2235
 msgid "contact detected"
 msgstr "检测到接触"
 
-#: stellarisdashboard/datamodel.py:2197
+#: stellarisdashboard/datamodel.py:2236
 msgid "investigation progressed"
 msgstr "调查取得进展"
 
-#: stellarisdashboard/datamodel.py:2198
+#: stellarisdashboard/datamodel.py:2237
 msgid "complications arose"
 msgstr "出现了复杂情况"
 
-#: stellarisdashboard/datamodel.py:2199
+#: stellarisdashboard/datamodel.py:2238
 msgid "communications established"
 msgstr "通讯已建立"
 
-#: stellarisdashboard/datamodel.py:2200
+#: stellarisdashboard/datamodel.py:2239
 msgid "communications failed"
 msgstr "通讯失败"
 
-#: stellarisdashboard/datamodel.py:2203
+#: stellarisdashboard/datamodel.py:2242
 msgid "hostile"
 msgstr "敌对"
 
-#: stellarisdashboard/datamodel.py:2204
+#: stellarisdashboard/datamodel.py:2243
 msgid "proactive"
 msgstr "积极"
 
-#: stellarisdashboard/datamodel.py:2205
+#: stellarisdashboard/datamodel.py:2244
 msgid "cautious"
 msgstr "谨慎"
 
 #. a stage of a first contact and the approach taken, e.g. "communications established (cautious)"
-#: stellarisdashboard/datamodel.py:2219
+#: stellarisdashboard/datamodel.py:2258
 #, python-format
 msgid "%(stage)s (%(approach)s)"
 msgstr "%(stage)s（%(approach)s）"
 
 #. a country that is subject of another one, as in "The X became a subject of the Y."
-#: stellarisdashboard/datamodel.py:2237
+#: stellarisdashboard/datamodel.py:2276
 msgid "subject"
 msgstr "附庸"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "..."-rank Defender of the Galaxy."
-#: stellarisdashboard/datamodel.py:2268
+#: stellarisdashboard/datamodel.py:2307
 #, python-format
 msgid "\"%(name)s\"-rank Defender of the Galaxy"
 msgstr "“%(name)s”级银河守护者"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "Risk"-level threat to the galaxy."
-#: stellarisdashboard/datamodel.py:2270
+#: stellarisdashboard/datamodel.py:2309
 #, python-format
 msgid "\"%(name)s\"-level threat to the galaxy"
 msgstr "“%(name)s”级银河威胁"
 
 #. %(name)s is the name of a federation
-#: stellarisdashboard/datamodel.py:2396
+#: stellarisdashboard/datamodel.py:2435
 #, python-format
 msgid "\"%(name)s\" federation"
 msgstr "“%(name)s”联邦"
 
-#: stellarisdashboard/datamodel.py:2584
+#: stellarisdashboard/datamodel.py:2623
 msgid "Unknown Event"
 msgstr "未知事件"
 

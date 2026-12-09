@@ -8,7 +8,7 @@ import zipfile
 
 import pytest
 
-from stellarisdashboard import bulk_import, cli, config, datamodel, import_worker
+from stellarisdashboard import activity, bulk_import, cli, config, datamodel, import_worker
 from stellarisdashboard.dashboard_app import visualization_data
 from stellarisdashboard.parsing import save_copies, save_parser, timeline
 
@@ -501,7 +501,12 @@ def _wait_for(condition, timeout=10):
 @pytest.fixture
 def after_import_calls(monkeypatch):
     calls = []
-    monkeypatch.setattr(import_worker, "after_import", lambda result: calls.append(result.save_file.name))
+
+    def after_import(result, source):
+        # a wrong source shows up in the list the tests compare (f_parse_saves' default)
+        calls.append(result.save_file.name if source == activity.SOURCE_IMPORT else f"wrong source: {source}")
+
+    monkeypatch.setattr(import_worker, "after_import", after_import)
     monkeypatch.setattr(cli, "POLLING_INTERVAL", 0.02)
     return calls
 

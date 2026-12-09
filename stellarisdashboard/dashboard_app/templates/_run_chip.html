@@ -1,0 +1,9 @@
+{# Topbar status chip (activity_page.run_chip): the game's date and a dot for the import status.
+   Polls itself; a save imported since it was rendered (`seen`) briefly highlights it. #}
+<a id="run-chip" class="run-chip run-chip--{{ chip.state }}{% if chip.fresh %} is-fresh{% endif %}" href="{{ chip.href }}"
+   title="{{ chip.title }}" aria-label="{{ _('Activity') }}: {{ chip.title }}"
+   hx-get="{{ url_for('activity_chip', game=chip.game_id or None, date=chip.date or None) }}"
+   hx-vals='{"seen": {{ chip.seq }}}' hx-trigger="every 4s [document.visibilityState === 'visible']" hx-swap="outerHTML">
+    <span class="run-dot" aria-hidden="true"></span>
+    {% if chip.date %}<span class="stardate">{{ chip.date }}</span>{% else %}<span class="run-chip-label">{{ chip.label }}</span>{% endif %}
+</a>

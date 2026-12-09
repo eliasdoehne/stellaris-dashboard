@@ -14,7 +14,7 @@ import threading
 
 import click
 
-from stellarisdashboard import bulk_import, config, import_worker
+from stellarisdashboard import activity, bulk_import, config, import_worker
 from stellarisdashboard.parsing import save_copies, save_parser
 
 logger = logging.getLogger(__name__)
@@ -71,12 +71,15 @@ def f_monitor_saves(save_path=None, stop_event: threading.Event = None):
         stop_event = threading.Event()
     save_reader = save_parser.SavePathMonitor(save_path)
     save_reader.mark_all_existing_saves_processed()
+    activity.STORE.watcher_started(save_path)
     worker = import_worker.get_import_worker()
     worker.start()
     waiting = False
     try:
         while not stop_event.is_set():
-            for save_file in save_reader.get_new_savefiles():
+            new_saves = save_reader.get_new_savefiles()
+            activity.STORE.watcher_scanned(len(new_saves), save_reader.save_parent_dir.is_dir())
+            for save_file in new_saves:
                 game_name = save_file.parent.stem
                 if bulk_import.defer_to_running_import(game_name):
                     continue
@@ -89,6 +92,7 @@ def f_monitor_saves(save_path=None, stop_event: threading.Event = None):
                 logger.info(f"Waiting for new saves in {config.CONFIG.save_file_path}")
             stop_event.wait(POLLING_INTERVAL)
     finally:
+        activity.STORE.watcher_stopped()
         import_worker.shutdown_import_worker(timeout=5)
 
 
@@ -99,12 +103,16 @@ def _handle_monitor_result(future: concurrent.futures.Future) -> None:
     except import_worker.ImportWorkerError as e:
         logger.warning(str(e))
         return
-    import_worker.after_import(result)
+    import_worker.after_import(result, activity.SOURCE_WATCHER)
     timings = ", ".join(f"{stage} {seconds:.1f} s" for stage, seconds in result.timings.items())
+    extra = activity.game_extra(result.game_id)
     if result.imported:
-        logger.info(f"Imported {result.save_file.name} of {result.game_id} ({result.game_date}): {timings}")
+        logger.info(f"Imported {result.save_file.name} of {result.game_id} ({result.game_date}): {timings}", extra=extra)
     elif result.parsed and not result.failures and not result.error:
-        logger.info(f"Did not import {result.save_file.name} of {result.game_id} ({result.game_date}), it is already imported")
+        logger.info(
+            f"Did not import {result.save_file.name} of {result.game_id} ({result.game_date}), it is already imported",
+            extra=extra,
+        )
 
 
 @cli.command()
@@ -131,6 +139,7 @@ def f_parse_saves(
     stop_event: threading.Event = None,
     on_save_processed=None,
     worker=None,
+    source: str = activity.SOURCE_IMPORT,
 ) -> None:
     """
     Import saves into the database: all saves of the games matching game_name_prefix, or only save_files.
@@ -145,6 +154,7 @@ def f_parse_saves(
     :param on_save_processed: Called with the import_worker.ImportResult of each save, in order per game.
     :param worker: The import workers to use (import_worker.ImportWorkerPool); by default a pool of
         `threads` workers that lives as long as this call.
+    :param source: What the imports are recorded as on the Activity page (activity.SOURCE_*).
     """
     if threads is not None:
         # since this is usually used when the game is not running, let the user override the thread count
@@ -176,7 +186,7 @@ def f_parse_saves(
                 if future.cancelled():
                     continue
                 result = future.result()
-                import_worker.after_import(result)
+                import_worker.after_import(result, source)
                 if on_save_processed is not None:
                     on_save_processed(result)
     finally:
