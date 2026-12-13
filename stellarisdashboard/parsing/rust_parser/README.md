@@ -45,9 +45,9 @@ Parsing runs in three stages, with the Python GIL released (`py.detach`) across 
    - `{}` (empty braces) parses as an empty **list** (`[]`), whereas `{ k= }` (valueless key only) parses as an empty **dict** (`{}`).
    - Valueless keys (`event_id= scope={...}` or trailing `value=`) are omitted.
    - Quoted strings are returned **raw** (escapes `\"` and `\\` are not unescaped).
-   - `nom::double` accepts 3-letter `inf`/`nan` (with optional sign) as floats, **not** `infinity`, and rejects any number immediately followed by valid unquoted characters (`influence`, `nano_shipyard`).
+   - `nom::double` accepts **unsigned** 3-letter `inf`/`nan` (case-insensitive) as floats, **not** signed `-inf`/`+nan` or `infinity`, and rejects any number immediately followed by valid unquoted characters (`influence`, `nano_shipyard`).
    - Repeated keys in a map become a list; if an existing list value receives a second list value for the same key for the first time, both are wrapped into a nested list (`[[...], [...]]`).
-   - Map keys that parse as ASCII `i64` become Python `int` dict keys in `py_bridge.rs`.
+   - Map keys that parse as ASCII `i64` become Python `int` dict keys in `py_bridge.rs` (intentional minor difference from `nom`: distinct raw spellings of the same integer such as `1` and `01` share the Python `int` key and deterministically merge into a list rather than overwriting depending on `HashMap` iteration order).
 
 6. **Isolated `unsafe` invariants.**
    All `unsafe` code is confined to `tape.rs`:

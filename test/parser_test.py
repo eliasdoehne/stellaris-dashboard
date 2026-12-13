@@ -35,6 +35,8 @@ def test_py_bridge_types_keys_colors_and_unicode():
         '0=10 -5=2250.01.01 "42"="quoted" '
         'c1=rgb { 0.25 0.5 0.75 } c2=hsv { 1 2 3 } '
         'inf_word=infinity inf_val=inf nan_val=nan '
+        'neg_inf=-inf pos_inf=+inf neg_nan=-nan pos_nan=+NaN '
+        'same_int={ 1=a 01=b } '
         'empty_list={} empty_map={ valueless= } '
         r'esc="GATE \\" uni="ßäöü😂"'
     )
@@ -47,6 +49,11 @@ def test_py_bridge_types_keys_colors_and_unicode():
     assert res["inf_word"] == "infinity"
     assert math.isinf(res["inf_val"])
     assert math.isnan(res["nan_val"])
+    assert res["neg_inf"] == "-inf"
+    assert res["pos_inf"] == "+inf"
+    assert res["neg_nan"] == "-nan"
+    assert res["pos_nan"] == "+NaN"
+    assert res["same_int"] == {1: ["a", "b"]}
     assert res["empty_list"] == []
     assert res["empty_map"] == {}
     assert res["esc"] == r"GATE \\"
@@ -72,6 +79,18 @@ def test_parse_save_file_zip_roundtrip_and_errors(tmp_path):
         zf.writestr("gamestate", "a=1\n")
     with pytest.raises(ValueError):
         rust_parser.parse_save_file(str(missing_meta))
+
+    for name, meta_s, gs_s in [
+        ("empty_gs.sav", 'version="4.6.2"\n', ""),
+        ("ws_gs.sav", 'version="4.6.2"\n', "  \n\t "),
+        ("empty_meta.sav", "", "a=1\n"),
+    ]:
+        bad_sav = tmp_path / name
+        with zipfile.ZipFile(bad_sav, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("meta", meta_s)
+            zf.writestr("gamestate", gs_s)
+        with pytest.raises(ValueError):
+            rust_parser.parse_save_file(str(bad_sav))
 
     with pytest.raises(ValueError):
         rust_parser.parse_save_file(str(tmp_path / "does_not_exist.sav"))

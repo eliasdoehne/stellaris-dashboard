@@ -21,6 +21,12 @@ use crate::zip_io::load_save_fast;
 const MAX_INTERN_LEN: usize = 48;
 const MAX_INTERN_ENTRIES: usize = 65_536;
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum DictKeyId<'a> {
+    Int(i64),
+    Bytes(&'a [u8]),
+}
+
 struct PyConverter<'py, 'a> {
     py: Python<'py>,
     view: TapeView<'a>,
@@ -99,7 +105,7 @@ impl<'py, 'a> PyConverter<'py, 'a> {
         let end = open.end_idx();
         let dict = PyDict::new(self.py);
         // Allocated lazily only when a map actually contains a repeated key.
-        let mut handled_nested_lists: Option<FxHashSet<&'a [u8]>> = None;
+        let mut handled_nested_lists: Option<FxHashSet<DictKeyId<'a>>> = None;
 
         let mut cur = map_idx + 1;
         while cur < end {
@@ -110,20 +116,23 @@ impl<'py, 'a> PyConverter<'py, 'a> {
             let py_val = self.convert_node(val_idx)?;
             cur = self.view.next_after(val_idx);
 
-            // Match `parser.rs::value_to_pyobject`: attempt integer conversion for dict keys
-            let py_key: Bound<'py, PyAny> = if let Some(int_k) = parse_i64_ascii(key_bytes) {
-                int_k.into_pyobject(self.py)?.into_any()
-            } else {
-                self.intern_str(key_str).into_any()
-            };
+            // Match `parser.rs::value_to_pyobject`: attempt integer conversion for dict keys.
+            // Note: keys that parse to the same i64 (e.g. `1` and `01`) share the same Python int
+            // dict key and deterministically merge into a list rather than overwriting arbitrarily.
+            let (py_key, key_id): (Bound<'py, PyAny>, DictKeyId<'a>) =
+                if let Some(int_k) = parse_i64_ascii(key_bytes) {
+                    (int_k.into_pyobject(self.py)?.into_any(), DictKeyId::Int(int_k))
+                } else {
+                    (self.intern_str(key_str).into_any(), DictKeyId::Bytes(key_bytes))
+                };
 
             if let Some(existing) = dict.get_item(&py_key)? {
-                // Exact repeated-key semantics matching `parser.rs::parse_map_inner`
+                // Repeated-key list-merging semantics matching `parser.rs::parse_map_inner`
                 if let Ok(existing_list) = existing.cast::<PyList>() {
                     let is_new_list = py_val.is_instance_of::<PyList>();
                     let handled = handled_nested_lists.get_or_insert_with(FxHashSet::default);
-                    if is_new_list && !handled.contains(key_bytes) {
-                        handled.insert(key_bytes);
+                    if is_new_list && !handled.contains(&key_id) {
+                        handled.insert(key_id);
                         let outer =
                             PyList::new(self.py, [existing_list.clone().into_any(), py_val])?;
                         dict.set_item(&py_key, outer)?;
@@ -169,7 +178,13 @@ pub fn parse_file_to_py<'py>(py: Python<'py>, save_path: &str) -> PyResult<Py<Py
     let tape = py
         .detach(|| -> Result<Tape, String> {
             let (meta_raw, gs_raw) = load_save_fast(Path::new(save_path))?;
+            if meta_raw.as_bytes().iter().all(|b| b.is_ascii_whitespace()) {
+                return Err("Failed to parse meta: empty input".to_string());
+            }
             let _meta = parse_tape(meta_raw).map_err(|e| format!("Failed to parse meta: {e}"))?;
+            if gs_raw.as_bytes().iter().all(|b| b.is_ascii_whitespace()) {
+                return Err("Failed to parse gamestate: empty input".to_string());
+            }
             parse_tape(gs_raw).map_err(|e| format!("Failed to parse gamestate: {e}"))
         })
         .map_err(|msg| PyValueError::new_err(format!("Failed to parse {save_path}: {msg}")))?;

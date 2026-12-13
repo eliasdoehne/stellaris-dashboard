@@ -53,14 +53,19 @@ pub fn scan_unquoted_scalar(padded: &[u8], mut pos: usize, len: usize) -> usize 
             }
             pos += 1;
         } else {
-            if let Ok(s) = std::str::from_utf8(&padded[pos..len]) {
-                if let Some(c) = s.chars().next() {
-                    if c.is_whitespace() {
-                        return pos;
-                    }
-                    pos += c.len_utf8();
-                    continue;
+            // Decode at most 4 bytes (one UTF-8 codepoint) to avoid O(n^2) scanning of the
+            // remainder of the buffer on inputs with many non-ASCII unquoted tokens.
+            let w = &padded[pos..(pos + 4).min(len)];
+            if let Some(c) = w
+                .utf8_chunks()
+                .next()
+                .and_then(|ch| ch.valid().chars().next())
+            {
+                if c.is_whitespace() {
+                    return pos;
                 }
+                pos += c.len_utf8();
+                continue;
             }
             pos += 1;
         }

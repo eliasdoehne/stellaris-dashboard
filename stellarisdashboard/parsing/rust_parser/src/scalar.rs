@@ -61,6 +61,7 @@ pub fn parse_i64_ascii(bytes: &[u8]) -> Option<i64> {
 }
 
 /// Fast `f64` parser for unquoted numeric tokens using `fast-float2` (Eisel-Lemire, IEEE-754 exact).
+/// Matches `nom::number::complete::double` acceptance (rejects dates and signed `inf`/`nan`).
 #[inline]
 pub fn parse_f64_ascii(bytes: &[u8]) -> Option<f64> {
     if bytes.is_empty() {
@@ -70,10 +71,14 @@ pub fn parse_f64_ascii(bytes: &[u8]) -> Option<f64> {
     if is_date_bytes(bytes) {
         return None;
     }
+    // nom 7.1.3 `double` only accepts *unsigned* inf/nan; signed tokens must start with digit or `.`.
+    if matches!(bytes[0], b'-' | b'+')
+        && (bytes.len() < 2 || !matches!(bytes[1], b'0'..=b'9' | b'.'))
+    {
+        return None;
+    }
     // Note: nom::double accepts `[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?`
-    // and case-insensitive `inf`, `infinity`, `nan`. `fast_float2::parse` matches this set
-    // when given a complete token, EXCEPT let's guard against any leading/trailing whitespace
-    // (already stripped by lexer).
+    // and unsigned case-insensitive `inf` / `nan`.
     fast_float2::parse::<f64, _>(bytes).ok()
 }
 
@@ -129,16 +134,10 @@ pub fn classify_unquoted(s: &str) -> Scalar<'_> {
         return Scalar::Str(s);
     }
 
-    // Check signed special floats like `-inf`, `+nan` (`nom::double` does NOT accept `infinity`)
+    // Once a sign is seen, anything other than a digit or `.` stays a string:
+    // nom 7.1.3 `double` only accepts *unsigned* 3-letter `inf`/`nan`, not `-inf`/`+nan`.
     let rest = &bytes[start..];
     if !matches!(rest[0], b'0'..=b'9' | b'.') {
-        if rest.len() == 3
-            && (rest.eq_ignore_ascii_case(b"inf") || rest.eq_ignore_ascii_case(b"nan"))
-        {
-            if let Ok(f) = fast_float2::parse::<f64, _>(bytes) {
-                return Scalar::Float(f);
-            }
-        }
         return Scalar::Str(s);
     }
 
@@ -233,17 +232,23 @@ mod tests {
             classify_unquoted("99999999999999999999"),
             Scalar::Float(99999999999999999999.0)
         );
-        // nom::double accepts 3-letter inf/nan (case-insensitive, optional sign)
+        // nom 7.1.3 `double` accepts *unsigned* 3-letter inf/nan (case-insensitive) as floats,
+        // while signed `-inf`, `+inf`, `-nan`, `+NaN` fall back to unquoted strings.
         assert_eq!(classify_unquoted("inf"), Scalar::Float(f64::INFINITY));
-        assert_eq!(classify_unquoted("-INF"), Scalar::Float(f64::NEG_INFINITY));
+        assert_eq!(classify_unquoted("INF"), Scalar::Float(f64::INFINITY));
+        assert_eq!(classify_unquoted("-inf"), Scalar::Str("-inf"));
+        assert_eq!(classify_unquoted("+inf"), Scalar::Str("+inf"));
+        assert_eq!(classify_unquoted("-INF"), Scalar::Str("-INF"));
         match classify_unquoted("nan") {
             Scalar::Float(f) => assert!(f.is_nan()),
             other => panic!("expected Float(NaN), got {other:?}"),
         }
-        match classify_unquoted("+NaN") {
+        match classify_unquoted("NaN") {
             Scalar::Float(f) => assert!(f.is_nan()),
             other => panic!("expected Float(NaN), got {other:?}"),
         }
+        assert_eq!(classify_unquoted("-nan"), Scalar::Str("-nan"));
+        assert_eq!(classify_unquoted("+NaN"), Scalar::Str("+NaN"));
     }
 
     #[test]
@@ -256,5 +261,7 @@ mod tests {
         assert_eq!(parse_i64_ascii(b"-9223372036854775809"), None); // i64::MIN - 1
         assert_eq!(parse_f64_ascii(b"2200.01.01"), None); // dates rejected
         assert_eq!(parse_f64_ascii(b"-0.125"), Some(-0.125));
+        assert_eq!(parse_f64_ascii(b"-inf"), None);
+        assert_eq!(parse_f64_ascii(b"+NaN"), None);
     }
 }

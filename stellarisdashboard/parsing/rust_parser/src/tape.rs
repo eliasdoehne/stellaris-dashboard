@@ -457,14 +457,16 @@ impl Avx2MaskWindow {
     #[cold]
     #[inline(never)]
     unsafe fn validate_non_ascii_window(&mut self, wb: usize) {
-        // Expand backwards past any UTF-8 continuation bytes (10xxxxxx) up to 3 bytes
+        // Expand backwards past up to 3 UTF-8 continuation bytes (10xxxxxx)
+        let s_min = wb.saturating_sub(3);
         let mut s = wb;
-        while s > 0 && (*self.ptr.add(s) & 0xC0) == 0x80 {
+        while s > s_min && (*self.ptr.add(s) & 0xC0) == 0x80 {
             s -= 1;
         }
-        // Expand forwards past any UTF-8 continuation bytes at the end of the 64B window
+        // Expand forwards past up to 3 UTF-8 continuation bytes at the end of the 64B window
         let mut e = (wb + 64).min(self.end);
-        while e < self.end && (*self.ptr.add(e) & 0xC0) == 0x80 {
+        let e_max = (e + 3).min(self.end);
+        while e < e_max && (*self.ptr.add(e) & 0xC0) == 0x80 {
             e += 1;
         }
         let slice = std::slice::from_raw_parts(self.ptr.add(s), e - s);
@@ -515,7 +517,13 @@ impl Avx2MaskWindow {
                     return self.end;
                 }
                 if *self.ptr.add(hit) >= 0x80 {
-                    return simd_scan::scan_unquoted_scalar(padded, hit, self.end);
+                    let e = simd_scan::scan_unquoted_scalar(padded, hit, self.end);
+                    // Scalar fallback may span multiple 64B windows without calling reload(),
+                    // so validate the scanned span explicitly to uphold str_of's UTF-8 invariant.
+                    if std::str::from_utf8(&padded[hit..e]).is_err() {
+                        self.saw_bad_utf8 = true;
+                    }
+                    return e;
                 }
                 return hit;
             }
@@ -1466,6 +1474,47 @@ mod tests {
         // Invalid UTF-8 bytes must be rejected on both AVX2 and scalar paths
         let invalid_utf8 = PaddedBytes::from_slice(b"a=\"bad\xFF\xFEutf8\"");
         assert!(parse_tape(invalid_utf8).is_err());
+
+        // Regression test: invalid UTF-8 inside a long non-ASCII unquoted token spanning
+        // multiple 64-byte AVX2 windows (middle window skipped by scalar fallback).
+        let mut long_bad: Vec<u8> = b"k=".to_vec();
+        long_bad.extend_from_slice("é".as_bytes());
+        long_bad.extend(std::iter::repeat_n(b'a', 80));
+        long_bad.push(0xFF);
+        long_bad.extend(std::iter::repeat_n(b'a', 150));
+        long_bad.extend_from_slice(b"\nx=1\n");
+        assert!(
+            parse_tape(PaddedBytes::from_slice(&long_bad)).is_err(),
+            "expected invalid UTF-8 in skipped middle window to be rejected"
+        );
+    }
+
+    #[test]
+    fn test_signed_inf_nan_nom_parity() {
+        assert_nom_parity(
+            "a=-inf b=+inf c=-INF d=-nan e=+NaN f=inf g=INF h=nan i=NaN j=infinity k=-infinity",
+        );
+    }
+
+    #[test]
+    fn test_non_ascii_unquoted_tokens_linear_time_and_parity() {
+        // Long valid non-ASCII unquoted token spanning >3 64-byte windows
+        let long_ok = format!("k=é{}é{} x=1\n", "a".repeat(90), "b".repeat(120));
+        assert_nom_parity(&long_ok);
+
+        // Many non-ASCII unquoted tokens followed by a large ASCII tail:
+        // must run in O(n), not O(n^2).
+        let mut big = String::with_capacity(2_500_000);
+        for i in 0..10_000 {
+            use std::fmt::Write;
+            let _ = writeln!(big, "k{i}=value_é");
+        }
+        for i in 0..10_000 {
+            use std::fmt::Write;
+            let _ = writeln!(big, "p{i}={}", "x".repeat(200));
+        }
+        let tape = parse_tape_str(&big).expect("valid non-ASCII unquoted input must parse");
+        assert!(tape.entries.len() > 40_000);
     }
 
     #[cfg(target_arch = "x86_64")]
