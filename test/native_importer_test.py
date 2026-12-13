@@ -1,3 +1,7 @@
+import base64
+import os
+import sqlite3
+import struct
 import zipfile
 
 import pytest
@@ -164,4 +168,122 @@ def test_cli_parse_saves_native_mode(tmp_path, monkeypatch):
     assert len(seen) == 2
     assert all(r.parsed and r.imported for r in seen)
     assert (out_dir / "db" / "g3.db").exists()
+    datamodel.dispose_engines()
+
+
+def test_bulk_import_does_not_deadlock_on_errors(tmp_path):
+    """Regression for PR #275 #1: fail-fast bulk import must unblock workers when rx stops."""
+    db_file = tmp_path / "deadlock_check.db"
+    missing_20 = [str(tmp_path / f"missing_{i}.sav") for i in range(20)]
+    with pytest.raises(RuntimeError):
+        rust_parser.import_campaign_to_sqlite(str(db_file), "g", missing_20, workers=4)
+
+    missing_5 = [str(tmp_path / f"missing_1w_{i}.sav") for i in range(5)]
+    with pytest.raises(RuntimeError):
+        rust_parser.import_campaign_to_sqlite(str(db_file), "g", missing_5, workers=1)
+
+
+def test_overlapped_inflate_rejects_truncated_stream_without_spinning(tmp_path):
+    """Regression for PR #275 #2: cut-short compressed stream (>4.5 MB zip) must error, not spin."""
+    gs = (
+        'version="4.6.2"\ndate="2200.01.01"\nfiller="'
+        + base64.b64encode(os.urandom(6_500_000)).decode("ascii")
+        + '"\n'
+    )
+    sav = tmp_path / "truncated_large.sav"
+    with zipfile.ZipFile(sav, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("meta", 'version="4.6.2"\ndate="2200.01.01"\n')
+        zf.writestr("gamestate", gs)
+    assert sav.stat().st_size >= 4_500_000  # ensures overlapped path is taken
+
+    raw = bytearray(sav.read_bytes())
+    first_cd = raw.find(b"PK\x01\x02")
+    gs_cd = raw.find(b"PK\x01\x02", first_cd + 4)
+    assert gs_cd != -1
+    orig_comp = struct.unpack_from("<I", raw, gs_cd + 20)[0]
+    struct.pack_into("<I", raw, gs_cd + 20, orig_comp // 2)
+    sav.write_bytes(raw)
+
+    db_file = tmp_path / "trunc.db"
+    with rust_parser.CampaignImporter(str(db_file), "g") as imp:
+        with pytest.raises(RuntimeError, match="truncated|size mismatch|buffer error"):
+            imp.import_save(str(sav), overlapped_workers=2)
+
+
+def test_concurrent_importers_rehydrate_via_data_version(tmp_path):
+    """Regression for PR #275 #4: separate CampaignImporter handles sharing a DB must stay in sync."""
+    s0 = _make_synthetic_sav(tmp_path / "saves" / "g" / "autosave_2200.01.01.sav", "2200.01.01", 10.0, 5.0)
+    s1 = _make_synthetic_sav(tmp_path / "saves" / "g" / "autosave_2201.01.01.sav", "2201.01.01", 15.0, 6.0)
+    s2 = _make_synthetic_sav(tmp_path / "saves" / "g" / "autosave_2202.01.01.sav", "2202.01.01", 20.0, 7.0)
+    db_file = tmp_path / "shared.db"
+
+    with rust_parser.CampaignImporter(str(db_file), "g") as a, rust_parser.CampaignImporter(str(db_file), "g") as b:
+        assert a.import_save(str(s0))["imported"] is True
+        assert b.import_save(str(s1))["imported"] is True
+        # `a` must detect `b`'s external commit via PRAGMA data_version and re-hydrate cleanly
+        assert a.import_save(str(s2))["imported"] is True
+        assert a.num_imported == 3
+        assert b.num_imported == 3
+
+
+def test_failed_import_rolls_back_in_memory_state_for_retry(tmp_path):
+    """Regression for PR #275 #3: SQL rollback must also restore in-memory CampaignState."""
+    s0 = _make_synthetic_sav(tmp_path / "saves" / "g" / "autosave_2200.01.01.sav", "2200.01.01", 10.0, 5.0)
+    db_file = tmp_path / "rollback.db"
+
+    with rust_parser.CampaignImporter(str(db_file), "g") as imp:
+        # Inject a trigger that aborts insertion mid-transaction (after gamestate/seen_dates updated)
+        con = sqlite3.connect(db_file)
+        con.execute(
+            "CREATE TRIGGER fail_once BEFORE INSERT ON country_data "
+            "BEGIN SELECT RAISE(ABORT, 'injected failure'); END;"
+        )
+        con.commit()
+        con.close()
+
+        with pytest.raises(RuntimeError, match="injected failure"):
+            imp.import_save(str(s0))
+        assert imp.num_imported == 0
+
+        # Remove trigger and retry the exact same save: must succeed and report imported=True!
+        con = sqlite3.connect(db_file)
+        con.execute("DROP TRIGGER fail_once;")
+        con.commit()
+        con.close()
+
+        res = imp.import_save(str(s0))
+        assert res["imported"] is True
+        assert imp.num_imported == 1
+
+
+def test_cli_parse_saves_native_continues_past_corrupt_save_and_across_games(tmp_path, monkeypatch):
+    """Regression for PR #275 #5: one corrupt save must not lose valid saves or skip other games."""
+    save_dir = tmp_path / "saves"
+    _make_synthetic_sav(save_dir / "game_a" / "autosave_2200.01.01.sav", "2200.01.01", 10.0, 5.0)
+    corrupt = save_dir / "game_a" / "autosave_2200.06.01.sav"
+    corrupt.write_bytes(b"not a valid zip file")
+    _make_synthetic_sav(save_dir / "game_a" / "autosave_2201.01.01.sav", "2201.01.01", 20.0, 8.0)
+    _make_synthetic_sav(save_dir / "game_b" / "autosave_2200.01.01.sav", "2200.01.01", 12.0, 6.0)
+
+    out_dir = tmp_path / "out"
+    monkeypatch.setattr(config.CONFIG, "base_output_path", out_dir)
+    monkeypatch.setattr(config.CONFIG, "backup_saves", False)
+    monkeypatch.setattr(config.CONFIG, "keep_failed_saves", True)
+    datamodel.dispose_engines()
+
+    seen = []
+    cli.f_parse_saves(save_path=save_dir, on_save_processed=seen.append, native=True)
+    by_name = {(r.game_id, r.save_file.name): r for r in seen}
+    assert len(seen) == 4
+    assert by_name[("game_a", "autosave_2200.01.01.sav")].imported is True
+    assert by_name[("game_a", "autosave_2200.06.01.sav")].imported is False
+    assert by_name[("game_a", "autosave_2200.06.01.sav")].failures
+    assert by_name[("game_a", "autosave_2201.01.01.sav")].imported is True
+    assert by_name[("game_b", "autosave_2200.01.01.sav")].imported is True
+    assert (out_dir / "failed_saves" / "game_a" / "autosave_2200.06.01.sav").exists()
+
+    with sqlite3.connect(out_dir / "db" / "game_a.db") as con:
+        assert con.execute("SELECT COUNT(*) FROM gamestate").fetchone()[0] == 2
+    with sqlite3.connect(out_dir / "db" / "game_b.db") as con:
+        assert con.execute("SELECT COUNT(*) FROM gamestate").fetchone()[0] == 1
     datamodel.dispose_engines()

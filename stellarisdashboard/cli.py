@@ -176,22 +176,57 @@ def f_parse_saves(
             if stop_event is not None and stop_event.is_set():
                 break
             db_file = config.CONFIG.db_path / f"{game_id}.db"
-            outcomes = rust_parser.import_campaign_to_sqlite(
-                str(db_file),
-                game_id,
-                [str(sf.absolute()) for sf in gfiles],
-                workers=extract_workers,
-            )
+            try:
+                outcomes = rust_parser.import_campaign_to_sqlite(
+                    str(db_file),
+                    game_id,
+                    [str(sf.absolute()) for sf in gfiles],
+                    workers=extract_workers,
+                    continue_on_error=True,
+                )
+            except Exception as e:
+                logger.exception(f"Native bulk import failed for game {game_id}:")
+                err_txt = save_copies.format_exception(e)
+                for sf in gfiles:
+                    save_copies.back_up_save(sf, game_id)
+                    res = import_worker.ImportResult(
+                        game_id=game_id,
+                        save_file=sf,
+                        parsed=False,
+                        imported=False,
+                        failures=[save_copies.failure(save_copies.STAGE_IMPORT, err_txt)],
+                    )
+                    save_copies.keep_failed_save(sf, game_id, res.failures)
+                    import_worker.after_import(res)
+                    if on_save_processed is not None:
+                        on_save_processed(res)
+                continue
+
             for sf, out in zip(gfiles, outcomes):
                 save_copies.back_up_save(sf, game_id)
-                res = import_worker.ImportResult(
-                    game_id=game_id,
-                    save_file=sf,
-                    game_date=out.get("game_date"),
-                    parsed=True,
-                    imported=bool(out.get("imported", False)),
-                    timings=dict(out.get("timings") or {}),
-                )
+                err_msg = out.get("error")
+                if err_msg:
+                    res = import_worker.ImportResult(
+                        game_id=game_id,
+                        save_file=sf,
+                        game_date=out.get("game_date"),
+                        parsed=False,
+                        imported=False,
+                        failures=[save_copies.failure(save_copies.STAGE_IMPORT, err_msg)],
+                        timings=dict(out.get("timings") or {}),
+                    )
+                    save_copies.keep_failed_save(sf, game_id, res.failures, res.game_date)
+                else:
+                    res = import_worker.ImportResult(
+                        game_id=game_id,
+                        save_file=sf,
+                        game_date=out.get("game_date"),
+                        parsed=True,
+                        imported=bool(out.get("imported", False)),
+                        timings=dict(out.get("timings") or {}),
+                    )
+                    if res.imported and save_copies.is_kept_copy(sf):
+                        save_copies.remove_kept_copy(sf)
                 import_worker.after_import(res)
                 if on_save_processed is not None:
                     on_save_processed(res)

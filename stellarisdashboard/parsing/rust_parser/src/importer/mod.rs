@@ -51,6 +51,12 @@ fn ensure_compat_schema(conn: &Connection, include_indexes: bool) -> rusqlite::R
     Ok(())
 }
 
+#[inline]
+fn query_data_version(conn: &Connection) -> i64 {
+    conn.query_row("PRAGMA data_version;", [], |r| r.get(0))
+        .unwrap_or(0)
+}
+
 struct SaveImportOutcome {
     save_path: String,
     game_date: Option<String>,
@@ -58,6 +64,7 @@ struct SaveImportOutcome {
     imported: bool,
     parse_s: f64,
     import_s: f64,
+    error: Option<String>,
 }
 
 fn outcome_to_pydict<'py>(py: Python<'py>, o: &SaveImportOutcome) -> PyResult<Bound<'py, PyDict>> {
@@ -66,6 +73,7 @@ fn outcome_to_pydict<'py>(py: Python<'py>, o: &SaveImportOutcome) -> PyResult<Bo
     d.set_item("game_date", o.game_date.as_deref())?;
     d.set_item("date_days", o.date_days)?;
     d.set_item("imported", o.imported)?;
+    d.set_item("error", o.error.as_deref())?;
     let timings = PyDict::new(py);
     timings.set_item("parse", o.parse_s)?;
     timings.set_item("import", o.import_s)?;
@@ -76,6 +84,36 @@ fn outcome_to_pydict<'py>(py: Python<'py>, o: &SaveImportOutcome) -> PyResult<Bo
 struct InnerImporter {
     conn: Connection,
     state: CampaignState,
+    last_data_version: i64,
+    dirty: bool,
+}
+
+/// Must be called after `BEGIN IMMEDIATE;` (so `PRAGMA data_version` observes all commits by
+/// other connections/processes under the write lock). Re-hydrates `CampaignState` transparently
+/// if another connection modified the DB or if a prior transaction was rolled back.
+fn ensure_state_fresh(inner: &mut InnerImporter) -> Result<(), String> {
+    let dv = query_data_version(&inner.conn);
+    if inner.dirty || dv != inner.last_data_version {
+        inner.state = hydrate_from_db(&inner.conn, &inner.state.game_name)
+            .map_err(|e| format!("re-hydrate: {}", e))?;
+        inner.last_data_version = dv;
+        inner.dirty = false;
+    }
+    Ok(())
+}
+
+fn rollback_and_rehydrate(inner: &mut InnerImporter) {
+    let _ = inner.conn.execute_batch("ROLLBACK;");
+    match hydrate_from_db(&inner.conn, &inner.state.game_name) {
+        Ok(fresh) => {
+            inner.state = fresh;
+            inner.last_data_version = query_data_version(&inner.conn);
+            inner.dirty = false;
+        }
+        Err(_) => {
+            inner.dirty = true;
+        }
+    }
 }
 
 /// Stateful native SQLite importer for a single Stellaris campaign.
@@ -105,9 +143,15 @@ impl CampaignImporter {
                     Connection::open(path).map_err(|e| format!("open {:?}: {}", path, e))?;
                 configure_live_conn(&conn).map_err(|e| format!("pragma: {}", e))?;
                 ensure_compat_schema(&conn, true).map_err(|e| format!("schema: {}", e))?;
+                let dv = query_data_version(&conn);
                 let state = hydrate_from_db(&conn, &game_name)
                     .map_err(|e| format!("hydrate {:?}: {}", path, e))?;
-                Ok(InnerImporter { conn, state })
+                Ok(InnerImporter {
+                    conn,
+                    state,
+                    last_data_version: dv,
+                    dirty: false,
+                })
             })
             .map_err(PyRuntimeError::new_err)?;
         Ok(Self {
@@ -157,20 +201,26 @@ impl CampaignImporter {
                     .conn
                     .execute_batch("BEGIN IMMEDIATE;")
                     .map_err(|e| format!("BEGIN IMMEDIATE: {}", e))?;
+                if let Err(e) = ensure_state_fresh(inner) {
+                    rollback_and_rehydrate(inner);
+                    return Err(e);
+                }
                 let proc_res = {
                     let mut sink = CompatSqliteSink::new(&inner.conn);
                     run_all_processors(&mut inner.state, owned.data(), &mut sink)
                 };
                 let imported = match proc_res {
                     Ok(imp) => {
-                        inner
-                            .conn
-                            .execute_batch("COMMIT;")
-                            .map_err(|e| format!("COMMIT: {}", e))?;
+                        if let Err(e) = inner.conn.execute_batch("COMMIT;") {
+                            rollback_and_rehydrate(inner);
+                            return Err(format!("COMMIT: {}", e));
+                        }
+                        inner.last_data_version = query_data_version(&inner.conn);
+                        inner.dirty = false;
                         imp
                     }
                     Err(e) => {
-                        let _ = inner.conn.execute_batch("ROLLBACK;");
+                        rollback_and_rehydrate(inner);
                         return Err(format!("import {}: {}", save_path, e));
                     }
                 };
@@ -185,6 +235,7 @@ impl CampaignImporter {
                     imported,
                     parse_s,
                     import_s,
+                    error: None,
                 })
             })
             .map_err(PyRuntimeError::new_err)?;
@@ -194,12 +245,13 @@ impl CampaignImporter {
     /// Pipelined bulk import of chronologically ordered save files into the campaign DB.
     /// `workers` threads unzip & extract in parallel into a bounded reorder channel while the
     /// writer thread commits all saves in chronological order.
-    #[pyo3(signature = (save_paths, workers=4))]
+    #[pyo3(signature = (save_paths, workers=4, continue_on_error=false))]
     fn import_saves_bulk<'py>(
         &self,
         py: Python<'py>,
         save_paths: Vec<String>,
         workers: usize,
+        continue_on_error: bool,
     ) -> PyResult<Bound<'py, PyList>> {
         let inner_arc = self.inner.clone();
         let outcomes = py
@@ -210,7 +262,7 @@ impl CampaignImporter {
                 let Some(inner) = guard.as_mut() else {
                     return Err("CampaignImporter is closed".to_string());
                 };
-                run_bulk_into(inner, &save_paths, workers, false)
+                run_bulk_into(inner, &save_paths, workers, false, continue_on_error)
             })
             .map_err(PyRuntimeError::new_err)?;
         let list = PyList::empty(py);
@@ -223,13 +275,20 @@ impl CampaignImporter {
     /// Number of gamestates currently recorded in this campaign.
     #[getter]
     fn num_imported(&self) -> PyResult<usize> {
-        let guard = self
+        let mut guard = self
             .inner
             .lock()
             .map_err(|_| PyRuntimeError::new_err("CampaignImporter lock poisoned"))?;
-        let Some(inner) = guard.as_ref() else {
+        let Some(inner) = guard.as_mut() else {
             return Err(PyRuntimeError::new_err("CampaignImporter is closed"));
         };
+        let dv = query_data_version(&inner.conn);
+        if inner.dirty || dv != inner.last_data_version {
+            inner.state = hydrate_from_db(&inner.conn, &inner.state.game_name)
+                .map_err(|e| PyRuntimeError::new_err(format!("re-hydrate: {}", e)))?;
+            inner.last_data_version = dv;
+            inner.dirty = false;
+        }
         Ok(inner.state.seen_dates.len())
     }
 
@@ -259,6 +318,7 @@ fn run_bulk_into(
     save_paths: &[String],
     workers: usize,
     is_fresh_bulk: bool,
+    continue_on_error: bool,
 ) -> Result<Vec<SaveImportOutcome>, String> {
     if save_paths.is_empty() {
         return Ok(Vec::new());
@@ -266,7 +326,8 @@ fn run_bulk_into(
     let workers = workers.clamp(1, 6);
     let paths: Vec<PathBuf> = save_paths.iter().map(PathBuf::from).collect();
     let next_idx = Arc::new(Mutex::new(0usize));
-    let (tx, rx) = mpsc::sync_channel::<(usize, Result<(OwnedSave, f64), String>)>(workers.min(3));
+    let (tx, rx) =
+        mpsc::sync_channel::<(usize, f64, Result<OwnedSave, String>)>(workers.min(3));
     let (drop_tx, drop_rx) = mpsc::sync_channel::<OwnedSave>(2);
 
     let mut outcomes: Vec<SaveImportOutcome> = Vec::with_capacity(paths.len());
@@ -299,78 +360,151 @@ fn run_bulk_into(
                 let t0 = Instant::now();
                 let res = std::fs::read(&paths[idx])
                     .map_err(|e| format!("read {:?}: {}", paths[idx], e))
-                    .and_then(|bytes| extract_save_direct(&bytes, true))
-                    .map(|owned| (owned, t0.elapsed().as_secs_f64()));
-                if tx.send((idx, res)).is_err() {
+                    .and_then(|bytes| extract_save_direct(&bytes, true));
+                let parse_s = t0.elapsed().as_secs_f64();
+                if tx.send((idx, parse_s, res)).is_err() {
                     break;
                 }
             });
         }
         drop(tx);
 
-        let mut pending: BTreeMap<usize, (OwnedSave, f64)> = BTreeMap::new();
+        let mut pending: BTreeMap<usize, (f64, Result<OwnedSave, String>)> = BTreeMap::new();
         let mut expected = 0usize;
 
         if let Err(e) = inner.conn.execute_batch("BEGIN IMMEDIATE;") {
             writer_err = Some(format!("BEGIN IMMEDIATE: {}", e));
+            drop(rx);
+            drop(drop_tx);
+            return;
+        }
+        if let Err(e) = ensure_state_fresh(inner) {
+            writer_err = Some(e);
+            rollback_and_rehydrate(inner);
+            drop(rx);
             drop(drop_tx);
             return;
         }
 
-        while let Ok((idx, res)) = rx.recv() {
-            match res {
-                Ok(pair) => {
-                    pending.insert(idx, pair);
-                }
-                Err(e) => {
+        while let Ok((idx, parse_s, res)) = rx.recv() {
+            if !continue_on_error {
+                if let Err(e) = res {
                     writer_err = Some(e);
                     break;
                 }
+                pending.insert(idx, (parse_s, res));
+            } else {
+                pending.insert(idx, (parse_s, res));
             }
-            while let Some((owned, parse_s)) = pending.remove(&expected) {
-                let game_date = if owned.data().date.is_empty() {
-                    None
-                } else {
-                    Some(owned.data().date.to_string())
-                };
-                let date_days = game_date.as_deref().and_then(date_to_days);
-                let t1 = Instant::now();
-                let proc_res = {
-                    let mut sink = CompatSqliteSink::new(&inner.conn);
-                    run_all_processors(&mut inner.state, owned.data(), &mut sink)
-                };
-                let import_s = t1.elapsed().as_secs_f64();
-                let _ = drop_tx.send(owned);
-                match proc_res {
-                    Ok(imported) => {
+
+            while let Some((ps, item)) = pending.remove(&expected) {
+                match item {
+                    Err(e) => {
                         outcomes.push(SaveImportOutcome {
                             save_path: save_paths[expected].clone(),
-                            game_date,
-                            date_days,
-                            imported,
-                            parse_s,
-                            import_s,
+                            game_date: None,
+                            date_days: None,
+                            imported: false,
+                            parse_s: ps,
+                            import_s: 0.0,
+                            error: Some(e),
                         });
+                        expected += 1;
                     }
-                    Err(e) => {
-                        writer_err = Some(format!("import {}: {}", save_paths[expected], e));
-                        break;
+                    Ok(owned) => {
+                        let game_date = if owned.data().date.is_empty() {
+                            None
+                        } else {
+                            Some(owned.data().date.to_string())
+                        };
+                        let date_days = game_date.as_deref().and_then(date_to_days);
+                        let t1 = Instant::now();
+                        if continue_on_error {
+                            if let Err(e) = inner.conn.execute_batch("SAVEPOINT sp_save;") {
+                                writer_err = Some(format!("SAVEPOINT: {}", e));
+                                let _ = drop_tx.send(owned);
+                                break;
+                            }
+                        }
+                        let proc_res = {
+                            let mut sink = CompatSqliteSink::new(&inner.conn);
+                            run_all_processors(&mut inner.state, owned.data(), &mut sink)
+                        };
+                        let import_s = t1.elapsed().as_secs_f64();
+                        let _ = drop_tx.send(owned);
+                        match proc_res {
+                            Ok(imported) => {
+                                if continue_on_error {
+                                    if let Err(e) =
+                                        inner.conn.execute_batch("RELEASE SAVEPOINT sp_save;")
+                                    {
+                                        writer_err = Some(format!("RELEASE SAVEPOINT: {}", e));
+                                        break;
+                                    }
+                                }
+                                outcomes.push(SaveImportOutcome {
+                                    save_path: save_paths[expected].clone(),
+                                    game_date,
+                                    date_days,
+                                    imported,
+                                    parse_s: ps,
+                                    import_s,
+                                    error: None,
+                                });
+                            }
+                            Err(e) => {
+                                let msg = format!("import {}: {}", save_paths[expected], e);
+                                if continue_on_error {
+                                    let _ = inner.conn.execute_batch(
+                                        "ROLLBACK TO SAVEPOINT sp_save; RELEASE SAVEPOINT sp_save;",
+                                    );
+                                    match hydrate_from_db(&inner.conn, &inner.state.game_name) {
+                                        Ok(fresh) => inner.state = fresh,
+                                        Err(he) => {
+                                            writer_err =
+                                                Some(format!("{} (re-hydrate failed: {})", msg, he));
+                                            break;
+                                        }
+                                    }
+                                    outcomes.push(SaveImportOutcome {
+                                        save_path: save_paths[expected].clone(),
+                                        game_date,
+                                        date_days,
+                                        imported: false,
+                                        parse_s: ps,
+                                        import_s,
+                                        error: Some(msg),
+                                    });
+                                } else {
+                                    writer_err = Some(msg);
+                                    break;
+                                }
+                            }
+                        }
+                        expected += 1;
                     }
                 }
-                expected += 1;
             }
             if writer_err.is_some() {
                 break;
             }
         }
+
+        // Always drop `rx` BEFORE `thread::scope` waits for workers so any worker blocked in
+        // `tx.send(...)` receives `SendError` and exits immediately instead of deadlocking!
+        drop(rx);
         drop(drop_tx);
 
         if writer_err.is_none() {
             if let Err(e) = inner.conn.execute_batch("COMMIT;") {
                 writer_err = Some(format!("COMMIT: {}", e));
+                rollback_and_rehydrate(inner);
+            } else {
+                inner.last_data_version = query_data_version(&inner.conn);
+                inner.dirty = false;
             }
         } else {
-            let _ = inner.conn.execute_batch("ROLLBACK;");
+            rollback_and_rehydrate(inner);
         }
     });
 
@@ -390,6 +524,7 @@ fn run_bulk_into(
             .conn
             .execute_batch("PRAGMA synchronous = NORMAL; PRAGMA wal_checkpoint(TRUNCATE);")
             .map_err(|e| format!("restore durability: {}", e))?;
+        inner.last_data_version = query_data_version(&inner.conn);
     }
 
     Ok(outcomes)
@@ -415,13 +550,14 @@ pub fn import_save_to_sqlite<'py>(
 /// When `db_path` does not yet exist (or has no `game` row) and `save_paths.len() >= 4`,
 /// defers the 70 secondary indexes until after the bulk transaction for maximum throughput.
 #[pyfunction]
-#[pyo3(signature = (db_path, game_name, save_paths, workers=4))]
+#[pyo3(signature = (db_path, game_name, save_paths, workers=4, continue_on_error=false))]
 pub fn import_campaign_to_sqlite<'py>(
     py: Python<'py>,
     db_path: String,
     game_name: String,
     save_paths: Vec<String>,
     workers: usize,
+    continue_on_error: bool,
 ) -> PyResult<Bound<'py, PyList>> {
     let outcomes = py
         .detach(|| -> Result<Vec<SaveImportOutcome>, String> {
@@ -432,7 +568,10 @@ pub fn import_campaign_to_sqlite<'py>(
                         .map_err(|e| format!("create_dir_all {:?}: {}", parent, e))?;
                 }
             }
-            let existed = path.exists() && std::fs::metadata(path).map(|m| m.len() > 0).unwrap_or(false);
+            let existed = path.exists()
+                && std::fs::metadata(path)
+                    .map(|m| m.len() > 0)
+                    .unwrap_or(false);
             let defer_idx = !existed && save_paths.len() >= 4;
 
             let conn = Connection::open(path).map_err(|e| format!("open {:?}: {}", path, e))?;
@@ -451,10 +590,16 @@ pub fn import_campaign_to_sqlite<'py>(
                 configure_live_conn(&conn).map_err(|e| format!("pragma: {}", e))?;
             }
             ensure_compat_schema(&conn, !defer_idx).map_err(|e| format!("schema: {}", e))?;
+            let dv = query_data_version(&conn);
             let state = hydrate_from_db(&conn, &game_name)
                 .map_err(|e| format!("hydrate {:?}: {}", path, e))?;
-            let mut inner = InnerImporter { conn, state };
-            run_bulk_into(&mut inner, &save_paths, workers, defer_idx)
+            let mut inner = InnerImporter {
+                conn,
+                state,
+                last_data_version: dv,
+                dirty: false,
+            };
+            run_bulk_into(&mut inner, &save_paths, workers, defer_idx, continue_on_error)
         })
         .map_err(PyRuntimeError::new_err)?;
 

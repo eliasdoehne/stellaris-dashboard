@@ -187,6 +187,12 @@ def _run_job_native(save_file: pathlib.Path, game_id: str) -> ImportResult:
             save_copies.remove_kept_copy(save_file)
     except Exception as e:
         logger.exception(f"Native import of save file {save_file} failed:")
+        bad = _NATIVE_IMPORTERS.pop((config.CONFIG.db_path / f"{game_id}.db", game_id), None)
+        if bad is not None:
+            try:
+                bad.close()
+            except Exception:
+                pass
         result.failures.append(
             save_copies.failure(save_copies.STAGE_IMPORT, save_copies.format_exception(e))
         )

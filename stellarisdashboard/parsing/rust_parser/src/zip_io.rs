@@ -45,6 +45,12 @@ impl PaddedBytes {
         Self { buf, len }
     }
 
+    /// Mutable pointer to the underlying allocation (for disjoint streaming writes before sharing).
+    #[inline]
+    pub(crate) fn as_mut_ptr(&mut self) -> *mut u8 {
+        self.buf.as_mut_ptr()
+    }
+
     /// Logical data bytes (excluding SIMD tail padding).
     #[inline]
     pub fn as_bytes(&self) -> &[u8] {

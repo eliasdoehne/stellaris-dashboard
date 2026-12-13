@@ -3557,12 +3557,13 @@ pub fn extract_save_overlapped(
     }
 
     let uncomp = entry.uncompressed_size;
-    let raw = Box::new(PaddedBytes::from_padded_vec(
+    let mut raw = Box::new(PaddedBytes::from_padded_vec(
         vec![0u8; uncomp + SIMD_PADDING],
         uncomp,
     ));
-    let raw_ptr_addr = raw.as_padded().as_ptr() as usize;
-    let padded_total_len = raw.as_padded().len();
+    // Obtain pointer provenance from `as_mut_ptr()` before any shared borrow exists.
+    let raw_ptr_addr = raw.as_mut_ptr() as usize;
+    let padded_total_len = uncomp + SIMD_PADDING;
 
     let progress = std::sync::Arc::new((Mutex::new((0usize, false)), Condvar::new()));
     let (work_tx, work_rx) = mpsc::channel::<WorkUnit>();
@@ -3858,10 +3859,38 @@ pub fn extract_save_overlapped(
         let mut worker_handles = Vec::with_capacity(workers);
         for _ in 0..workers {
             let rx = work_rx.clone();
+            let w_progress = progress.clone();
             worker_handles.push(scope.spawn(move || -> Result<SaveData<'static>, String> {
                 let base = raw_ptr_addr as *const u8;
                 let mut gs = SaveData::default();
                 let mut batch: Vec<WorkUnit> = Vec::with_capacity(32);
+                let mut local_avail = 0usize;
+                let mut local_done = false;
+                let mut wait_safe_slice = |end_off: usize| -> &'static [u8] {
+                    let need = end_off + SIMD_PADDING;
+                    let safe_len = if local_done {
+                        padded_total_len
+                    } else if local_avail >= need {
+                        local_avail
+                    } else {
+                        let (lock, cvar) = &*w_progress;
+                        let mut g = lock.lock().unwrap();
+                        while g.0 < need && !g.1 {
+                            g = cvar.wait(g).unwrap();
+                        }
+                        local_avail = g.0;
+                        local_done = g.1;
+                        if local_done {
+                            padded_total_len
+                        } else {
+                            local_avail
+                        }
+                    };
+                    // SAFETY: `safe_len` only covers bytes already published via `progress`
+                    // (strictly disjoint from the inflate thread's `&mut [u8]` slice), or the
+                    // full zero-padded buffer once `done == true` (after inflate has finished).
+                    unsafe { std::slice::from_raw_parts(base, safe_len) }
+                };
                 loop {
                     batch.clear();
                     {
@@ -3873,8 +3902,6 @@ pub fn extract_save_overlapped(
                         while batch.len() < 32 {
                             match g.try_recv() {
                                 Ok(WorkUnit::Done) => {
-                                    // Put Done back? No, each worker consumes one Done, just break after processing batch
-                                    // Signal loop exit after batch
                                     batch.push(WorkUnit::Done);
                                     break;
                                 }
@@ -3890,23 +3917,19 @@ pub fn extract_save_overlapped(
                                 should_break = true;
                             }
                             WorkUnit::TopLevel(s, e) => {
-                                let full_padded = unsafe {
-                                    std::slice::from_raw_parts(base, padded_total_len)
-                                };
-                                simdutf8::basic::from_utf8(&full_padded[s..e])
+                                let safe_padded = wait_safe_slice(e);
+                                simdutf8::basic::from_utf8(&safe_padded[s..e])
                                     .map_err(|err| format!("UTF-8: {}", err))?;
-                                let mut cur = Cursor::from_padded(full_padded, s, e);
+                                let mut cur = Cursor::from_padded(safe_padded, s, e);
                                 while let Some(sec) = cur.next_kv() {
                                     extract_section(&mut cur, sec, &mut gs);
                                 }
                             }
                             WorkUnit::SubEntry(sname, s, e) => {
-                                let full_padded = unsafe {
-                                    std::slice::from_raw_parts(base, padded_total_len)
-                                };
-                                simdutf8::basic::from_utf8(&full_padded[s..e])
+                                let safe_padded = wait_safe_slice(e);
+                                simdutf8::basic::from_utf8(&safe_padded[s..e])
                                     .map_err(|err| format!("UTF-8: {}", err))?;
-                                let mut cur = Cursor::from_padded(full_padded, s, e);
+                                let mut cur = Cursor::from_padded(safe_padded, s, e);
                                 while let Some(id_s) = cur.next_kv() {
                                     match sname {
                                         "galactic_object" => extract_one_system(&mut cur, id_s, &mut gs),
@@ -3936,6 +3959,8 @@ pub fn extract_save_overlapped(
         const CHUNK: usize = 512 * 1024;
         loop {
             let out_end = (out_off + CHUNK).min(uncomp);
+            // SAFETY: `[out_off..out_end)` is strictly disjoint from `[0..out_off)` published
+            // to reader threads via `progress`.
             let out_slice = unsafe {
                 std::slice::from_raw_parts_mut(
                     (raw_ptr_addr as *mut u8).add(out_off),
@@ -3944,10 +3969,32 @@ pub fn extract_save_overlapped(
             };
             let prev_in = infl.total_in() as usize;
             let prev_out = infl.total_out() as usize;
-            match infl.decompress(&comp_slice[in_off..], out_slice, InflateFlush::NoFlush) {
-                Ok(Status::Ok) | Ok(Status::BufError) => {
-                    in_off += (infl.total_in() as usize) - prev_in;
-                    out_off += (infl.total_out() as usize) - prev_out;
+            let status = infl.decompress(&comp_slice[in_off..], out_slice, InflateFlush::NoFlush);
+            let consumed = (infl.total_in() as usize) - prev_in;
+            let produced = (infl.total_out() as usize) - prev_out;
+            in_off += consumed;
+            out_off += produced;
+            match status {
+                Ok(Status::Ok) => {
+                    if consumed == 0 && produced == 0 {
+                        inflate_err = Some("zlib-rs inflate stalled during overlapped stream".into());
+                        break;
+                    }
+                    let (lock, cvar) = &*progress;
+                    let mut g = lock.lock().unwrap();
+                    g.0 = out_off;
+                    cvar.notify_all();
+                    if out_off >= uncomp {
+                        break;
+                    }
+                }
+                Ok(Status::BufError) => {
+                    if consumed == 0 && produced == 0 {
+                        inflate_err = Some(
+                            "zlib-rs buffer error (truncated stream or size mismatch)".into(),
+                        );
+                        break;
+                    }
                     let (lock, cvar) = &*progress;
                     let mut g = lock.lock().unwrap();
                     g.0 = out_off;
@@ -3957,25 +4004,22 @@ pub fn extract_save_overlapped(
                     }
                 }
                 Ok(Status::StreamEnd) => {
-                    out_off += (infl.total_out() as usize) - prev_out;
-                    let (lock, cvar) = &*progress;
-                    let mut g = lock.lock().unwrap();
-                    g.0 = out_off;
-                    g.1 = true;
-                    cvar.notify_all();
                     break;
                 }
                 Err(e) => {
                     inflate_err = Some(format!("zlib-rs inflate error: {:?}", e));
-                    let (lock, cvar) = &*progress;
-                    let mut g = lock.lock().unwrap();
-                    g.1 = true;
-                    cvar.notify_all();
                     break;
                 }
             }
         }
-        // Zero trailing SIMD padding
+        if inflate_err.is_none() && out_off != uncomp {
+            inflate_err = Some(format!(
+                "zlib-rs inflate size mismatch: expected {}, got {}",
+                uncomp, out_off
+            ));
+        }
+        // Zero trailing SIMD padding BEFORE setting `done = true` so reader threads never race
+        // with this write!
         unsafe {
             std::ptr::write_bytes((raw_ptr_addr as *mut u8).add(out_off), 0, SIMD_PADDING);
         }
