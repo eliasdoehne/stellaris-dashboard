@@ -1,51 +1,40 @@
-// #![allow(dead_code)]
-// #![allow(unused_imports)]
-use pyo3::exceptions::PyValueError;
-use pyo3::prelude::*;
-use pyo3::types::{PyAny, PyModule};
+pub mod convert;
+pub mod doc;
+pub mod extract;
+pub mod file_io;
+pub mod parallel_tape;
+pub mod parser;
+#[cfg(feature = "python")]
+pub mod py_bridge;
+pub mod scalar;
+pub mod simd_scan;
+pub mod tape;
+pub mod zip_io;
 
-use crate::file_io::{load_save_content};
-use crate::parser::{parse_file, parse_save, value_to_pyobject};
+#[cfg(feature = "python")]
+mod py_export {
+    use pyo3::prelude::*;
+    use pyo3::types::{PyAny, PyModule};
 
-mod parser;
-mod file_io;
+    use crate::py_bridge::{parse_file_to_py, parse_str_to_py};
 
-
-/// Reads the save file at the provided location and returns a dictionary of the parsed contents.
-#[pyfunction]
-fn parse_save_from_string(py: Python, gamestate: String) -> PyResult<Py<PyAny>> {
-    match parse_file(gamestate.as_str()) {
-        Ok(parsed_save) => Ok(value_to_pyobject(py, &parsed_save)?.unbind()),
-        Err(msg) => {
-            return Err(
-                PyValueError::new_err(format!("Failed to parse string: {}", msg))
-            );
-        }
+    /// Parse a Clausewitz gamestate string and return a Python dictionary.
+    #[pyfunction]
+    fn parse_save_from_string(py: Python, gamestate: String) -> PyResult<Py<PyAny>> {
+        parse_str_to_py(py, gamestate.as_str())
     }
-}
 
-#[pyfunction]
-fn parse_save_file(py: Python, save_path: String) -> PyResult<Py<PyAny>> {
-    let save_file = match load_save_content(save_path.as_str()) {
-        Ok(sf) => sf,
-        Err(msg) => {
-            return Err(PyValueError::new_err(format!("Failed to read {}: {msg}", save_path)));
-        }
-    };
-    match parse_save(&save_file) {
-        Ok(parsed_save) => Ok(value_to_pyobject(py, &parsed_save.gamestate)?.unbind()),
-        Err(msg) => {
-            return Err(
-                PyValueError::new_err(format!("Failed to parse {}: {}", save_file.filename, msg))
-            );
-        }
+    /// Read, unzip, and parse a `.sav` file and return its gamestate as a Python dictionary.
+    #[pyfunction]
+    fn parse_save_file(py: Python, save_path: String) -> PyResult<Py<PyAny>> {
+        parse_file_to_py(py, save_path.as_str())
     }
-}
 
-/// A Python module implemented in Rust.
-#[pymodule]
-fn rust_parser(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_function(wrap_pyfunction!(parse_save_from_string, m)?)?;
-    m.add_function(wrap_pyfunction!(parse_save_file, m)?)?;
-    Ok(())
+    /// A Python module implemented in Rust.
+    #[pymodule]
+    fn rust_parser(m: &Bound<'_, PyModule>) -> PyResult<()> {
+        m.add_function(wrap_pyfunction!(parse_save_from_string, m)?)?;
+        m.add_function(wrap_pyfunction!(parse_save_file, m)?)?;
+        Ok(())
+    }
 }

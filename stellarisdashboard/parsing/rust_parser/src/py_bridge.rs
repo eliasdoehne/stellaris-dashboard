@@ -1,0 +1,168 @@
+//! Fast, 100% safe PyO3 bridge converting our zero-copy `Tape` directly into Python objects
+//! (`dict`, `list`, `int`, `float`, `str`, `tuple`) with full `nom` semantic parity.
+//!
+//! Uses a per-save `FxHashMap<&[u8], Py<PyString>>` string interner for map keys and common
+//! unquoted string values, avoiding millions of duplicate Python string allocations.
+
+use std::path::Path;
+
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+use pyo3::types::{PyAny, PyDict, PyList, PyString};
+use rustc_hash::{FxHashMap, FxHashSet};
+
+use crate::scalar::{parse_i64_ascii, Scalar};
+use crate::tape::{parse_tape, parse_tape_str, Tag, Tape, TapeView};
+use crate::zip_io::load_save_fast;
+
+struct PyConverter<'py, 'a> {
+    py: Python<'py>,
+    view: TapeView<'a>,
+    /// Interned Python strings for map keys & short unquoted strings (e.g. `"yes"`, `"no"`, `"id"`).
+    str_cache: FxHashMap<&'a [u8], Py<PyString>>,
+}
+
+impl<'py, 'a> PyConverter<'py, 'a> {
+    fn new(py: Python<'py>, view: TapeView<'a>) -> Self {
+        Self {
+            py,
+            view,
+            str_cache: FxHashMap::with_capacity_and_hasher(4096, Default::default()),
+        }
+    }
+
+    #[inline]
+    fn intern_str(&mut self, s: &'a str) -> Bound<'py, PyString> {
+        let b = s.as_bytes();
+        if let Some(cached) = self.str_cache.get(b) {
+            return cached.bind(self.py).clone();
+        }
+        let py_s = PyString::new(self.py, s);
+        if b.len() <= 64 {
+            self.str_cache.insert(b, py_s.clone().unbind());
+        }
+        py_s
+    }
+
+    fn convert_node(&mut self, idx: usize) -> PyResult<Bound<'py, PyAny>> {
+        let e = self.view.entry(idx);
+        match e.tag() {
+            Tag::MapOpen => self.convert_map(idx),
+            Tag::ListOpen => self.convert_list(idx),
+            Tag::ValQuoted => {
+                let s = self.view.str_of(e);
+                Ok(PyString::new(self.py, s).into_any())
+            }
+            Tag::ValUnquoted => match self.view.scalar_at(idx).unwrap() {
+                Scalar::Int(i) => Ok(i.into_pyobject(self.py)?.into_any()),
+                Scalar::Float(f) => Ok(f.into_pyobject(self.py)?.into_any()),
+                Scalar::Str(s) => Ok(self.intern_str(s).into_any()),
+            },
+            Tag::ValColor => {
+                let color = self
+                    .view
+                    .color_at(idx)
+                    .ok_or_else(|| PyValueError::new_err("Invalid color literal in tape"))?;
+                Ok(color.into_pyobject(self.py)?.into_any())
+            }
+            Tag::KeyQuoted | Tag::KeyUnquoted => {
+                Err(PyValueError::new_err("Unexpected key token in value position"))
+            }
+        }
+    }
+
+    fn convert_list(&mut self, list_idx: usize) -> PyResult<Bound<'py, PyAny>> {
+        let open = self.view.entry(list_idx);
+        let end = open.end_idx();
+        let list = PyList::empty(self.py);
+        let mut cur = list_idx + 1;
+        while cur < end {
+            let item = self.convert_node(cur)?;
+            list.append(item)?;
+            cur = self.view.next_after(cur);
+        }
+        Ok(list.into_any())
+    }
+
+    fn convert_map(&mut self, map_idx: usize) -> PyResult<Bound<'py, PyAny>> {
+        let open = self.view.entry(map_idx);
+        let end = open.end_idx();
+        let dict = PyDict::new(self.py);
+        // Allocated lazily only if this map actually contains a repeated key!
+        let mut handled_nested_lists: Option<FxHashSet<&'a [u8]>> = None;
+
+        let mut cur = map_idx + 1;
+        while cur < end {
+            let ke = self.view.entry(cur);
+            let key_bytes = self.view.bytes_of(ke);
+            let key_str = self.view.str_of(ke);
+            let val_idx = cur + 1;
+            let py_val = self.convert_node(val_idx)?;
+            cur = self.view.next_after(val_idx);
+
+            // Match `parser.rs::value_to_pyobject`: attempt integer conversion for dict keys
+            let py_key: Bound<'py, PyAny> = if let Some(int_k) = parse_i64_ascii(key_bytes) {
+                int_k.into_pyobject(self.py)?.into_any()
+            } else {
+                self.intern_str(key_str).into_any()
+            };
+
+            if let Some(existing) = dict.get_item(&py_key)? {
+                // Exact repeated-key semantics matching `parser.rs::parse_map_inner`
+                if let Ok(existing_list) = existing.cast::<PyList>() {
+                    let is_new_list = py_val.is_instance_of::<PyList>();
+                    let handled = handled_nested_lists.get_or_insert_with(FxHashSet::default);
+                    if is_new_list && !handled.contains(key_bytes) {
+                        handled.insert(key_bytes);
+                        let outer = PyList::empty(self.py);
+                        outer.append(existing_list)?;
+                        outer.append(py_val)?;
+                        dict.set_item(&py_key, outer)?;
+                    } else {
+                        existing_list.append(py_val)?;
+                    }
+                } else {
+                    let list = PyList::empty(self.py);
+                    list.append(existing)?;
+                    list.append(py_val)?;
+                    dict.set_item(&py_key, list)?;
+                }
+            } else {
+                dict.set_item(&py_key, py_val)?;
+            }
+        }
+        Ok(dict.into_any())
+    }
+}
+
+/// Convert a parsed `Tape` into a Python `dict`.
+pub fn tape_to_pyobject<'py>(py: Python<'py>, tape: &Tape) -> PyResult<Bound<'py, PyAny>> {
+    if tape.entries.is_empty() {
+        return Ok(PyDict::new(py).into_any());
+    }
+    let mut conv = PyConverter::new(py, tape.view());
+    conv.convert_node(0)
+}
+
+/// Parse a Clausewitz gamestate string directly via `Tape` into a Python `dict`.
+pub fn parse_str_to_py<'py>(py: Python<'py>, gamestate: &str) -> PyResult<Py<PyAny>> {
+    // Release GIL during pure-Rust parsing!
+    let tape = py
+        .detach(|| parse_tape_str(gamestate))
+        .map_err(|msg| PyValueError::new_err(format!("Failed to parse string: {msg}")))?;
+    Ok(tape_to_pyobject(py, &tape)?.unbind())
+}
+
+/// Unzip and parse a `.sav` file via fast `zip_io` + `Tape` into a Python `dict`,
+/// releasing the GIL during file I/O, inflation, CRC32, and parsing.
+pub fn parse_file_to_py<'py>(py: Python<'py>, save_path: &str) -> PyResult<Py<PyAny>> {
+    let tape = py
+        .detach(|| -> Result<Tape, String> {
+            let (meta_raw, gs_raw) = load_save_fast(Path::new(save_path))?;
+            // Validate `meta` parses cleanly just like the original `parse_save`
+            let _meta = parse_tape(meta_raw).map_err(|e| format!("Failed to parse meta: {e}"))?;
+            parse_tape(gs_raw).map_err(|e| format!("Failed to parse gamestate: {e}"))
+        })
+        .map_err(|msg| PyValueError::new_err(format!("Failed to parse {save_path}: {msg}")))?;
+    Ok(tape_to_pyobject(py, &tape)?.unbind())
+}

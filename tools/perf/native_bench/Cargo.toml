@@ -1,0 +1,17 @@
+[package]
+name = "native_bench"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+default = []
+libdeflate = ["rust_parser/libdeflate"]
+
+[dependencies]
+rust_parser = { path = "../../../stellarisdashboard/parsing/rust_parser", default-features = false }
+rustc-hash = "2"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

@@ -13,7 +13,9 @@ use nom::IResult;
 use nom::multi::{separated_list0, separated_list1};
 use nom::number::complete::double;
 use nom::sequence::{delimited, preceded, separated_pair, terminated, tuple};
+#[cfg(feature = "python")]
 use pyo3::prelude::*;
+#[cfg(feature = "python")]
 use pyo3::types::{PyAny, PyDict, PyList};
 use serde::Serialize;
 
@@ -35,6 +37,7 @@ pub enum Value<'a> {
 /// pyo3 0.23+ removed the `ToPyObject`/`to_object` trait in favour of the
 /// fallible `IntoPyObject` API, so this is a free recursive helper returning a
 /// `Bound<PyAny>` (callers `.unbind()` it into a `Py<PyAny>` where needed).
+#[cfg(feature = "python")]
 pub fn value_to_pyobject<'py>(py: Python<'py>, value: &Value) -> PyResult<Bound<'py, PyAny>> {
     let obj = match value {
         Value::Str(s) => (*s).into_pyobject(py)?.into_any(),
