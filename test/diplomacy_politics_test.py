@@ -1,6 +1,6 @@
 from stellarisdashboard import datamodel
 from stellarisdashboard.datamodel import SUBJECT_PRESET_VARIANT_RE, HistoricalEventType, date_to_days
-from test.importer_helpers import import_gamestate_dict, import_gamestates, open_session
+from importer_helpers import import_gamestate_dict, import_gamestates, open_session
 
 
 def _days(year, month=1, day=1):

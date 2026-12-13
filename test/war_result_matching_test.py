@@ -1,5 +1,5 @@
 from stellarisdashboard import datamodel
-from test.importer_helpers import import_gamestates, open_session
+from importer_helpers import import_gamestates, open_session
 
 
 def _run_war_results(tmp_path, wars_spec, timeline_events_by_country, save2_day=200):

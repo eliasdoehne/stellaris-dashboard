@@ -3,7 +3,7 @@
 import sqlalchemy
 
 from stellarisdashboard import datamodel
-from test.importer_helpers import import_gamestates, open_session
+from importer_helpers import import_gamestates, open_session
 
 
 def _districts(*specs):

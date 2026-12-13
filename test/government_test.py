@@ -3,7 +3,7 @@ import json
 import pytest
 
 from stellarisdashboard import datamodel
-from test.importer_helpers import import_gamestate_dict, open_session
+from importer_helpers import import_gamestate_dict, open_session
 
 
 def _country_dict(

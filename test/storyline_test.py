@@ -1,7 +1,7 @@
 from stellarisdashboard import datamodel
 from stellarisdashboard.datamodel import StorylineState, StorylineType
 from stellarisdashboard.game_info import parse_top_level_fields
-from test.importer_helpers import import_gamestate_dict, import_gamestates, open_session
+from importer_helpers import import_gamestate_dict, import_gamestates, open_session
 
 
 def _situation_gs(date: str, progress: float, last_month: float, active: bool = True):

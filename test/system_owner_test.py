@@ -1,5 +1,5 @@
 from stellarisdashboard import datamodel
-from test.importer_helpers import import_gamestate_dict, open_session
+from importer_helpers import import_gamestate_dict, open_session
 
 STARPORT = "starbase_level_starport"
 ANCHOR = "starbase_level_exd"

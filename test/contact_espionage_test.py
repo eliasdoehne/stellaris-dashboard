@@ -7,7 +7,7 @@ from stellarisdashboard.datamodel import (
     date_to_days,
     render_espionage_description,
 )
-from test.importer_helpers import import_gamestate_dict, import_gamestates, open_session
+from importer_helpers import import_gamestate_dict, import_gamestates, open_session
 
 START = date_to_days("2243.05.16")
 

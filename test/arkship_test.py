@@ -1,7 +1,7 @@
 import copy
 
 from stellarisdashboard import datamodel
-from test.importer_helpers import import_gamestate_dict, open_session
+from importer_helpers import import_gamestate_dict, open_session
 
 ARKSHIP_PLANET_CLASS = "pc_ark"
 ARKSHIP_ID = -1 - 1  # colony_id=1 -> -1 - 1 = -2

@@ -1,5 +1,5 @@
 from stellarisdashboard import datamodel
-from test.importer_helpers import import_gamestates, open_session
+from importer_helpers import import_gamestates, open_session
 
 
 def _run_truce_matching(tmp_path, wars_spec, truces_spec):

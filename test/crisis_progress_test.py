@@ -1,7 +1,7 @@
 from stellarisdashboard import datamodel
 from stellarisdashboard.dashboard_app.event_registry import REGISTRY
 from stellarisdashboard.datamodel import HistoricalEventScope, HistoricalEventType, render_crisis_level
-from test.importer_helpers import import_gamestates, open_session
+from importer_helpers import import_gamestates, open_session
 
 
 def _gs(date: str, crisis_block):

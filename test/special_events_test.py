@@ -1,6 +1,6 @@
 from stellarisdashboard import datamodel
 from stellarisdashboard.datamodel import HistoricalEventType, split_packed_description
-from test.importer_helpers import import_gamestate_dict, import_gamestates, open_session
+from importer_helpers import import_gamestate_dict, import_gamestates, open_session
 
 
 def test_split_packed_description():
