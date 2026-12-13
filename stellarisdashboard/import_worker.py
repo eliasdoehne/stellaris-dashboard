@@ -32,6 +32,24 @@ from stellarisdashboard.parsing import save_copies, save_parser, timeline
 
 logger = logging.getLogger(__name__)
 
+# Per-worker cached native Rust CampaignImporter handles keyed by (db_path, game_id),
+# keeping CampaignState warm in memory across live saves without re-hydrating from SQLite.
+_NATIVE_IMPORTERS: Dict[Tuple[pathlib.Path, str], Any] = {}
+
+
+def use_native_importer() -> bool:
+    """Return True when the native Rust SQLite importer is opted in via STELLARIS_NATIVE_IMPORT."""
+    return os.environ.get("STELLARIS_NATIVE_IMPORT", "").strip().lower() in ("1", "true", "yes")
+
+
+def _close_native_importers() -> None:
+    for imp in _NATIVE_IMPORTERS.values():
+        try:
+            imp.close()
+        except Exception:
+            pass
+    _NATIVE_IMPORTERS.clear()
+
 
 @dataclasses.dataclass
 class ImportResult:
@@ -143,8 +161,37 @@ def _apply_settings(settings: Dict[str, Any]) -> None:
     for key, value in settings.items():
         setattr(config.CONFIG, key, value)
     if config.CONFIG.base_output_path != previous_output_path:
+        _close_native_importers()
         datamodel.dispose_engines()  # the engines point into the previous output folder
     logging.getLogger().setLevel(config.LOG_LEVELS.get(config.CONFIG.log_level, logging.INFO))
+
+
+def _run_job_native(save_file: pathlib.Path, game_id: str) -> ImportResult:
+    import rust_parser
+
+    result = ImportResult(game_id=game_id, save_file=save_file)
+    try:
+        save_copies.back_up_save(save_file, game_id)
+        db_file = config.CONFIG.db_path / f"{game_id}.db"
+        key = (db_file, game_id)
+        imp = _NATIVE_IMPORTERS.get(key)
+        if imp is None:
+            imp = rust_parser.CampaignImporter(str(db_file), game_id)
+            _NATIVE_IMPORTERS[key] = imp
+        out = imp.import_save(str(save_file.absolute()))
+        result.parsed = True
+        result.game_date = out.get("game_date")
+        result.imported = bool(out.get("imported", False))
+        result.timings = dict(out.get("timings") or {})
+        if result.imported and save_copies.is_kept_copy(save_file):
+            save_copies.remove_kept_copy(save_file)
+    except Exception as e:
+        logger.exception(f"Native import of save file {save_file} failed:")
+        result.failures.append(
+            save_copies.failure(save_copies.STAGE_IMPORT, save_copies.format_exception(e))
+        )
+        save_copies.keep_failed_save(save_file, game_id, result.failures, result.game_date)
+    return result
 
 
 def _run_job(save_file: pathlib.Path, game_id: str, replace_existing: bool, settings) -> ImportResult:
@@ -153,6 +200,8 @@ def _run_job(save_file: pathlib.Path, game_id: str, replace_existing: bool, sett
     tle = None
     try:
         _apply_settings(settings)
+        if not replace_existing and use_native_importer():
+            return _run_job_native(save_file, game_id)
         t_start = time.perf_counter()
         try:
             gamestate = save_parser.parse_save(save_file)

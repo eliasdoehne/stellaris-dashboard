@@ -115,11 +115,16 @@ def _handle_monitor_result(future: concurrent.futures.Future) -> None:
     help=save_path_help_string,
 )
 @click.option("--game-name", type=click.STRING, help=game_name_help_string, default="")
-def parse_saves(threads, save_path, game_name):
+@click.option(
+    "--native/--no-native",
+    default=None,
+    help="Use the native Rust SQLite importer (or set STELLARIS_NATIVE_IMPORT=1).",
+)
+def parse_saves(threads, save_path, game_name, native):
     """
     Batch parser to import all saved game files to DB.
     """
-    f_parse_saves(threads, save_path, game_name_prefix=game_name)
+    f_parse_saves(threads, save_path, game_name_prefix=game_name, native=native)
 
 
 def f_parse_saves(
@@ -131,6 +136,7 @@ def f_parse_saves(
     stop_event: threading.Event = None,
     on_save_processed=None,
     worker=None,
+    native=None,
 ) -> None:
     """
     Import saves into the database: all saves of the games matching game_name_prefix, or only save_files.
@@ -157,6 +163,40 @@ def f_parse_saves(
     new_files = save_reader.get_new_savefiles()
     if not new_files:
         return
+
+    use_native = import_worker.use_native_importer() if native is None else bool(native)
+    if use_native and not replace_existing and worker is None:
+        import rust_parser
+
+        games: dict = {}
+        for sf in new_files:
+            games.setdefault(sf.parent.stem, []).append(sf)
+        extract_workers = max(1, min(int(config.CONFIG.threads or 4), 4))
+        for game_id, gfiles in games.items():
+            if stop_event is not None and stop_event.is_set():
+                break
+            db_file = config.CONFIG.db_path / f"{game_id}.db"
+            outcomes = rust_parser.import_campaign_to_sqlite(
+                str(db_file),
+                game_id,
+                [str(sf.absolute()) for sf in gfiles],
+                workers=extract_workers,
+            )
+            for sf, out in zip(gfiles, outcomes):
+                save_copies.back_up_save(sf, game_id)
+                res = import_worker.ImportResult(
+                    game_id=game_id,
+                    save_file=sf,
+                    game_date=out.get("game_date"),
+                    parsed=True,
+                    imported=bool(out.get("imported", False)),
+                    timings=dict(out.get("timings") or {}),
+                )
+                import_worker.after_import(res)
+                if on_save_processed is not None:
+                    on_save_processed(res)
+        return
+
     own_pool = worker is None
     if own_pool:
         worker = import_worker.ImportWorkerPool(config.CONFIG.threads)

@@ -39,6 +39,12 @@ impl PaddedBytes {
         Self { buf, len }
     }
 
+    /// Wrap an already-padded `Vec<u8>` (with `buf.len() >= len + SIMD_PADDING`).
+    pub(crate) fn from_padded_vec(buf: Vec<u8>, len: usize) -> Self {
+        debug_assert!(buf.len() >= len + SIMD_PADDING);
+        Self { buf, len }
+    }
+
     /// Logical data bytes (excluding SIMD tail padding).
     #[inline]
     pub fn as_bytes(&self) -> &[u8] {
@@ -58,11 +64,11 @@ impl PaddedBytes {
 }
 
 #[derive(Debug, Clone, Copy)]
-struct ZipEntryInfo<'a> {
-    compressed: &'a [u8],
-    compression_method: u16,
-    uncompressed_size: usize,
-    crc32: u32,
+pub(crate) struct ZipEntryInfo<'a> {
+    pub(crate) compressed: &'a [u8],
+    pub(crate) compression_method: u16,
+    pub(crate) uncompressed_size: usize,
+    pub(crate) crc32: u32,
 }
 
 #[inline]
@@ -75,7 +81,7 @@ fn read_u32_le(b: &[u8], off: usize) -> u32 {
     u32::from_le_bytes([b[off], b[off + 1], b[off + 2], b[off + 3]])
 }
 
-fn find_zip_entry<'a>(zip_bytes: &'a [u8], target_name: &str) -> Option<ZipEntryInfo<'a>> {
+pub(crate) fn find_zip_entry<'a>(zip_bytes: &'a [u8], target_name: &str) -> Option<ZipEntryInfo<'a>> {
     if zip_bytes.len() < 22 {
         return None;
     }
@@ -167,7 +173,7 @@ fn find_zip_entry<'a>(zip_bytes: &'a [u8], target_name: &str) -> Option<ZipEntry
     None
 }
 
-fn inflate_entry_zlib_rs(zip_bytes: &[u8], entry_name: &str) -> Result<PaddedBytes, String> {
+pub(crate) fn inflate_entry_zlib_rs(zip_bytes: &[u8], entry_name: &str) -> Result<PaddedBytes, String> {
     let Some(info) = find_zip_entry(zip_bytes, entry_name) else {
         return inflate_entry_fallback(zip_bytes, entry_name);
     };
