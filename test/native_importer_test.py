@@ -2,6 +2,8 @@ import base64
 import os
 import sqlite3
 import struct
+import subprocess
+import sys
 import zipfile
 
 import pytest
@@ -226,6 +228,27 @@ def test_concurrent_importers_rehydrate_via_data_version(tmp_path):
         assert b.num_imported == 3
 
 
+def _run_external_sql(db_file, sql: str) -> None:
+    """Execute SQL in a separate process.
+
+    On POSIX, opening the same WAL database simultaneously from Python's system libsqlite3
+    and rusqlite's statically bundled SQLite inside the *same* process causes fcntl lock
+    clobbering when the second library closes and unlinks -shm/-wal. Using a subprocess
+    matches real multi-process operation (import worker vs web server / external tools).
+    """
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sqlite3, sys; con = sqlite3.connect(sys.argv[1]); "
+            "con.execute(sys.argv[2]); con.commit(); con.close()",
+            str(db_file),
+            sql,
+        ],
+        check=True,
+    )
+
+
 def test_failed_import_rolls_back_in_memory_state_for_retry(tmp_path):
     """Regression for PR #275 #3: SQL rollback must also restore in-memory CampaignState."""
     s0 = _make_synthetic_sav(tmp_path / "saves" / "g" / "autosave_2200.01.01.sav", "2200.01.01", 10.0, 5.0)
@@ -233,23 +256,18 @@ def test_failed_import_rolls_back_in_memory_state_for_retry(tmp_path):
 
     with rust_parser.CampaignImporter(str(db_file), "g") as imp:
         # Inject a trigger that aborts insertion mid-transaction (after gamestate/seen_dates updated)
-        con = sqlite3.connect(db_file)
-        con.execute(
+        _run_external_sql(
+            db_file,
             "CREATE TRIGGER fail_once BEFORE INSERT ON country_data "
-            "BEGIN SELECT RAISE(ABORT, 'injected failure'); END;"
+            "BEGIN SELECT RAISE(ABORT, 'injected failure'); END;",
         )
-        con.commit()
-        con.close()
 
         with pytest.raises(RuntimeError, match="injected failure"):
             imp.import_save(str(s0))
         assert imp.num_imported == 0
 
         # Remove trigger and retry the exact same save: must succeed and report imported=True!
-        con = sqlite3.connect(db_file)
-        con.execute("DROP TRIGGER fail_once;")
-        con.commit()
-        con.close()
+        _run_external_sql(db_file, "DROP TRIGGER fail_once;")
 
         res = imp.import_save(str(s0))
         assert res["imported"] is True

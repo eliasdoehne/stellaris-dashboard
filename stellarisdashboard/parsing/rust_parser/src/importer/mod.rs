@@ -186,6 +186,7 @@ fn delete_existing_gamestate(
 fn ensure_state_fresh(inner: &mut InnerImporter) -> Result<(), String> {
     let dv = query_data_version(&inner.conn);
     if inner.dirty || dv != inner.last_data_version {
+        inner.conn.flush_prepared_statement_cache();
         let meta = inner.state.game_meta.clone();
         inner.state = rehydrate_preserving_meta(&inner.conn, &inner.state.game_name, &meta)
             .map_err(|e| format!("re-hydrate: {}", e))?;
@@ -197,6 +198,7 @@ fn ensure_state_fresh(inner: &mut InnerImporter) -> Result<(), String> {
 
 fn rollback_and_rehydrate(inner: &mut InnerImporter) {
     let _ = inner.conn.execute_batch("ROLLBACK;");
+    inner.conn.flush_prepared_statement_cache();
     let meta = inner.state.game_meta.clone();
     match rehydrate_preserving_meta(&inner.conn, &inner.state.game_name, &meta) {
         Ok(fresh) => {
