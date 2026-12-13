@@ -14,22 +14,24 @@ pub mod sink;
 pub mod state;
 pub mod writer_compat;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Instant;
 
-use pyo3::exceptions::PyRuntimeError;
+use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
-use rusqlite::Connection;
+use rusqlite::{params, Connection};
 
 use crate::importer::clausewitz_json::date_to_days;
-use crate::importer::extract_full::{extract_save_direct, extract_save_overlapped, OwnedSave};
+use crate::importer::extract_full::{
+    extract_save_direct, extract_save_from_bytes, extract_save_overlapped, OwnedSave,
+};
 use crate::importer::hydrate::hydrate_from_db;
 use crate::importer::proc_core::run_all_processors;
 use crate::importer::schema::{COMPAT_INDEXES_SQL, COMPAT_TABLES_SQL};
-use crate::importer::state::CampaignState;
+use crate::importer::state::{CampaignState, GameInfoMetadata};
 use crate::importer::writer_compat::CompatSqliteSink;
 
 fn configure_live_conn(conn: &Connection) -> rusqlite::Result<()> {
@@ -88,13 +90,104 @@ struct InnerImporter {
     dirty: bool,
 }
 
+fn build_game_meta(
+    dig_site_stages: Option<HashMap<String, i64>>,
+    hidden_situations: Option<HashSet<String>>,
+    mp_username: Option<String>,
+) -> GameInfoMetadata {
+    GameInfoMetadata {
+        dig_site_stages: dig_site_stages.unwrap_or_default().into_iter().collect(),
+        hidden_situations: hidden_situations.unwrap_or_default().into_iter().collect(),
+        mp_username,
+    }
+}
+
+fn rehydrate_preserving_meta(
+    conn: &Connection,
+    game_name: &str,
+    game_meta: &GameInfoMetadata,
+) -> rusqlite::Result<CampaignState> {
+    let mut fresh = hydrate_from_db(conn, game_name)?;
+    fresh.game_meta = game_meta.clone();
+    Ok(fresh)
+}
+
+/// Delete an existing gamestate row (and all its cascade-owned snapshot rows) for `(game_id, date_days)`,
+/// matching SQLAlchemy's `session.delete(gamestate)` cascade in `datamodel.GameState`.
+/// Must be called inside an active transaction (`BEGIN IMMEDIATE`).
+fn delete_existing_gamestate(
+    conn: &Connection,
+    game_id: i64,
+    date_days: i64,
+) -> rusqlite::Result<bool> {
+    let gs_ids: Vec<i64> = {
+        let mut stmt =
+            conn.prepare_cached("SELECT gamestate_id FROM gamestate WHERE game_id=?1 AND date=?2")?;
+        let rows = stmt
+            .query_map(params![game_id, date_days], |r| r.get(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows
+    };
+    if gs_ids.is_empty() {
+        return Ok(false);
+    }
+    for gs_id in gs_ids {
+        conn.execute(
+            "DELETE FROM budget_item WHERE country_data_id IN (SELECT country_data_id FROM country_data WHERE game_state_id=?1)",
+            params![gs_id],
+        )?;
+        conn.execute(
+            "DELETE FROM internal_market_resource WHERE country_data_id IN (SELECT country_data_id FROM country_data WHERE game_state_id=?1)",
+            params![gs_id],
+        )?;
+        conn.execute(
+            "DELETE FROM galactic_market_resource WHERE game_state_id=?1 OR country_data_id IN (SELECT country_data_id FROM country_data WHERE game_state_id=?1)",
+            params![gs_id],
+        )?;
+        conn.execute(
+            "DELETE FROM planetstats WHERE countrydata_id IN (SELECT country_data_id FROM country_data WHERE game_state_id=?1)",
+            params![gs_id],
+        )?;
+        conn.execute(
+            "DELETE FROM popstats_ethos WHERE country_data_id IN (SELECT country_data_id FROM country_data WHERE game_state_id=?1)",
+            params![gs_id],
+        )?;
+        conn.execute(
+            "DELETE FROM popstats_faction WHERE country_data_id IN (SELECT country_data_id FROM country_data WHERE game_state_id=?1)",
+            params![gs_id],
+        )?;
+        conn.execute(
+            "DELETE FROM popstats_job WHERE country_data_id IN (SELECT country_data_id FROM country_data WHERE game_state_id=?1)",
+            params![gs_id],
+        )?;
+        conn.execute(
+            "DELETE FROM popstats_species WHERE country_data_id IN (SELECT country_data_id FROM country_data WHERE game_state_id=?1)",
+            params![gs_id],
+        )?;
+        conn.execute(
+            "DELETE FROM popstats_stratum WHERE country_data_id IN (SELECT country_data_id FROM country_data WHERE game_state_id=?1)",
+            params![gs_id],
+        )?;
+        conn.execute(
+            "DELETE FROM country_data WHERE game_state_id=?1",
+            params![gs_id],
+        )?;
+        conn.execute(
+            "DELETE FROM gamestate WHERE gamestate_id=?1",
+            params![gs_id],
+        )?;
+    }
+    Ok(true)
+}
+
 /// Must be called after `BEGIN IMMEDIATE;` (so `PRAGMA data_version` observes all commits by
 /// other connections/processes under the write lock). Re-hydrates `CampaignState` transparently
 /// if another connection modified the DB or if a prior transaction was rolled back.
 fn ensure_state_fresh(inner: &mut InnerImporter) -> Result<(), String> {
     let dv = query_data_version(&inner.conn);
     if inner.dirty || dv != inner.last_data_version {
-        inner.state = hydrate_from_db(&inner.conn, &inner.state.game_name)
+        let meta = inner.state.game_meta.clone();
+        inner.state = rehydrate_preserving_meta(&inner.conn, &inner.state.game_name, &meta)
             .map_err(|e| format!("re-hydrate: {}", e))?;
         inner.last_data_version = dv;
         inner.dirty = false;
@@ -104,7 +197,8 @@ fn ensure_state_fresh(inner: &mut InnerImporter) -> Result<(), String> {
 
 fn rollback_and_rehydrate(inner: &mut InnerImporter) {
     let _ = inner.conn.execute_batch("ROLLBACK;");
-    match hydrate_from_db(&inner.conn, &inner.state.game_name) {
+    let meta = inner.state.game_meta.clone();
+    match rehydrate_preserving_meta(&inner.conn, &inner.state.game_name, &meta) {
         Ok(fresh) => {
             inner.state = fresh;
             inner.last_data_version = query_data_version(&inner.conn);
@@ -114,6 +208,110 @@ fn rollback_and_rehydrate(inner: &mut InnerImporter) {
             inner.dirty = true;
         }
     }
+}
+
+enum ImportError {
+    Parse(String),
+    Import(String),
+}
+
+impl From<ImportError> for PyErr {
+    fn from(e: ImportError) -> PyErr {
+        match e {
+            ImportError::Parse(m) => PyValueError::new_err(m),
+            ImportError::Import(m) => PyRuntimeError::new_err(m),
+        }
+    }
+}
+
+fn import_owned_save_tx(
+    inner: &mut InnerImporter,
+    owned: &OwnedSave,
+    label: &str,
+    parse_s: f64,
+    replace_existing: bool,
+) -> Result<SaveImportOutcome, ImportError> {
+    let game_date = if owned.data().date.is_empty() {
+        None
+    } else {
+        Some(owned.data().date.to_string())
+    };
+    let date_days = game_date.as_deref().and_then(date_to_days);
+    if date_days.is_none() {
+        return Err(ImportError::Parse(format!(
+            "missing or invalid date in save {}",
+            label
+        )));
+    }
+
+    let t1 = Instant::now();
+    inner
+        .conn
+        .execute_batch("BEGIN IMMEDIATE;")
+        .map_err(|e| ImportError::Import(format!("BEGIN IMMEDIATE: {}", e)))?;
+    if let Err(e) = ensure_state_fresh(inner) {
+        rollback_and_rehydrate(inner);
+        return Err(ImportError::Import(e));
+    }
+    if replace_existing {
+        if let (Some(gid), Some(dd)) = (inner.state.game_id, date_days) {
+            if inner.state.seen_dates.contains(&dd) {
+                match delete_existing_gamestate(&inner.conn, gid, dd) {
+                    Ok(true) => {
+                        let meta = inner.state.game_meta.clone();
+                        match rehydrate_preserving_meta(&inner.conn, &inner.state.game_name, &meta) {
+                            Ok(fresh) => inner.state = fresh,
+                            Err(e) => {
+                                rollback_and_rehydrate(inner);
+                                return Err(ImportError::Import(format!(
+                                    "re-hydrate after replace: {}",
+                                    e
+                                )));
+                            }
+                        }
+                    }
+                    Ok(false) => {}
+                    Err(e) => {
+                        rollback_and_rehydrate(inner);
+                        return Err(ImportError::Import(format!(
+                            "delete_existing_gamestate {}: {}",
+                            label, e
+                        )));
+                    }
+                }
+            }
+        }
+    }
+    let proc_res = {
+        let mut sink = CompatSqliteSink::new(&inner.conn);
+        run_all_processors(&mut inner.state, owned.data(), &mut sink)
+    };
+    let imported = match proc_res {
+        Ok(imp) => {
+            if let Err(e) = inner.conn.execute_batch("COMMIT;") {
+                rollback_and_rehydrate(inner);
+                return Err(ImportError::Import(format!("COMMIT: {}", e)));
+            }
+            inner.last_data_version = query_data_version(&inner.conn);
+            inner.dirty = false;
+            imp
+        }
+        Err(e) => {
+            rollback_and_rehydrate(inner);
+            return Err(ImportError::Import(format!("import {}: {}", label, e)));
+        }
+    };
+    let import_s = t1.elapsed().as_secs_f64();
+
+    Ok(SaveImportOutcome {
+        save_path: label.to_string(),
+        game_date,
+        date_days,
+        imported,
+        parse_s,
+        import_s,
+        error: None,
+    })
 }
 
 /// Stateful native SQLite importer for a single Stellaris campaign.
@@ -129,7 +327,16 @@ pub struct CampaignImporter {
 #[pymethods]
 impl CampaignImporter {
     #[new]
-    fn new(py: Python<'_>, db_path: String, game_name: String) -> PyResult<Self> {
+    #[pyo3(signature = (db_path, game_name, dig_site_stages=None, hidden_situations=None, mp_username=None))]
+    fn new(
+        py: Python<'_>,
+        db_path: String,
+        game_name: String,
+        dig_site_stages: Option<HashMap<String, i64>>,
+        hidden_situations: Option<HashSet<String>>,
+        mp_username: Option<String>,
+    ) -> PyResult<Self> {
+        let meta = build_game_meta(dig_site_stages, hidden_situations, mp_username);
         let inner = py
             .detach(|| -> Result<InnerImporter, String> {
                 let path = Path::new(&db_path);
@@ -144,7 +351,7 @@ impl CampaignImporter {
                 configure_live_conn(&conn).map_err(|e| format!("pragma: {}", e))?;
                 ensure_compat_schema(&conn, true).map_err(|e| format!("schema: {}", e))?;
                 let dv = query_data_version(&conn);
-                let state = hydrate_from_db(&conn, &game_name)
+                let state = rehydrate_preserving_meta(&conn, &game_name, &meta)
                     .map_err(|e| format!("hydrate {:?}: {}", path, e))?;
                 Ok(InnerImporter {
                     conn,
@@ -161,84 +368,72 @@ impl CampaignImporter {
 
     /// Import a single `.sav` file into the campaign database inside one WAL transaction.
     /// Releases the GIL during disk I/O, unzip, extraction, and SQLite writes.
-    #[pyo3(signature = (save_path, overlapped_workers=2))]
+    #[pyo3(signature = (save_path, overlapped_workers=2, replace_existing=false))]
     fn import_save<'py>(
         &self,
         py: Python<'py>,
         save_path: String,
         overlapped_workers: usize,
+        replace_existing: bool,
     ) -> PyResult<Bound<'py, PyDict>> {
         let inner_arc = self.inner.clone();
         let outcome = py
-            .detach(move || -> Result<SaveImportOutcome, String> {
+            .detach(move || -> Result<SaveImportOutcome, ImportError> {
                 let mut guard = inner_arc
                     .lock()
-                    .map_err(|_| "CampaignImporter lock poisoned".to_string())?;
+                    .map_err(|_| ImportError::Import("CampaignImporter lock poisoned".to_string()))?;
                 let Some(inner) = guard.as_mut() else {
-                    return Err("CampaignImporter is closed".to_string());
+                    return Err(ImportError::Import("CampaignImporter is closed".to_string()));
                 };
                 let t0 = Instant::now();
                 let zip_bytes = std::fs::read(&save_path)
-                    .map_err(|e| format!("read {}: {}", save_path, e))?;
+                    .map_err(|e| ImportError::Parse(format!("read {}: {}", save_path, e)))?;
                 // Use overlapped streaming inflate for large late-game saves (>4.5 MB zipped),
                 // and single-thread zero-merge direct extract for early/mid-game saves.
                 let owned = if overlapped_workers >= 2 && zip_bytes.len() >= 4_500_000 {
-                    extract_save_overlapped(&zip_bytes, overlapped_workers.min(4), true)?
+                    extract_save_overlapped(&zip_bytes, overlapped_workers.min(4), true)
                 } else {
-                    extract_save_direct(&zip_bytes, true)?
-                };
+                    extract_save_direct(&zip_bytes, true)
+                }
+                .map_err(ImportError::Parse)?;
                 let parse_s = t0.elapsed().as_secs_f64();
 
-                let game_date = if owned.data().date.is_empty() {
-                    None
-                } else {
-                    Some(owned.data().date.to_string())
-                };
-                let date_days = game_date.as_deref().and_then(date_to_days);
-
-                let t1 = Instant::now();
-                inner
-                    .conn
-                    .execute_batch("BEGIN IMMEDIATE;")
-                    .map_err(|e| format!("BEGIN IMMEDIATE: {}", e))?;
-                if let Err(e) = ensure_state_fresh(inner) {
-                    rollback_and_rehydrate(inner);
-                    return Err(e);
-                }
-                let proc_res = {
-                    let mut sink = CompatSqliteSink::new(&inner.conn);
-                    run_all_processors(&mut inner.state, owned.data(), &mut sink)
-                };
-                let imported = match proc_res {
-                    Ok(imp) => {
-                        if let Err(e) = inner.conn.execute_batch("COMMIT;") {
-                            rollback_and_rehydrate(inner);
-                            return Err(format!("COMMIT: {}", e));
-                        }
-                        inner.last_data_version = query_data_version(&inner.conn);
-                        inner.dirty = false;
-                        imp
-                    }
-                    Err(e) => {
-                        rollback_and_rehydrate(inner);
-                        return Err(format!("import {}: {}", save_path, e));
-                    }
-                };
-                let import_s = t1.elapsed().as_secs_f64();
+                let out =
+                    import_owned_save_tx(inner, &owned, &save_path, parse_s, replace_existing)?;
                 drop(owned);
                 drop(zip_bytes);
+                Ok(out)
+            })?;
+        outcome_to_pydict(py, &outcome)
+    }
 
-                Ok(SaveImportOutcome {
-                    save_path,
-                    game_date,
-                    date_days,
-                    imported,
-                    parse_s,
-                    import_s,
-                    error: None,
-                })
-            })
-            .map_err(PyRuntimeError::new_err)?;
+    /// Import raw uncompressed Clausewitz gamestate text directly into the campaign DB.
+    /// Runs the exact same extraction and processor pipeline as `import_save` without ZIP I/O.
+    #[pyo3(signature = (gamestate_text, replace_existing=false))]
+    fn import_gamestate_str<'py>(
+        &self,
+        py: Python<'py>,
+        gamestate_text: String,
+        replace_existing: bool,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let inner_arc = self.inner.clone();
+        let outcome = py
+            .detach(move || -> Result<SaveImportOutcome, ImportError> {
+                let mut guard = inner_arc
+                    .lock()
+                    .map_err(|_| ImportError::Import("CampaignImporter lock poisoned".to_string()))?;
+                let Some(inner) = guard.as_mut() else {
+                    return Err(ImportError::Import("CampaignImporter is closed".to_string()));
+                };
+                let t0 = Instant::now();
+                let owned = extract_save_from_bytes(gamestate_text.as_bytes())
+                    .map_err(ImportError::Parse)?;
+                let parse_s = t0.elapsed().as_secs_f64();
+                let out =
+                    import_owned_save_tx(inner, &owned, "<memory>", parse_s, replace_existing)?;
+                drop(owned);
+                Ok(out)
+            })?;
         outcome_to_pydict(py, &outcome)
     }
 
@@ -284,7 +479,8 @@ impl CampaignImporter {
         };
         let dv = query_data_version(&inner.conn);
         if inner.dirty || dv != inner.last_data_version {
-            inner.state = hydrate_from_db(&inner.conn, &inner.state.game_name)
+            let meta = inner.state.game_meta.clone();
+            inner.state = rehydrate_preserving_meta(&inner.conn, &inner.state.game_name, &meta)
                 .map_err(|e| PyRuntimeError::new_err(format!("re-hydrate: {}", e)))?;
             inner.last_data_version = dv;
             inner.dirty = false;
@@ -458,7 +654,12 @@ fn run_bulk_into(
                                     let _ = inner.conn.execute_batch(
                                         "ROLLBACK TO SAVEPOINT sp_save; RELEASE SAVEPOINT sp_save;",
                                     );
-                                    match hydrate_from_db(&inner.conn, &inner.state.game_name) {
+                                    let meta = inner.state.game_meta.clone();
+                                    match rehydrate_preserving_meta(
+                                        &inner.conn,
+                                        &inner.state.game_name,
+                                        &meta,
+                                    ) {
                                         Ok(fresh) => inner.state = fresh,
                                         Err(he) => {
                                             writer_err =
@@ -532,16 +733,27 @@ fn run_bulk_into(
 
 /// One-shot convenience function: import a single `.sav` file into `db_path` (creating or resuming it).
 #[pyfunction]
-#[pyo3(signature = (db_path, game_name, save_path, overlapped_workers=2))]
+#[pyo3(signature = (db_path, game_name, save_path, overlapped_workers=2, replace_existing=false, dig_site_stages=None, hidden_situations=None, mp_username=None))]
 pub fn import_save_to_sqlite<'py>(
     py: Python<'py>,
     db_path: String,
     game_name: String,
     save_path: String,
     overlapped_workers: usize,
+    replace_existing: bool,
+    dig_site_stages: Option<HashMap<String, i64>>,
+    hidden_situations: Option<HashSet<String>>,
+    mp_username: Option<String>,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let imp = CampaignImporter::new(py, db_path, game_name)?;
-    let res = imp.import_save(py, save_path, overlapped_workers);
+    let imp = CampaignImporter::new(
+        py,
+        db_path,
+        game_name,
+        dig_site_stages,
+        hidden_situations,
+        mp_username,
+    )?;
+    let res = imp.import_save(py, save_path, overlapped_workers, replace_existing);
     imp.close();
     res
 }
@@ -550,7 +762,7 @@ pub fn import_save_to_sqlite<'py>(
 /// When `db_path` does not yet exist (or has no `game` row) and `save_paths.len() >= 4`,
 /// defers the 70 secondary indexes until after the bulk transaction for maximum throughput.
 #[pyfunction]
-#[pyo3(signature = (db_path, game_name, save_paths, workers=4, continue_on_error=false))]
+#[pyo3(signature = (db_path, game_name, save_paths, workers=4, continue_on_error=false, dig_site_stages=None, hidden_situations=None, mp_username=None))]
 pub fn import_campaign_to_sqlite<'py>(
     py: Python<'py>,
     db_path: String,
@@ -558,7 +770,11 @@ pub fn import_campaign_to_sqlite<'py>(
     save_paths: Vec<String>,
     workers: usize,
     continue_on_error: bool,
+    dig_site_stages: Option<HashMap<String, i64>>,
+    hidden_situations: Option<HashSet<String>>,
+    mp_username: Option<String>,
 ) -> PyResult<Bound<'py, PyList>> {
+    let meta = build_game_meta(dig_site_stages, hidden_situations, mp_username);
     let outcomes = py
         .detach(|| -> Result<Vec<SaveImportOutcome>, String> {
             let path = Path::new(&db_path);
@@ -591,7 +807,7 @@ pub fn import_campaign_to_sqlite<'py>(
             }
             ensure_compat_schema(&conn, !defer_idx).map_err(|e| format!("schema: {}", e))?;
             let dv = query_data_version(&conn);
-            let state = hydrate_from_db(&conn, &game_name)
+            let state = rehydrate_preserving_meta(&conn, &game_name, &meta)
                 .map_err(|e| format!("hydrate {:?}: {}", path, e))?;
             let mut inner = InnerImporter {
                 conn,

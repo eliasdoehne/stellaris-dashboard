@@ -1,9 +1,10 @@
 import copy
 
-import pytest
+from stellarisdashboard import datamodel
+from test.importer_helpers import import_gamestate_dict, open_session
 
-from stellarisdashboard import config, datamodel
-from stellarisdashboard.parsing import save_format, timeline
+ARKSHIP_PLANET_CLASS = "pc_ark"
+ARKSHIP_ID = -1 - 1  # colony_id=1 -> -1 - 1 = -2
 
 # Minimal 4.5 gamestate with one real planet (colony 0) and one nomad arkship colony (colony 1)
 GAMESTATE = {
@@ -27,7 +28,9 @@ GAMESTATE = {
         12: {"fleet": 20, "coordinate": {"origin": 11, "x": 1.0, "y": 2.0}, "colonize_date": "2250.03.04"}
     },
     "fleet": {20: {"name": {"key": "Ark One"}, "ships": [12]}},
-    "country": {0: {"owned_planets": [0, 1], "capital": 1}},
+    "species_db": {0: {"name": {"key": "Nomad"}, "class": "HUM"}},
+    "country": {0: {"type": "default", "name": {"key": "Nomads"}, "owned_planets": [0, 1], "capital": 1}},
+    "player": [{"name": "p", "country": 0}],
     "pop_groups": {
         100: {
             "planet": 1,
@@ -39,158 +42,14 @@ GAMESTATE = {
         },
     },
 }
-ARKSHIP_ID = save_format.arkship_planet_id(1)
 
 
-@pytest.fixture
-def session(tmp_path, monkeypatch):
-    monkeypatch.setattr(config.CONFIG, "base_output_path", tmp_path)
-    (tmp_path / "db").mkdir()
-    with datamodel.get_db_session("arkship_test", write=True) as session:
-        yield session
-    # the cached engine would otherwise carry this test's rows into later tests
-    datamodel._ENGINES.pop("arkship_test").dispose()
-    datamodel._SESSIONMAKERS.pop("arkship_test")
-    datamodel._DB_LOCKS.pop("arkship_test")
+def _planets_by_id(session):
+    return {p.planet_id_in_game: p for p in session.query(datamodel.Planet).all()}
 
 
-class Save:
-    """Runs processors the way TimelineExtractor does, for a gamestate at a given date."""
-
-    def __init__(self, session, gamestate, date_in_days):
-        self.session = session
-        self.gamestate = gamestate
-        self.game = session.query(datamodel.Game).first()
-        if self.game is None:
-            self.game = datamodel.Game(
-                game_name="arkship_test", player_country_name="Test"
-            )
-            session.add(self.game)
-        self.gs = datamodel.GameState(game=self.game, date=date_in_days)
-        session.add(self.gs)
-        self.info = timeline.BasicGameInfo("arkship_test", date_in_days, 0, set(), 0)
-
-    def run(self, processor, dependencies=None):
-        processor.initialize(
-            self.game, self.gamestate, self.gs, self.info, self.session
-        )
-        processor.extract_data_from_gamestate(dependencies or {})
-        processor.insert_plain_rows()
-        self.session.flush()
-        return processor.data()
-
-    def planets(self):
-        system = (
-            self.session.query(datamodel.System).filter_by(system_id_in_game=10).first()
-        )
-        other = (
-            self.session.query(datamodel.System).filter_by(system_id_in_game=11).first()
-        )
-        if system is None:
-            system = datamodel.System(
-                game=self.game, system_id_in_game=10, name="{}", star_class="sc_g"
-            )
-            self.session.add(system)
-            self.session.flush()
-        if other is None:
-            other = datamodel.System(
-                game=self.game, system_id_in_game=11, name="{}", star_class="sc_g"
-            )
-            self.session.add(other)
-            self.session.flush()
-        systems = {"systems_by_ingame_id": {10: system, 11: other}}
-        planets = self.run(
-            timeline.PlanetProcessor(), {timeline.SystemProcessor.ID: systems}
-        )
-        self.run(
-            timeline.PlanetUpdateProcessor(),
-            {
-                timeline.PlanetProcessor.ID: planets,
-                timeline.SectorColonyEventProcessor.ID: None,
-            },
-        )
-        return planets
-
-
-def arkship_rows(session):
-    return (
-        session.query(datamodel.Planet)
-        .filter(datamodel.Planet.planet_id_in_game < 0)
-        .all()
-    )
-
-
-def test_arkship_planet_created_and_updated_not_duplicated(session):
-    planets = Save(session, GAMESTATE, 100).planets()
-    assert set(planets) == {3, ARKSHIP_ID}
-    ark = planets[ARKSHIP_ID]
-    assert ark.planet_class == save_format.ARKSHIP_PLANET_CLASS
-    assert ark.system.system_id_in_game == 11
-    assert ark.colonized_date == datamodel.date_to_days("2250.03.04")
-    assert ark.planet_name == '{"key": "Ark One"}'
-    assert planets[3].system is not None
-    session.commit()
-
-    second = copy.deepcopy(GAMESTATE)
-    second["fleet"][20]["name"] = {"key": "Ark Prime"}
-    planets = Save(session, second, 130).planets()
-    session.commit()
-    rows = arkship_rows(session)
-    assert len(rows) == 1
-    assert rows[0] is planets[ARKSHIP_ID]
-    assert rows[0].planet_name == '{"key": "Ark Prime"}'
-    assert session.query(datamodel.Planet).count() == 2
-
-
-def test_arkship_system_follows_ship_and_is_kept_in_transit(session):
-    planets = Save(session, GAMESTATE, 100).planets()
-    session.commit()
-
-    moved = copy.deepcopy(GAMESTATE)
-    moved["ships"][12]["coordinate"]["origin"] = 10
-    planets = Save(session, moved, 130).planets()
-    assert planets[ARKSHIP_ID].system.system_id_in_game == 10
-
-    # origin is not a system while in transit, or the ship / coordinate is missing or odd
-    for odd in (4294967295, 999, None, "x"):
-        moved["ships"][12]["coordinate"]["origin"] = odd
-        assert Save(session, moved, 140).planets()[ARKSHIP_ID].system.system_id_in_game == 10
-    for odd in ({}, None, "x", {12: "x"}):
-        broken = copy.deepcopy(moved)
-        if isinstance(odd, dict) and 12 in odd:
-            broken["ships"] = odd
-        elif isinstance(odd, dict):
-            broken["ships"][12].pop("coordinate")
-        else:
-            broken["ships"][12]["coordinate"] = odd
-        assert Save(session, broken, 150).planets()[ARKSHIP_ID].system.system_id_in_game == 10
-
-
-def test_arkship_without_known_system_has_none(session):
-    gamestate = copy.deepcopy(GAMESTATE)
-    gamestate["ships"] = {}
-    ark = Save(session, gamestate, 100).planets()[ARKSHIP_ID]
-    assert ark.system is None
-    assert ark.colonized_date is None
-
-
-def test_arkship_pseudo_planet_is_dropped_with_its_colony(session):
-    Save(session, GAMESTATE, 100).planets()
-    gone = copy.deepcopy(GAMESTATE)
-    del gone["colony"][1]
-    planets = Save(session, gone, 130).planets()
-    # the old row is kept for history, and left alone
-    assert planets[ARKSHIP_ID].planet_class == save_format.ARKSHIP_PLANET_CLASS
-
-
-def _country(session, save):
-    country = datamodel.Country(
-        game=save.game, country_id_in_game=0, country_name="Nomads",
-        country_type="default",
-    )
-    session.add(country)
-    session.flush()
-    return country
+def _arkship_rows(session):
+    return session.query(datamodel.Planet).filter(datamodel.Planet.planet_id_in_game < 0).all()
 
 
 def _capital_relocations(session):
@@ -201,67 +60,128 @@ def _capital_relocations(session):
     )
 
 
-def test_arkship_is_capital_without_spurious_relocations(session):
-    save = Save(session, GAMESTATE, 100)
-    planets = save.planets()
-    country = _country(session, save)
+def test_arkship_planet_created_and_updated_not_duplicated(tmp_path):
+    db = tmp_path / "arkship.db"
+    import_gamestate_dict(db, GAMESTATE, game_id="arkship_test")
+    with open_session(db) as session:
+        planets = _planets_by_id(session)
+        assert set(planets) == {3, ARKSHIP_ID}
+        ark = planets[ARKSHIP_ID]
+        assert ark.planet_class == ARKSHIP_PLANET_CLASS
+        assert ark.system.system_id_in_game == 11
+        assert ark.colonized_date == datamodel.date_to_days("2250.03.04")
+        assert ark.planet_name == '{"key": "Ark One"}'
+        assert planets[3].system is not None
 
-    for date in (100, 130, 160):
-        save = Save(session, GAMESTATE, date)
-        ruler_processor = timeline.RulerEventProcessor()
-        ruler_processor.initialize(save.game, GAMESTATE, save.gs, save.info, session)
-        ruler_processor._planet_by_ingame_id = planets
-        capital = ruler_processor._history_add_or_update_capital(
-            country, None, GAMESTATE["country"][0]
-        )
-        session.flush()
-        assert capital is None  # the method records the capital on the country
-        assert country.capital is planets[ARKSHIP_ID]
-    assert _capital_relocations(session) == []
-
-
-def test_relocating_capital_to_arkship_adds_one_event_in_the_ships_system(session):
-    save = Save(session, GAMESTATE, 100)
-    planets = save.planets()
-    country = _country(session, save)
-    country.capital = planets[3]
-
-    ruler_processor = timeline.RulerEventProcessor()
-    ruler_processor.initialize(save.game, GAMESTATE, save.gs, save.info, session)
-    ruler_processor._planet_by_ingame_id = planets
-    for _ in range(2):
-        ruler_processor._history_add_or_update_capital(
-            country, None, GAMESTATE["country"][0]
-        )
-        session.flush()
-    events = _capital_relocations(session)
-    assert len(events) == 1
-    assert events[0].planet is planets[ARKSHIP_ID]
-    assert events[0].system.system_id_in_game == 11
+    second = copy.deepcopy(GAMESTATE)
+    second["date"] = "2300.02.01"
+    second["fleet"][20]["name"] = {"key": "Ark Prime"}
+    import_gamestate_dict(db, second, game_id="arkship_test")
+    with open_session(db) as session:
+        rows = _arkship_rows(session)
+        assert len(rows) == 1
+        assert rows[0].planet_name == '{"key": "Ark Prime"}'
+        assert session.query(datamodel.Planet).count() == 2
 
 
-def test_arkship_planet_stats(session):
-    save = Save(session, GAMESTATE, 100)
-    planets = save.planets()
-    country = _country(session, save)
-    country_data = datamodel.CountryData(country=country, game_state=save.gs, date=100)
-    species = datamodel.Species(game=save.game, species_id_in_game=0, species_name="{}")
-    session.add_all([country_data, species])
-    session.flush()
+def test_arkship_system_follows_ship_and_is_kept_in_transit(tmp_path):
+    db = tmp_path / "arkship.db"
+    import_gamestate_dict(db, GAMESTATE, game_id="arkship_test")
 
-    save.run(
-        timeline.PopStatsProcessor(),
-        {
-            timeline.CountryProcessor.ID: {0: country},
-            timeline.CountryDataProcessor.ID: {0: country_data},
-            timeline.SpeciesProcessor.ID: ({0: species}, set()),
-            timeline.FactionProcessor.ID: {},
-            timeline.PlanetProcessor.ID: planets,
-        },
-    )
-    (stats,) = session.query(datamodel.PlanetStats).all()
-    assert stats.planet is planets[ARKSHIP_ID]
-    assert stats.pop_count == 10
-    assert stats.stability == 61.5
-    assert stats.free_amenities == 2.0
-    assert stats.free_housing == 3.0
+    moved = copy.deepcopy(GAMESTATE)
+    moved["date"] = "2300.02.01"
+    moved["ships"][12]["coordinate"]["origin"] = 10
+    import_gamestate_dict(db, moved, game_id="arkship_test")
+    with open_session(db) as session:
+        assert _planets_by_id(session)[ARKSHIP_ID].system.system_id_in_game == 10
+
+    # origin is not a system while in transit, or the ship / coordinate is missing or odd
+    day = 1
+    for odd in (4294967295, 999, "x"):
+        day += 1
+        step = copy.deepcopy(moved)
+        step["date"] = f"2300.03.{day:02d}"
+        step["ships"][12]["coordinate"]["origin"] = odd
+        import_gamestate_dict(db, step, game_id="arkship_test")
+        with open_session(db) as session:
+            assert _planets_by_id(session)[ARKSHIP_ID].system.system_id_in_game == 10
+
+    for odd in ({}, "x", {12: "x"}):
+        day += 1
+        broken = copy.deepcopy(moved)
+        broken["date"] = f"2300.04.{day:02d}"
+        if isinstance(odd, dict) and 12 in odd:
+            broken["ships"] = odd
+        elif isinstance(odd, dict):
+            broken["ships"][12].pop("coordinate")
+        else:
+            broken["ships"][12]["coordinate"] = odd
+        import_gamestate_dict(db, broken, game_id="arkship_test")
+        with open_session(db) as session:
+            assert _planets_by_id(session)[ARKSHIP_ID].system.system_id_in_game == 10
+
+
+def test_arkship_without_known_system_has_none(tmp_path):
+    db = tmp_path / "arkship.db"
+    gamestate = copy.deepcopy(GAMESTATE)
+    gamestate["ships"] = {}
+    import_gamestate_dict(db, gamestate, game_id="arkship_test")
+    with open_session(db) as session:
+        ark = _planets_by_id(session)[ARKSHIP_ID]
+        assert ark.system is None
+        assert ark.colonized_date is None
+
+
+def test_arkship_pseudo_planet_is_dropped_with_its_colony(tmp_path):
+    db = tmp_path / "arkship.db"
+    import_gamestate_dict(db, GAMESTATE, game_id="arkship_test")
+    gone = copy.deepcopy(GAMESTATE)
+    gone["date"] = "2300.02.01"
+    del gone["colony"][1]
+    import_gamestate_dict(db, gone, game_id="arkship_test")
+    with open_session(db) as session:
+        # the old row is kept for history, and left alone
+        assert _planets_by_id(session)[ARKSHIP_ID].planet_class == ARKSHIP_PLANET_CLASS
+
+
+def test_arkship_is_capital_without_spurious_relocations(tmp_path):
+    db = tmp_path / "arkship.db"
+    for date in ("2300.01.01", "2300.02.01", "2300.03.01"):
+        gs = copy.deepcopy(GAMESTATE)
+        gs["date"] = date
+        import_gamestate_dict(db, gs, game_id="arkship_test")
+    with open_session(db) as session:
+        country = session.query(datamodel.Country).filter_by(country_id_in_game=0).one()
+        assert country.capital is _planets_by_id(session)[ARKSHIP_ID]
+        assert _capital_relocations(session) == []
+
+
+def test_relocating_capital_to_arkship_adds_one_event_in_the_ships_system(tmp_path):
+    db = tmp_path / "arkship.db"
+    first = copy.deepcopy(GAMESTATE)
+    first["country"][0]["capital"] = 0  # colony 0 -> planet 3
+    import_gamestate_dict(db, first, game_id="arkship_test")
+
+    for date in ("2300.02.01", "2300.03.01"):
+        second = copy.deepcopy(GAMESTATE)
+        second["date"] = date
+        second["country"][0]["capital"] = 1  # colony 1 -> arkship
+        import_gamestate_dict(db, second, game_id="arkship_test")
+
+    with open_session(db) as session:
+        events = _capital_relocations(session)
+        assert len(events) == 1
+        assert events[0].planet is _planets_by_id(session)[ARKSHIP_ID]
+        assert events[0].system.system_id_in_game == 11
+
+
+def test_arkship_planet_stats(tmp_path):
+    db = tmp_path / "arkship.db"
+    import_gamestate_dict(db, GAMESTATE, game_id="arkship_test")
+    with open_session(db) as session:
+        (stats,) = session.query(datamodel.PlanetStats).all()
+        assert stats.planet is _planets_by_id(session)[ARKSHIP_ID]
+        assert stats.pop_count == 10
+        assert stats.stability == 61.5
+        assert stats.free_amenities == 2.0
+        assert stats.free_housing == 3.0

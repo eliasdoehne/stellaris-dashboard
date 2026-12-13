@@ -14,7 +14,7 @@ import threading
 
 import click
 
-from stellarisdashboard import bulk_import, config, import_worker
+from stellarisdashboard import bulk_import, config, game_info, import_worker
 from stellarisdashboard.parsing import save_copies, save_parser
 
 logger = logging.getLogger(__name__)
@@ -115,16 +115,11 @@ def _handle_monitor_result(future: concurrent.futures.Future) -> None:
     help=save_path_help_string,
 )
 @click.option("--game-name", type=click.STRING, help=game_name_help_string, default="")
-@click.option(
-    "--native/--no-native",
-    default=None,
-    help="Use the native Rust SQLite importer (or set STELLARIS_NATIVE_IMPORT=1).",
-)
-def parse_saves(threads, save_path, game_name, native):
+def parse_saves(threads, save_path, game_name):
     """
     Batch parser to import all saved game files to DB.
     """
-    f_parse_saves(threads, save_path, game_name_prefix=game_name, native=native)
+    f_parse_saves(threads, save_path, game_name_prefix=game_name)
 
 
 def f_parse_saves(
@@ -136,7 +131,6 @@ def f_parse_saves(
     stop_event: threading.Event = None,
     on_save_processed=None,
     worker=None,
-    native=None,
 ) -> None:
     """
     Import saves into the database: all saves of the games matching game_name_prefix, or only save_files.
@@ -164,10 +158,10 @@ def f_parse_saves(
     if not new_files:
         return
 
-    use_native = import_worker.use_native_importer() if native is None else bool(native)
-    if use_native and not replace_existing and worker is None:
+    if not replace_existing and worker is None:
         import rust_parser
 
+        dig_stages, hidden_sits = game_info.importer_metadata()
         games: dict = {}
         for sf in new_files:
             games.setdefault(sf.parent.stem, []).append(sf)
@@ -183,6 +177,9 @@ def f_parse_saves(
                     [str(sf.absolute()) for sf in gfiles],
                     workers=extract_workers,
                     continue_on_error=True,
+                    dig_site_stages=dig_stages,
+                    hidden_situations=hidden_sits,
+                    mp_username=config.CONFIG.mp_username or None,
                 )
             except Exception as e:
                 logger.exception(f"Native bulk import failed for game {game_id}:")

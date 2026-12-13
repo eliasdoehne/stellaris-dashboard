@@ -164,7 +164,7 @@ def test_cli_parse_saves_native_mode(tmp_path, monkeypatch):
     datamodel.dispose_engines()
 
     seen = []
-    cli.f_parse_saves(save_path=save_dir, on_save_processed=seen.append, native=True)
+    cli.f_parse_saves(save_path=save_dir, on_save_processed=seen.append)
     assert len(seen) == 2
     assert all(r.parsed and r.imported for r in seen)
     assert (out_dir / "db" / "g3.db").exists()
@@ -206,7 +206,7 @@ def test_overlapped_inflate_rejects_truncated_stream_without_spinning(tmp_path):
 
     db_file = tmp_path / "trunc.db"
     with rust_parser.CampaignImporter(str(db_file), "g") as imp:
-        with pytest.raises(RuntimeError, match="truncated|size mismatch|buffer error"):
+        with pytest.raises(ValueError, match="truncated|size mismatch|buffer error"):
             imp.import_save(str(sav), overlapped_workers=2)
 
 
@@ -272,7 +272,7 @@ def test_cli_parse_saves_native_continues_past_corrupt_save_and_across_games(tmp
     datamodel.dispose_engines()
 
     seen = []
-    cli.f_parse_saves(save_path=save_dir, on_save_processed=seen.append, native=True)
+    cli.f_parse_saves(save_path=save_dir, on_save_processed=seen.append)
     by_name = {(r.game_id, r.save_file.name): r for r in seen}
     assert len(seen) == 4
     assert by_name[("game_a", "autosave_2200.01.01.sav")].imported is True
@@ -287,3 +287,22 @@ def test_cli_parse_saves_native_continues_past_corrupt_save_and_across_games(tmp
     with sqlite3.connect(out_dir / "db" / "game_b.db") as con:
         assert con.execute("SELECT COUNT(*) FROM gamestate").fetchone()[0] == 1
     datamodel.dispose_engines()
+
+
+def test_replace_existing_replaces_gamestate_and_snapshot_rows(tmp_path):
+    s1_a = _make_synthetic_sav(tmp_path / "saves" / "g" / "a.sav", "2200.01.01", fleet_size=10.0, energy=5.0)
+    s1_b = _make_synthetic_sav(tmp_path / "saves" / "g" / "b.sav", "2200.01.01", fleet_size=99.0, energy=42.0)
+    db_file = tmp_path / "replace.db"
+
+    with rust_parser.CampaignImporter(str(db_file), "g") as imp:
+        assert imp.import_save(str(s1_a))["imported"] is True
+        assert imp.import_save(str(s1_b), replace_existing=False)["imported"] is False
+        assert imp.import_save(str(s1_b), replace_existing=True)["imported"] is True
+        assert imp.num_imported == 1
+
+    with sqlite3.connect(db_file) as con:
+        assert con.execute("SELECT COUNT(*) FROM gamestate").fetchone()[0] == 1
+        assert con.execute("SELECT COUNT(*) FROM country_data").fetchone()[0] == 1
+        net_energy, fleet_size = con.execute("SELECT net_energy, fleet_size FROM country_data").fetchone()
+        assert net_energy == pytest.approx(42.0)
+        assert fleet_size == pytest.approx(99.0)

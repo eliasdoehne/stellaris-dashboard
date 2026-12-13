@@ -261,11 +261,22 @@ pub struct OpenFirstContactEvent {
     pub storyline_db_id: Option<i64>,
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct GameInfoMetadata {
+    /// Archaeological site type -> total stage count (from Stellaris common/archaeological_site_types).
+    pub dig_site_stages: FxHashMap<String, i64>,
+    /// Situation types with `show_in_outliner = no` (from Stellaris common/situations).
+    pub hidden_situations: FxHashSet<String>,
+    /// Optional multiplayer username (`config.CONFIG.mp_username`) to select the player's country.
+    pub mp_username: Option<String>,
+}
+
 /// Complete persistent state for a campaign across any number of saves.
 pub struct CampaignState {
     pub ids: IdGen,
     pub game_id: Option<i64>,
     pub game_name: String,
+    pub game_meta: GameInfoMetadata,
     pub seen_dates: FxHashSet<i64>,
     pub prev_date: Option<i64>,
     pub prev_save_country_ingame_ids: Vec<i64>,
@@ -373,6 +384,7 @@ impl CampaignState {
             ids: IdGen::default(),
             game_id: None,
             game_name,
+            game_meta: GameInfoMetadata::default(),
             seen_dates: FxHashSet::default(),
             prev_date: None,
             prev_save_country_ingame_ids: Vec::new(),

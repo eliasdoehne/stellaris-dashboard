@@ -91,6 +91,10 @@ pub struct SaveContext<'a> {
     pub truce_countries: FxHashMap<i64, Vec<i64>>,
     /// country_ingame_id -> country_data_db_id for THIS save
     pub country_data_ids: FxHashMap<i64, i64>,
+    /// country_ingame_id -> player_diplo_mask (bits 0..12 including sensor link & market access)
+    pub country_diplo_mask: FxHashMap<i64, u16>,
+    /// dissolved federation_db_id -> end_date_days (today - 1) for closing open presidencies
+    pub dissolved_fed_ends: FxHashMap<i64, i64>,
     /// country_ingame_id -> ruler_leader_db_id
     pub rulers: FxHashMap<i64, i64>,
     /// species_ingame_id -> is_robot
@@ -167,6 +171,11 @@ pub fn run_all_processors(
 
     // Identify player country
     let mut other_players = FxHashSet::default();
+    let mp_user = state
+        .game_meta
+        .mp_username
+        .as_deref()
+        .filter(|s| !s.is_empty());
     let player_country_id = if save.players.len() == 1 {
         let cid = save.players[0].1;
         if country_rec_map.contains_key(&cid) {
@@ -176,11 +185,23 @@ pub fn run_all_processors(
         }
     } else if save.players.len() > 1 {
         let mut pc = None;
-        for &(_, cid) in &save.players {
-            if pc.is_none() && country_rec_map.contains_key(&cid) {
-                pc = Some(cid);
-            } else {
-                other_players.insert(cid);
+        if let Some(target_user) = mp_user {
+            for &(name, cid) in &save.players {
+                if name == target_user {
+                    if country_rec_map.contains_key(&cid) {
+                        pc = Some(cid);
+                    }
+                } else {
+                    other_players.insert(cid);
+                }
+            }
+        } else {
+            for &(_, cid) in &save.players {
+                if pc.is_none() && country_rec_map.contains_key(&cid) {
+                    pc = Some(cid);
+                } else {
+                    other_players.insert(cid);
+                }
             }
         }
         pc
@@ -249,6 +270,8 @@ pub fn run_all_processors(
         diplo: FxHashMap::default(),
         truce_countries: FxHashMap::default(),
         country_data_ids: FxHashMap::default(),
+        country_diplo_mask: FxHashMap::default(),
+        dissolved_fed_ends: FxHashMap::default(),
         rulers: FxHashMap::default(),
         robot_species: FxHashSet::default(),
         save_feds: Vec::new(),
@@ -273,7 +296,7 @@ pub fn run_all_processors(
     proc_planets(state, save, &ctx, sink)?;
     proc_leaders(state, save, &ctx, sink)?;
     proc_sectors_colonies(state, save, &ctx, sink)?;
-    proc_planet_updates(state, save, sink)?;
+    proc_planet_updates(state, save, &ctx, sink)?;
     proc_ruler(state, save, &mut ctx, sink)?;
     proc_council(state, save, &ctx, sink)?;
     proc_government(state, save, &ctx, sink)?;
@@ -907,6 +930,7 @@ fn proc_country_data(
         if crec.has_market_access {
             mask |= 1 << 12;
         }
+        ctx.country_diplo_mask.insert(cid, mask);
 
         // Accumulate budget totals and collect BudgetItem rows
         let mut net = [0.0f64; 12]; // energy, minerals, alloys, cg, food, unity, inf, phys, soc, eng, trade, biomass
@@ -2322,10 +2346,9 @@ fn process_sector_system(
             if let Some(&(ev_id, prev_ldr, prev_end, _)) = state.governing_events.get(&gkey) {
                 if prev_ldr == pgov && prev_end > ctx.today - 5 * 360 {
                     let new_end = ctx.today - 1;
-                    sink.update_event_known_and_planet(
+                    sink.update_event_end_and_planet(
                         ev_id,
                         new_end,
-                        attitude_reveals_economy(c_att),
                         Some(p_db),
                         p_sys_db,
                     )?;
@@ -2372,15 +2395,39 @@ fn process_sector_system(
 fn proc_planet_updates(
     state: &mut CampaignState,
     save: &SaveData<'_>,
+    ctx: &SaveContext<'_>,
     sink: &mut dyn DbSink,
 ) -> SqlResult<()> {
     let pids: Vec<i64> = state.planets.keys().copied().collect();
     for pid in pids {
-        if pid < 0 {
-            continue;
-        }
         let ps = state.planets.get_mut(&pid).unwrap();
         let mut chg = false;
+        if pid < 0 {
+            if let Some(col) = save.colonies.get(&(-1 - pid)) {
+                let fleet_name = col
+                    .carrier_ref
+                    .and_then(|sh_id| save.ships.get(&sh_id))
+                    .and_then(|sh| sh.fleet)
+                    .and_then(|fid| ctx.fleet_map.get(&fid))
+                    .map(|f| f.name_raw)
+                    .unwrap_or("");
+                if !fleet_name.is_empty() {
+                    let raw_h = hash_bytes(fleet_name.as_bytes());
+                    if ps.name_raw_hash != raw_h {
+                        ps.name_raw_hash = raw_h;
+                        let nn = clausewitz_slice_to_py_json(fleet_name, "");
+                        if ps.name_json != nn {
+                            ps.name_json = nn;
+                            chg = true;
+                        }
+                    }
+                }
+            }
+            if chg {
+                sink.update_planet_name_class(ps.db_id, &ps.name_json, ps.planet_class.as_deref())?;
+            }
+            continue;
+        }
         if let Some(prec) = save.planets.get(&pid) {
             if !prec.name_raw.is_empty() {
                 let raw_h = hash_bytes(prec.name_raw.as_bytes());
@@ -2397,7 +2444,7 @@ fn proc_planet_updates(
                 ps.planet_class = prec.planet_class.map(str::to_string);
                 chg = true;
             }
-        } else if ps.planet_class.is_some() {
+        } else if !save.none_planets.contains(&pid) && ps.planet_class.is_some() {
             ps.planet_class = None;
             chg = true;
         }
@@ -2428,48 +2475,49 @@ fn proc_ruler(
             .ruler
             .and_then(|lid| state.leaders.get(&lid))
             .map(|l| l.db_id);
+
+        // Capital update (independent of whether a ruler is currently assigned)
+        let cap_db = crec
+            .capital
+            .and_then(|c| resolve_colony_to_planet_id(save, c))
+            .and_then(|pid| state.planets.get(&pid))
+            .map(|p| (p.db_id, p.system_db_id));
+        let prev_cap = state.countries[&cid].capital_planet_db_id;
+        let new_cap_id = cap_db.map(|x| x.0);
+        if new_cap_id != prev_cap {
+            state.countries.get_mut(&cid).unwrap().capital_planet_db_id = new_cap_id;
+            sink.update_country_capital(c_db, new_cap_id)?;
+            if let (Some((nc_id, nc_sys)), Some(_)) = (cap_db, prev_cap) {
+                emit_event(
+                    state,
+                    sink,
+                    Some(c_real),
+                    HistoricalEventRow {
+                        id: 0,
+                        event_type: "capital_relocation",
+                        start_date_days: ctx.today,
+                        end_date_days: None,
+                        is_known: c_met,
+                        country_id: Some(c_db),
+                        leader_id: ruler_db,
+                        planet_id: Some(nc_id),
+                        system_id: nc_sys,
+                        war_id: None,
+                        combat_id: None,
+                        faction_id: None,
+                        description_id: None,
+                        target_country_id: None,
+                        fleet_id: None,
+                        federation_id: None,
+                        storyline_id: None,
+                        stage_index: None,
+                    },
+                )?;
+            }
+        }
+
         if let Some(rdb) = ruler_db {
             ctx.rulers.insert(cid, rdb);
-
-            // Capital update
-            let cap_db = crec
-                .capital
-                .and_then(|c| resolve_colony_to_planet_id(save, c))
-                .and_then(|pid| state.planets.get(&pid))
-                .map(|p| (p.db_id, p.system_db_id));
-            let prev_cap = state.countries[&cid].capital_planet_db_id;
-            let new_cap_id = cap_db.map(|x| x.0);
-            if new_cap_id != prev_cap {
-                state.countries.get_mut(&cid).unwrap().capital_planet_db_id = new_cap_id;
-                sink.update_country_capital(c_db, new_cap_id)?;
-                if let (Some((nc_id, nc_sys)), Some(_)) = (cap_db, prev_cap) {
-                    emit_event(
-                        state,
-                        sink,
-                        Some(c_real),
-                        HistoricalEventRow {
-                            id: 0,
-                            event_type: "capital_relocation",
-                            start_date_days: ctx.today,
-                            end_date_days: None,
-                            is_known: c_met,
-                            country_id: Some(c_db),
-                            leader_id: Some(rdb),
-                            planet_id: Some(nc_id),
-                            system_id: nc_sys,
-                            war_id: None,
-                            combat_id: None,
-                            faction_id: None,
-                            description_id: None,
-                            target_country_id: None,
-                            fleet_id: None,
-                            federation_id: None,
-                            storyline_id: None,
-                            stage_index: None,
-                        },
-                    )?;
-                }
-            }
 
             // Ruler change
             let prev_ruler = state.countries[&cid].ruler_db_id;
@@ -2674,6 +2722,7 @@ fn proc_council(
                 if prev_ldr != l_db {
                     sink.update_event_end_and_known(prev_ev, ctx.today - 1, c_met)?;
                 } else {
+                    sink.update_event_known(prev_ev, c_met)?;
                     add_new = false;
                 }
             }

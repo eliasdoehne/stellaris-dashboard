@@ -1,24 +1,33 @@
-from stellarisdashboard.dashboard_app.event_registry import GALACTIC_CRISIS_PHRASES
-import sqlalchemy
-
 from stellarisdashboard import datamodel
-from stellarisdashboard.parsing import galaxy_events, timeline
-from stellarisdashboard.parsing.galaxy_events import collect_galaxy_events, flag_date_days
+from test.importer_helpers import import_gamestate_dict, import_gamestates, open_session
 
 
 def flag(year, month=1, day=1):
     return ((year - 2200) * 360 + (month - 1) * 30 + day - 1 + 2617000) * 24
 
 
-def test_flag_date_days():
-    assert flag_date_days(62808000) == 0  # game_started of a 2200.01.01 start
-    assert flag_date_days(flag(2452, 6, 25)) == 252 * 360 + 5 * 30 + 24
-    assert flag_date_days({"flag_date": flag(2450), "flag_days": 720}) == 250 * 360
-    for value in (None, "yes", True, {"flag_days": 3}):
-        assert flag_date_days(value) is None
+def flag_days(val):
+    return val // 24 - 2617000
 
 
-def test_collect_galaxy_events():
+def _crisis_rows(db):
+    with open_session(db) as session:
+        events = session.query(datamodel.HistoricalEvent).filter_by(
+            event_type=datamodel.HistoricalEventType.galactic_crisis
+        )
+        return sorted(
+            (
+                e.db_description.text,
+                e.country.country_id_in_game if e.country else None,
+                e.start_date_days,
+                e.event_is_known_to_player,
+            )
+            for e in events
+        )
+
+
+def test_collect_galaxy_events(tmp_path):
+    db = tmp_path / "gal.db"
     now = 260 * 360
     flags = {
         "extradimensional_invasion_happened": flag(2452, 6, 25),
@@ -26,197 +35,172 @@ def test_collect_galaxy_events():
         "crisis_stage_2": flag(2455),
         "voidworms_plague_crisis_started": flag(2308),
         "great_khan_dead": flag(2379, 12),
-        "war_in_heaven_started": flag(2470),  # after the current date
+        "war_in_heaven_started": flag(2470),  # after the current date -> clamped to now
         "unrelated_flag": flag(2300),
     }
     countries = {
-        3: {"type": "awakened_fallen_empire", "last_changed_country_type": "2402.12.22"},
-        5: {"type": "default", "flags": {"declared_crisis": flag(2458, 3), "other": flag(2210)}},
-        4: {"type": "awakened_fallen_empire", "last_changed_country_type": "0.01.01"},
-        26: {"type": "voidworms"},
-        620757096: {"type": "portal_holder"},
-        671088712: {"type": "extradimensional"},
+        3: {"type": "awakened_fallen_empire", "name": {"key": "A3"}, "last_changed_country_type": "2402.12.22"},
+        5: {"type": "default", "name": {"key": "C5"}, "flags": {"declared_crisis": flag(2458, 3), "other": flag(2210)}},
+        4: {"type": "awakened_fallen_empire", "name": {"key": "A4"}, "last_changed_country_type": "0.01.01"},
+        25: {"type": "awakened_marauders", "name": {"key": "Khan"}},
+        26: {"type": "voidworms", "name": {"key": "VW"}},
+        620757096: {"type": "portal_holder", "name": {"key": "PH"}},
+        671088712: {"type": "extradimensional", "name": {"key": "ED"}},
         99: "none",
     }
-    events = {(e.key, e.country_ids): e for e in collect_galaxy_events(flags, countries, now)}
-    assert set(events) == {
-        ("unbidden_arrived", (671088712,)),
-        ("crisis_stage_2", (671088712,)),
-        ("voidworm_plague_started", (26,)),
-        ("great_khan_died", ()),
-        ("war_in_heaven_started", (3, 4)),
-        ("fallen_empire_awakened", (3,)),
-        ("fallen_empire_awakened", (4,)),
-        ("declared_crisis", (5,)),
+    import_gamestate_dict(db, {"date": datamodel.days_to_date(now), "flags": flags, "country": countries})
+    rows = {(k, cid): dt for k, cid, dt, _ in _crisis_rows(db)}
+    assert set(rows) == {
+        ("unbidden_arrived", 671088712),
+        ("crisis_stage_2", 671088712),
+        ("voidworm_plague_started", 26),
+        ("great_khan_died", 25),
+        ("war_in_heaven_started", 3),
+        ("war_in_heaven_started", 4),
+        ("fallen_empire_awakened", 3),
+        ("fallen_empire_awakened", 4),
+        ("declared_crisis", 5),
     }
-    assert events["unbidden_arrived", (671088712,)].date_days == flag_date_days(flag(2452, 6, 25))
-    assert events["voidworm_plague_started", (26,)].date_days == 108 * 360
-    assert events["war_in_heaven_started", (3, 4)].date_days == now
-    assert events["war_in_heaven_started", (3, 4)].all_countries
-    assert events["fallen_empire_awakened", (3,)].date_days == 202 * 360 + 11 * 30 + 21
-    assert events["fallen_empire_awakened", (4,)].date_days == now
-    assert list(collect_galaxy_events("none", "none", now)) == []
+    assert rows[("unbidden_arrived", 671088712)] == flag_days(flag(2452, 6, 25))
+    assert rows[("voidworm_plague_started", 26)] == 108 * 360
+    assert rows[("war_in_heaven_started", 3)] == now
+    assert rows[("war_in_heaven_started", 4)] == now
+    assert rows[("fallen_empire_awakened", 3)] == 202 * 360 + 11 * 30 + 21
+    assert rows[("fallen_empire_awakened", 4)] == now
 
 
-def test_every_galaxy_event_has_a_ledger_phrase():
-    keys = {s.key for s in galaxy_events.SIGNALS}
-    keys |= {f"crisis_stage_{n}" for n in galaxy_events.CRISIS_STAGES}
-    keys |= {galaxy_events.FALLEN_EMPIRE_AWAKENED, galaxy_events.DECLARED_CRISIS}
-    keys |= set(galaxy_events.TYPED_AWAKENINGS) | {key for key, _ in galaxy_events.COUNTRY_FLAG_EVENTS}
-    assert keys == set(GALACTIC_CRISIS_PHRASES)
-
-
-def _keys(flags, countries, now=400 * 360):
-    return {(e.key, e.country_ids): e for e in collect_galaxy_events(flags, countries, now)}
-
-
-def test_upstart_and_guardian_awakenings_are_told_apart():
+def test_upstart_and_guardian_awakenings_are_told_apart(tmp_path):
+    db = tmp_path / "awake.db"
     flags = {"sleepers_awake_happened": flag(2403), "guardians_of_the_galaxy_happened": flag(2502, 8)}
     countries = {
-        1: {"type": "awakened_fallen_empire", "flags": {"sleepers_awake_first_sleeper": flag(2403)}},
-        2: {"type": "awakened_fallen_empire", "flags": {"sleepers_awake_first_sleeper": flag(2502, 8)}},
-        3: {"type": "awakened_fallen_empire", "last_changed_country_type": "2420.01.01"},
+        1: {"type": "awakened_fallen_empire", "name": {"key": "A1"}, "flags": {"sleepers_awake_first_sleeper": flag(2403)}},
+        2: {"type": "awakened_fallen_empire", "name": {"key": "A2"}, "flags": {"sleepers_awake_first_sleeper": flag(2502, 8)}},
+        3: {"type": "awakened_fallen_empire", "name": {"key": "A3"}, "last_changed_country_type": "2420.01.01"},
     }
-    events = _keys(flags, countries, now=500 * 360)
-    assert events["fallen_empire_awakened_upstart", (1,)].date_days == flag_date_days(flag(2403))
-    assert events["fallen_empire_awakened_guardian", (2,)].date_days == flag_date_days(flag(2502, 8))
-    assert ("fallen_empire_awakened", (3,)) in events
-    assert len(events) == 3
+    import_gamestate_dict(db, {"date": datamodel.days_to_date(500 * 360), "flags": flags, "country": countries})
+    rows = {(k, cid): dt for k, cid, dt, _ in _crisis_rows(db)}
+    assert rows[("fallen_empire_awakened_upstart", 1)] == flag_days(flag(2403))
+    assert rows[("fallen_empire_awakened_guardian", 2)] == flag_days(flag(2502, 8))
+    assert ("fallen_empire_awakened", 3) in rows
+    assert len(rows) == 3
 
 
-def test_a_second_upstart_is_not_a_guardian():
+def test_a_second_upstart_is_not_a_guardian(tmp_path):
+    db = tmp_path / "upstart2.db"
     flags = {"sleepers_awake_happened": flag(2403), "guardians_of_the_galaxy_happened": flag(2502, 8)}
     countries = {
-        1: {"type": "awakened_fallen_empire", "flags": {"sleepers_awake_first_sleeper": flag(2403)}},
-        2: {"type": "awakened_fallen_empire", "flags": {"sleepers_awake_first_sleeper": flag(2450)}},
+        1: {"type": "awakened_fallen_empire", "name": {"key": "A1"}, "flags": {"sleepers_awake_first_sleeper": flag(2403)}},
+        2: {"type": "awakened_fallen_empire", "name": {"key": "A2"}, "flags": {"sleepers_awake_first_sleeper": flag(2450)}},
     }
-    events = _keys(flags, countries, now=500 * 360)
-    assert {k for k, _ in events} == {"fallen_empire_awakened_upstart"}
+    import_gamestate_dict(db, {"date": datamodel.days_to_date(500 * 360), "flags": flags, "country": countries})
+    assert {k for k, _, _, _ in _crisis_rows(db)} == {"fallen_empire_awakened_upstart"}
 
 
-def test_rival_roll_events():
+def test_rival_roll_events(tmp_path):
+    db = tmp_path / "rival.db"
     flags = {
         "sleepers_awake_happened": flag(2340, 11),
         "no_war_in_heaven": flag(2340, 11),
         "sleepers_awake_rival_waking": flag(2348, 8),
     }
     countries = {
-        1: {"type": "awakened_fallen_empire", "flags": {"sleepers_awake_first_sleeper": flag(2340, 11)}},
-        2: {"type": "awakened_fallen_empire", "flags": {"sleepers_awake_ancient_rival": flag(2341, 3)}},
-        3: {"type": "fallen_empire"},
+        1: {"type": "awakened_fallen_empire", "name": {"key": "A1"}, "flags": {"sleepers_awake_first_sleeper": flag(2340, 11)}},
+        2: {"type": "awakened_fallen_empire", "name": {"key": "A2"}, "flags": {"sleepers_awake_ancient_rival": flag(2341, 3)}},
+        3: {"type": "fallen_empire", "name": {"key": "F3"}},
     }
-    events = _keys(flags, countries)
-    assert set(events) == {
-        ("fallen_empire_awakened_upstart", (1,)),
-        ("war_in_heaven_ruled_out", (1,)),
-        ("war_in_heaven_rival_chosen", (2,)),
-        ("ancient_rival_woke", (2,)),
+    import_gamestate_dict(db, {"date": datamodel.days_to_date(400 * 360), "flags": flags, "country": countries})
+    rows = {(k, cid): dt for k, cid, dt, _ in _crisis_rows(db)}
+    assert set(rows) == {
+        ("fallen_empire_awakened_upstart", 1),
+        ("war_in_heaven_ruled_out", 1),
+        ("war_in_heaven_rival_chosen", 2),
+        ("ancient_rival_woke", 2),
     }
-    assert events["war_in_heaven_rival_chosen", (2,)].date_days == flag_date_days(flag(2341, 3))
-    assert events["ancient_rival_woke", (2,)].date_days == flag_date_days(flag(2348, 8))
+    assert rows[("war_in_heaven_rival_chosen", 2)] == flag_days(flag(2341, 3))
+    assert rows[("ancient_rival_woke", 2)] == flag_days(flag(2348, 8))
 
 
-def test_events_without_a_carrier_are_dropped():
+def test_events_without_a_carrier_are_dropped(tmp_path):
+    db = tmp_path / "nocarrier.db"
     flags = {
         "no_war_in_heaven": flag(2340, 11),
         "sleepers_awake_rival_waking": flag(2348, 8),
         "war_in_heaven_nonaligned_league": flag(2351, 7),
         "fallen_empire_lost_war": flag(2502, 8),
     }
-    countries = {1: {"type": "awakened_fallen_empire"}, 2: {"type": "fallen_empire"}}
-    assert {k for k, _ in _keys(flags, countries)} == {"fallen_empire_awakened"}  # only the generic awakening
+    countries = {
+        1: {"type": "awakened_fallen_empire", "name": {"key": "A1"}},
+        2: {"type": "fallen_empire", "name": {"key": "F2"}},
+    }
+    import_gamestate_dict(db, {"date": datamodel.days_to_date(400 * 360), "flags": flags, "country": countries})
+    assert {k for k, _, _, _ in _crisis_rows(db)} == {"fallen_empire_awakened"}
 
 
-def test_one_carrier_is_picked_by_the_closest_date():
+def test_one_carrier_is_picked_by_the_closest_date(tmp_path):
+    db = tmp_path / "closest.db"
     flags = {"no_war_in_heaven": flag(2340, 11), "fallen_empire_lost_war": flag(2450, 3)}
     countries = {
-        1: {"type": "awakened_fallen_empire", "flags": {"sleepers_awake_first_sleeper": flag(2380)}},
-        2: {"type": "awakened_fallen_empire", "flags": {"sleepers_awake_first_sleeper": flag(2340, 11)}},
-        5: {"type": "fallen_empire", "flags": {"fallen_empire_lost_war": flag(2455)}},
-        6: {"type": "fallen_empire", "flags": {"fallen_empire_lost_war": flag(2450, 3)}},
-        7: {"type": "fallen_empire", "flags": {"fallen_empire_lost_war": flag(2470)}},
+        1: {"type": "awakened_fallen_empire", "name": {"key": "A1"}, "flags": {"sleepers_awake_first_sleeper": flag(2380)}},
+        2: {"type": "awakened_fallen_empire", "name": {"key": "A2"}, "flags": {"sleepers_awake_first_sleeper": flag(2340, 11)}},
+        5: {"type": "fallen_empire", "name": {"key": "F5"}, "flags": {"fallen_empire_lost_war": flag(2455)}},
+        6: {"type": "fallen_empire", "name": {"key": "F6"}, "flags": {"fallen_empire_lost_war": flag(2450, 3)}},
+        7: {"type": "fallen_empire", "name": {"key": "F7"}, "flags": {"fallen_empire_lost_war": flag(2470)}},
     }
-    events = _keys(flags, countries)
-    assert ("war_in_heaven_ruled_out", (2,)) in events
-    assert ("fallen_empire_lost_war", (6,)) in events
-    assert len([k for k, _ in events if k in ("war_in_heaven_ruled_out", "fallen_empire_lost_war")]) == 2
+    import_gamestate_dict(db, {"date": datamodel.days_to_date(400 * 360), "flags": flags, "country": countries})
+    pairs = {(k, cid) for k, cid, _, _ in _crisis_rows(db)}
+    assert ("war_in_heaven_ruled_out", 2) in pairs
+    assert ("fallen_empire_lost_war", 6) in pairs
+    assert len([p for p in pairs if p[0] in ("war_in_heaven_ruled_out", "fallen_empire_lost_war")]) == 2
 
 
-def test_league_events_go_to_the_league_leader():
+def test_league_events_go_to_the_league_leader(tmp_path):
+    db = tmp_path / "league.db"
     flags = {
         "war_in_heaven_nonaligned_league": flag(2351, 7),
         "war_in_heaven_nonaligned_league_war": flag(2352, 5),
     }
     countries = {
-        7: {"type": "default", "flags": {"war_in_heaven_league_leader": flag(2351, 7)}},
-        8: {"type": "default", "flags": {"formed_nonaligned_league": flag(2351, 8)}},
+        7: {"type": "default", "name": {"key": "L7"}, "flags": {"war_in_heaven_league_leader": flag(2351, 7)}},
+        8: {"type": "default", "name": {"key": "L8"}, "flags": {"formed_nonaligned_league": flag(2351, 8)}},
     }
-    events = _keys(flags, countries)
-    assert set(events) == {("nonaligned_league_formed", (7,)), ("nonaligned_league_war", (7,))}
-    assert all(e.all_countries for e in events.values())
-    assert events["nonaligned_league_war", (7,)].date_days == flag_date_days(flag(2352, 5))
+    import_gamestate_dict(db, {"date": datamodel.days_to_date(400 * 360), "flags": flags, "country": countries})
+    rows = {(k, cid): dt for k, cid, dt, _ in _crisis_rows(db)}
+    assert set(rows) == {("nonaligned_league_formed", 7), ("nonaligned_league_war", 7)}
+    assert rows[("nonaligned_league_war", 7)] == flag_days(flag(2352, 5))
 
 
-def _processor_run(session, game, countries, gamestate_dict, date):
-    days = datamodel.date_to_days(date)
-    gamestate = datamodel.GameState(game=game, date=days)
-    session.add(gamestate)
-    session.flush()
-    processor = timeline.GalaxyEventProcessor()
-    info = timeline.BasicGameInfo(
-        game_id="g", date_in_days=days, player_country_id=None, other_players=set(), number_of_parsed_saves=0
-    )
-    processor.initialize(game, gamestate_dict, gamestate, info, session)
-    processor.extract_data_from_gamestate({timeline.CountryProcessor.ID: countries})
-    session.flush()
-
-
-def _stored(session):
-    events = session.query(datamodel.HistoricalEvent).filter_by(
-        event_type=datamodel.HistoricalEventType.galactic_crisis
-    )
-    return sorted((e.db_description.text, e.country.country_id_in_game, e.event_is_known_to_player) for e in events)
-
-
-def test_processor_keeps_one_awakening_per_country_and_hides_the_rival_roll():
-    engine = sqlalchemy.create_engine("sqlite://")
-    datamodel.Base.metadata.create_all(engine)
-    session = sqlalchemy.orm.sessionmaker(bind=engine)()
-    game = datamodel.Game(game_name="g")
-    db_countries = {
-        i: datamodel.Country(
-            game=game, country_id_in_game=i, country_type="awakened_fallen_empire", country_name=f"c{i}", is_player=False
-        )
-        for i in (1, 2)
-    }
-    session.add_all([game, *db_countries.values()])
-    session.flush()
-    # an older database stored the awakening without its kind
-    session.add(
-        datamodel.HistoricalEvent(
-            event_type=datamodel.HistoricalEventType.galactic_crisis,
-            country=db_countries[2],
-            start_date_days=1,
-            event_is_known_to_player=True,
-            db_description=datamodel.SharedDescription(text="fallen_empire_awakened"),
-        )
-    )
-    flags = {"sleepers_awake_happened": flag(2340, 11), "no_war_in_heaven": flag(2340, 11)}
-    gamestate = {
-        "flags": flags,
-        "country": {
-            1: {"type": "awakened_fallen_empire", "flags": {"sleepers_awake_first_sleeper": flag(2340, 11)}},
-            2: {"type": "awakened_fallen_empire", "flags": {"sleepers_awake_first_sleeper": flag(2340, 11)}},
+def test_processor_keeps_one_awakening_per_country_and_hides_the_rival_roll(tmp_path):
+    db = tmp_path / "dedup.db"
+    # First save: country 2 wakes as generic fallen_empire_awakened
+    import_gamestate_dict(
+        db,
+        {
+            "date": "2340.01.01",
+            "country": {
+                1: {"type": "fallen_empire", "name": {"key": "A1"}},
+                2: {"type": "awakened_fallen_empire", "name": {"key": "A2"}, "last_changed_country_type": "2340.01.01"},
+            },
         },
-    }
-    _processor_run(session, game, db_countries, gamestate, "2341.01.01")
-    stored = _stored(session)
+        game_id="g",
+    )
+    # Second save: sleepers_awake_happened + no_war_in_heaven with country 1 and 2 both flagged
+    flags = {"sleepers_awake_happened": flag(2340, 11), "no_war_in_heaven": flag(2340, 11)}
+    c1 = {"type": "awakened_fallen_empire", "name": {"key": "A1"}, "flags": {"sleepers_awake_first_sleeper": flag(2340, 11)}}
+    c2 = {"type": "awakened_fallen_empire", "name": {"key": "A2"}, "flags": {"sleepers_awake_first_sleeper": flag(2340, 11)}}
+    import_gamestates(
+        db,
+        [
+            {"date": "2341.01.01", "flags": flags, "country": {1: c1, 2: c2}},
+        ],
+        game_id="g",
+    )
+    stored = [(k, cid, known) for k, cid, _, known in _crisis_rows(db)]
     assert [row for row in stored if row[1] == 2 and row[0].startswith("fallen_empire_awakened")] == [
         ("fallen_empire_awakened", 2, True)
     ]
     assert ("fallen_empire_awakened_upstart", 1, True) in stored
     assert ("war_in_heaven_ruled_out", 1, False) in stored
-    # the carrier disappears: nothing moves to another country and nothing is added
-    gamestate["country"] = {2: gamestate["country"][2]}
-    _processor_run(session, game, db_countries, gamestate, "2341.02.01")
-    assert _stored(session) == stored
+
+    # The carrier disappears: nothing moves to another country and nothing is added
+    import_gamestate_dict(db, {"date": "2341.02.01", "flags": flags, "country": {2: c2}}, game_id="g")
+    assert [(k, cid, known) for k, cid, _, known in _crisis_rows(db)] == stored

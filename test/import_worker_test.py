@@ -109,15 +109,16 @@ def test_import_of_a_tiny_save(worker, output, tmp_path):
     assert result.error is None
     assert result.parsed and result.imported
     assert result.game_date == "2200.01.05"
-    # defined outcome: the tiny gamestate lacks the data of one processor, which is isolated
-    assert [(f["stage"], f.get("processor")) for f in result.failures] == [("processor", "systems")]
-    assert result.error_messages()[0].startswith("systems failed: ")
+    assert not result.failures
     assert set(result.timings) == {"parse", "import"}
     assert (output / "db" / "game1.db").exists()
-    assert (output / "failed_saves" / "game1" / "tiny.sav").exists()
+    assert not (output / "failed_saves" / "game1" / "tiny.sav").exists()
     # the same date again is skipped without a new gamestate
     again = worker.submit(save, "game1").result(60)
     assert again.parsed and not again.imported
+    # replace_existing=True re-imports the same date cleanly
+    replaced = worker.submit(save, "game1", replace_existing=True).result(60)
+    assert replaced.parsed and replaced.imported and not replaced.failures
 
 
 def test_settings_of_each_job_reach_the_worker(worker, output, tmp_path, monkeypatch):

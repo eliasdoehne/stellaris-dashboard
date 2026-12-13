@@ -442,13 +442,14 @@ pub trait DbSink {
 
     fn insert_historical_event(&mut self, row: &HistoricalEventRow<'_>) -> SqlResult<()>;
     fn update_event_end(&mut self, id: i64, end: i64) -> SqlResult<()>;
+    fn update_event_known(&mut self, id: i64, is_known: bool) -> SqlResult<()>;
     fn update_event_end_and_known(&mut self, id: i64, end: i64, is_known: bool) -> SqlResult<()>;
     fn update_event_target(&mut self, id: i64, target_country_id: i64) -> SqlResult<()>;
     fn update_event_leader(&mut self, id: i64, leader_id: i64) -> SqlResult<()>;
     fn update_event_end_and_desc(&mut self, id: i64, end: i64, desc_id: i64) -> SqlResult<()>;
     fn update_event_storyline(&mut self, id: i64, storyline_id: i64, stage_index: Option<i64>) -> SqlResult<()>;
     fn update_event_fc(&mut self, id: i64, end: Option<i64>, desc_id: i64, leader_id: Option<i64>) -> SqlResult<()>;
-    fn update_event_known_and_planet(&mut self, id: i64, end: i64, is_known: bool, planet_id: Option<i64>, system_id: Option<i64>) -> SqlResult<()>;
+    fn update_event_end_and_planet(&mut self, id: i64, end: i64, planet_id: Option<i64>, system_id: Option<i64>) -> SqlResult<()>;
 
     #[allow(clippy::too_many_arguments)]
     fn insert_planetstats(
@@ -566,13 +567,14 @@ impl DbSink for NullSink {
     fn insert_combat_participant(&mut self, _: i64, _: i64, _: i64, _: bool) -> SqlResult<()> { self.rows_emitted += 1; Ok(()) }
     fn insert_historical_event(&mut self, _: &HistoricalEventRow<'_>) -> SqlResult<()> { self.rows_emitted += 1; Ok(()) }
     fn update_event_end(&mut self, _: i64, _: i64) -> SqlResult<()> { Ok(()) }
+    fn update_event_known(&mut self, _: i64, _: bool) -> SqlResult<()> { Ok(()) }
     fn update_event_end_and_known(&mut self, _: i64, _: i64, _: bool) -> SqlResult<()> { Ok(()) }
     fn update_event_target(&mut self, _: i64, _: i64) -> SqlResult<()> { Ok(()) }
     fn update_event_leader(&mut self, _: i64, _: i64) -> SqlResult<()> { Ok(()) }
     fn update_event_end_and_desc(&mut self, _: i64, _: i64, _: i64) -> SqlResult<()> { Ok(()) }
     fn update_event_storyline(&mut self, _: i64, _: i64, _: Option<i64>) -> SqlResult<()> { Ok(()) }
     fn update_event_fc(&mut self, _: i64, _: Option<i64>, _: i64, _: Option<i64>) -> SqlResult<()> { Ok(()) }
-    fn update_event_known_and_planet(&mut self, _: i64, _: i64, _: bool, _: Option<i64>, _: Option<i64>) -> SqlResult<()> { Ok(()) }
+    fn update_event_end_and_planet(&mut self, _: i64, _: i64, _: Option<i64>, _: Option<i64>) -> SqlResult<()> { Ok(()) }
     fn insert_planetstats(&mut self, _: i64, _: i64, _: i64, _: i64, _: i64, _: i64, _: f64, _: f64, _: f64, _: f64, _: f64, _: f64) -> SqlResult<()> { self.rows_emitted += 1; Ok(()) }
     fn insert_popstats(&mut self, _: u8, _: i64, _: i64, _: i64, _: i64, _: i64, _: i64, _: f64, _: f64, _: f64, _: f64, _: f64) -> SqlResult<()> { self.rows_emitted += 1; Ok(()) }
 }

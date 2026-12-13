@@ -969,6 +969,14 @@ impl<'a> DbSink for CompatSqliteSink<'a> {
         Ok(())
     }
 
+    fn update_event_known(&mut self, id: i64, is_known: bool) -> SqlResult<()> {
+        let mut s = self.conn.prepare_cached(
+            "UPDATE historical_event SET event_is_known_to_player=?2 WHERE historical_event_id=?1",
+        )?;
+        s.execute(params![id, is_known as i64])?;
+        Ok(())
+    }
+
     fn update_event_end_and_known(&mut self, id: i64, end: i64, is_known: bool) -> SqlResult<()> {
         let mut s = self.conn.prepare_cached(
             "UPDATE historical_event SET end_date_days=?2, event_is_known_to_player=?3 WHERE historical_event_id=?1",
@@ -1017,11 +1025,11 @@ impl<'a> DbSink for CompatSqliteSink<'a> {
         Ok(())
     }
 
-    fn update_event_known_and_planet(&mut self, id: i64, end: i64, is_known: bool, planet_id: Option<i64>, system_id: Option<i64>) -> SqlResult<()> {
+    fn update_event_end_and_planet(&mut self, id: i64, end: i64, planet_id: Option<i64>, system_id: Option<i64>) -> SqlResult<()> {
         let mut s = self.conn.prepare_cached(
-            "UPDATE historical_event SET end_date_days=?2, event_is_known_to_player=?3, planet_id=COALESCE(planet_id, ?4), system_id=COALESCE(system_id, ?5) WHERE historical_event_id=?1",
+            "UPDATE historical_event SET end_date_days=?2, planet_id=COALESCE(planet_id, ?3), system_id=COALESCE(system_id, ?4) WHERE historical_event_id=?1",
         )?;
-        s.execute(params![id, end, is_known as i64, planet_id, system_id])?;
+        s.execute(params![id, end, planet_id, system_id])?;
         Ok(())
     }
 

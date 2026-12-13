@@ -319,6 +319,7 @@ pub fn proc_federations(
         }
         let fed = state.active_federations.remove(&fid).unwrap();
         let end = fed.start_date_days.max(yesterday);
+        ctx.dissolved_fed_ends.insert(fed.db_id, end);
         sink.update_federation(
             fed.db_id,
             &fed.name,
@@ -728,7 +729,8 @@ pub fn proc_federation_progress(
         .map(|(&k, v)| (k, v.clone()))
         .collect();
     for (fdb, op) in stale {
-        sink.update_event_end(op.event_id, today.max(op.start_date_days))?;
+        let end = ctx.dissolved_fed_ends.get(&fdb).copied().unwrap_or(today);
+        sink.update_event_end(op.event_id, end.max(op.start_date_days))?;
         state.open_fed_presidents.remove(&fdb);
     }
     Ok(())
@@ -1381,9 +1383,21 @@ pub fn proc_fleet_info(
                 .and_then(|c| state.countries.get(&c))
                 .map(|c| (c.is_player, Some(c.is_real()), c.last_attitude))
                 .unwrap_or((false, None, "unknown"));
-            let known = is_player
-                || (is_civ && attitude_reveals_tech(att))
-                || (!is_civ && attitude_reveals_military(att));
+            let has_cd = c_cid
+                .map(|c| ctx.country_diplo_mask.contains_key(&c))
+                .unwrap_or(false);
+            let mask = c_cid
+                .and_then(|c| ctx.country_diplo_mask.get(&c).copied())
+                .unwrap_or(0);
+            let show_tech = is_player
+                || (mask & DIPLO_RESEARCH) != 0
+                || attitude_reveals_tech(att);
+            let show_mil = is_player
+                || (mask & (1 << 11)) != 0
+                || (mask & DIPLO_DEFENSIVE_PACT) != 0
+                || (mask & DIPLO_FEDERATION) != 0
+                || attitude_reveals_military(att);
+            let known = is_player || (has_cd && ((is_civ && show_tech) || (!is_civ && show_mil)));
             if let Some(eid) = emit_event(
                 state,
                 sink,
@@ -1635,9 +1649,24 @@ pub fn proc_archaeology(
         } else {
             None
         };
-        // Without Stellaris install files, stage_count is unknown -> paused/active unless completed
-        let sl_state = if excavating { "active" } else { "paused" };
+        let stages = state.game_meta.dig_site_stages.get(site.stype).copied();
+        let sl_state = if stages
+            .map(|n| site.completed.len() as i64 >= n)
+            .unwrap_or(false)
+        {
+            "completed"
+        } else if excavating {
+            "active"
+        } else {
+            "paused"
+        };
         let min_day = chapters.iter().map(|c| c.2).min().unwrap();
+        let last_day = chapters.last().unwrap().2;
+        let end_day = if sl_state == "completed" {
+            Some(last_day)
+        } else {
+            None
+        };
         let last_c_db = state.countries[&chapters.last().unwrap().1].db_id;
 
         let need_new = state
@@ -1656,7 +1685,7 @@ pub fn proc_archaeology(
                 sl_state,
                 None,
                 min_day,
-                None,
+                end_day,
                 None,
                 None,
                 Some(last_c_db),
@@ -1673,7 +1702,7 @@ pub fn proc_archaeology(
                     state: sl_state,
                     outcome: None,
                     start_date_days: min_day,
-                    end_date_days: None,
+                    end_date_days: end_day,
                     progress: None,
                     progress_per_month: None,
                     country_db_id: Some(last_c_db),
@@ -1692,17 +1721,19 @@ pub fn proc_archaeology(
                 || sl.country_db_id != Some(last_c_db)
                 || sl.leader_db_id != new_ldr
                 || sl.state != sl_state
+                || sl.end_date_days != end_day
             {
                 sl.start_date_days = min_day;
                 sl.country_db_id = Some(last_c_db);
                 sl.leader_db_id = new_ldr;
                 sl.state = sl_state;
+                sl.end_date_days = end_day;
                 sink.update_storyline(
                     sl.db_id,
                     sl_state,
                     None,
                     min_day,
-                    None,
+                    end_day,
                     None,
                     None,
                     Some(last_c_db),
@@ -1945,7 +1976,10 @@ pub fn proc_situations(
         let (Some(stage), Some(cid)) = (sit.stage, as_game_id(sit.country)) else {
             continue;
         };
-        if sit.stype.is_empty() || is_hidden_situation(sit.stype) {
+        if sit.stype.is_empty()
+            || is_hidden_situation(sit.stype)
+            || state.game_meta.hidden_situations.contains(sit.stype)
+        {
             continue;
         }
         let Some(cs) = state.countries.get(&cid) else {
@@ -2308,8 +2342,9 @@ pub fn proc_leviathans(
     for c in &save.countries {
         for te in &c.timeline_events {
             if te.definition == "timeline_destroyed_leviathan" && !te.data.is_empty() {
-                if let Some(dd) = date_to_days(te.date) {
-                    kills.push((te.data[0], te.data.get(1).copied(), dd));
+                if let (Some(cid), Some(dd)) = (as_game_id(Some(te.data[0])), date_to_days(te.date)) {
+                    let tid = as_game_id(te.data.get(1).copied());
+                    kills.push((cid, tid, dd));
                 }
             }
         }

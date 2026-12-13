@@ -13,7 +13,7 @@ use crate::simd_scan::{
     ASCII_UNQUOTED_OK,
 };
 use crate::zip_io::{find_zip_entry, inflate_entry_zlib_rs, PaddedBytes, SIMD_PADDING};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use zlib_rs::{Inflate, InflateFlush, Status};
 
 // ===========================================================================
@@ -40,6 +40,8 @@ pub struct SaveData<'a> {
     pub market: MarketRec<'a>,
     pub species: Vec<SpeciesRec<'a>>,
     pub planets: FxHashMap<i64, PlanetRec<'a>>,
+    /// Planet IDs present in `planets.planet` with a non-block value (e.g. `5689=none`).
+    pub none_planets: FxHashSet<i64>,
     pub colonies: FxHashMap<i64, ColonyRec<'a>>,
     pub has_colony_table: bool,
     pub districts: FxHashMap<i64, DistrictRec<'a>>,
@@ -96,6 +98,7 @@ impl<'a> SaveData<'a> {
         }
         self.species.extend(other.species);
         self.planets.extend(other.planets);
+        self.none_planets.extend(other.none_planets);
         if other.has_colony_table {
             self.has_colony_table = true;
             self.colonies.extend(other.colonies);
@@ -2923,7 +2926,27 @@ fn extract_one_country<'a>(cur: &mut Cursor<'a>, id_s: &'a str, gs: &mut SaveDat
                                     te.date = s;
                                 }
                             }
-                            "data" => c.read_i64_list_into(&mut te.data),
+                            "data" => {
+                                if c.expect_lbrace() {
+                                    loop {
+                                        c.ws();
+                                        if c.peek() == b'}' {
+                                            c.pos += 1;
+                                            break;
+                                        }
+                                        if c.pos >= c.len {
+                                            break;
+                                        }
+                                        if let Some(v) = c.read_i64_or_skip() {
+                                            te.data.push(v);
+                                        } else {
+                                            te.data.push(-1);
+                                        }
+                                    }
+                                } else if let Some(v) = c.read_i64_or_skip() {
+                                    te.data.push(v);
+                                }
+                            }
                             _ => c.skip_value(),
                         }
                     }
@@ -3075,6 +3098,7 @@ fn extract_one_planet<'a>(cur: &mut Cursor<'a>, id_s: &'a str, gs: &mut SaveData
     };
     if !cur.expect_lbrace() {
         cur.skip_value();
+        gs.none_planets.insert(id);
         return;
     }
     let mut rec = PlanetRec::default();
@@ -3514,6 +3538,19 @@ pub fn extract_from_padded<'a>(padded: &'a [u8], len: usize) -> Result<SaveData<
 }
 
 /// Unzip + CRC32 + UTF-8 + Zero-copy single-pass extraction (ideal for bulk multi-save workers).
+/// Extract directly from raw uncompressed Clausewitz gamestate text (for tests / in-memory saves).
+pub fn extract_save_from_bytes(bytes: &[u8]) -> Result<OwnedSave, String> {
+    if bytes.is_empty() {
+        return Err("gamestate text is empty".to_string());
+    }
+    let raw = Box::new(PaddedBytes::from_slice(bytes));
+    let len = raw.len();
+    let padded_static: &'static [u8] =
+        unsafe { std::slice::from_raw_parts(raw.as_padded().as_ptr(), raw.as_padded().len()) };
+    let data = extract_from_padded(padded_static, len)?;
+    Ok(OwnedSave { data, _raw: raw })
+}
+
 pub fn extract_save_direct(zip_bytes: &[u8], _verify_crc: bool) -> Result<OwnedSave, String> {
     let raw = Box::new(inflate_entry_zlib_rs(zip_bytes, "gamestate")?);
     let len = raw.len();

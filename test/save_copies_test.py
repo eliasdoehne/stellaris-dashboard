@@ -8,41 +8,11 @@ import zipfile
 import pytest
 import sqlalchemy
 
+import rust_parser
 from stellarisdashboard import cli, config, datamodel, import_worker
-from stellarisdashboard.parsing import save_copies, timeline
+from stellarisdashboard.parsing import save_copies
 
-GAMESTATE = {
-    "date": "2300.01.01",
-    "galaxy": {},
-    "country": {},
-}
-
-
-class _AddsCountry(timeline.AbstractGamestateDataProcessor):
-    ID = "ok"
-
-    def extract_data_from_gamestate(self, dependencies):
-        self._session.add(
-            datamodel.Country(
-                game=self._db_game, country_id_in_game=1, country_name=self.ID
-            )
-        )
-
-    def data(self):
-        return self.ID
-
-
-class _Good(_AddsCountry):
-    ID = "good"
-
-
-class _Bad(_AddsCountry):
-    ID = "bad"
-
-    def extract_data_from_gamestate(self, dependencies):
-        super().extract_data_from_gamestate(dependencies)
-        self._session.flush()
-        raise RuntimeError("boom")
+GAMESTATE_TEXT = 'date="2300.01.01"\ngalaxy={}\ncountry={}\n'
 
 
 @pytest.fixture
@@ -216,51 +186,38 @@ def test_back_up_save_skips_kept_copies(settings, save, monkeypatch):
     assert not save_copies.backup_saves_path().exists()
 
 
-def test_extractor_records_processor_failure(db, monkeypatch):
-    extractor = timeline.TimelineExtractor()
-    monkeypatch.setattr(extractor, "_data_processors", lambda: iter([_Good(), _Bad()]))
-    extractor.process_gamestate("g", dict(GAMESTATE))
-    assert len(extractor.failures) == 1
-    assert extractor.failures[0]["stage"] == "processor"
-    assert extractor.failures[0]["processor"] == "bad"
-    assert "boom" in extractor.failures[0]["error"]
+def test_replace_existing_replaces_gamestate(tmp_path):
+    db_path = tmp_path / "g.db"
+    with rust_parser.CampaignImporter(str(db_path), "g") as imp:
+        assert imp.import_gamestate_str(GAMESTATE_TEXT, replace_existing=False)["imported"] is True
+        assert imp.import_gamestate_str(GAMESTATE_TEXT, replace_existing=False)["imported"] is False
+        assert imp.import_gamestate_str(GAMESTATE_TEXT, replace_existing=True)["imported"] is True
+        assert imp.num_imported == 1
 
 
-def test_replace_existing_replaces_gamestate(db, monkeypatch):
-    def run(replace_existing):
-        extractor = timeline.TimelineExtractor()
-        monkeypatch.setattr(extractor, "_data_processors", lambda: iter([_Good()]))
-        extractor.process_gamestate("g", dict(GAMESTATE), replace_existing=replace_existing)
-        return extractor
+def test_worker_keeps_failed_copy_and_removes_on_clean_reprocess(settings, tmp_path):
+    bad_save = tmp_path / "saves" / "game" / "autosave.sav"
+    bad_save.parent.mkdir(parents=True)
+    bad_save.write_bytes(b"corrupt save")
 
-    assert run(False).number_of_parsed_saves == 1
-    assert run(False).number_of_parsed_saves == 0
-    second = run(True)
-    assert second.number_of_parsed_saves == 1
-    with db() as session:
-        assert session.query(datamodel.GameState).count() == 1
-
-
-def test_f_import_gamestate_keeps_and_removes_copy(db, settings, save, monkeypatch):
-    monkeypatch.setattr(
-        timeline.TimelineExtractor, "_data_processors", lambda self: iter([_Bad()])
-    )
-    tle = import_worker.import_gamestate("game", dict(GAMESTATE), save)
-    assert len(tle.failures) == 1
+    res = import_worker._run_job(bad_save, "game", False, import_worker.settings_snapshot())
+    assert len(res.failures) == 1
+    assert res.failures[0]["stage"] == save_copies.STAGE_PARSE
 
     kept = settings.base_output_path / "failed_saves" / "game" / "autosave.sav"
     assert kept.exists()
     record = json.loads(kept.with_suffix(".json").read_text())
-    assert record["failures"][0]["processor"] == "bad"
-    assert record["game_date"] == "2300.01.01"
+    assert record["failures"][0]["stage"] == save_copies.STAGE_PARSE
 
-    monkeypatch.setattr(
-        timeline.TimelineExtractor, "_data_processors", lambda self: iter([_Good()])
-    )
-    tle = import_worker.import_gamestate("game", dict(GAMESTATE), kept, replace_existing=True)
-    assert not tle.failures
-    assert tle.number_of_parsed_saves == 1
+    # Replace the kept file with a valid save and reprocess it with replace_existing=True
+    with zipfile.ZipFile(kept, "w") as zf:
+        zf.writestr("meta", 'version="Test"\ndate="2300.01.01"\nname="x"\n')
+        zf.writestr("gamestate", GAMESTATE_TEXT)
+
+    res2 = import_worker._run_job(kept, "game", True, import_worker.settings_snapshot())
+    assert not res2.failures
+    assert res2.imported is True
     assert not kept.exists()
     assert not kept.with_suffix(".json").exists()
-    with db() as session:
-        assert session.query(datamodel.GameState).count() == 1
+    import_worker._close_importers()
+    datamodel.dispose_engines()

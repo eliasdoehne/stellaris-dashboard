@@ -27,28 +27,23 @@ import threading
 import time
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
-from stellarisdashboard import config, country_color_cache, datamodel
-from stellarisdashboard.parsing import save_copies, save_parser, timeline
+from stellarisdashboard import config, country_color_cache, datamodel, game_info
+from stellarisdashboard.parsing import save_copies
 
 logger = logging.getLogger(__name__)
 
 # Per-worker cached native Rust CampaignImporter handles keyed by (db_path, game_id),
 # keeping CampaignState warm in memory across live saves without re-hydrating from SQLite.
-_NATIVE_IMPORTERS: Dict[Tuple[pathlib.Path, str], Any] = {}
+_IMPORTERS: Dict[Tuple[pathlib.Path, str], Any] = {}
 
 
-def use_native_importer() -> bool:
-    """Return True when the native Rust SQLite importer is opted in via STELLARIS_NATIVE_IMPORT."""
-    return os.environ.get("STELLARIS_NATIVE_IMPORT", "").strip().lower() in ("1", "true", "yes")
-
-
-def _close_native_importers() -> None:
-    for imp in _NATIVE_IMPORTERS.values():
+def _close_importers() -> None:
+    for imp in _IMPORTERS.values():
         try:
             imp.close()
         except Exception:
             pass
-    _NATIVE_IMPORTERS.clear()
+    _IMPORTERS.clear()
 
 
 @dataclasses.dataclass
@@ -86,38 +81,6 @@ def settings_snapshot() -> Dict[str, Any]:
     snapshot = {key: getattr(config.CONFIG, key) for key in config.SETTINGS}
     snapshot["debug_mode"] = config.CONFIG.debug_mode
     return snapshot
-
-
-def import_gamestate(
-    game_name: str,
-    gamestate_dict,
-    save_file: pathlib.Path,
-    replace_existing: bool = False,
-    tle: Optional[timeline.TimelineExtractor] = None,
-) -> timeline.TimelineExtractor:
-    """
-    Import a parsed save into the database. A copy of the save is kept if the import
-    or any data processor failed, and a kept copy is removed once it imports cleanly.
-
-    :param tle: The extractor to use, if the caller wants its failures even if this raises.
-    """
-    tle = tle or timeline.TimelineExtractor()
-    try:
-        tle.process_gamestate(game_name, gamestate_dict, replace_existing=replace_existing)
-    except Exception as e:
-        # errors raised before the import started, e.g. a gamestate without a date
-        if not tle.failures:
-            tle.failures.append(
-                save_copies.failure(save_copies.STAGE_IMPORT, save_copies.format_exception(e))
-            )
-        raise
-    finally:
-        if tle.failures:
-            game_date = gamestate_dict.get("date") if isinstance(gamestate_dict, dict) else None
-            save_copies.keep_failed_save(save_file, game_name, tle.failures, game_date)
-        elif tle.number_of_parsed_saves and save_copies.is_kept_copy(save_file):
-            save_copies.remove_kept_copy(save_file)
-    return tle
 
 
 def after_import(result: ImportResult) -> None:
@@ -161,33 +124,47 @@ def _apply_settings(settings: Dict[str, Any]) -> None:
     for key, value in settings.items():
         setattr(config.CONFIG, key, value)
     if config.CONFIG.base_output_path != previous_output_path:
-        _close_native_importers()
+        _close_importers()
         datamodel.dispose_engines()  # the engines point into the previous output folder
     logging.getLogger().setLevel(config.LOG_LEVELS.get(config.CONFIG.log_level, logging.INFO))
 
 
-def _run_job_native(save_file: pathlib.Path, game_id: str) -> ImportResult:
+def _run_job(save_file: pathlib.Path, game_id: str, replace_existing: bool, settings) -> ImportResult:
     import rust_parser
 
     result = ImportResult(game_id=game_id, save_file=save_file)
     try:
+        _apply_settings(settings)
         save_copies.back_up_save(save_file, game_id)
         db_file = config.CONFIG.db_path / f"{game_id}.db"
         key = (db_file, game_id)
-        imp = _NATIVE_IMPORTERS.get(key)
+        imp = _IMPORTERS.get(key)
         if imp is None:
-            imp = rust_parser.CampaignImporter(str(db_file), game_id)
-            _NATIVE_IMPORTERS[key] = imp
-        out = imp.import_save(str(save_file.absolute()))
+            dig_stages, hidden_sits = game_info.importer_metadata()
+            imp = rust_parser.CampaignImporter(
+                str(db_file),
+                game_id,
+                dig_site_stages=dig_stages,
+                hidden_situations=hidden_sits,
+                mp_username=config.CONFIG.mp_username or None,
+            )
+            _IMPORTERS[key] = imp
+        out = imp.import_save(str(save_file.absolute()), replace_existing=replace_existing)
         result.parsed = True
         result.game_date = out.get("game_date")
         result.imported = bool(out.get("imported", False))
         result.timings = dict(out.get("timings") or {})
         if result.imported and save_copies.is_kept_copy(save_file):
             save_copies.remove_kept_copy(save_file)
+    except ValueError as e:
+        logger.exception(f"Error while reading save file {save_file}:")
+        result.failures.append(
+            save_copies.failure(save_copies.STAGE_PARSE, save_copies.format_exception(e))
+        )
+        save_copies.keep_failed_save(save_file, game_id, result.failures, result.game_date)
     except Exception as e:
-        logger.exception(f"Native import of save file {save_file} failed:")
-        bad = _NATIVE_IMPORTERS.pop((config.CONFIG.db_path / f"{game_id}.db", game_id), None)
+        logger.exception(f"Importing save file {save_file} failed:")
+        bad = _IMPORTERS.pop((config.CONFIG.db_path / f"{game_id}.db", game_id), None)
         if bad is not None:
             try:
                 bad.close()
@@ -197,44 +174,6 @@ def _run_job_native(save_file: pathlib.Path, game_id: str) -> ImportResult:
             save_copies.failure(save_copies.STAGE_IMPORT, save_copies.format_exception(e))
         )
         save_copies.keep_failed_save(save_file, game_id, result.failures, result.game_date)
-    return result
-
-
-def _run_job(save_file: pathlib.Path, game_id: str, replace_existing: bool, settings) -> ImportResult:
-    result = ImportResult(game_id=game_id, save_file=save_file)
-    gamestate = None
-    tle = None
-    try:
-        _apply_settings(settings)
-        if not replace_existing and use_native_importer():
-            return _run_job_native(save_file, game_id)
-        t_start = time.perf_counter()
-        try:
-            gamestate = save_parser.parse_save(save_file)
-            result.parsed = True
-            result.game_date = gamestate.get("date")
-        except Exception as e:
-            logger.exception(f"Error while reading save file {save_file}:")
-            result.failures.append(
-                save_copies.failure(save_copies.STAGE_PARSE, save_copies.format_exception(e))
-            )
-            save_copies.keep_failed_save(save_file, game_id, result.failures)
-        result.timings["parse"] = time.perf_counter() - t_start
-        save_copies.back_up_save(save_file, game_id)
-        if gamestate is not None:
-            t_start = time.perf_counter()
-            tle = timeline.TimelineExtractor()
-            try:
-                import_gamestate(game_id, gamestate, save_file, replace_existing=replace_existing, tle=tle)
-            finally:
-                result.timings["import"] = time.perf_counter() - t_start
-            result.imported = tle.number_of_parsed_saves > 0
-    except Exception as e:
-        logger.exception(f"Importing save file {save_file} failed:")
-        result.error = save_copies.format_exception(e)
-    finally:
-        if tle is not None:
-            result.failures.extend(tle.failures)
     return result
 
 
