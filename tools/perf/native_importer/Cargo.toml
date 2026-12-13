@@ -1,0 +1,18 @@
+[package]
+name = "native_importer"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+rust_parser = { path = "../../../stellarisdashboard/parsing/rust_parser", default-features = false }
+rusqlite = { version = "0.37", features = ["bundled"] }
+rustc-hash = "2"
+crc32fast = "1"
+serde_json = "1"
+zlib-rs = "0.6"
+simdutf8 = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = false
