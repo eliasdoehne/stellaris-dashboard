@@ -267,3 +267,123 @@ pub fn load_save_fast(path: &Path) -> Result<(PaddedBytes, PaddedBytes), String>
     let gamestate = inflate_entry_zlib_rs(&zip_bytes, "gamestate")?;
     Ok((meta, gamestate))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zlib_rs::{Deflate, DeflateFlush};
+
+    /// Build a minimal valid ZIP archive in memory supporting Stored (0) and Deflate (8),
+    /// optional local extra field, and optional archive comment.
+    fn build_test_zip(entries: &[(&str, &[u8], u16)], comment: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut cd = Vec::new();
+
+        for &(name, data, method) in entries {
+            let local_off = out.len() as u32;
+            let crc = crc32fast::hash(data);
+            let compressed: Vec<u8> = match method {
+                0 => data.to_vec(),
+                8 => {
+                    let mut def = Deflate::new(6, false, 15);
+                    let mut cbuf = vec![0u8; data.len() + 128];
+                    def.compress(data, &mut cbuf, DeflateFlush::Finish)
+                        .expect("deflate");
+                    cbuf.truncate(def.total_out() as usize);
+                    cbuf
+                }
+                _ => panic!("unsupported test method"),
+            };
+            let extra = b"EX"; // exercise non-zero local extra field skipping
+
+            // Local File Header
+            out.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
+            out.extend_from_slice(&20u16.to_le_bytes()); // version
+            out.extend_from_slice(&0u16.to_le_bytes()); // flags
+            out.extend_from_slice(&method.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes()); // mod time/date
+            out.extend_from_slice(&crc.to_le_bytes());
+            out.extend_from_slice(&(compressed.len() as u32).to_le_bytes());
+            out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            out.extend_from_slice(&(extra.len() as u16).to_le_bytes());
+            out.extend_from_slice(name.as_bytes());
+            out.extend_from_slice(extra);
+            out.extend_from_slice(&compressed);
+
+            // Central Directory Header
+            cd.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
+            cd.extend_from_slice(&20u16.to_le_bytes()); // version made by
+            cd.extend_from_slice(&20u16.to_le_bytes()); // version needed
+            cd.extend_from_slice(&0u16.to_le_bytes()); // flags
+            cd.extend_from_slice(&method.to_le_bytes());
+            cd.extend_from_slice(&0u32.to_le_bytes()); // mod time/date
+            cd.extend_from_slice(&crc.to_le_bytes());
+            cd.extend_from_slice(&(compressed.len() as u32).to_le_bytes());
+            cd.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            cd.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes()); // extra len
+            cd.extend_from_slice(&0u16.to_le_bytes()); // comment len
+            cd.extend_from_slice(&0u16.to_le_bytes()); // disk start
+            cd.extend_from_slice(&0u16.to_le_bytes()); // internal attrs
+            cd.extend_from_slice(&0u32.to_le_bytes()); // external attrs
+            cd.extend_from_slice(&local_off.to_le_bytes());
+            cd.extend_from_slice(name.as_bytes());
+        }
+
+        let cd_off = out.len() as u32;
+        let cd_size = cd.len() as u32;
+        out.extend_from_slice(&cd);
+
+        // End of Central Directory
+        out.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes()); // disk
+        out.extend_from_slice(&0u16.to_le_bytes()); // cd disk
+        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        out.extend_from_slice(&cd_size.to_le_bytes());
+        out.extend_from_slice(&cd_off.to_le_bytes());
+        out.extend_from_slice(&(comment.len() as u16).to_le_bytes());
+        out.extend_from_slice(comment);
+        out
+    }
+
+    #[test]
+    fn test_zip_stored_and_deflate_roundtrip_and_padding() {
+        let meta = b"version=\"4.6.2\"\ndate=\"2250.01.01\"\n";
+        let gamestate = "country={ 0={ name=\"UNE\" } }\n".repeat(200);
+        let zip = build_test_zip(
+            &[("meta", meta, 0), ("gamestate", gamestate.as_bytes(), 8)],
+            b"stellaris archive comment",
+        );
+
+        let m = inflate_entry_zlib_rs(&zip, "meta").expect("stored meta");
+        assert_eq!(m.as_bytes(), meta);
+        assert_eq!(m.as_padded().len(), m.len() + SIMD_PADDING);
+        assert!(m.as_padded()[m.len()..].iter().all(|&b| b == 0));
+
+        let g = inflate_entry_zlib_rs(&zip, "gamestate").expect("deflate gamestate");
+        assert_eq!(g.as_bytes(), gamestate.as_bytes());
+        assert_eq!(g.as_padded().len(), g.len() + SIMD_PADDING);
+        assert!(g.as_padded()[g.len()..].iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn test_zip_crc_mismatch_and_missing_entry() {
+        let payload = b"key=value\n";
+        let mut zip = build_test_zip(&[("gamestate", payload, 0)], b"");
+        // Missing entry
+        assert!(inflate_entry_zlib_rs(&zip, "meta").is_err());
+
+        // Corrupt a byte inside the stored payload to trigger CRC32 failure
+        let pos = zip
+            .windows(payload.len())
+            .position(|w| w == payload)
+            .expect("payload in zip");
+        zip[pos] ^= 0xFF;
+        let err = inflate_entry_zlib_rs(&zip, "gamestate")
+            .err()
+            .expect("expected CRC error");
+        assert!(err.contains("CRC32"), "unexpected error: {err}");
+    }
+}

@@ -1377,27 +1377,139 @@ mod tests {
             "k={} k=v k={ inner=1 } k={ {} {1 2 3} }",
             "key=subject_holdings_limit value=",
             "valueless_key= valued_key=value",
+            "empty_map={ only_valueless= } empty_list={}",
             "expired=yes\nevent_id=\t\tscope={ type=none id=0 random={ 0 3991148998 } }",
             r#"prefix="GATE \\" msg="\"Escaped\"" uni="Unicode ßäöü😂""#,
+            r#""quoted_key"="val" "123"=456"#,
             "1=nano_shipyard a=influence b=infinity c={ { influence 50 } { alloys 250 } }",
             "c1=rgb { 0.1 0.2 0.3 } c2=hsv { 1 2 3 } list={ rgb { 1 2 3 } 42 }",
+            "not_color={ rgb { a=1 } }",
             "d1=2200.04.03 d2=1.1.1 n1=007 n2=-42 f1=-73.25",
             r#"intel={ { 77 { intel=10 stale_intel={ } } } }"#,
         ];
         for c in cases {
             assert_nom_parity(c);
+            // Also verify scalar fallback produces the exact same tape entries as default/AVX2!
+            let raw = PaddedBytes::from_slice(c.as_bytes());
+            let mut scalar_entries = Vec::new();
+            parse_range_scalar(raw.as_padded(), 0, raw.len(), &mut scalar_entries)
+                .expect("scalar parse failed");
+            let tape = parse_tape_str(c).expect("tape parse failed");
+            assert_eq!(
+                tape.entries.len(),
+                scalar_entries.len(),
+                "AVX2 vs scalar entry count mismatch for {c:?}"
+            );
+            for (i, (a, b)) in tape.entries.iter().zip(scalar_entries.iter()).enumerate() {
+                assert_eq!(a.0, b.0, "AVX2 vs scalar entry[{i}] mismatch for {c:?}");
+            }
         }
     }
 
     #[test]
-    fn test_tape_deep_nesting() {
-        let depth = 250;
-        let input = format!(
-            "outer={}{}{}",
-            "{".repeat(depth),
-            "key=value",
-            "}".repeat(depth)
-        );
-        assert_nom_parity(&input);
+    fn test_tape_deep_nesting_and_stack_overflow_spill() {
+        // Test both inline FastStack (depth 250) and heap overflow spill (depth 600 > 512)
+        for depth in [250, 600] {
+            let input = format!(
+                "outer={}{}{}",
+                "{".repeat(depth),
+                "key=value",
+                "}".repeat(depth)
+            );
+            let tape = parse_tape_str(&input).expect("deep nesting should parse");
+            if depth == 250 {
+                assert_nom_parity(&input);
+            } else {
+                // Verify container end_idx matches total entries
+                assert_eq!(tape.entries[0].end_idx(), tape.entries.len());
+            }
+        }
+    }
+
+    #[test]
+    fn test_tape_64byte_window_boundaries() {
+        // Exercise unquoted tokens, quoted strings, escapes (`\\` and `\"`), long whitespace runs,
+        // and multi-byte UTF-8 chars straddling offsets 62..66 (64-byte AVX2 window boundary).
+        for pad in 54..=67 {
+            let prefix = format!("k={} ", "a".repeat(pad));
+            let cases = [
+                format!("{prefix}tok_crossing_boundary=12345"),
+                format!("{prefix}q=\"hello \\\"world\\\" \\\\\""),
+                format!("{prefix}u=\"ßäöü😂中文\""),
+                format!("k={}\"v\"", " ".repeat(pad + 10)),
+                format!("{prefix}end_at_eof"),
+            ];
+            for input in &cases {
+                if input.contains("end_at_eof") {
+                    // Valid as `key=value` with no trailing newline
+                    let s = format!("a={} b=end_at_eof", "x".repeat(pad));
+                    assert_nom_parity(&s);
+                } else {
+                    assert_nom_parity(input);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_tape_malformed_inputs_return_err() {
+        let bad = [
+            "a=\"unterminated",
+            "a={ b=1",
+            "a=1 }",
+            "a 1",
+            "a={ 1 2",
+        ];
+        for s in bad {
+            assert!(parse_tape_str(s).is_err(), "expected error for {s:?}");
+        }
+        // Invalid UTF-8 bytes must be rejected on both AVX2 and scalar paths
+        let invalid_utf8 = PaddedBytes::from_slice(b"a=\"bad\xFF\xFEutf8\"");
+        assert!(parse_tape(invalid_utf8).is_err());
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn test_avx2_nibble_lut_exhaustive_256_bytes() {
+        if !is_x86_feature_detected!("avx2") {
+            return;
+        }
+        // Feed all 256 byte values (4 aligned 64-byte windows) into Avx2MaskWindow::reload
+        // and assert exact equivalence with `is_ascii_ws` and `ASCII_UNQUOTED_OK` for every byte!
+        let mut all_bytes = Vec::with_capacity(256 + 64);
+        for b in 0u8..=255u8 {
+            all_bytes.push(b);
+        }
+        all_bytes.resize(256 + 64, 0);
+
+        let mut win = Avx2MaskWindow::new(&all_bytes, 256);
+        for chunk_idx in 0..4usize {
+            let base = chunk_idx * 64;
+            unsafe { win.reload(base) };
+            for bit in 0..64usize {
+                let b = (base + bit) as u8;
+                let mask_non_ws = ((win.m_non_ws >> bit) & 1) != 0;
+                let mask_stop = ((win.m_stop >> bit) & 1) != 0;
+                let mask_qt_bs = ((win.m_qt_bs >> bit) & 1) != 0;
+
+                assert_eq!(
+                    mask_non_ws,
+                    !is_ascii_ws(b),
+                    "m_non_ws mismatch for byte 0x{b:02X}"
+                );
+                let expected_stop = b >= 0x80 || !ASCII_UNQUOTED_OK[b as usize];
+                assert_eq!(
+                    mask_stop, expected_stop,
+                    "m_stop mismatch for byte 0x{b:02X}"
+                );
+                assert_eq!(
+                    mask_qt_bs,
+                    b == b'"' || b == b'\\',
+                    "m_qt_bs mismatch for byte 0x{b:02X}"
+                );
+            }
+        }
+        // Bytes 128..255 are invalid UTF-8, so local UTF-8 validation must flag saw_bad_utf8
+        assert!(win.saw_bad_utf8);
     }
 }

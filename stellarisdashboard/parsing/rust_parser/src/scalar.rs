@@ -205,22 +205,56 @@ mod tests {
     fn test_classify_parity() {
         assert_eq!(classify_unquoted("0"), Scalar::Int(0));
         assert_eq!(classify_unquoted("007"), Scalar::Int(7));
+        assert_eq!(classify_unquoted("+42"), Scalar::Int(42));
         assert_eq!(classify_unquoted("-42"), Scalar::Int(-42));
         assert_eq!(classify_unquoted("3991148998"), Scalar::Int(3991148998));
+        assert_eq!(classify_unquoted("9223372036854775807"), Scalar::Int(i64::MAX));
+        assert_eq!(classify_unquoted("-9223372036854775808"), Scalar::Int(i64::MIN));
         assert_eq!(classify_unquoted("1.0"), Scalar::Float(1.0));
         assert_eq!(classify_unquoted("-73.25"), Scalar::Float(-73.25));
+        assert_eq!(classify_unquoted(".5"), Scalar::Float(0.5));
+        assert_eq!(classify_unquoted("1."), Scalar::Float(1.0));
         assert_eq!(classify_unquoted("1e-5"), Scalar::Float(1e-5));
+        assert_eq!(classify_unquoted("2.5E+3"), Scalar::Float(2500.0));
         assert_eq!(classify_unquoted("2200.01.01"), Scalar::Str("2200.01.01"));
         assert_eq!(classify_unquoted("1.1.1"), Scalar::Str("1.1.1"));
+        assert_eq!(classify_unquoted(".."), Scalar::Str(".."));
+        assert_eq!(classify_unquoted("1.2.3.4"), Scalar::Str("1.2.3.4"));
         assert_eq!(classify_unquoted("yes"), Scalar::Str("yes"));
         assert_eq!(classify_unquoted("influence"), Scalar::Str("influence"));
+        assert_eq!(classify_unquoted("infinity"), Scalar::Str("infinity"));
+        assert_eq!(classify_unquoted("-infinity"), Scalar::Str("-infinity"));
         assert_eq!(classify_unquoted("infinity_machine"), Scalar::Str("infinity_machine"));
         assert_eq!(classify_unquoted("nano_shipyard"), Scalar::Str("nano_shipyard"));
         assert_eq!(classify_unquoted("."), Scalar::Str("."));
         assert_eq!(classify_unquoted("-"), Scalar::Str("-"));
+        assert_eq!(classify_unquoted("1e"), Scalar::Str("1e"));
         assert_eq!(
             classify_unquoted("99999999999999999999"),
             Scalar::Float(99999999999999999999.0)
         );
+        // nom::double accepts 3-letter inf/nan (case-insensitive, optional sign)
+        assert_eq!(classify_unquoted("inf"), Scalar::Float(f64::INFINITY));
+        assert_eq!(classify_unquoted("-INF"), Scalar::Float(f64::NEG_INFINITY));
+        match classify_unquoted("nan") {
+            Scalar::Float(f) => assert!(f.is_nan()),
+            other => panic!("expected Float(NaN), got {other:?}"),
+        }
+        match classify_unquoted("+NaN") {
+            Scalar::Float(f) => assert!(f.is_nan()),
+            other => panic!("expected Float(NaN), got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn test_parse_i64_and_f64_edge_cases() {
+        assert_eq!(parse_i64_ascii(b""), None);
+        assert_eq!(parse_i64_ascii(b"-"), None);
+        assert_eq!(parse_i64_ascii(b"+"), None);
+        assert_eq!(parse_i64_ascii(b"00000000000000000000042"), Some(42));
+        assert_eq!(parse_i64_ascii(b"9223372036854775808"), None); // i64::MAX + 1
+        assert_eq!(parse_i64_ascii(b"-9223372036854775809"), None); // i64::MIN - 1
+        assert_eq!(parse_f64_ascii(b"2200.01.01"), None); // dates rejected
+        assert_eq!(parse_f64_ascii(b"-0.125"), Some(-0.125));
     }
 }
