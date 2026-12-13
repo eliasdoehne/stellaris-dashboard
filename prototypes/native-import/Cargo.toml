@@ -1,0 +1,16 @@
+[package]
+name = "native-import"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Exploratory prototype: a native (no Python) import of one slice of the timeline.
+# Not meant to be merged; see docs/native-backend-exploration.md.
+
+[dependencies]
+nom = "7.1.1"
+zip = { version = "9.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+
+[profile.release]
+opt-level = 3
