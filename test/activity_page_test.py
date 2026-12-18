@@ -333,3 +333,24 @@ def test_log_time_uses_iso_datetime(client):
     log("timestamp check")
     html = client.get("/activity/log").get_data(as_text=True)
     assert re.search(r'<time class="log-time" datetime="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"', html)
+
+
+def test_database_tile_hides_rolling_save_folder_count_when_up_to_date(client, monkeypatch, engines):
+    record("game1")
+    monkeypatch.setattr(
+        activity_page,
+        "_save_folder_facts",
+        lambda game_id: {"folder": "/saves/game1", "num_saves": 5, "num_missing": 0},
+    )
+    html = client.get("/activity/game1").get_data(as_text=True)
+    assert "5 saves" not in html
+    assert "Files in folder" in html
+
+    monkeypatch.setattr(
+        activity_page,
+        "_save_folder_facts",
+        lambda game_id: {"folder": "/saves/game1", "num_saves": 5, "num_missing": 2},
+    )
+    html_missing = client.get("/activity/game1").get_data(as_text=True)
+    assert "2 saves not imported" in html_missing
+    assert 'href="/import/">2 saves not imported</a>' in html_missing

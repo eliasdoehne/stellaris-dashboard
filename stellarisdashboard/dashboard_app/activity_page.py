@@ -350,13 +350,10 @@ def _kpis(
         db_meta = ""
         db_tone = ""
         db_href = None
-        if saves and saves["folder"]:
-            if saves["num_missing"]:
-                db_meta = ngettext("%(num)s not imported", "%(num)s not imported", saves["num_missing"])
-                db_tone = "warn"
-                db_href = "/import/"
-            else:
-                db_meta = ngettext("%(num)s save", "%(num)s saves", saves["num_saves"])
+        if saves and saves["folder"] and saves["num_missing"]:
+            db_meta = ngettext("%(num)s save not imported", "%(num)s saves not imported", saves["num_missing"])
+            db_tone = "warn"
+            db_href = "/import/"
         tiles.append(dict(
             label=_("Database"),
             value=format_bytes(db["db_size"]),
@@ -457,7 +454,7 @@ def _game_fact_groups(
         save_facts.append(dict(label=_("Save folder"), value=saves["folder"], path=True))
         missing = saves["num_missing"]
         save_facts.append(dict(
-            label=_("Save files"),
+            label=_("Files in folder"),
             value=str(saves["num_saves"])
             + (" · " + ngettext("%(num)s not imported", "%(num)s not imported", missing) if missing else ""),
             href="/import/" if missing else None,
