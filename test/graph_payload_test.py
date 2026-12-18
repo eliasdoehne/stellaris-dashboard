@@ -262,6 +262,21 @@ def test_tab_content_sends_each_figure_once(monkeypatch):
     assert len(payload) < 20000
 
 
+@pytest.mark.parametrize("perspective", [None, 1])
+def test_grid_graphs_have_a_definite_height(monkeypatch, perspective):
+    """Without one, responsive graphs collapse when a callback updates their figure."""
+    series = [(1, "player", X, [1.0, 2.0, 3.0])]
+    _patch_update_content(monkeypatch, series)
+
+    children = graph_ledger.update_content("?game_name=x", [], perspective)
+
+    graphs = [c for c in _components(children) if type(c).__name__ == "Graph"]
+    assert len(graphs) == 2
+    for graph in graphs:
+        assert graph.responsive is True
+        assert graph.style["height"] == f"{graph_ledger.COMPACT_PLOT_HEIGHT}px"
+
+
 NODE_DRIVER = """
 const source = %s;
 const figures = JSON.parse(require('fs').readFileSync(0, 'utf8'));
