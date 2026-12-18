@@ -18,6 +18,13 @@ def fresh(tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def engines():
+    datamodel.dispose_engines()
+    yield
+    datamodel.dispose_engines()
+
+
+@pytest.fixture
 def client():
     return flask_app.test_client()
 
@@ -27,8 +34,6 @@ def record(game_id="game1", save="autosave_2210.01.01.sav", date="2210.01.01", *
     r.parsed = True
     r.imported = True
     r.timings = {"parse": 1.5, "import": 2.5}
-    r.commit_seconds = 0.25
-    r.processor_timings = [("planet_models", 1.2, "ok"), ("leaders", 0.4, "ok")]
     r.finished_at = time.time()
     for key, value in fields.items():
         setattr(r, key, value)
@@ -39,17 +44,32 @@ def log(message, level=logging.INFO, game_id=None):
     logging.getLogger("stellarisdashboard.test").log(level, message, extra=activity.game_extra(game_id))
 
 
-def test_whole_dashboard_page(client):
+def test_whole_dashboard_page(client, monkeypatch):
+    monkeypatch.setattr(
+        datamodel,
+        "get_available_games_dict",
+        lambda: {"game1": {"country_name": "United Nations", "game_date": "2210.01.01", "galaxy": "Medium", "difficulty": "Ensign", "last_updated": "2026-12-18"}},
+    )
     record()
     log("something general")
+    log("game1 2210.01.01 Processed Gamestate", game_id="game1")
     html = client.get("/activity/").get_data(as_text=True)
     assert "autosave_2210.01.01.sav" in html
-    assert "planet_models" in html  # slowest steps
     assert "something general" in html
+    assert 'act-kpis--3' in html
     assert 'class="rail-link is-active"' in html and "Activity" in html
+    assert "Slowest import steps" not in html
+    assert "Reading save" in html and "Importing" in html
+    assert "act-seg--parse" in html and "act-seg--import" in html
+    assert "act-seg--process" not in html and "act-seg--commit" not in html
+    expected_path = str(pathlib.Path("/saves") / "game1" / "autosave_2210.01.01.sav")
+    assert f'data-copy-text="{expected_path}"' in html
+    assert "2210.01.01 Processed Gamestate" in html
+    assert "act-games-date" in html and "2210.01.01" in html
+    assert ">test<" in html  # short_logger_name
 
 
-def test_game_page_shows_only_the_game(client):
+def test_game_page_shows_only_the_game(client, engines):
     record("game1")
     record("game2", save="other_game.sav")
     log("about game1", game_id="game1")
@@ -60,6 +80,19 @@ def test_game_page_shows_only_the_game(client):
     assert "about game1" in html and "about game2" not in html
     assert "general message" not in html  # general messages are opt-in on a game's page
     assert "This game" in html
+    assert "act-kpis--4" in html
+    assert "Game & database" in html and "Save files" in html
+    assert "Slowest import steps" not in html
+    assert "Log of this import" not in html
+    assert not (config.CONFIG.db_path / "game1.db").exists()
+
+
+def test_game_page_without_a_database(client, engines):
+    record("brand_new", save="first.sav", imported=False, parsed=False, error="boom")
+    html = client.get("/activity/brand_new").get_data(as_text=True)
+    assert "first.sav" in html
+    assert "act-item--failed" in html
+    assert not (config.CONFIG.db_path / "brand_new.db").exists()
 
 
 def test_unknown_game(client):
@@ -89,13 +122,14 @@ def test_log_lines_after_a_sequence_number(client):
     assert "new line" not in problems
 
 
-def test_log_download(client):
-    log("about game1", level=logging.WARNING, game_id="game1")
+def test_log_download_keeps_full_message_and_logger(client):
+    log("game1 2210.01.01 about game1", level=logging.WARNING, game_id="game1")
     log("general line")
     response = client.get("/activity/log.txt?game=game1")
     assert response.headers["Content-Disposition"] == 'attachment; filename="stellaris-dashboard-log-game1.txt"'
     text = response.get_data(as_text=True)
-    assert "WARNING - about game1" in text and "general line" not in text
+    assert "stellarisdashboard.test - WARNING - game1 2210.01.01 about game1" in text
+    assert "general line" not in text
 
 
 def test_chip_on_every_page(client):
@@ -141,10 +175,12 @@ def test_status_while_importing(client, monkeypatch):
     assert "Importing a.sav" in html and "Running for 3 s" in html and "1 save waiting" in html
 
 
-def test_status_states(tmp_path):
+def test_status_states_and_watcher_display(client, tmp_path):
     assert activity_page.get_status().state == activity_page.STATE_OFF  # no watcher in the tests
     activity.STORE.watcher_started(tmp_path)
     assert activity_page.get_status().state == activity_page.STATE_IDLE
+    html = client.get("/activity/status").get_data(as_text=True)
+    assert "Watching save folder" in html and f'title="{tmp_path}"' in html
     record(imported=False, parsed=False, failures=[{"stage": "parse", "error": "x"}])
     assert activity_page.get_status("game1").state == activity_page.STATE_PROBLEM
     record(save="next.sav")
@@ -163,67 +199,6 @@ def test_format_bytes():
     assert activity_page.format_bytes(512) == "512 B"
     assert activity_page.format_bytes(2.5 * 1024 * 1024) == "2.5 MB"
     assert activity_page.format_bytes(None) == "–"
-
-
-def store(game_id="game1", save="stored.sav", log=(), outcome_failed=False, **fields):
-    """An import stored in the game's database by the worker (import_worker._store_import_log)."""
-    with datamodel.get_db_session(game_id, write=True):
-        pass  # makes the database
-    r = import_worker.ImportResult(game_id=game_id, save_file=pathlib.Path("/saves") / game_id / save, game_date="2205.01.01")
-    r.parsed = not outcome_failed
-    r.imported = not outcome_failed
-    r.timings = {"parse": 1.0, "import": 2.0}
-    r.processor_timings = [("planet_models", 1.5, "ok")]
-    r.started_at, r.finished_at = time.time() - 86400 * 400, time.time() - 86400 * 400 + 3
-    r.log = list(log)
-    for key, value in fields.items():
-        setattr(r, key, value)
-    import_worker._store_import_log(r)
-    assert r.log_id is not None
-    return r
-
-
-@pytest.fixture
-def engines():
-    datamodel.dispose_engines()  # engines of earlier tests point into their output folders
-    yield
-    datamodel.dispose_engines()
-
-
-def test_game_page_lists_the_imports_stored_in_its_database(client, engines):
-    store(save="old.sav", log=[(1200, logging.WARNING, "parsing.timeline", "Something odd\nwith more text")])
-    store(save="older_failure.sav", outcome_failed=True)
-    # this run: an import that was stored (listed once) and one that was not (e.g. the worker died)
-    stored_now = store(save="new.sav")
-    activity.STORE.record_import(stored_now, activity.SOURCE_WATCHER)
-    record(save="unstored.sav")
-    html = client.get("/activity/game1").get_data(as_text=True)
-    for save in ("old.sav", "older_failure.sav", "new.sav", "unstored.sav"):
-        assert html.count(f">{save}<") == 1, save
-    assert "Something odd" in html and "with more text" in html  # the log of the import
-    assert "Log of this import" in html
-    assert 'data-import-key="db-1"' in html and 'data-import-key="run-' in html
-    assert ">3<" in html  # saves imported: old, new and unstored
-    assert "1 with errors" in html
-    # a year ago: shown with its date
-    assert time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400 * 400)) in html
-    # the whole dashboard's page shows this run only
-    html = client.get("/activity/").get_data(as_text=True)
-    assert "new.sav" in html and "unstored.sav" in html and "old.sav" not in html
-
-
-def test_status_after_a_restart_names_the_last_stored_import(client, engines):
-    store(save="old.sav")
-    html = client.get("/activity/status?game=game1").get_data(as_text=True)
-    assert "Last save imported" in html and "2205.01.01" in html
-    assert "Last save imported" in client.get("/activity/game1").get_data(as_text=True)
-
-
-def test_game_page_without_a_database(client, engines):
-    record("brand_new", save="first.sav", imported=False, parsed=False, error="boom")
-    html = client.get("/activity/brand_new").get_data(as_text=True)
-    assert "first.sav" in html
-    assert not (config.CONFIG.db_path / "brand_new.db").exists()
 
 
 @pytest.mark.parametrize(

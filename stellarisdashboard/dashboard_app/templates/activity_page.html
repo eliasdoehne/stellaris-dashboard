@@ -1,12 +1,31 @@
 {% extends "layout.html" %}
 {% from "_icons.html" import icon %}
+{% macro fact_rows(items) %}
+<dl class="act-facts">
+    {% for f in items %}
+    <dt>{{ f.label }}</dt>
+    <dd class="{% if f.path %}act-path-row{% elif f.copyable %}act-path-row{% elif f.mono %}act-mono act-break{% endif %}{% if f.ok is defined and not f.ok %} act-tone--{{ 'warn' if f.warn_only else 'neg' }}{% endif %}">
+        {% if f.ok is defined and not f.ok %}<span class="act-flag-mark" aria-hidden="true">!</span>{% endif %}
+        {% if f.path %}
+            <span class="act-path act-mono" title="{{ f.value }}">{{ f.value }}</span>
+            <button type="button" class="icon-button act-copy-btn" data-copy-text="{{ f.value }}" title="{{ _('Copy path') }}" aria-label="{{ _('Copy path') }}">{{ icon("copy") }}</button>
+            {% if f.href %}<a class="textlink act-fact-link" href="{{ f.href }}">{{ _("Settings") }}</a>{% endif %}
+        {% elif f.copyable %}
+            <span class="act-mono act-ellipsis" title="{{ f.value }}">{{ f.value }}</span>
+            <button type="button" class="icon-button act-copy-btn" data-copy-text="{{ f.value }}" title="{{ _('Copy') }}" aria-label="{{ _('Copy') }}">{{ icon("copy") }}</button>
+        {% elif f.href %}<a class="textlink" href="{{ f.href }}">{{ f.value }}</a>
+        {% else %}{{ f.value }}{% endif %}
+    </dd>
+    {% endfor %}
+</dl>
+{% endmacro %}
 {% block body %}
 <div class="activity page">
     <div class="page-head">
         <div>
             <h1 class="page-title">{{ _("Activity") }}</h1>
             <p class="page-subtitle">
-                {% if scope %}{{ _("How the saves of this game were imported, how long each step took and what was logged.") }}
+                {% if scope %}{{ _("Imports during this session, the log and file locations for this game.") }}
                 {% else %}{{ _("What the dashboard did since it started: imported saves, timings and the log.") }}{% endif %}
             </p>
         </div>
@@ -34,7 +53,7 @@
                     <button type="button" class="segmented-option is-active" data-log-level="all" aria-pressed="true">{{ pgettext("log filter", "All") }}</button>
                     <button type="button" class="segmented-option" data-log-level="problems" aria-pressed="false">{{ pgettext("log filter", "Warnings & errors") }}</button>
                 </nav>
-                <label class="act-check" title="{{ _('Routine steps: each data processor of each import, database setup') }}">
+                <label class="act-check" title="{{ _('Routine steps: database setup and detailed import progress') }}">
                     <input type="checkbox" name="details"> {{ _("Details") }}
                 </label>
                 {% if scope %}
@@ -59,18 +78,22 @@
         </footer>
     </section>
 
-    <div class="act-columns act-columns--even">
+    {% if scope %}
+    <div class="act-columns--even">
+        <section class="act-card" aria-labelledby="act-game-db-title">
+            <header class="act-card-head"><h2 class="act-card-title" id="act-game-db-title">{{ _("Game & database") }}</h2></header>
+            {{ fact_rows(game_db_facts) }}
+        </section>
+        <section class="act-card" aria-labelledby="act-game-saves-title">
+            <header class="act-card-head"><h2 class="act-card-title" id="act-game-saves-title">{{ _("Save files") }}</h2></header>
+            {{ fact_rows(game_save_facts) }}
+        </section>
+    </div>
+    {% else %}
+    <div class="act-columns--even">
         <section class="act-card" aria-labelledby="act-facts-title">
-            <header class="act-card-head"><h2 class="act-card-title" id="act-facts-title">{% if scope %}{{ _("This game") }}{% else %}{{ _("Dashboard") }}{% endif %}</h2></header>
-            <dl class="act-facts">
-                {% for f in facts %}
-                <dt>{{ f.label }}</dt>
-                <dd class="{% if f.mono %}act-mono act-break{% endif %}{% if f.ok is defined and not f.ok %} act-tone--{{ 'warn' if f.warn_only else 'neg' }}{% endif %}">
-                    {% if f.ok is defined and not f.ok %}<span class="act-flag-mark" aria-hidden="true">!</span>{% endif %}
-                    {% if f.href %}<a class="textlink" href="{{ f.href }}">{{ f.value }}</a>{% else %}{{ f.value }}{% endif %}
-                </dd>
-                {% endfor %}
-            </dl>
+            <header class="act-card-head"><h2 class="act-card-title" id="act-facts-title">{{ _("Dashboard") }}</h2></header>
+            {{ fact_rows(facts) }}
         </section>
         {% if games %}
         <section class="act-card" aria-labelledby="act-games-title">
@@ -79,7 +102,10 @@
                 {% for g in games %}
                 <li><a href="{{ g.href }}">
                     <span class="act-games-name">{{ g.name }}</span>
-                    <span class="act-games-meta act-mono">{{ g.game_id }}{% if g.date %} · {{ g.date }}{% endif %}</span>
+                    <span class="act-games-meta">
+                        <span class="act-games-id act-mono act-ellipsis" title="{{ g.game_id }}">{{ g.game_id }}</span>
+                        {% if g.date %}<span class="act-games-date act-mono">· {{ g.date }}</span>{% endif %}
+                    </span>
                     <span class="act-games-count">{% if g.imported %}{{ ngettext("%(num)s save imported", "%(num)s saves imported", g.imported) }}{% endif %}{% if g.problems %} <span class="act-badge act-badge--failed">{{ ngettext("%(num)s with errors", "%(num)s with errors", g.problems) }}</span>{% endif %}</span>
                 </a></li>
                 {% endfor %}
@@ -87,5 +113,6 @@
         </section>
         {% endif %}
     </div>
+    {% endif %}
 </div>
 {% endblock %}

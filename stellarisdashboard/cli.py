@@ -172,7 +172,7 @@ def f_parse_saves(
         worker = import_worker.ImportWorkerPool(config.CONFIG.threads)
     try:
         futures = {
-            worker.submit(save_file, save_file.parent.stem, replace_existing, source=source): index
+            worker.submit(save_file, save_file.parent.stem, replace_existing): index
             for index, save_file in enumerate(new_files)
         }
         pending = set(futures)

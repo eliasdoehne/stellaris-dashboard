@@ -51,22 +51,11 @@ an `ImportResult` back. The parsed gamestate never leaves the worker.
 - **The import page's error list** is built from the `ImportResult`s of its saves
   (`ImportResult.error_messages()`), not from log records.
 - **The Activity page** (`stellarisdashboard/activity.py`, `dashboard_app/activity_page.py`) records
-  every `ImportResult` in `after_import`, with its timings: `parse` and `import`, `commit_seconds`
-  and the seconds of each data processor (`processor_timings`). The worker's `QueueHandler` adds the
-  game of the running job to each record (`record.game_id`), so the page can show a game's log
-  messages. The dashboard process keeps the records in memory (`activity.LOG`), and
-  `ImportWorkerPool.snapshot()` tells it which jobs are queued and running.
-- **The stored import log.** While a job runs, an `activity.ImportLogCollector` on the worker's root
-  logger collects what the job logs (without the per-processor progress lines and alembic's
-  routine lines, at most 200 messages). At the end of the job the worker writes one row to the
-  game's `import_log` table (`datamodel.ImportLog`): the outcome, the timings in ms, and the
-  processors' timings, errors and log as zlib-compressed JSON (`activity.encode_import_details`).
-  The worker writes it, not the dashboard, so only one process writes a game's database at a time.
-  It is a separate small transaction after the import, skipped if the game has no database (a
-  failed first save), and a failure to store it is logged without failing the job. Only the most
-  recent `ImportLog.MAX_STORED_IMPORTS` rows are kept. `ImportResult.log_id` names the row; the
-  game's Activity page reads the rows and adds the results of this run that have none (e.g. a
-  worker died). `submit(..., source=...)` passes what started the job, which is stored with it.
+  every `ImportResult` in `after_import(result, source)` with its `parse` and `import` timings. The
+  worker's `QueueHandler` adds the game of the running job to each record (`record.game_id`), so the
+  page can show a game's log messages. Everything is kept in memory in the dashboard process
+  (`activity.STORE`, `activity.LOG`) — workers never touch the database for Activity — and
+  `ImportWorkerPool.snapshot()` tells the page which jobs are queued and running.
 - **Locks.** `datamodel._DB_LOCKS` and `timeline._process_gamestate_lock` are per process. Between
   processes SQLite's locking applies: write sessions begin with `BEGIN IMMEDIATE`, so a second
   writer (e.g. a CLI import while the dashboard imports the same game) waits for the busy timeout

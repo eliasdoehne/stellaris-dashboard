@@ -149,6 +149,14 @@
             e.target.closest("[data-log-follow]").hidden = true;
             return;
         }
+        var copyValue = e.target.closest("[data-copy-text]");
+        if (copyValue) {
+            copyText(copyValue.getAttribute("data-copy-text") || "").then(function () {
+                copyValue.classList.add("is-done");
+                setTimeout(function () { copyValue.classList.remove("is-done"); }, 1500);
+            });
+            return;
+        }
         var copy = e.target.closest("[data-log-copy]");
         if (copy && section) {
             var lines = Array.prototype.map.call(section.querySelectorAll(".log-line"), function (li) {
