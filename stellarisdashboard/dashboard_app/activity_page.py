@@ -11,9 +11,11 @@ per-processor coupling, so it stays clean alongside the native Rust importer.
 """
 
 import dataclasses
+import io
 import logging
 import os
 import platform
+import re
 import sys
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -95,6 +97,10 @@ def format_timestamp(timestamp: Optional[float]) -> str:
     return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(timestamp)) if timestamp else "–"
 
 
+def format_iso(timestamp: Optional[float]) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(timestamp)) if timestamp else ""
+
+
 def format_ago(timestamp: Optional[float], now: Optional[float] = None) -> str:
     if not timestamp:
         return ""
@@ -140,6 +146,7 @@ def inject_activity_helpers():
         format_clock=format_clock,
         format_when=format_when,
         format_timestamp=format_timestamp,
+        format_iso=format_iso,
         format_ago=format_ago,
         source_label=source_label,
         outcome_label=outcome_label,
@@ -163,6 +170,7 @@ class Status:
     watcher: activity.WatcherState
     warnings: int
     errors: int
+    keep_failed_saves: bool = True
 
     @property
     def summary(self) -> str:
@@ -212,7 +220,7 @@ def get_status(game_id: Optional[str] = None) -> Status:
         state = STATE_OFF
     else:
         state = STATE_IDLE
-    return Status(state, running, waiting, job, last, watcher, warnings, errors)
+    return Status(state, running, waiting, job, last, watcher, warnings, errors, keep_failed_saves=bool(config.CONFIG.keep_failed_saves))
 
 
 def run_chip(game_id: Optional[str] = None, date: Optional[str] = None, seen: Optional[int] = None) -> Dict[str, Any]:
@@ -318,13 +326,6 @@ def _timing_rows(records: List[activity.ImportRecord]) -> List[Dict[str, Any]]:
     return rows
 
 
-def _count_outcomes(records: List[activity.ImportRecord]) -> Dict[str, int]:
-    counts: Dict[str, int] = {}
-    for r in records:
-        counts[r.outcome] = counts.get(r.outcome, 0) + 1
-    return counts
-
-
 def _kpis(
     game_id: Optional[str],
     counts: Dict[str, int],
@@ -393,7 +394,7 @@ def _imports_context(
     saves: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     records = activity.STORE.imports(game_id)
-    counts = _count_outcomes(records)
+    counts = activity.STORE.outcome_counts(game_id)
     summary = activity.summarize_timings(records)
     if game_id:
         if db is None:
@@ -402,7 +403,7 @@ def _imports_context(
             saves = _save_folder_facts(game_id)
     return dict(
         game_id=game_id or "",
-        imports_seq=activity.STORE.last_import_seq,
+        imports_seq=activity.STORE.last_import_seq_for(game_id),
         kpis=_kpis(game_id, counts, summary, db=db, saves=saves),
         rows=_timing_rows(records),
         num_imports=sum(counts.values()),
@@ -494,6 +495,18 @@ def _games_list() -> List[Dict[str, Any]]:
     return result
 
 
+def _known_game(game_id: str) -> Optional[str]:
+    """Exact match against recorded, active, logged, or available games only (no prefix/glob/path traversal)."""
+    if game_id in activity.STORE.game_ids() or game_id in datamodel.get_available_games_dict():
+        return game_id
+    pool = import_worker.current_import_worker()
+    if pool and any(j.game_id == game_id for j in pool.snapshot()):
+        return game_id
+    if game_id in activity.LOG.game_ids():
+        return game_id
+    return None
+
+
 def _resolve_game(game_id: str) -> Optional[str]:
     """The game ID, also of a game that has no database yet but was imported (or failed) in this run."""
     if game_id in activity.STORE.game_ids():
@@ -545,33 +558,45 @@ def activity_page(game_id=""):
 @flask_app.route("/activity/status")
 def activity_status():
     """The status card, polled while the page is open."""
-    scope = request.args.get("game") or None
+    raw_game = request.args.get("game") or ""
+    if raw_game:
+        scope = _known_game(raw_game)
+        if scope is None:
+            return "", 404
+    else:
+        scope = None
     return render_template("_activity_status.html", scope=scope, status=get_status(scope))
 
 
 @flask_app.route("/activity/imports")
 def activity_imports():
     """The imports, polled while the page is open: 204 (keep what is shown) unless there are new ones."""
-    scope = request.args.get("game") or None
+    raw_game = request.args.get("game") or ""
+    if raw_game:
+        scope = _known_game(raw_game)
+        if scope is None:
+            return "", 404
+    else:
+        scope = None
     known = request.args.get("known", type=int)
-    if known is not None and known == activity.STORE.last_import_seq:
+    if known is not None and known == activity.STORE.last_import_seq_for(scope):
         return "", 204
     return render_template("_activity_imports.html", scope=scope, **_imports_context(scope))
 
 
-def _log_filters():
+def _log_filters(scope: Optional[str] = None):
     args = request.args
     return dict(
-        game_id=args.get("game") or None,
+        game_id=scope,
         level=args.get("level") if args.get("level") in _LEVELS else "all",
         details=args.get("details") == "1",
-        general=args.get("general", "0" if args.get("game") else "1") == "1",
+        general=args.get("general", "0" if scope else "1") == "1",
         query=args.get("q", "").strip()[:200],
     )
 
 
-def _log_entries(filters, after: int = 0, limit: Optional[int] = MAX_LOG_LINES):
-    return activity.LOG.entries(
+def _log_entries_with_seq(filters, after: int = 0, limit: Optional[int] = MAX_LOG_LINES):
+    return activity.LOG.entries_with_seq(
         game_id=filters["game_id"],
         after=after,
         min_level=_LEVELS[filters["level"]],
@@ -585,9 +610,10 @@ def _log_entries(filters, after: int = 0, limit: Optional[int] = MAX_LOG_LINES):
 def _log_context(scope: Optional[str]) -> Dict[str, Any]:
     # a game's page starts with the game's own messages; the whole dashboard's with all
     filters = dict(game_id=scope, level="all", details=False, general=scope is None, query="")
+    entries, last_seq = _log_entries_with_seq(filters)
     return dict(
-        entries=_log_entries(filters),
-        last_seq=activity.LOG.last_seq,
+        entries=entries,
+        last_seq=last_seq,
         max_lines=MAX_LOG_LINES,
         capacity=activity.MAX_LOG_ENTRIES,
     )
@@ -596,37 +622,58 @@ def _log_context(scope: Optional[str]) -> Dict[str, Any]:
 @flask_app.route("/activity/log")
 def activity_log():
     """Log lines: with `after`, those newer than that sequence number (to append), otherwise the latest."""
-    filters = _log_filters()
+    raw_game = request.args.get("game") or ""
+    if raw_game:
+        scope = _known_game(raw_game)
+        if scope is None:
+            return "", 404
+    else:
+        scope = None
+    filters = _log_filters(scope)
     after = request.args.get("after", type=int)
-    entries = _log_entries(filters, after=after or 0)
+    entries, last_seq = _log_entries_with_seq(filters, after=after or 0)
     response = flask_app.make_response(
         render_template("_activity_log_lines.html", entries=entries, scope=filters["game_id"])
     )
-    response.headers["X-Log-Seq"] = str(activity.LOG.last_seq)
+    response.headers["X-Log-Seq"] = str(last_seq)
     return response
 
 
 @flask_app.route("/activity/log.txt")
 def activity_log_text():
     """The log as text, with the filters of the page, e.g. to attach to a bug report."""
-    filters = _log_filters()
+    raw_game = request.args.get("game") or ""
+    if raw_game:
+        scope = _known_game(raw_game)
+        if scope is None:
+            return "", 404
+    else:
+        scope = None
+    filters = _log_filters(scope)
+    entries, _ = _log_entries_with_seq(filters, limit=None)
     lines = []
-    for e in _log_entries(filters, limit=None):
+    for e in entries:
         stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(e.time))
         lines.append(f"{stamp} - {e.logger} - {e.level_name} - {e.message}")
         if e.detail:
             lines.append(e.detail)
-    name = f"stellaris-dashboard-log{'-' + filters['game_id'] if filters['game_id'] else ''}.txt"
-    response = flask_app.make_response("\n".join(lines) + "\n")
-    response.headers["Content-Type"] = "text/plain; charset=utf-8"
-    response.headers["Content-Disposition"] = f'attachment; filename="{name}"'
-    return response
+    safe_game = re.sub(r"[\r\n/\\]+", "_", scope) if scope else ""
+    name = f"stellaris-dashboard-log{'-' + safe_game if safe_game else ''}.txt"
+    payload = ("\n".join(lines) + "\n").encode("utf-8")
+    return flask.send_file(io.BytesIO(payload), mimetype="text/plain; charset=utf-8", as_attachment=True, download_name=name)
 
 
 @flask_app.route("/activity/chip")
 def activity_chip():
     """The topbar status chip, polled on every page. New problems since `seen` also show a toast."""
-    chip = run_chip(request.args.get("game") or None, request.args.get("date") or None, request.args.get("seen", type=int))
+    raw_game = request.args.get("game") or ""
+    if raw_game:
+        scope = _known_game(raw_game)
+        if scope is None:
+            return "", 204
+    else:
+        scope = None
+    chip = run_chip(scope, request.args.get("date") or None, request.args.get("seen", type=int))
     html = render_template("_run_chip.html", chip=chip)
     if chip["problems"]:
         r = chip["problems"][-1]

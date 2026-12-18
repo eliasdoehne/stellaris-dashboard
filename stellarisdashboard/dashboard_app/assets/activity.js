@@ -6,6 +6,8 @@
     var POLL_MS = 2000;
     var MAX_LINES = 600;
     var polling = false;
+    var logGen = 0;
+    var logNeedsReload = false;
 
     function logSection() { return document.getElementById("activity-log"); }
 
@@ -57,25 +59,43 @@
 
     function reload(section) {
         var view = section.querySelector("[data-log-view]");
+        var gen = ++logGen;
+        logNeedsReload = false;
         return fetchLines(section, 0).then(function (res) {
+            if (gen !== logGen || !section.isConnected) return;
             section.querySelector("[data-log-lines]").innerHTML = res.html;
             if (res.seq) section.setAttribute("data-log-seq", res.seq);
             updateEmpty(section);
             updateDownload(section);
             scrollToBottom(view);
             section.querySelector("[data-log-follow]").hidden = true;
-        }).catch(function () { /* the next poll tries again */ });
+        }).catch(function () {
+            if (gen === logGen) logNeedsReload = true;
+        });
     }
 
     function poll() {
         var section = logSection();
         if (!section || polling || document.visibilityState !== "visible") return;
+        if (logNeedsReload) {
+            polling = true;
+            reload(section).then(function () { polling = false; });
+            return;
+        }
         var view = section.querySelector("[data-log-view]");
         var list = section.querySelector("[data-log-lines]");
         var follow = atBottom(view);
+        var gen = logGen;
+        var curSeq = parseInt(section.getAttribute("data-log-seq") || "0", 10);
         polling = true;
-        fetchLines(section, section.getAttribute("data-log-seq") || 0).then(function (res) {
-            if (!section.isConnected) return;
+        fetchLines(section, curSeq).then(function (res) {
+            if (gen !== logGen || !section.isConnected) return;
+            var nextSeq = res.seq !== null ? parseInt(res.seq, 10) : NaN;
+            if (!isNaN(nextSeq) && nextSeq < curSeq) {
+                // dashboard restarted and reset its log sequence counter
+                reload(section);
+                return;
+            }
             if (res.seq) section.setAttribute("data-log-seq", res.seq);
             if (!res.html.trim()) return;
             var tpl = document.createElement("template");
@@ -141,6 +161,8 @@
         if (levelButton && section) { setLevel(section, levelButton.getAttribute("data-log-level")); return; }
         if (e.target.closest("[data-log-show-problems]") && section) {
             e.preventDefault();
+            var qInput = section.querySelector("input[name=q]");
+            if (qInput) qInput.value = "";
             setLevel(section, "problems").then(function () { section.scrollIntoView({behavior: "smooth", block: "start"}); });
             return;
         }
@@ -185,14 +207,18 @@
     // A refreshed list of imports keeps the rows open that were open.
     var openImports = null;
     document.addEventListener("htmx:beforeSwap", function (e) {
-        if (e.detail.target && e.detail.target.id === "activity-imports") {
+        if (e.detail.shouldSwap && e.detail.target && e.detail.target.id === "activity-imports") {
             openImports = Array.prototype.map.call(
                 e.detail.target.querySelectorAll("details[data-import-key][open]"),
                 function (d) { return d.getAttribute("data-import-key"); });
         }
     });
-    document.addEventListener("htmx:afterSwap", function () {
+    document.addEventListener("htmx:afterSwap", function (e) {
         if (!openImports) return;
+        var reqPath = e.detail.requestConfig && e.detail.requestConfig.path;
+        var isImports = (e.detail.target && e.detail.target.id === "activity-imports")
+            || (reqPath && reqPath.indexOf("/activity/imports") !== -1);
+        if (!isImports) return;
         openImports.forEach(function (key) {
             var d = document.querySelector('#activity-imports details[data-import-key="' + key + '"]');
             if (d) d.open = true;

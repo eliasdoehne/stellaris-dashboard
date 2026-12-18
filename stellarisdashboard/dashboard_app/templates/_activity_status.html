@@ -1,7 +1,6 @@
 {# The live status card of the Activity page; re-rendered every few seconds. #}
 <section id="activity-status" class="act-status act-status--{{ status.state }}"
-         hx-get="{{ url_for('activity_status', game=scope) }}" hx-trigger="every 2s [document.visibilityState === 'visible']" hx-swap="outerHTML"
-         aria-live="polite">
+         hx-get="{{ url_for('activity_status', game=scope) }}" hx-trigger="every 2s [document.visibilityState === 'visible']" hx-swap="outerHTML">
     <span class="act-status-dot run-dot" aria-hidden="true"></span>
     <div class="act-status-body">
         {% set job = status.job %}
@@ -23,15 +22,32 @@
                     {% set last = status.last %}
                     <p class="act-status-title">{{ _("The last save had errors") }}</p>
                     <p class="act-status-meta">{{ last.save_name }}{% if last.game_date %} · {{ last.game_date }}{% endif %} · {{ outcome_label(last.outcome) }} · {{ format_ago(last.finished_at) }}</p>
+                {% elif status.state == "off" %}
+                    <p class="act-status-title">{{ _("Not watching for new saves") }}</p>
+                    {% if status.last %}
+                        {% set last = status.last %}
+                        <p class="act-status-meta">
+                            {% if last.outcome == "skipped" %}
+                                {% if scope %}{{ _("Last save was already imported %(ago)s: %(date)s", ago=format_ago(last.finished_at), date=last.game_date or "?") }}
+                                {% else %}{{ _("Last save was already imported %(ago)s: %(game)s, %(date)s", ago=format_ago(last.finished_at), game=last.game_id, date=last.game_date or "?") }}{% endif %}
+                            {% else %}
+                                {% if scope %}{{ _("Last save imported %(ago)s: %(date)s in %(duration)s", ago=format_ago(last.finished_at), date=last.game_date or "?", duration=format_duration(last.total_seconds)) }}
+                                {% else %}{{ _("Last save imported %(ago)s: %(game)s, %(date)s in %(duration)s", ago=format_ago(last.finished_at), game=last.game_id, date=last.game_date or "?", duration=format_duration(last.total_seconds)) }}{% endif %}
+                            {% endif %}
+                        </p>
+                    {% endif %}
                 {% elif status.last %}
                     {% set last = status.last %}
                     <p class="act-status-title">{{ _("Up to date") }}</p>
                     <p class="act-status-meta">
-                        {% if scope %}{{ _("Last save imported %(ago)s: %(date)s in %(duration)s", ago=format_ago(last.finished_at), date=last.game_date or "?", duration=format_duration(last.total_seconds)) }}
-                        {% else %}{{ _("Last save imported %(ago)s: %(game)s, %(date)s in %(duration)s", ago=format_ago(last.finished_at), game=last.game_id, date=last.game_date or "?", duration=format_duration(last.total_seconds)) }}{% endif %}
+                        {% if last.outcome == "skipped" %}
+                            {% if scope %}{{ _("Last save was already imported %(ago)s: %(date)s", ago=format_ago(last.finished_at), date=last.game_date or "?") }}
+                            {% else %}{{ _("Last save was already imported %(ago)s: %(game)s, %(date)s", ago=format_ago(last.finished_at), game=last.game_id, date=last.game_date or "?") }}{% endif %}
+                        {% else %}
+                            {% if scope %}{{ _("Last save imported %(ago)s: %(date)s in %(duration)s", ago=format_ago(last.finished_at), date=last.game_date or "?", duration=format_duration(last.total_seconds)) }}
+                            {% else %}{{ _("Last save imported %(ago)s: %(game)s, %(date)s in %(duration)s", ago=format_ago(last.finished_at), game=last.game_id, date=last.game_date or "?", duration=format_duration(last.total_seconds)) }}{% endif %}
+                        {% endif %}
                     </p>
-                {% elif status.state == "off" %}
-                    <p class="act-status-title">{{ _("Not watching for new saves") }}</p>
                 {% else %}
                     <p class="act-status-title">{{ _("Waiting for new saves") }}</p>
                     <p class="act-status-meta">{% if scope %}{{ _("No save of this game was imported since the dashboard started.") }}{% else %}{{ _("No save was imported since the dashboard started.") }}{% endif %}</p>
@@ -56,7 +72,9 @@
         {% if status.state == "problem" and not status.running and not status.waiting and not (job and job.is_active) %}
             {% set last = status.last %}
             <ul class="act-errors">{% for e in last.errors[:3] %}<li><code>{{ e }}</code></li>{% endfor %}</ul>
+            {% if status.keep_failed_saves %}
             <p class="act-status-meta">{% trans trimmed %}A copy of the save was kept. Once the problem is fixed, it can be imported again on the <a class="textlink" href="/import/#failed-saves">Import Saves</a> page.{% endtrans %}</p>
+            {% endif %}
         {% endif %}
 
         {% if job and job.is_active %}

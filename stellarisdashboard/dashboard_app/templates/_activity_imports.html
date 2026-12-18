@@ -27,28 +27,28 @@
             {% endif %}
         </header>
         {% if rows %}
-        <div class="act-table" role="table" aria-label="{{ _('Recent imports') }}">
-            <div class="act-row act-row--head" role="row">
-                <span aria-hidden="true"></span>
-                <span role="columnheader">{{ _("Time") }}</span>
-                <span role="columnheader">{% if show_game_column %}{{ _("Save and game") }}{% else %}{{ _("Save") }}{% endif %}</span>
-                <span role="columnheader">{{ _("Date") }}</span>
-                <span role="columnheader">{{ _("Result") }}</span>
-                <span role="columnheader">{{ _("Duration") }}</span>
+        <div class="act-table">
+            <div class="act-row act-row--head" aria-hidden="true">
+                <span></span>
+                <span>{{ _("Time") }}</span>
+                <span>{% if show_game_column %}{{ _("Save and game") }}{% else %}{{ _("Save") }}{% endif %}</span>
+                <span>{{ _("Date") }}</span>
+                <span>{{ _("Result") }}</span>
+                <span>{{ _("Duration") }}</span>
             </div>
             {% for row in rows %}
             {% set r = row.record %}
-            <details class="act-item act-item--{{ r.outcome }}" role="rowgroup" data-import-key="{{ r.key }}">
-                <summary class="act-row" role="row">
+            <details class="act-item act-item--{{ r.outcome }}" data-import-key="{{ r.key }}">
+                <summary class="act-row">
                     <span class="act-chevron" aria-hidden="true">▸</span>
-                    <span class="act-mono act-dim act-ellipsis" role="cell" title="{{ format_timestamp(r.finished_at) }} · {{ format_ago(r.finished_at) }}">{{ format_when(r.finished_at) }}</span>
-                    <span class="act-save" role="cell">
+                    <span class="act-mono act-dim act-ellipsis" title="{{ format_timestamp(r.finished_at) }} · {{ format_ago(r.finished_at) }}">{{ format_when(r.finished_at) }}</span>
+                    <span class="act-save">
                         <span class="act-mono act-ellipsis" title="{{ r.save_path }}">{{ r.save_name }}</span>
-                        {% if show_game_column %}<a class="act-save-game act-ellipsis" href="{{ url_for('activity_page', game_id=r.game_id) }}">{{ r.game_id }}</a>{% endif %}
+                        {% if show_game_column %}<span class="act-save-game act-ellipsis">{{ r.game_id }}</span>{% endif %}
                     </span>
-                    <span class="act-mono" role="cell">{{ r.game_date or "–" }}</span>
-                    <span role="cell"><span class="act-badge act-badge--{{ r.outcome }}">{{ outcome_label(r.outcome) }}</span></span>
-                    <span class="act-duration" role="cell">
+                    <span class="act-mono act-date">{{ r.game_date or "–" }}</span>
+                    <span class="act-result"><span class="act-badge act-badge--{{ r.outcome }}">{{ outcome_label(r.outcome) }}</span></span>
+                    <span class="act-duration">
                         <span class="act-bar" aria-hidden="true">
                             {% for seg in row.segments %}<span class="act-seg act-seg--{{ seg.key }}" style="width: {{ '%.2f'|format(seg.width) }}%" title="{{ seg.label }}: {{ format_duration(seg.seconds) }}"></span>{% endfor %}
                         </span>
@@ -61,6 +61,7 @@
                     {% if r.outcome == "failed" %}<p class="act-detail-hint">{% trans trimmed %}If keeping failed saves is enabled, you can reprocess it on the <a class="textlink" href="/import/#failed-saves">Import Saves</a> page.{% endtrans %}</p>{% endif %}
                     {% endif %}
                     <dl class="act-facts act-facts--inline">
+                        {% if show_game_column %}<dt>{{ _("Game") }}</dt><dd><a class="textlink act-mono" href="{{ url_for('activity_page', game_id=r.game_id) }}">{{ r.game_id }}</a></dd>{% endif %}
                         <dt>{{ _("Started by") }}</dt><dd>{{ source_label(r.source) }}</dd>
                         <dt>{{ _("Size") }}</dt><dd>{{ format_bytes(r.save_size) }}</dd>
                         {% for seg in row.segments %}<dt><span class="act-swatch act-seg--{{ seg.key }}"></span>{{ seg.label }}</dt><dd>{{ format_duration(seg.seconds) }}</dd>{% endfor %}

@@ -363,6 +363,19 @@ def test_log_records_of_a_job_name_its_game(output, tmp_path, caplog):
     assert [e for e in activity.LOG.entries(game_id="game7", include_general=False) if "Error while reading" in e.message]
 
 
+def test_pool_failed_tags_log_record_with_game(output, tmp_path):
+    from stellarisdashboard import activity
+
+    activity.STORE.reset()
+    bad = tmp_path / "saves" / "game9" / "crash.sav"
+    bad.parent.mkdir(parents=True)
+    bad.write_bytes(b"x")
+    result = import_worker.ImportWorkerPool._failed("game9", bad, "worker crashed")
+    assert result.error == "worker crashed"
+    entries = activity.LOG.entries(game_id="game9", include_general=False)
+    assert any("worker crashed" in e.message for e in entries)
+
+
 @needs_fifo
 def test_snapshot_of_the_queued_and_running_jobs(output, tmp_path, monkeypatch):
     monkeypatch.setattr(config.CONFIG, "keep_failed_saves", False)  # copying the pipe would block

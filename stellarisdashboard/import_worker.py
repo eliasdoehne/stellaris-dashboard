@@ -386,7 +386,7 @@ class ImportWorkerPool:
 
     @staticmethod
     def _failed(game_id: str, save_file: pathlib.Path, error: str) -> ImportResult:
-        logger.error(f"Not importing {save_file}: {error}")
+        logger.error(f"Not importing {save_file}: {error}", extra=activity.game_extra(game_id))
         result = ImportResult(game_id, save_file, error=error, finished_at=time.time())
         result.failures.append(save_copies.failure(save_copies.STAGE_IMPORT, error))
         save_copies.keep_failed_save(save_file, game_id, result.failures)

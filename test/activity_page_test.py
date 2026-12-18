@@ -126,7 +126,7 @@ def test_log_download_keeps_full_message_and_logger(client):
     log("game1 2210.01.01 about game1", level=logging.WARNING, game_id="game1")
     log("general line")
     response = client.get("/activity/log.txt?game=game1")
-    assert response.headers["Content-Disposition"] == 'attachment; filename="stellaris-dashboard-log-game1.txt"'
+    assert response.headers["Content-Disposition"] == "attachment; filename=stellaris-dashboard-log-game1.txt"
     text = response.get_data(as_text=True)
     assert "stellarisdashboard.test - WARNING - game1 2210.01.01 about game1" in text
     assert "general line" not in text
@@ -208,3 +208,88 @@ def test_format_bytes():
 def test_format_when(offset, pattern):
     now = time.time()
     assert activity_page.format_when(now + offset, now) == time.strftime(pattern, time.localtime(now + offset))
+
+
+def test_polled_endpoints_reject_path_traversal(client, tmp_path, engines):
+    import sqlite3
+
+    victim = tmp_path / "victim.db"
+    conn = sqlite3.connect(victim)
+    conn.execute("CREATE TABLE keep_me (x INT)")
+    conn.commit()
+    conn.close()
+
+    # compute relative path from db_path to victim (without .db)
+    db_dir = config.CONFIG.db_path
+    db_dir.mkdir(parents=True, exist_ok=True)
+    rel = "../../victim"
+    for endpoint in ("/activity/imports", "/activity/status", "/activity/log", "/activity/log.txt"):
+        assert client.get(f"{endpoint}?game={rel}").status_code == 404, endpoint
+    assert client.get(f"/activity/chip?game={rel}").status_code == 204
+
+    conn = sqlite3.connect(victim)
+    tables = [row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+    conn.close()
+    assert tables == ["keep_me"]
+
+
+def test_html_escaping_in_untrusted_values(client):
+    xss = '"><img src=x onerror=1>'
+    record(game_id=xss, save=f"{xss}.sav", imported=False, parsed=False, failures=[{"stage": "parse", "error": xss}])
+    log(xss, level=logging.ERROR, game_id=xss)
+    for url in ("/activity/", f"/activity/imports?known=0"):
+        html = client.get(url).get_data(as_text=True)
+        assert "<img src=x" not in html
+        assert "&lt;img src=x" in html
+    log_html = client.get("/activity/log").get_data(as_text=True)
+    assert "<img src=x" not in log_html and "&lt;img src=x" in log_html
+    chip_html = client.get("/activity/chip?seen=0").get_data(as_text=True)
+    assert "<img src=x" not in chip_html and "&lt;img src=x" in chip_html
+
+
+def test_status_off_after_import_and_keep_failed_saves_and_skipped(client, monkeypatch):
+    # off state must take precedence over an earlier import
+    record(save="first.sav")
+    html = client.get("/activity/status?game=game1").get_data(as_text=True)
+    assert "Not watching for new saves" in html and "Up to date" not in html
+
+    # skipped save uses accurate wording when watching
+    activity.STORE.watcher_started(config.CONFIG.save_file_path)
+    record(save="dup.sav", imported=False, parsed=True)
+    html = client.get("/activity/status?game=game1").get_data(as_text=True)
+    assert "already imported" in html and "Last save imported" not in html
+
+    # problem state respects keep_failed_saves setting
+    record(save="bad.sav", imported=False, parsed=False, failures=[{"stage": "parse", "error": "bad zip"}])
+    monkeypatch.setattr(config.CONFIG, "keep_failed_saves", False)
+    html_no_copy = client.get("/activity/status?game=game1").get_data(as_text=True)
+    assert "A copy of the save was kept" not in html_no_copy
+    monkeypatch.setattr(config.CONFIG, "keep_failed_saves", True)
+    html_copy = client.get("/activity/status?game=game1").get_data(as_text=True)
+    assert "A copy of the save was kept" in html_copy
+
+
+def test_per_game_imports_poll_returns_204_for_other_game(client):
+    first = record("game1")
+    seq_g1 = activity.STORE.last_import_seq_for("game1")
+    assert seq_g1 == first.seq
+    record("game2", save="other.sav")
+    assert client.get(f"/activity/imports?game=game1&known={seq_g1}").status_code == 204
+    assert client.get(f"/activity/imports?known={seq_g1}").status_code == 200
+
+
+def test_non_ascii_log_download(client):
+    game_id = "星海帝国_42"
+    record(game_id=game_id)
+    log("hello", level=logging.INFO, game_id=game_id)
+    resp = client.get("/activity/log.txt", query_string={"game": game_id})
+    assert resp.status_code == 200
+    assert "attachment" in resp.headers["Content-Disposition"]
+
+
+def test_log_time_uses_iso_datetime(client):
+    import re
+
+    log("timestamp check")
+    html = client.get("/activity/log").get_data(as_text=True)
+    assert re.search(r'<time class="log-time" datetime="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"', html)

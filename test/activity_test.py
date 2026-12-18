@@ -169,3 +169,39 @@ def test_strip_game_prefix():
     assert activity.strip_game_prefix("game10 2200.01.01 hello", "game1") == "game10 2200.01.01 hello"
     assert activity.strip_game_prefix("something else", "game1") == "something else"
     assert activity.strip_game_prefix("game1 hello", None) == "game1 hello"
+
+
+def test_entries_with_seq_is_atomic():
+    log = activity.LogCapture()
+    log.handle(make_record(msg="first"))
+    log.handle(make_record(msg="second"))
+    entries, seq = log.entries_with_seq()
+    assert [e.message for e in entries] == ["first", "second"]
+    assert seq == 2
+    # simulate a record arriving right after snapshot: older snapshot seq won't include it
+    log.handle(make_record(msg="third"))
+    after_entries, new_seq = log.entries_with_seq(after=seq)
+    assert [e.message for e in after_entries] == ["third"]
+    assert new_seq == 3
+
+
+def test_per_game_import_seq():
+    store = activity.STORE
+    r1 = store.record_import(result("game1"))
+    assert store.last_import_seq_for("game1") == r1.seq
+    assert store.last_import_seq_for("game2") == 0
+    r2 = store.record_import(result("game2"))
+    assert store.last_import_seq_for("game1") == r1.seq
+    assert store.last_import_seq_for("game2") == r2.seq
+    assert store.last_import_seq_for(None) == r2.seq
+
+
+def test_outcome_counts_survive_ring_buffer_eviction():
+    store = activity.ActivityStore()
+    store._imports = activity.collections.deque(maxlen=2)
+    store.record_import(result("game1", save="a.sav", parsed=True, imported=True))
+    store.record_import(result("game1", save="b.sav", parsed=True, imported=True))
+    store.record_import(result("game1", save="c.sav", failures=[{"stage": "parse", "error": "x"}]))
+    assert len(store.imports("game1")) == 2
+    assert store.outcome_counts("game1") == {activity.OUTCOME_IMPORTED: 2, activity.OUTCOME_FAILED: 1}
+    assert store.outcome_counts() == {activity.OUTCOME_IMPORTED: 2, activity.OUTCOME_FAILED: 1}

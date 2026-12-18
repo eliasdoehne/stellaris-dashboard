@@ -122,6 +122,37 @@ class LogCapture(logging.Handler):
     def last_seq(self) -> int:
         return self._seq
 
+    def entries_with_seq(
+        self,
+        game_id: Optional[str] = None,
+        after: int = 0,
+        min_level: int = logging.NOTSET,
+        include_details: bool = False,
+        include_general: bool = True,
+        query: str = "",
+        limit: Optional[int] = None,
+    ) -> Tuple[List[LogEntry], int]:
+        """
+        Snapshot entries with ``after < seq <= snapshot_seq`` atomically under the lock so callers
+        never miss a record logged between reading entries and reading ``last_seq``.
+        """
+        query = query.casefold()
+        with self._entries_lock:
+            seq = self._seq
+            entries = list(self._entries)
+        result = [
+            e
+            for e in entries
+            if after < e.seq <= seq
+            and e.level >= min_level
+            and (include_details or not e.is_detail or e.is_problem)
+            and (game_id is None or e.game_id == game_id or (include_general and e.game_id is None))
+            and (not query or query in e.message.casefold() or query in e.logger.casefold())
+        ]
+        if limit is not None:
+            result = result[-limit:]
+        return result, seq
+
     def entries(
         self,
         game_id: Optional[str] = None,
@@ -137,21 +168,15 @@ class LogCapture(logging.Handler):
 
         :param game_id: Only entries about this game and, with include_general, about no game.
         """
-        query = query.casefold()
-        with self._entries_lock:
-            entries = list(self._entries)
-        result = [
-            e
-            for e in entries
-            if e.seq > after
-            and e.level >= min_level
-            and (include_details or not e.is_detail or e.is_problem)
-            and (game_id is None or e.game_id == game_id or (include_general and e.game_id is None))
-            and (not query or query in e.message.casefold() or query in e.logger.casefold())
-        ]
-        if limit is not None:
-            result = result[-limit:]
-        return result
+        return self.entries_with_seq(
+            game_id=game_id,
+            after=after,
+            min_level=min_level,
+            include_details=include_details,
+            include_general=include_general,
+            query=query,
+            limit=limit,
+        )[0]
 
     def problem_counts(self, game_id: Optional[str] = None) -> Tuple[int, int]:
         """(warnings, errors) in the kept entries, of the game if given."""
@@ -166,6 +191,11 @@ class LogCapture(logging.Handler):
             elif e.level >= logging.WARNING:
                 warnings += 1
         return warnings, errors
+
+    def game_ids(self) -> set:
+        """Game IDs that have appeared in captured log records."""
+        with self._entries_lock:
+            return {e.game_id for e in self._entries if e.game_id is not None}
 
     def clear(self) -> None:
         with self._entries_lock:
@@ -230,6 +260,9 @@ class ActivityStore:
         self._lock = threading.Lock()
         self._imports: Deque[ImportRecord] = collections.deque(maxlen=MAX_IMPORTS)
         self._import_seq = 0
+        self._game_import_seq: Dict[str, int] = {}
+        self._outcome_counts: Dict[str, int] = {}
+        self._game_outcome_counts: Dict[str, Dict[str, int]] = {}
         self.watcher = WatcherState()
         # what the startup did: (step, seconds, ok), e.g. loading the game's text
         self.startup_steps: List[Tuple[str, float, bool]] = []
@@ -242,6 +275,7 @@ class ActivityStore:
         save_file = pathlib.Path(result.save_file)
         with self._lock:
             self._import_seq += 1
+            outcome = outcome_of(result)
             record = ImportRecord(
                 seq=self._import_seq,
                 game_id=result.game_id,
@@ -249,7 +283,7 @@ class ActivityStore:
                 save_path=str(save_file),
                 game_date=result.game_date,
                 source=source,
-                outcome=outcome_of(result),
+                outcome=outcome,
                 started_at=getattr(result, "started_at", None),
                 finished_at=getattr(result, "finished_at", None) or time.time(),
                 save_size=getattr(result, "save_size", None),
@@ -258,11 +292,28 @@ class ActivityStore:
                 errors=tuple(result.error_messages()),
             )
             self._imports.append(record)
+            self._game_import_seq[record.game_id] = self._import_seq
+            self._outcome_counts[outcome] = self._outcome_counts.get(outcome, 0) + 1
+            game_counts = self._game_outcome_counts.setdefault(record.game_id, {})
+            game_counts[outcome] = game_counts.get(outcome, 0) + 1
         return record
 
     @property
     def last_import_seq(self) -> int:
         return self._import_seq
+
+    def last_import_seq_for(self, game_id: Optional[str] = None) -> int:
+        with self._lock:
+            if game_id is None:
+                return self._import_seq
+            return self._game_import_seq.get(game_id, 0)
+
+    def outcome_counts(self, game_id: Optional[str] = None) -> Dict[str, int]:
+        """Uncapped session outcome counts (survive ring-buffer eviction)."""
+        with self._lock:
+            if game_id is None:
+                return dict(self._outcome_counts)
+            return dict(self._game_outcome_counts.get(game_id, {}))
 
     def imports(self, game_id: Optional[str] = None) -> List[ImportRecord]:
         """The recorded imports, oldest first."""
@@ -312,6 +363,9 @@ class ActivityStore:
         """Forget everything (for the tests)."""
         with self._lock:
             self._imports.clear()
+            self._game_import_seq.clear()
+            self._outcome_counts.clear()
+            self._game_outcome_counts.clear()
             self.startup_steps = []
         self.watcher = WatcherState()
         self.started_at = time.time()

@@ -1,10 +1,11 @@
 /* Activity page (activity_page.py, templates/activity_page.html) and the
    status chip in the topbar of every page (templates/_run_chip.html). */
 
-/* Timing segments reuse theme.css accents directly. */
+/* Timing segments and status accents reuse theme.css tokens directly. */
 :root {
     --act-parse: var(--teal);
     --act-import: var(--amber);
+    --act-neg-text: #F08A68;
 }
 
 /* style.css gives every span 16px body text; here spans size like their parent */
@@ -112,10 +113,10 @@
     color: var(--text-faint);
 }
 .act-empty { margin: 0.25rem 0; font-size: 0.88rem; color: var(--text-faint); font-style: italic; }
-.act-tone--neg { color: #F08A68; }
+.act-tone--neg { color: var(--act-neg-text); }
 .act-tone--warn { color: var(--warn); }
 .act-errors { margin: 0.4rem 0; padding-left: 1.1rem; }
-.act-errors li { margin: 0.15rem 0; color: #F08A68; }
+.act-errors li { margin: 0.15rem 0; color: var(--act-neg-text); }
 .act-errors code { font-family: var(--font-mono); font-size: 0.8rem; color: inherit; overflow-wrap: anywhere; }
 .act-detail-hint { margin: 0.3rem 0 0.6rem; font-size: 0.82rem; color: var(--text-dim); }
 .act-detail code, .act-watcher code {
@@ -211,15 +212,18 @@ a.act-flag:hover { border-color: var(--amber-deep); text-decoration: none; }
 .act-kpis--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .act-kpis--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .act-kpi .kpi-meta { min-height: 1.1em; font-size: 0.8rem; color: var(--text-dim); }
-.act-kpi .kpi-meta.act-tone--neg { color: #F08A68; }
+.act-kpi .kpi-meta.act-tone--neg { color: var(--act-neg-text); }
 .act-kpi .kpi-meta.act-tone--warn { color: var(--warn); }
 .act-kpi-link { color: inherit; text-decoration: underline; text-decoration-color: currentColor; text-underline-offset: 2px; }
 .act-kpi-link:hover { color: var(--amber-bright); }
 @media (max-width: 900px) {
-    .act-kpis--3, .act-kpis--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .act-kpis--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+    .act-kpis--3 { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 540px) {
-    .act-kpis--3, .act-kpis--4 { grid-template-columns: minmax(0, 1fr); }
+    .act-kpis--4 { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---- Recent imports ------------------------------------------------------ */
@@ -267,6 +271,7 @@ a.act-flag:hover { border-color: var(--amber-deep); text-decoration: none; }
     text-transform: uppercase;
     color: var(--text-faint);
     border-bottom: 1px solid var(--line);
+    border-left: 3px solid transparent;
 }
 .act-item {
     border-bottom: 1px solid var(--line-soft);
@@ -307,9 +312,9 @@ a.act-flag:hover { border-color: var(--amber-deep); text-decoration: none; }
 
 .act-detail { padding: 0.5rem 0.75rem 0.9rem 2.25rem; }
 @media (max-width: 760px) {
-    .act-row { grid-template-columns: 1rem minmax(0, 1fr) auto; }
-    .act-row > :not(.act-chevron):not(.act-save):not(.act-duration) { display: none; }
-    .act-duration .act-bar { flex: 0 0 4rem; }
+    .act-row { grid-template-columns: 1rem minmax(0, 1fr) auto auto; gap: 0.5rem; }
+    .act-row > :not(.act-chevron):not(.act-save):not(.act-result):not(.act-duration) { display: none; }
+    .act-duration .act-bar { display: none; }
     .act-row--head { display: none; }
     .act-detail { padding-left: 1rem; }
 }
@@ -409,8 +414,8 @@ a.act-flag:hover { border-color: var(--amber-deep); text-decoration: none; }
     margin: 0;
 }
 .segmented--small .segmented-option { padding: 0.18rem 0.6rem; font-size: 0.8rem; }
-button.segmented-option { background: none; border: 0; cursor: pointer; font-family: inherit; }
-button.segmented-option.is-active { background: var(--panel-2); }
+.activity button.segmented-option { background: none; border: 0; cursor: pointer; font-family: inherit; }
+.activity button.segmented-option.is-active { background: var(--panel-2); }
 
 .act-check {
     display: inline-flex;
@@ -517,7 +522,7 @@ details[open] > .log-row--more .log-msg::after { content: " ▾"; }
 .log-line--warning .log-level { color: var(--warn); }
 .log-line--warning .log-row { border-left-color: var(--warn); }
 .log-line--error, .log-line--critical { background: hsla(15, 70%, 50%, 0.09); }
-.log-line--error .log-level, .log-line--critical .log-level { color: #F08A68; }
+.log-line--error .log-level, .log-line--critical .log-level { color: var(--act-neg-text); }
 .log-line--error .log-row, .log-line--critical .log-row { border-left-color: var(--neg); }
 .log-line.is-new { animation: log-new 1.6s ease-out; }
 @keyframes log-new { from { background: rgba(55, 198, 224, 0.12); } }
