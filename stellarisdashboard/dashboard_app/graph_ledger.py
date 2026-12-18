@@ -681,6 +681,7 @@ def get_layout():
                         # Translators: shown in the country perspective dropdown when no country is selected, the graphs then show the default view of the whole galaxy
                         placeholder=_("Galaxy default"),
                         value=None,
+                        maxHeight=560,
                     ),
                 ],
             ),

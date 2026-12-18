@@ -277,6 +277,17 @@ def test_grid_graphs_have_a_definite_height(monkeypatch, perspective):
         assert graph.style["height"] == f"{graph_ledger.COMPACT_PLOT_HEIGHT}px"
 
 
+def test_perspective_dropdown_has_generous_max_height():
+    """Dash defaults dropdown maxHeight to 200px (only ~3-4 options below the search box)."""
+    dropdowns = [
+        c
+        for c in _components(graph_ledger.get_layout())
+        if getattr(c, "id", None) == "country-perspective-dropdown"
+    ]
+    assert len(dropdowns) == 1
+    assert dropdowns[0].maxHeight == 560
+
+
 NODE_DRIVER = """
 const source = %s;
 const figures = JSON.parse(require('fs').readFileSync(0, 'utf8'));
