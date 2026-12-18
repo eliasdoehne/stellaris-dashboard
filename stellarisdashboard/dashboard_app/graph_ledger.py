@@ -77,7 +77,7 @@ GRAPH_CONFIG_COMPACT = {
     "staticPlot": False,
     "responsive": True,
 }
-COMPACT_PLOT_HEIGHT = 240
+COMPACT_PLOT_HEIGHT = 450
 
 class ShellDash(Dash):
     """Renders the Dash page inside the app shell shared with the Flask pages."""
@@ -244,7 +244,9 @@ def _plot_grid_card(plot_spec, compact_figure):
                 className="tl-graph tl-graph--compact",
                 responsive=True,
                 config=GRAPH_CONFIG_COMPACT,
-                style={"width": "100%"},
+                # A responsive graph ignores layout.height and takes 100% of this element, which
+                # collapses to 0 when the figure is updated unless the height is definite.
+                style={"width": "100%", "height": f"{COMPACT_PLOT_HEIGHT}px"},
             ),
         ],
     )
@@ -679,6 +681,7 @@ def get_layout():
                         # Translators: shown in the country perspective dropdown when no country is selected, the graphs then show the default view of the whole galaxy
                         placeholder=_("Galaxy default"),
                         value=None,
+                        maxHeight=560,
                     ),
                 ],
             ),
