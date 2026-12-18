@@ -178,18 +178,18 @@ class Status:
         if self.running:
             return _("Importing %(save)s", save=self.running[0].save_file.name)
         if self.job is not None and self.job.is_active:
-            return _("Importing saves: %(done)s of %(total)s", done=self.job.done, total=self.job.total)
+            return _("Importing %(done)s/%(total)s", done=self.job.done, total=self.job.total)
         if self.waiting:
-            return ngettext("%(num)s save waiting to be imported", "%(num)s saves waiting to be imported", len(self.waiting))
+            return ngettext("%(num)s queued", "%(num)s queued", len(self.waiting))
         if self.state == STATE_PROBLEM:
-            return _("The last save had errors")
+            return _("Last import failed")
         if self.state == STATE_OFF:
             if self.watcher.started_at and not self.watcher.path_exists:
-                return _("The save files folder was not found")
-            return _("Not watching for new saves")
+                return _("Save folder not found")
+            return _("Not watching")
         if self.last is not None:
-            return _("Up to date, last save imported %(ago)s", ago=format_ago(self.last.finished_at))
-        return _("Watching for new saves")
+            return _("Up to date (%(ago)s)", ago=format_ago(self.last.finished_at))
+        return _("Watching")
 
 
 def _job_concerns(job: Optional[bulk_import.ImportJob], game_id: Optional[str]) -> bool:
@@ -317,8 +317,8 @@ def _timing_rows(records: List[activity.ImportRecord]) -> List[Dict[str, Any]]:
     for r in shown:
         segments = []
         for key, label, seconds in (
-            ("parse", _("Reading save"), r.parse_seconds),
-            ("import", _("Importing"), r.import_seconds),
+            ("parse", _("Parse"), r.parse_seconds),
+            ("import", _("Import"), r.import_seconds),
         ):
             if seconds:
                 segments.append(dict(key=key, label=label, seconds=seconds, width=100 * seconds / longest))
@@ -352,11 +352,11 @@ def _kpis(
         db_href = None
         if saves and saves["folder"]:
             if saves["num_missing"]:
-                db_meta = ngettext("%(num)s save not imported", "%(num)s saves not imported", saves["num_missing"])
+                db_meta = ngettext("%(num)s not imported", "%(num)s not imported", saves["num_missing"])
                 db_tone = "warn"
                 db_href = "/import/"
             else:
-                db_meta = ngettext("%(num)s save on disk", "%(num)s saves on disk", saves["num_saves"])
+                db_meta = ngettext("%(num)s save", "%(num)s saves", saves["num_saves"])
         tiles.append(dict(
             label=_("Database"),
             value=format_bytes(db["db_size"]),
@@ -370,19 +370,19 @@ def _kpis(
         tiles.append(dict(
             label=_("Games"),
             value=str(available),
-            meta=ngettext("%(num)s active this session", "%(num)s active this session", active) if active else "",
+            meta=ngettext("%(num)s active", "%(num)s active", active) if active else "",
         ))
     tiles.append(dict(
-        label=_("Imported this session"),
+        label=_("Session imports"),
         value=str(imported + partial),
         meta=" · ".join(meta),
         tone="neg" if partial or failed else "",
     ))
     tiles.append(dict(
         # Translators: the median time to import a save, a tile on the Activity page
-        label=_("Typical import"),
+        label=_("Import time"),
         value=format_duration(summary["median"]),
-        meta=_("last %(last)s · slowest %(slowest)s", last=format_duration(summary["last"]), slowest=format_duration(summary["slowest"]))
+        meta=_("last %(last)s · max %(slowest)s", last=format_duration(summary["last"]), slowest=format_duration(summary["slowest"]))
         if summary["count"] else "",
     ))
     return tiles
@@ -408,7 +408,7 @@ def _imports_context(
         rows=_timing_rows(records),
         num_imports=sum(counts.values()),
         show_game_column=game_id is None,
-        capacity=activity.MAX_IMPORTS,
+        keep_failed_saves=bool(config.CONFIG.keep_failed_saves),
     )
 
 
@@ -416,11 +416,11 @@ def _dashboard_facts() -> List[Dict[str, Any]]:
     c = config.CONFIG
     log_file = c.base_output_path / "log.txt"
     steps = {
-        activity.STEP_GAME_TEXT: _("Loading the game's text"),
-        activity.STEP_DATABASES: _("Opening the databases"),
+        activity.STEP_GAME_TEXT: _("Load game text"),
+        activity.STEP_DATABASES: _("Open databases"),
     }
     startup = [
-        (steps.get(step, step), format_duration(seconds) if ok else _("failed after %(duration)s", duration=format_duration(seconds)))
+        (steps.get(step, step), format_duration(seconds) if ok else _("failed (%(duration)s)", duration=format_duration(seconds)))
         for step, seconds, ok in activity.STORE.startup_steps
     ]
     pool = import_worker.current_import_worker()
@@ -428,14 +428,14 @@ def _dashboard_facts() -> List[Dict[str, Any]]:
         dict(label=_("Version"), value=VERSION),
         dict(label=_("Running since"), value=f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(activity.STORE.started_at))} ({format_duration(time.time() - activity.STORE.started_at)})"),
         *[dict(label=label, value=value) for label, value in startup],
-        dict(label=_("Import worker processes"), value=str(pool.size if pool else c.threads)),
+        dict(label=_("Import workers"), value=str(pool.size if pool else c.threads)),
         dict(label=_("Log level"), value=c.log_level, href="/settings/#setting-log_level"),
         dict(label=_("Log file"), value=str(log_file) if c.log_to_file else _("Off"), path=c.log_to_file, href="/settings/#setting-log_to_file"),
         dict(label=_("Settings file"), value=str(config.settings_file_path()), path=True),
         dict(label=_("Output folder"), value=str(c.base_output_path), path=True),
-        dict(label=_("Save files folder"), value=str(c.save_file_path), path=True, ok=c.save_file_path_is_valid, href="/settings/#setting-save_file_path"),
-        dict(label=_("Stellaris install folder"), value=str(c.stellaris_install_path), path=True, ok=c.stellaris_install_path_is_valid, href="/settings/#setting-stellaris_install_path"),
-        dict(label=_("Stellaris user data folder"), value=str(c.stellaris_user_data_path), path=True, ok=c.stellaris_user_data_path_is_valid, href="/settings/#setting-stellaris_user_data_path"),
+        dict(label=_("Save folder"), value=str(c.save_file_path), path=True, ok=c.save_file_path_is_valid, href="/settings/#setting-save_file_path"),
+        dict(label=_("Stellaris install"), value=str(c.stellaris_install_path), path=True, ok=c.stellaris_install_path_is_valid, href="/settings/#setting-stellaris_install_path"),
+        dict(label=_("Stellaris user data"), value=str(c.stellaris_user_data_path), path=True, ok=c.stellaris_user_data_path_is_valid, href="/settings/#setting-stellaris_user_data_path"),
         dict(label=_("Python"), value=f"{platform.python_version()} · {platform.system()} {platform.release()}" + (" · frozen" if getattr(sys, "frozen", False) else "")),
     ]
 
@@ -457,7 +457,7 @@ def _game_fact_groups(
         save_facts.append(dict(label=_("Save folder"), value=saves["folder"], path=True))
         missing = saves["num_missing"]
         save_facts.append(dict(
-            label=_("Saves in the folder"),
+            label=_("Save files"),
             value=str(saves["num_saves"])
             + (" · " + ngettext("%(num)s not imported", "%(num)s not imported", missing) if missing else ""),
             href="/import/" if missing else None,
@@ -465,10 +465,10 @@ def _game_fact_groups(
             warn_only=True,
         ))
     else:
-        save_facts.append(dict(label=_("Save folder"), value=_("Not found in the save files folder"), ok=False, warn_only=True))
+        save_facts.append(dict(label=_("Save folder"), value=_("Not found"), ok=False, warn_only=True))
     kept = save_copies.list_kept_copies(game_id)
     save_facts.append(dict(
-        label=_("Kept copies of failed saves"),
+        label=_("Failed save copies"),
         value=str(len(kept)),
         href="/import/#failed-saves" if kept else None,
         ok=not kept,
@@ -522,34 +522,37 @@ def _resolve_game(game_id: str) -> Optional[str]:
 @flask_app.route("/activity")
 @flask_app.route("/activity/<game_id>")
 def activity_page(game_id=""):
-    scope = None
+    shell_game = None
     game = None
+    if game_id:
+        shell_game = _resolve_game(game_id)
+        if shell_game is None:
+            return render_template("404_page.html", game_not_found=True, missing_game=game_id)
+        game = _game_info(shell_game)
+    show_all = bool(shell_game and request.args.get("scope") == "all")
+    data_scope = None if show_all else shell_game
     db = None
     saves = None
     game_db_facts: List[Dict[str, Any]] = []
     game_save_facts: List[Dict[str, Any]] = []
-    if game_id:
-        scope = _resolve_game(game_id)
-        if scope is None:
-            return render_template("404_page.html", game_not_found=True, missing_game=game_id)
-        game = _game_info(scope)
-        db = _database_facts(scope)
-        saves = _save_folder_facts(scope)
-        game_db_facts, game_save_facts = _game_fact_groups(scope, game, db, saves)
+    if data_scope:
+        db = _database_facts(data_scope)
+        saves = _save_folder_facts(data_scope)
+        game_db_facts, game_save_facts = _game_fact_groups(data_scope, game, db, saves)
     context = dict(
-        scope=scope,
-        status=get_status(scope),
-        facts=[] if scope else _dashboard_facts(),
+        scope=data_scope,
+        status=get_status(data_scope),
+        facts=[] if data_scope else _dashboard_facts(),
         game_db_facts=game_db_facts,
         game_save_facts=game_save_facts,
-        games=_games_list() if scope is None else [],
-        log=_log_context(scope),
-        **_imports_context(scope, db=db, saves=saves),
+        games=_games_list() if data_scope is None else [],
+        log=_log_context(data_scope),
+        **_imports_context(data_scope, db=db, saves=saves),
     )
-    if scope:
+    if shell_game:
         context.update(
-            game_name=scope,
-            country=game["country_name"] if game else scope,
+            game_name=shell_game,
+            country=game["country_name"] if game else shell_game,
             current_date=game["game_date"] if game else "",
         )
     return render_template("activity_page.html", **context)

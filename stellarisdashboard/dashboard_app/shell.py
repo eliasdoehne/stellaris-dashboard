@@ -12,6 +12,7 @@ GAME_SECTIONS = [
     ("galaxy", N_("Galaxy Map"), "galaxy", "m"),
     ("ledger", N_("Event Ledger"), "ledger", "l"),
     ("codex", N_("Codex"), "codex", "c"),
+    ("activity", N_("Activity"), "activity", "a"),
 ]
 
 # section key -> name of the section, in the page title and the breadcrumb
@@ -19,8 +20,6 @@ SECTION_LABELS = {
     **{key: label for key, label, _icon, _shortcut in GAME_SECTIONS},
     "games": N_("Games"),
     "import": N_("Import Saves"),
-    # Translators: name of the page that shows what the dashboard did: imported saves, timings and log
-    "activity": N_("Activity"),
     "settings": N_("Settings"),
 }
 

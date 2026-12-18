@@ -21,8 +21,8 @@
             <h2 class="act-card-title" id="act-imports-title">{{ _("Recent imports") }}</h2>
             {% if rows %}
             <ul class="act-legend" aria-label="{{ _('Legend') }}">
-                <li><span class="act-swatch act-seg--parse"></span>{{ _("Reading save") }}</li>
-                <li><span class="act-swatch act-seg--import"></span>{{ _("Importing") }}</li>
+                <li><span class="act-swatch act-seg--parse"></span>{{ _("Parse") }}</li>
+                <li><span class="act-swatch act-seg--import"></span>{{ _("Import") }}</li>
             </ul>
             {% endif %}
         </header>
@@ -58,11 +58,11 @@
                 <div class="act-detail">
                     {% if r.errors %}
                     <ul class="act-errors">{% for e in r.errors %}<li><code>{{ e }}</code></li>{% endfor %}</ul>
-                    {% if r.outcome == "failed" %}<p class="act-detail-hint">{% trans trimmed %}If keeping failed saves is enabled, you can reprocess it on the <a class="textlink" href="/import/#failed-saves">Import Saves</a> page.{% endtrans %}</p>{% endif %}
+                    {% if r.outcome == "failed" and keep_failed_saves %}<p class="act-detail-hint">{% trans trimmed %}Reprocess on <a class="textlink" href="/import/#failed-saves">Import Saves</a>.{% endtrans %}</p>{% endif %}
                     {% endif %}
                     <dl class="act-facts act-facts--inline">
                         {% if show_game_column %}<dt>{{ _("Game") }}</dt><dd><a class="textlink act-mono" href="{{ url_for('activity_page', game_id=r.game_id) }}">{{ r.game_id }}</a></dd>{% endif %}
-                        <dt>{{ _("Started by") }}</dt><dd>{{ source_label(r.source) }}</dd>
+                        <dt>{{ _("Source") }}</dt><dd>{{ source_label(r.source) }}</dd>
                         <dt>{{ _("Size") }}</dt><dd>{{ format_bytes(r.save_size) }}</dd>
                         {% for seg in row.segments %}<dt><span class="act-swatch act-seg--{{ seg.key }}"></span>{{ seg.label }}</dt><dd>{{ format_duration(seg.seconds) }}</dd>{% endfor %}
                         <dt>{{ _("File") }}</dt>
@@ -75,12 +75,11 @@
             </details>
             {% endfor %}
         </div>
-        <p class="act-foot-note">
-            {% if num_imports > rows|length %}{{ _("Showing the %(shown)s most recent of %(total)s imports this session.", shown=rows|length, total=num_imports) }}
-            {% else %}{{ _("Imports are kept in memory for this session (up to %(num)s).", num="{:,}".format(capacity)) }}{% endif %}
-        </p>
+        {% if num_imports > rows|length %}
+        <p class="act-foot-note">{{ _("Showing latest %(shown)s of %(total)s", shown=rows|length, total=num_imports) }}</p>
+        {% endif %}
         {% else %}
-        <p class="act-empty">{{ _("Saves imported while the dashboard runs are listed here with their result and duration.") }}</p>
+        <p class="act-empty">{{ _("No saves imported in this session.") }}</p>
         {% endif %}
     </section>
 </div>

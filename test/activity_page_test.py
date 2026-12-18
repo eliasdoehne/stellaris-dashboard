@@ -59,17 +59,23 @@ def test_whole_dashboard_page(client, monkeypatch):
     assert 'act-kpis--3' in html
     assert 'class="rail-link is-active"' in html and "Activity" in html
     assert "Slowest import steps" not in html
-    assert "Reading save" in html and "Importing" in html
+    assert "Parse" in html and "Import" in html
     assert "act-seg--parse" in html and "act-seg--import" in html
     assert "act-seg--process" not in html and "act-seg--commit" not in html
+    assert "page-subtitle" not in html
+    assert "Kept in memory" not in html
+    assert "Imports are kept in memory" not in html
     expected_path = str(pathlib.Path("/saves") / "game1" / "autosave_2210.01.01.sav")
     assert f'data-copy-text="{expected_path}"' in html
     assert "2210.01.01 Processed Gamestate" in html
     assert "act-games-date" in html and "2210.01.01" in html
     assert ">test<" in html  # short_logger_name
+    # no game selected: Activity sits in the utility group
+    utility = html.split("rail-group--utility", 1)[1].split("</div>", 1)[0]
+    assert 'href="/activity"' in utility
 
 
-def test_game_page_shows_only_the_game(client, engines):
+def test_game_page_shows_only_the_game_and_stays_in_game_rail(client, engines):
     record("game1")
     record("game2", save="other_game.sav")
     log("about game1", game_id="game1")
@@ -79,12 +85,46 @@ def test_game_page_shows_only_the_game(client, engines):
     assert "autosave_2210.01.01.sav" in html and "other_game.sav" not in html
     assert "about game1" in html and "about game2" not in html
     assert "general message" not in html  # general messages are opt-in on a game's page
-    assert "This game" in html
+    assert "This game" in html and "All games" in html
     assert "act-kpis--4" in html
     assert "Game & database" in html and "Save files" in html
     assert "Slowest import steps" not in html
     assert "Log of this import" not in html
+    assert "page-subtitle" not in html
+    assert "Kept in memory" not in html
+    assert "Imports are kept in memory" not in html
+    # game selected: Activity sits in the main game rail, not duplicated in the utility group
+    assert 'href="/activity/game1"' in html.split("rail-group--utility", 1)[0]
+    utility = html.split("rail-group--utility", 1)[1].split("</div>", 1)[0]
+    assert "Activity" not in utility
     assert not (config.CONFIG.db_path / "game1.db").exists()
+
+
+def test_all_games_scope_keeps_selected_game_in_shell(client, monkeypatch):
+    monkeypatch.setattr(
+        datamodel,
+        "get_available_games_dict",
+        lambda: {
+            "game1": {"country_name": "United Nations", "game_date": "2210.01.01", "galaxy": "Medium", "difficulty": "Ensign", "last_updated": "2026-12-18"},
+            "game2": {"country_name": "Bilnoc Autocracy", "game_date": "2220.01.01", "galaxy": "Small", "difficulty": "Ensign", "last_updated": "2026-12-18"},
+        },
+    )
+    record("game1", save="one.sav")
+    record("game2", save="two.sav")
+    html = client.get("/activity/game1?scope=all").get_data(as_text=True)
+    # sidebar and breadcrumb stay anchored to game1
+    assert "United Nations" in html
+    assert 'href="/overview/game1"' in html
+    assert 'href="/timeline/?game_name=game1"' in html
+    assert "game-switch" in html
+    assert 'href="/activity/game1"' in html.split("rail-group--utility", 1)[0]
+    assert "Activity" not in html.split("rail-group--utility", 1)[1].split("</div>", 1)[0]
+    # scope switcher remains visible and marks All games active
+    assert 'href="/activity/game1?scope=all" aria-current="page"' in html
+    # body shows dashboard-wide Activity across all games
+    assert "act-kpis--3" in html
+    assert "one.sav" in html and "two.sav" in html
+    assert "Dashboard" in html and "Games" in html
 
 
 def test_game_page_without_a_database(client, engines):
@@ -172,7 +212,7 @@ def test_status_while_importing(client, monkeypatch):
     assert status.summary == "Importing a.sav"
     assert activity_page.get_status("game2").state != activity_page.STATE_IMPORTING
     html = client.get("/activity/status?game=game1").get_data(as_text=True)
-    assert "Importing a.sav" in html and "Running for 3 s" in html and "1 save waiting" in html
+    assert "Importing a.sav" in html and "3 s elapsed" in html and "1 queued" in html
 
 
 def test_status_states_and_watcher_display(client, tmp_path):
@@ -251,7 +291,7 @@ def test_status_off_after_import_and_keep_failed_saves_and_skipped(client, monke
     # off state must take precedence over an earlier import
     record(save="first.sav")
     html = client.get("/activity/status?game=game1").get_data(as_text=True)
-    assert "Not watching for new saves" in html and "Up to date" not in html
+    assert "Not watching" in html and "Up to date" not in html
 
     # skipped save uses accurate wording when watching
     activity.STORE.watcher_started(config.CONFIG.save_file_path)
@@ -263,10 +303,10 @@ def test_status_off_after_import_and_keep_failed_saves_and_skipped(client, monke
     record(save="bad.sav", imported=False, parsed=False, failures=[{"stage": "parse", "error": "bad zip"}])
     monkeypatch.setattr(config.CONFIG, "keep_failed_saves", False)
     html_no_copy = client.get("/activity/status?game=game1").get_data(as_text=True)
-    assert "A copy of the save was kept" not in html_no_copy
+    assert "Failed copy kept" not in html_no_copy
     monkeypatch.setattr(config.CONFIG, "keep_failed_saves", True)
     html_copy = client.get("/activity/status?game=game1").get_data(as_text=True)
-    assert "A copy of the save was kept" in html_copy
+    assert "Failed copy kept" in html_copy
 
 
 def test_per_game_imports_poll_returns_204_for_other_game(client):

@@ -85,7 +85,7 @@ The **Activity** page (`localhost:28053/activity/`, in the sidebar, or the `A` k
 - each save imported during this session with its in-game date, the result (imported, partly imported, already imported or failed) and how long reading and importing it took; open a row for its errors, timings and file path;
 - the log, which updates as messages are logged. It can be filtered by level and text, copied, or downloaded as a text file, e.g. for a bug report.
 
-Opened from a game, the page shows that game only (its imports this session, its log messages, its database and save folder, how many of its saves are not imported yet, and any kept failed saves); *Whole dashboard* shows all games, the settings files and folders, and how long startup took. The small chip at the top right of every page shows the date of the game's latest save with a dot for the import status (green: up to date, amber and pulsing: importing, red: the last save had errors, hollow: not watching for saves) and links to the page. When a save of the open game fails to import, a short message also appears on the page you are looking at.
+Opened from a game, **Activity** stays inside the game's sidebar and shows that game by default, with an *All games* toggle that keeps your current game selected. The small chip at the top right of every page shows the latest save date and import status dot (green: up to date, amber: importing, red: last import failed, hollow: not watching) and links straight to Activity. Failed imports for the open game also show a toast.
 
 Everything is kept in memory for the current run (up to the most recent 5,000 log messages and 2,000 imports), with no extra tables in the game databases. The terminal output and `log.txt` are unchanged.
 

@@ -90,9 +90,10 @@
             <div class="rail-group rail-group--utility">
                 <a class="rail-link{% if active == 'games' %} is-active{% endif %}" href="/">{{ icon("games") }}<span class="rail-label">{{ _("All Games") }}</span></a>
                 <a class="rail-link{% if active == 'import' %} is-active{% endif %}" href="/import/">{{ icon("import") }}<span class="rail-label">{{ _("Import Saves") }}</span></a>
-                {# imports, timings and the log; scoped to the open game #}
-                <a class="rail-link{% if active == 'activity' %} is-active{% endif %}" href="{{ section_url('activity', game_name) if game_name else url_for('activity_page') }}"
+                {% if not game_name %}
+                <a class="rail-link{% if active == 'activity' %} is-active{% endif %}" href="{{ url_for('activity_page') }}"
                    data-shortcut="a" title="{{ _('Activity') }} (A)">{{ icon("activity") }}<span class="rail-label">{{ _("Activity") }}</span></a>
+                {% endif %}
                 <a class="rail-link{% if active == 'settings' %} is-active{% endif %}" href="/settings/">{{ icon("settings") }}<span class="rail-label">{{ _("Settings") }}</span></a>
                 <a class="rail-link rail-link--ext" href="https://stellaris.paradoxwikis.com/Stellaris_Wiki" target="_blank" rel="noopener">{{ icon("external") }}<span class="rail-label">{{ _("Stellaris Wiki") }}</span></a>
             </div>

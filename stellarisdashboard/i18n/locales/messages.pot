@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/eliasdoehne/stellaris-dashboard/issues\n"
-"POT-Creation-Date: 2026-12-18 23:42+0100\n"
+"POT-Creation-Date: 2026-12-18 23:55+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -212,46 +212,47 @@ msgid "Importing %(save)s"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:181
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:18
 #, python-format
-msgid "Importing saves: %(done)s of %(total)s"
+msgid "Importing %(done)s/%(total)s"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:183
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:20
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:15
 #, python-format
-msgid "%(num)s save waiting to be imported"
-msgid_plural "%(num)s saves waiting to be imported"
+msgid "%(num)s queued"
+msgid_plural "%(num)s queued"
 msgstr[0] ""
 msgstr[1] ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:185
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:23
-msgid "The last save had errors"
+msgid "Last import failed"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:188
-msgid "The save files folder was not found"
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:95
+msgid "Save folder not found"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:189
+#: stellarisdashboard/dashboard_app/activity_page.py:244
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:26
-msgid "Not watching for new saves"
+msgid "Not watching"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:191
 #, python-format
-msgid "Up to date, last save imported %(ago)s"
+msgid "Up to date (%(ago)s)"
 msgstr ""
 
+#. status in the topbar: the dashboard waits for new saves
 #: stellarisdashboard/dashboard_app/activity_page.py:192
-msgid "Watching for new saves"
+#: stellarisdashboard/dashboard_app/activity_page.py:243
+msgid "Watching"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:240
-#: stellarisdashboard/dashboard_app/activity_page.py:321
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:25
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:69
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:68
 msgid "Importing"
 msgstr ""
 
@@ -259,22 +260,18 @@ msgstr ""
 msgid "Import errors"
 msgstr ""
 
-#. status in the topbar: the dashboard waits for new saves
-#: stellarisdashboard/dashboard_app/activity_page.py:243
-msgid "Watching"
-msgstr ""
-
-#: stellarisdashboard/dashboard_app/activity_page.py:244
-msgid "Not watching"
-msgstr ""
-
 #: stellarisdashboard/dashboard_app/activity_page.py:320
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:24
-msgid "Reading save"
+msgid "Parse"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/activity_page.py:321
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:25
+msgid "Import"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:340
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:109
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:102
 #, python-format
 msgid "%(num)s with errors"
 msgid_plural "%(num)s with errors"
@@ -293,16 +290,17 @@ msgid "Gamestates"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:355
+#: stellarisdashboard/dashboard_app/activity_page.py:462
 #, python-format
-msgid "%(num)s save not imported"
-msgid_plural "%(num)s saves not imported"
+msgid "%(num)s not imported"
+msgid_plural "%(num)s not imported"
 msgstr[0] ""
 msgstr[1] ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:359
 #, python-format
-msgid "%(num)s save on disk"
-msgid_plural "%(num)s saves on disk"
+msgid "%(num)s save"
+msgid_plural "%(num)s saves"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -310,44 +308,44 @@ msgstr[1] ""
 msgid "Database"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/activity_page.py:371 stellarisdashboard/dashboard_app/shell.py:20
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:100
+#: stellarisdashboard/dashboard_app/activity_page.py:371 stellarisdashboard/dashboard_app/shell.py:21
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:93
 #: stellarisdashboard/dashboard_app/templates/game_index.html:7
 msgid "Games"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:373
 #, python-format
-msgid "%(num)s active this session"
-msgid_plural "%(num)s active this session"
+msgid "%(num)s active"
+msgid_plural "%(num)s active"
 msgstr[0] ""
 msgstr[1] ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:376
-msgid "Imported this session"
+msgid "Session imports"
 msgstr ""
 
 #. the median time to import a save, a tile on the Activity page
 #: stellarisdashboard/dashboard_app/activity_page.py:383
-msgid "Typical import"
+msgid "Import time"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:385
 #, python-format
-msgid "last %(last)s · slowest %(slowest)s"
+msgid "last %(last)s · max %(slowest)s"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:419
-msgid "Loading the game's text"
+msgid "Load game text"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:420
-msgid "Opening the databases"
+msgid "Open databases"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:423
 #, python-format
-msgid "failed after %(duration)s"
+msgid "failed (%(duration)s)"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:428
@@ -359,12 +357,12 @@ msgid "Running since"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:431
-msgid "Import worker processes"
+msgid "Import workers"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:432
 #: stellarisdashboard/dashboard_app/settings.py:127
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:52
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:46
 msgid "Log level"
 msgstr ""
 
@@ -387,18 +385,17 @@ msgid "Output folder"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:436
-#: stellarisdashboard/dashboard_app/settings.py:43
-msgid "Save files folder"
+#: stellarisdashboard/dashboard_app/activity_page.py:457
+#: stellarisdashboard/dashboard_app/activity_page.py:468
+msgid "Save folder"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:437
-#: stellarisdashboard/dashboard_app/settings.py:51
-msgid "Stellaris install folder"
+msgid "Stellaris install"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:438
-#: stellarisdashboard/dashboard_app/settings.py:47
-msgid "Stellaris user data folder"
+msgid "Stellaris user data"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:439
@@ -421,31 +418,20 @@ msgstr ""
 msgid "Database file"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/activity_page.py:457
-#: stellarisdashboard/dashboard_app/activity_page.py:468
-msgid "Save folder"
-msgstr ""
-
 #: stellarisdashboard/dashboard_app/activity_page.py:460
-msgid "Saves in the folder"
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:81
+msgid "Save files"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/activity_page.py:462
-#, python-format
-msgid "%(num)s not imported"
-msgid_plural "%(num)s not imported"
-msgstr[0] ""
-msgstr[1] ""
-
 #: stellarisdashboard/dashboard_app/activity_page.py:468
-msgid "Not found in the save files folder"
+msgid "Not found"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/activity_page.py:471
-msgid "Kept copies of failed saves"
+msgid "Failed save copies"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/activity_page.py:675
+#: stellarisdashboard/dashboard_app/activity_page.py:683
 #, python-format
 msgid "%(save)s of %(game)s: %(result)s"
 msgstr ""
@@ -3756,8 +3742,8 @@ msgstr ""
 msgid "Multiplayer"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/settings.py:21 stellarisdashboard/dashboard_app/shell.py:21
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:87
+#: stellarisdashboard/dashboard_app/settings.py:21 stellarisdashboard/dashboard_app/shell.py:22
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:86
 #: stellarisdashboard/dashboard_app/templates/import_page.html:6
 #: stellarisdashboard/dashboard_app/templates/layout.html:92
 msgid "Import Saves"
@@ -3795,6 +3781,10 @@ msgstr ""
 msgid "Network and logging options of the dashboard app."
 msgstr ""
 
+#: stellarisdashboard/dashboard_app/settings.py:43
+msgid "Save files folder"
+msgstr ""
+
 #: stellarisdashboard/dashboard_app/settings.py:44
 msgid ""
 "Where the dashboard will look for new Stellaris save files. It should contain a folder for each "
@@ -3802,10 +3792,18 @@ msgid ""
 "default."
 msgstr ""
 
+#: stellarisdashboard/dashboard_app/settings.py:47
+msgid "Stellaris user data folder"
+msgstr ""
+
 #: stellarisdashboard/dashboard_app/settings.py:48
 msgid ""
 "Where the dashboard will look for user data such as enabled mods. It should contain the "
 "dlc_load.json file. Leave blank to reset to default."
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/settings.py:51
+msgid "Stellaris install folder"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/settings.py:52
@@ -4099,64 +4097,63 @@ msgstr ""
 msgid "Codex"
 msgstr ""
 
-#. name of the page that shows what the dashboard did: imported saves, timings and log
-#: stellarisdashboard/dashboard_app/shell.py:23
+#: stellarisdashboard/dashboard_app/shell.py:15
 #: stellarisdashboard/dashboard_app/templates/_run_chip.html:4
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:26
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:25
 #: stellarisdashboard/dashboard_app/templates/layout.html:95
 msgid "Activity"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/shell.py:24
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:98
+#: stellarisdashboard/dashboard_app/shell.py:23
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:96
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:12
-#: stellarisdashboard/dashboard_app/templates/layout.html:96
+#: stellarisdashboard/dashboard_app/templates/layout.html:97
 #: stellarisdashboard/dashboard_app/templates/settings_page.html:6
 msgid "Settings"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/shell.py:67
+#: stellarisdashboard/dashboard_app/shell.py:66
 msgctxt "graph tab"
 msgid "Markets"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/shell.py:68
+#: stellarisdashboard/dashboard_app/shell.py:67
 msgctxt "graph tab"
 msgid "Budget"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/shell.py:69
+#: stellarisdashboard/dashboard_app/shell.py:68
 msgctxt "graph tab"
 msgid "Economy"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/shell.py:70
+#: stellarisdashboard/dashboard_app/shell.py:69
 msgctxt "graph tab"
 msgid "Demographics"
 msgstr ""
 
 #. name of a tab with graphs about the pops (population units)
-#: stellarisdashboard/dashboard_app/shell.py:72
+#: stellarisdashboard/dashboard_app/shell.py:71
 msgctxt "graph tab"
 msgid "Pops"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/shell.py:73
+#: stellarisdashboard/dashboard_app/shell.py:72
 msgctxt "graph tab"
 msgid "Planets"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/shell.py:74
+#: stellarisdashboard/dashboard_app/shell.py:73
 msgctxt "graph tab"
 msgid "Science"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/shell.py:75
+#: stellarisdashboard/dashboard_app/shell.py:74
 msgctxt "graph tab"
 msgid "Military"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/shell.py:76
+#: stellarisdashboard/dashboard_app/shell.py:75
 msgctxt "graph tab"
 msgid "Victory"
 msgstr ""
@@ -4204,9 +4201,7 @@ msgid "Duration"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:61
-msgid ""
-"If keeping failed saves is enabled, you can reprocess it on the <a class=\"textlink\" "
-"href=\"/import/#failed-saves\">Import Saves</a> page."
+msgid "Reprocess on <a class=\"textlink\" href=\"/import/#failed-saves\">Import Saves</a>."
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:64
@@ -4215,7 +4210,7 @@ msgid "Game"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:65
-msgid "Started by"
+msgid "Source"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:66
@@ -4234,59 +4229,63 @@ msgstr ""
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:79
 #, python-format
-msgid "Showing the %(shown)s most recent of %(total)s imports this session."
+msgid "Showing latest %(shown)s of %(total)s"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:80
-#, python-format
-msgid "Imports are kept in memory for this session (up to %(num)s)."
-msgstr ""
-
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:83
-msgid "Saves imported while the dashboard runs are listed here with their result and duration."
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:82
+msgid "No saves imported in this session."
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:13
 #, python-format
-msgid "Running for %(duration)s"
+msgid "%(duration)s elapsed"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:14
 #, python-format
-msgid "%(num)s more save is being imported"
-msgid_plural "%(num)s more saves are being imported"
+msgid "%(num)s more running"
+msgid_plural "%(num)s more running"
 msgstr[0] ""
 msgstr[1] ""
 
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:15
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:18
 #, python-format
-msgid "%(num)s save waiting"
-msgid_plural "%(num)s saves waiting"
+msgid "Importing %(done)s / %(total)s"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:20
+#, python-format
+msgid "%(num)s save queued"
+msgid_plural "%(num)s saves queued"
 msgstr[0] ""
 msgstr[1] ""
+
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:23
+msgid "Last import had errors"
+msgstr ""
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:31
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:44
 #, python-format
-msgid "Last save was already imported %(ago)s: %(date)s"
+msgid "%(date)s · already imported · %(ago)s"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:32
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:45
 #, python-format
-msgid "Last save was already imported %(ago)s: %(game)s, %(date)s"
+msgid "%(game)s · %(date)s · already imported · %(ago)s"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:34
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:47
 #, python-format
-msgid "Last save imported %(ago)s: %(date)s in %(duration)s"
+msgid "%(date)s · %(duration)s · %(ago)s"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:35
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:48
 #, python-format
-msgid "Last save imported %(ago)s: %(game)s, %(date)s in %(duration)s"
+msgid "%(game)s · %(date)s · %(duration)s · %(ago)s"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:41
@@ -4297,21 +4296,13 @@ msgstr ""
 msgid "Waiting for new saves"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:53
-msgid "No save of this game was imported since the dashboard started."
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:58
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:61
+msgid "Filter log to problems"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:53
-msgid "No save was imported since the dashboard started."
-msgstr ""
-
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:59
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:62
-msgid "Show them in the log"
-msgstr ""
-
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:59
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:86
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:58
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:85
 #: stellarisdashboard/dashboard_app/templates/import_status.html:24
 #, python-format
 msgid "%(num)s error"
@@ -4319,22 +4310,22 @@ msgid_plural "%(num)s errors"
 msgstr[0] ""
 msgstr[1] ""
 
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:62
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:61
 #, python-format
 msgid "%(num)s warning"
 msgid_plural "%(num)s warnings"
 msgstr[0] ""
 msgstr[1] ""
 
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:76
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:75
 msgid ""
-"A copy of the save was kept. Once the problem is fixed, it can be imported again on the <a "
-"class=\"textlink\" href=\"/import/#failed-saves\">Import Saves</a> page."
+"Failed copy kept — reprocess on <a class=\"textlink\" href=\"/import/#failed-saves\">Import "
+"Saves</a>."
 msgstr ""
 
 #. progress of the import: %(done)s saves processed out of %(num)s in total; the plural form follows
 #. the total
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:84
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:83
 #: stellarisdashboard/dashboard_app/templates/import_status.html:22
 #, python-format
 msgid "%(done)s / %(num)s save"
@@ -4342,29 +4333,15 @@ msgid_plural "%(done)s / %(num)s saves"
 msgstr[0] ""
 msgstr[1] ""
 
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:85
-#: stellarisdashboard/dashboard_app/templates/import_status.html:23
-#, python-format
-msgid "current date %(date)s"
-msgstr ""
-
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:95
-msgid "This dashboard does not watch for new saves."
-msgstr ""
-
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:97
-msgid "Save files folder not found"
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:98
+msgid "Watcher stopped"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:100
-msgid "The save watcher stopped."
-msgstr ""
-
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:102
 msgid "Watching save folder"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/_activity_status.html:103
+#: stellarisdashboard/dashboard_app/templates/_activity_status.html:101
 #, python-format
 msgid "checked %(ago)s"
 msgstr ""
@@ -4555,102 +4532,84 @@ msgid "Copy"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:28
-msgid "Imports during this session, the log and file locations for this game."
-msgstr ""
-
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:29
-msgid "What the dashboard did since it started: imported saves, timings and the log."
-msgstr ""
-
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:34
 msgid "Scope"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:35
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:29
 msgctxt "activity scope"
 msgid "This game"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:36
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:30
 msgctxt "activity scope"
-msgid "Whole dashboard"
+msgid "All games"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:50
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:71
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:44
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:65
 msgid "Log"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:53
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:47
 msgctxt "log filter"
 msgid "All"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:54
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:48
 msgctxt "log filter"
 msgid "Warnings & errors"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:56
-msgid "Routine steps: database setup and detailed import progress"
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:50
+msgid "Show routine setup and import steps"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:57
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:51
 msgid "Details"
 msgstr ""
 
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:54
+msgid "Startup and dashboard-wide messages"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:55
+msgctxt "log filter"
+msgid "General"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:58
+msgid "Filter…"
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:58
+msgid "Filter log"
+msgstr ""
+
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:60
-msgid "Messages that are not about one game, e.g. from the startup"
+msgid "Copy log"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:61
-msgid "General messages"
-msgstr ""
-
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:64
-msgid "Filter the log…"
-msgstr ""
-
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:64
-msgid "Filter the log"
-msgstr ""
-
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:66
-msgid "Copy the shown lines"
+msgid "Download .txt"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:67
-msgid "Download as a text file"
+msgid "No matching log entries."
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:73
-msgid "No log messages match."
-msgstr ""
-
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:76
-#, python-format
-msgid ""
-"Kept in memory since the start, up to the most recent %(num)s messages; the page shows at most "
-"%(max)s. New messages appear as they are logged."
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:70
+msgid "Jump to latest"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:77
-msgid "Jump to the newest"
-msgstr ""
-
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:84
 msgid "Game & database"
 msgstr ""
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:88
-msgid "Save files"
-msgstr ""
-
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:95
 msgid "Dashboard"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:109
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:102
 #, python-format
 msgid "%(num)s save imported"
 msgid_plural "%(num)s saves imported"
@@ -5015,6 +4974,11 @@ msgstr ""
 msgid "Import failed: %(name)s"
 msgstr ""
 
+#: stellarisdashboard/dashboard_app/templates/import_status.html:23
+#, python-format
+msgid "current date %(date)s"
+msgstr ""
+
 #: stellarisdashboard/dashboard_app/templates/import_status.html:28
 msgid "New saves of this game written during the import are imported after the others."
 msgstr ""
@@ -5090,51 +5054,51 @@ msgstr ""
 msgid "All Games"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:97
+#: stellarisdashboard/dashboard_app/templates/layout.html:98
 msgid "Stellaris Wiki"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:105
+#: stellarisdashboard/dashboard_app/templates/layout.html:106
 msgid "Open navigation"
 msgstr ""
 
 #. last part of the breadcrumb on an event ledger page that shows only the events of one empire,
 #. leader, war, ...
-#: stellarisdashboard/dashboard_app/templates/layout.html:113
+#: stellarisdashboard/dashboard_app/templates/layout.html:114
 msgctxt "breadcrumb"
 msgid "Filtered"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:120
+#: stellarisdashboard/dashboard_app/templates/layout.html:121
 msgid "Search"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:120
-#: stellarisdashboard/dashboard_app/templates/layout.html:125
+#: stellarisdashboard/dashboard_app/templates/layout.html:121
+#: stellarisdashboard/dashboard_app/templates/layout.html:126
 msgid "Search this game"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:123
+#: stellarisdashboard/dashboard_app/templates/layout.html:124
 msgid "Find an empire, leader, war, system…"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:127
+#: stellarisdashboard/dashboard_app/templates/layout.html:128
 msgid "Press / to search"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:128
+#: stellarisdashboard/dashboard_app/templates/layout.html:129
 msgid "Close search"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:130
+#: stellarisdashboard/dashboard_app/templates/layout.html:131
 msgid "Search results"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:140
+#: stellarisdashboard/dashboard_app/templates/layout.html:141
 msgid "Graph categories"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:151
+#: stellarisdashboard/dashboard_app/templates/layout.html:152
 #, python-format
 msgid ""
 "You may be using an old version of the stellaris dashboard program. You are using version "
@@ -5142,7 +5106,7 @@ msgid ""
 " <a href=\"https://github.com/eliasdoehne/stellaris-dashboard\" class=\"textlink\">on Github.</a>"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:153
+#: stellarisdashboard/dashboard_app/templates/layout.html:154
 msgid "This update notice can be disabled in the <a href=\"/settings/\" class=\"textlink\">Settings</a>."
 msgstr ""
 

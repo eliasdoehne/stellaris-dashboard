@@ -4,7 +4,7 @@
 <dl class="act-facts">
     {% for f in items %}
     <dt>{{ f.label }}</dt>
-    <dd class="{% if f.path %}act-path-row{% elif f.copyable %}act-path-row{% elif f.mono %}act-mono act-break{% endif %}{% if f.ok is defined and not f.ok %} act-tone--{{ 'warn' if f.warn_only else 'neg' }}{% endif %}">
+    <dd class="{% if f.path or f.copyable %}act-path-row{% elif f.mono %}act-mono act-break{% endif %}{% if f.ok is defined and not f.ok %} act-tone--{{ 'warn' if f.warn_only else 'neg' }}{% endif %}">
         {% if f.ok is defined and not f.ok %}<span class="act-flag-mark" aria-hidden="true">!</span>{% endif %}
         {% if f.path %}
             <span class="act-path act-mono" title="{{ f.value }}">{{ f.value }}</span>
@@ -22,18 +22,12 @@
 {% block body %}
 <div class="activity page">
     <div class="page-head">
-        <div>
-            <h1 class="page-title">{{ _("Activity") }}</h1>
-            <p class="page-subtitle">
-                {% if scope %}{{ _("Imports during this session, the log and file locations for this game.") }}
-                {% else %}{{ _("What the dashboard did since it started: imported saves, timings and the log.") }}{% endif %}
-            </p>
-        </div>
-        {% if scope %}
+        <h1 class="page-title">{{ _("Activity") }}</h1>
+        {% if game_name %}
         <div class="page-actions" hx-boost="true">
             <nav class="segmented" aria-label="{{ _('Scope') }}">
-                <a class="segmented-option is-active" href="{{ url_for('activity_page', game_id=scope) }}" aria-current="page">{{ pgettext("activity scope", "This game") }}</a>
-                <a class="segmented-option" href="{{ url_for('activity_page') }}">{{ pgettext("activity scope", "Whole dashboard") }}</a>
+                <a class="segmented-option{% if scope %} is-active{% endif %}" href="{{ url_for('activity_page', game_id=game_name) }}"{% if scope %} aria-current="page"{% endif %}>{{ pgettext("activity scope", "This game") }}</a>
+                <a class="segmented-option{% if not scope %} is-active{% endif %}" href="{{ url_for('activity_page', game_id=game_name, scope='all') }}"{% if not scope %} aria-current="page"{% endif %}>{{ pgettext("activity scope", "All games") }}</a>
             </nav>
         </div>
         {% endif %}
@@ -53,28 +47,27 @@
                     <button type="button" class="segmented-option is-active" data-log-level="all" aria-pressed="true">{{ pgettext("log filter", "All") }}</button>
                     <button type="button" class="segmented-option" data-log-level="problems" aria-pressed="false">{{ pgettext("log filter", "Warnings & errors") }}</button>
                 </nav>
-                <label class="act-check" title="{{ _('Routine steps: database setup and detailed import progress') }}">
+                <label class="act-check" title="{{ _('Show routine setup and import steps') }}">
                     <input type="checkbox" name="details"> {{ _("Details") }}
                 </label>
                 {% if scope %}
-                <label class="act-check" title="{{ _('Messages that are not about one game, e.g. from the startup') }}">
-                    <input type="checkbox" name="general"> {{ _("General messages") }}
+                <label class="act-check" title="{{ _('Startup and dashboard-wide messages') }}">
+                    <input type="checkbox" name="general"> {{ pgettext("log filter", "General") }}
                 </label>
                 {% endif %}
-                <input type="search" name="q" class="act-log-search" placeholder="{{ _('Filter the log…') }}" aria-label="{{ _('Filter the log') }}" autocomplete="off" spellcheck="false">
+                <input type="search" name="q" class="act-log-search" placeholder="{{ _('Filter…') }}" aria-label="{{ _('Filter log') }}" autocomplete="off" spellcheck="false">
                 <span class="act-log-actions">
-                    <button type="button" class="icon-button" data-log-copy title="{{ _('Copy the shown lines') }}" aria-label="{{ _('Copy the shown lines') }}">{{ icon("copy") }}</button>
-                    <a class="icon-button" data-log-download href="{{ url_for('activity_log_text', game=scope) }}" title="{{ _('Download as a text file') }}" aria-label="{{ _('Download as a text file') }}" hx-boost="false">{{ icon("download") }}</a>
+                    <button type="button" class="icon-button" data-log-copy title="{{ _('Copy log') }}" aria-label="{{ _('Copy log') }}">{{ icon("copy") }}</button>
+                    <a class="icon-button" data-log-download href="{{ url_for('activity_log_text', game=scope) }}" title="{{ _('Download .txt') }}" aria-label="{{ _('Download .txt') }}" hx-boost="false">{{ icon("download") }}</a>
                 </span>
             </form>
         </header>
         <div class="act-log-view" data-log-view tabindex="0" aria-label="{{ _('Log') }}">
             <ol class="log-lines" data-log-lines>{% with entries = log.entries %}{% include "_activity_log_lines.html" %}{% endwith %}</ol>
-            <p class="act-empty log-empty" data-log-empty {% if log.entries %}hidden{% endif %}>{{ _("No log messages match.") }}</p>
+            <p class="act-empty log-empty" data-log-empty {% if log.entries %}hidden{% endif %}>{{ _("No matching log entries.") }}</p>
         </div>
         <footer class="act-log-foot">
-            <span class="act-note">{{ _("Kept in memory since the start, up to the most recent %(num)s messages; the page shows at most %(max)s. New messages appear as they are logged.", num="{:,}".format(log.capacity), max=log.max_lines) }}</span>
-            <button type="button" class="act-follow" data-log-follow hidden>{{ _("Jump to the newest") }} ↓</button>
+            <button type="button" class="act-follow" data-log-follow hidden>{{ _("Jump to latest") }} ↓</button>
         </footer>
     </section>
 
