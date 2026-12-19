@@ -19,7 +19,7 @@ import numpy as np
 from scipy.spatial import Voronoi
 from sqlalchemy.orm import selectinload
 
-from stellarisdashboard import datamodel, config, game_info
+from stellarisdashboard import activity, datamodel, config, game_info
 from stellarisdashboard.i18n import gettext as _, N_
 from stellarisdashboard.country_color_cache import GAME_COUNTRY_COLORS, LRUDict
 from stellarisdashboard.parsing.save_parser import rust_parser
@@ -296,7 +296,8 @@ class PlotDataManager:
                     data_container.extract_data_from_gamestate(gs)
             self.last_date = gs.date
         logger.info(
-            f"Loaded {num_loaded_gs} new gamestates from the database in {time.time() - t_start:5.3f} seconds. ({self._loaded_gamestates} gamestates in total)"
+            f"Loaded {num_loaded_gs} new gamestates from the database in {time.time() - t_start:5.3f} seconds. ({self._loaded_gamestates} gamestates in total)",
+            extra=activity.game_extra(self.game_name),
         )
 
     def get_data_for_plot(

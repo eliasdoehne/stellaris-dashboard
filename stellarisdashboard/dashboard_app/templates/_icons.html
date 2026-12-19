@@ -15,6 +15,8 @@
 <rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>
 {%- elif name == "import" -%}
 <path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4 17v3h16v-3"/>
+{%- elif name == "activity" -%}
+<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>
 {%- elif name == "settings" -%}
 <path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h4"/><path d="M12 17h8"/><circle cx="10" cy="17" r="2"/>
 {%- elif name == "external" -%}
@@ -27,6 +29,10 @@
 <circle cx="11" cy="11" r="6"/><path d="M15.5 15.5L20 20"/>
 {%- elif name == "close" -%}
 <path d="M6 6l12 12"/><path d="M18 6L6 18"/>
+{%- elif name == "download" -%}
+<path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 20h14"/>
+{%- elif name == "copy" -%}
+<rect x="8" y="8" width="11" height="12" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-8A1.5 1.5 0 0 0 5 5.5V15.5A1.5 1.5 0 0 0 6.5 17H8"/>
 {%- elif name == "chevron" -%}
 <path d="M7 10l5 5 5-5"/>
 {%- endif -%}
