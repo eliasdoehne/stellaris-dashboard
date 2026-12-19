@@ -1,5 +1,7 @@
 import contextlib
+import math
 import sqlite3
+import zipfile
 
 import pytest
 from rust_parser import rust_parser
@@ -26,6 +28,72 @@ def test_deep_recursion_depth():
         + ("}" * test_case_depth)
     )
     rust_parser.parse_save_from_string(test_input)
+
+
+def test_py_bridge_types_keys_colors_and_unicode():
+    text = (
+        '0=10 -5=2250.01.01 "42"="quoted" '
+        'c1=rgb { 0.25 0.5 0.75 } c2=hsv { 1 2 3 } '
+        'inf_word=infinity inf_val=inf nan_val=nan '
+        'neg_inf=-inf pos_inf=+inf neg_nan=-nan pos_nan=+NaN '
+        'same_int={ 1=a 01=b } '
+        'empty_list={} empty_map={ valueless= } '
+        r'esc="GATE \\" uni="ßäöü😂"'
+    )
+    res = rust_parser.parse_save_from_string(text)
+    assert res[0] == 10 and type(res[0]) is int
+    assert res[-5] == "2250.01.01" and type(res[-5]) is str
+    assert res[42] == "quoted"
+    assert res["c1"] == ("rgb", 0.25, 0.5, 0.75)
+    assert res["c2"] == ("hsv", 1.0, 2.0, 3.0)
+    assert res["inf_word"] == "infinity"
+    assert math.isinf(res["inf_val"])
+    assert math.isnan(res["nan_val"])
+    assert res["neg_inf"] == "-inf"
+    assert res["pos_inf"] == "+inf"
+    assert res["neg_nan"] == "-nan"
+    assert res["pos_nan"] == "+NaN"
+    assert res["same_int"] == {1: ["a", "b"]}
+    assert res["empty_list"] == []
+    assert res["empty_map"] == {}
+    assert res["esc"] == r"GATE \\"
+    assert res["uni"] == "ßäöü😂"
+
+
+def test_parse_save_from_string_rejects_malformed():
+    for bad in ["", "   ", 'a="unterminated', "a={ b=1", "a=1 }", "a 1"]:
+        with pytest.raises(ValueError):
+            rust_parser.parse_save_from_string(bad)
+
+
+def test_parse_save_file_zip_roundtrip_and_errors(tmp_path):
+    sav = tmp_path / "synthetic.sav"
+    with zipfile.ZipFile(sav, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("meta", 'version="4.6.2"\ndate="2250.01.01"\n')
+        zf.writestr("gamestate", 'date="2250.01.01"\ncountry={ 0={ name="UNE" fleet_size=12.5 } }\n')
+    parsed = rust_parser.parse_save_file(str(sav))
+    assert parsed == {"date": "2250.01.01", "country": {0: {"name": "UNE", "fleet_size": 12.5}}}
+
+    missing_meta = tmp_path / "no_meta.sav"
+    with zipfile.ZipFile(missing_meta, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("gamestate", "a=1\n")
+    with pytest.raises(ValueError):
+        rust_parser.parse_save_file(str(missing_meta))
+
+    for name, meta_s, gs_s in [
+        ("empty_gs.sav", 'version="4.6.2"\n', ""),
+        ("ws_gs.sav", 'version="4.6.2"\n', "  \n\t "),
+        ("empty_meta.sav", "", "a=1\n"),
+    ]:
+        bad_sav = tmp_path / name
+        with zipfile.ZipFile(bad_sav, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("meta", meta_s)
+            zf.writestr("gamestate", gs_s)
+        with pytest.raises(ValueError):
+            rust_parser.parse_save_file(str(bad_sav))
+
+    with pytest.raises(ValueError):
+        rust_parser.parse_save_file(str(tmp_path / "does_not_exist.sav"))
 
 
 def test_real_save(tmp_path):
