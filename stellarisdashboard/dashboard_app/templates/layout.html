@@ -69,7 +69,7 @@
                 </div>
                 {% elif key == "ledger" %}
                 {% set ledger_focused = request.args | select("in", ["country", "leader", "war", "system", "planet", "focus"]) | list %}
-                <div class="rail-sub">
+                <div class="rail-sub" data-ledger-nav>
                     {# Translators: link in the sidebar to the event ledger of the whole galaxy #}
                     <a class="rail-sublink{% if active == 'ledger' and not ledger_focused %} is-active{% endif %}" href="{{ section_url('ledger', game_name) }}">{{ pgettext("ledger scope", "Galaxy") }}</a>
                     {# Translators: link in the sidebar to the event ledger of the player's empire #}
