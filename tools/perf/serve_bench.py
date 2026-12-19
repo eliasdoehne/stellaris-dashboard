@@ -69,8 +69,11 @@ ENDPOINTS = [
     dict(group="overview", name="overview span={span}", path="/overview/{game}?span={span}", foreach="span"),
     dict(group="graphs", name="timeline shell tab={tab}", path="/timeline/?game_name={game}&tab={tab}", foreach="tab"),
     dict(group="galaxy", name="galaxy page", path="/galaxy/{game}"),
+    # before the canvas rebuild: geometry + one data request per slider move; after: one map.json
+    # (endpoints that answer 404 are reported as errors in the run that lacks them)
     dict(group="galaxy", name="galaxy geometry", path="/galaxy/{game}/geometry"),
     dict(group="galaxy", name="galaxy data days={days}", path="/galaxy/{game}/data?days={days}", foreach="days"),
+    dict(group="galaxy", name="galaxy map.json", path="/galaxy/{game}/map.json"),
     dict(group="ledger", name="ledger page", path="/history/{game}"),
     dict(group="ledger", name="ledger level={level}", path="/history/{game}?level={level}", foreach="level"),
     dict(group="ledger", name="ledger oldest first", path="/history/{game}?order=oldest"),

@@ -52,7 +52,7 @@ const PAGES = [
   { name: "graphs tab={tab}", group: "graphs", path: "/timeline/?game_name={game}&tab={tab}", per: "tab",
     ready: ALL_PLOTS_RENDERED },
   { name: "galaxy map", group: "galaxy", path: "/galaxy/{game}", per: "game",
-    ready: "(function(){var l=document.getElementById('galaxy-loading');var c=document.querySelector('#galaxy-deck canvas');" +
+    ready: "(function(){var l=document.getElementById('galaxy-loading');var c=(document.querySelector('#galaxy-canvas')||document.querySelector('#galaxy-deck canvas'));" +
       "return !!c&&c.width>0&&(!l||l.style.display==='none'||l.textContent.indexOf('fail')>=0);})()" },
   { name: "ledger", group: "ledger", path: "/history/{game}", per: "game", ready: DOM_COMPLETE },
   { name: "codex", group: "codex", path: "/codex/{game}", per: "game", ready: DOM_COMPLETE },
