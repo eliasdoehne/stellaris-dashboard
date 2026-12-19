@@ -3,6 +3,10 @@ guiTypes = {
 		name = "control_groups_min_from_center"
 		position = { x = 246 y = 0 }
 	}
+	positionType = {
+		name = "mapmodes_offset_per_extra_column"
+		position = { x = -35 y = 0 }
+	}
 	#Adjusts offset for tooltips for all elements at the bottom of the screen
 	@tt_offset_y = 0
 	containerWindowType = {
@@ -172,6 +176,12 @@ guiTypes = {
 				name = "restricted_system_button"
 				quadTextureSprite = "GFX_restricted_system_icon"
 				position = { x = -39 y = 16 }
+			}
+			containerWindowType = {
+				name = "ideology_window"
+				position = { x = -30 y = -15 }
+				size = { width = 46 height = 46 }
+				clipping = no
 			}
 		}
 		### LEAVE GALAXY WINDOW
@@ -428,7 +438,7 @@ guiTypes = {
 			iconType = {
 				name = "bottombar_details"
 				spriteType = "GFX_bottombar_details"
-				position = { x = 0 y = -5 }
+				position = { x = 0 y = 0 }
 			}
 			#iconType = {
 			#	name = "bottombar_mapicons"
@@ -469,18 +479,18 @@ guiTypes = {
 				orientation = upper_right
 				alwaysTransparent = yes
 			}
-			# buttonType = {
-			# 	name = "button_topbar_chat"
-			# 	quadTextureSprite = "GFX_button_60_29"
-			# 	position = { x = @button_2_button_x y = -9 }
-			# 	shortcut = "l"
-			# }
-			# iconType = {
-			# 	name = "chat_icon"
-			# 	spriteType = "GFX_chat_icon"
-			# 	position = { x = @button_2_icon_x y = 1 }
-			# 	alwaysTransparent = yes
-			# }
+			buttonType = {
+				name = "button_topbar_chat"
+				quadTextureSprite = "GFX_button_60_29"
+				position = { x = 10000 y = 10000 }
+				shortcut = "l"
+			}
+			iconType = {
+				name = "chat_icon"
+				spriteType = "GFX_chat_icon"
+				position = { x = 10000 y = 10000 }
+				alwaysTransparent = yes
+			}
 			# STELLARIS DASHBOARD ADDITIONS
 			buttonType = {
 				name = "dashboard"
@@ -549,61 +559,81 @@ guiTypes = {
 				position = { x = @button_5_icon_x y = 1 }
 				alwaysTransparent = yes
 			}
+			#UIOD_WIP
 			## Filters
-			buttonType = {
-				name = "toggle_mapmode_details"
-				quadTextureSprite = "GFX_button_29_animated_survey_dark"
-				position = { x = -8 y = -44 }
-				pdx_tooltip_anchor_offset = { x = 0 y = @tt_offset_y }
-				pdx_tooltip_anchor_orientation = lower_left
-			}
-			iconType = {
-				name = "toggle_mapmode_icon_details"
-				spriteType = "GFX_mapmode"
-				position = { x = 4 y = -32 }
-				frame = 9
-				alwaysTransparent = yes
-			}
-			### MAP ICONS
-			buttonType = {
-				name = "toggle_mapmode_sectors"
-				quadTextureSprite = "GFX_button_29_animated_dark"
-				position = { x = 24 y = -44 }
-				pdx_tooltip_anchor_offset = { x = 0 y = @tt_offset_y }
-				pdx_tooltip_anchor_orientation = lower_left
-			}
-			iconType = {
-				name = "toggle_mapmode_icon_sectors"
-				spriteType = "GFX_map_mode_sectors"
-				position = { x = 36 y = -32 }
-				alwaysTransparent = yes
-			}
-			buttonType = {
-				name = "toggle_mapmode_hyperlanes"
-				quadTextureSprite = "GFX_button_29_animated_dark"
-				position = { x = 56 y = -44 }
-				pdx_tooltip_anchor_offset = { x = 0 y = @tt_offset_y }
-				pdx_tooltip_anchor_orientation = lower_left
-			}
-			iconType = {
-				name = "toggle_mapmode_icon_hyperlanes"
-				spriteType = "GFX_map_mode_hyperlanes"
-				position = { x = 68 y = -32 }
-				alwaysTransparent = yes
-			}
-			buttonType = {
-				name = "toggle_mapmode_players"
-				quadTextureSprite = "GFX_button_29_animated_dark"
-				position = { x = 88 y = -44 }
-				pdx_tooltip = "TOGGLE_MAPMODE_PLAYERS_INFO"
-				pdx_tooltip_anchor_offset = { x = 0 y = @tt_offset_y }
-				pdx_tooltip_anchor_orientation = lower_left
-			}
-			iconType = {
-				name = "toggle_mapmode_icon_players"
-				spriteType = "GFX_map_mode_players"
-				position = { x = 100 y = -32 }
-				alwaysTransparent = yes
+			containerWindowType = {
+				name = "map_filters_window"
+				size = { width = 120 height = 36 }
+				position = { x = -9 y = -44 }
+				clipping = no
+				buttonType = {
+					name = "toggle_mapmode_details"
+					quadTextureSprite = "GFX_button_29_animated_survey_dark"
+					position = { x = 0 y = 0 }
+					pdx_tooltip_anchor_offset = { x = 0 y = @tt_offset_y }
+					pdx_tooltip_anchor_orientation = lower_left
+				}
+				iconType = {
+					name = "toggle_mapmode_icon_details"
+					spriteType = "GFX_mapmode_details"
+					position = { x = 12 y = 12 }
+					frame = 1
+					alwaysTransparent = yes
+				}
+				### MAP ICONS
+				buttonType = {
+					name = "toggle_mapmode_ideologies"
+					quadTextureSprite = "GFX_button_29_animated_dark"
+					position = { x = 32 y = 0 }
+					pdx_tooltip_anchor_offset = { x = 0 y = @tt_offset_y }
+					pdx_tooltip_anchor_orientation = lower_left
+				}
+				iconType = {
+					name = "toggle_mapmode_icon_ideologies"
+					spriteType = "GFX_map_mode_ideologies"
+					position = { x = 44 y = 12 }
+					alwaystransparent = yes
+				}
+				buttonType = {
+					name = "toggle_mapmode_sectors"
+					quadTextureSprite = "GFX_button_29_animated_dark"
+					position = { x = 64 y = 0 }
+					pdx_tooltip_anchor_offset = { x = 0 y = @tt_offset_y }
+					pdx_tooltip_anchor_orientation = lower_left
+				}
+				iconType = {
+					name = "toggle_mapmode_icon_sectors"
+					spriteType = "GFX_map_mode_sectors"
+					position = { x = 76 y = 12 }
+					alwaysTransparent = yes
+				}
+				buttonType = {
+					name = "toggle_mapmode_hyperlanes"
+					quadTextureSprite = "GFX_button_29_animated_dark"
+					position = { x = 96 y = 0 }
+					pdx_tooltip_anchor_offset = { x = 0 y = @tt_offset_y }
+					pdx_tooltip_anchor_orientation = lower_left
+				}
+				iconType = {
+					name = "toggle_mapmode_icon_hyperlanes"
+					spriteType = "GFX_map_mode_hyperlanes"
+					position = { x = 108 y = 12 }
+					alwaysTransparent = yes
+				}
+				buttonType = {
+					name = "toggle_mapmode_players"
+					quadTextureSprite = "GFX_button_29_animated_dark"
+					position = { x = 128 y = 0 }
+					pdx_tooltip = "TOGGLE_MAPMODE_PLAYERS_INFO"
+					pdx_tooltip_anchor_offset = { x = 0 y = @tt_offset_y }
+					pdx_tooltip_anchor_orientation = lower_left
+				}
+				iconType = {
+					name = "toggle_mapmode_icon_players"
+					spriteType = "GFX_map_mode_players"
+					position = { x = 140 y = 12 }
+					alwaysTransparent = yes
+				}
 			}
 			## Error Log
 			buttonType = {

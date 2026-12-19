@@ -169,7 +169,7 @@ def _row_columns():
 
 def _visible_keys(row, country) -> set:
     """The KPIs of this row the player may see, by the same rules as the graphs."""
-    if country.is_player or (config.CONFIG.show_everything and not country.is_hidden_country()):
+    if country.is_player or (datamodel.effective_show_everything(country=country) and not country.is_hidden_country()):
         return {kpi.key for kpi in KPIS}
     cd = SimpleNamespace(country=country, **{c.key: getattr(row, c.key) for c in _VISIBILITY_COLUMNS})
     if cd.attitude_towards_player is None:

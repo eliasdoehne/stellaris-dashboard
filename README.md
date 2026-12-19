@@ -210,9 +210,9 @@ Support for Multiplayer is **experimental**. The dashboard will avoid showing in
 
 ### Observer Mode
 
-When using the dashboard in observer mode, you should let the game generate at least one save file as a regular country. After that you can switch to observer mode. You can select the country for the 
+Pure Observer Mode games (saved without a player empire) automatically show information for all empires, galaxy borders, and ledger events without changing global settings. On the Graphs page, select an empire in the **Perspective** dropdown to populate single-empire tabs (such as Budget, Pops, and Market).
 
-You may also want to enable the `Show information for all countries` setting.
+If you start a game as a regular empire, generate a save, and then switch to observer mode, the database keeps that player empire record and still applies normal visibility filtering; enable the `Show information for all countries` setting in that case. The reverse is not detected: a game whose first imported save is in observer mode stays fully visible even if you take over an empire later.
 
 ## Update notifications
 If a new version of the dashboard program is released I also release an update in the Steam workshop, and you will then see a notification in the dashboard UI:

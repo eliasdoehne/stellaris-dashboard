@@ -127,7 +127,7 @@ def _sparks(session, country) -> list:
         .all()
     )
     # the graphs' rule: show_everything reveals the data of every empire that isn't hidden
-    override = config.CONFIG.show_everything and not country.is_hidden_country()
+    override = datamodel.effective_show_everything(session, country) and not country.is_hidden_country()
     sparks = []
     for column, label, visible in SPARKS:
         points = [(cd.date, getattr(cd, column)) for cd in rows if override or visible(cd)]

@@ -172,13 +172,13 @@ _ANY_COUNTRY_EVENT_TYPES = (
 )
 
 
-def _visible() -> list:
+def _visible(show_everything: bool) -> list:
     """The rules of EventTemplateDictBuilder.build_items as SQL."""
     # counts apply the visibility settings too, or they would promise rows that build_items then hides
     c = config.CONFIG
     Country = datamodel.Country
     rules = []
-    if not c.show_everything:
+    if not show_everything:
         rules.append(HE.event_is_known_to_player)
     elif c.hide_other_players:
         # without show_everything the rule above already drops every event this one could
@@ -271,6 +271,7 @@ class LedgerQuery:
     def _clause(self, categories, min_tier):
         """Which events pass the level and category filters, the focus and the visibility settings."""
         own = _types(categories, min_tier)
+        vis = _visible(datamodel.effective_show_everything(self.session))
         if self.params.focus_kind:
             column = {
                 "leader": HE.leader_id,
@@ -283,7 +284,7 @@ class LedgerQuery:
             else:
                 entity = sqlalchemy.or_(HE.country_id == self.params.focus_id,
                                         HE.target_country_id == self.params.focus_id)
-            return sqlalchemy.and_(entity, HE.event_type.in_(own), *_visible())
+            return sqlalchemy.and_(entity, HE.event_type.in_(own), *vis)
         others = _types(categories, min(min_tier + 1, Tier.HEADLINE))
         involves_player = sqlalchemy.or_(HE.country_id.in_(self.player_ids), HE.target_country_id.in_(self.player_ids))
         return sqlalchemy.and_(
@@ -291,7 +292,7 @@ class LedgerQuery:
                 sqlalchemy.and_(involves_player, HE.event_type.in_(own)),
                 HE.event_type.in_(others),
             ),
-            *_visible(),
+            *vis,
         )
 
     def rows(self, level: Optional[str] = None) -> Rows:
