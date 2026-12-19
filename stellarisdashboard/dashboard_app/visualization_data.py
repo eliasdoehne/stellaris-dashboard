@@ -1927,12 +1927,16 @@ class GalaxyMapData:
         as well (so the borders can also be drawn around the edge of the galaxy).
         """
         self.galaxy_graph.graph["system_borders"] = defaultdict(set)
+        # the Voronoi input points are the sorted nodes, followed by the artificial points
+        nodes = sorted(self.galaxy_graph.nodes)
 
         for ridge_points, ridge_vertices in zip(
             voronoi.ridge_points, voronoi.ridge_vertices
         ):
             for rp in ridge_points:
-                if rp not in self.galaxy_graph:
+                if rp < len(nodes):
+                    rp = nodes[rp]
+                else:
                     # substitute placeholder for artificial nodes
                     rp = GalaxyMapData.ARTIFICIAL_NODE
 
