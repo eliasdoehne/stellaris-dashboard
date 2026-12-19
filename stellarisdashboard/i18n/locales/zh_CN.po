@@ -3251,25 +3251,23 @@ msgstr "归一化堆叠图"
 #. button of an enlarged graph that saves it as an image
 #: stellarisdashboard/dashboard_app/graph_ledger.py:45
 #: stellarisdashboard/dashboard_app/templates/timeline_page.html:47
-#, fuzzy
 msgid "Download PNG"
-msgstr "下载 .txt"
+msgstr "下载 PNG"
 
 #. placeholder of the box that filters the legend of an enlarged graph
 #: stellarisdashboard/dashboard_app/graph_ledger.py:47
-#, fuzzy
 msgid "Filter the legend"
-msgstr "筛选日志"
+msgstr "筛选图例"
 
 #. shown instead of the graphs of a tab that has no data
 #: stellarisdashboard/dashboard_app/graph_ledger.py:49
 msgid "There is no data for these graphs yet."
-msgstr ""
+msgstr "这些图表暂无数据。"
 
 #. shown when the data of the graphs could not be loaded
 #: stellarisdashboard/dashboard_app/graph_ledger.py:51
 msgid "The graphs could not be loaded."
-msgstr ""
+msgstr "无法加载图表。"
 
 #. something and how many there are, e.g. "Mining Station: 3"
 #: stellarisdashboard/dashboard_app/history_ledger.py:307

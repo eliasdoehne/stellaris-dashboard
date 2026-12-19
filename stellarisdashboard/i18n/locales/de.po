@@ -3378,25 +3378,23 @@ msgstr "Gestapelte Diagramme normalisieren"
 #. button of an enlarged graph that saves it as an image
 #: stellarisdashboard/dashboard_app/graph_ledger.py:45
 #: stellarisdashboard/dashboard_app/templates/timeline_page.html:47
-#, fuzzy
 msgid "Download PNG"
-msgstr ".txt herunterladen"
+msgstr "PNG herunterladen"
 
 #. placeholder of the box that filters the legend of an enlarged graph
 #: stellarisdashboard/dashboard_app/graph_ledger.py:47
-#, fuzzy
 msgid "Filter the legend"
-msgstr "Protokoll filtern"
+msgstr "Legende filtern"
 
 #. shown instead of the graphs of a tab that has no data
 #: stellarisdashboard/dashboard_app/graph_ledger.py:49
 msgid "There is no data for these graphs yet."
-msgstr ""
+msgstr "Für diese Diagramme gibt es noch keine Daten."
 
 #. shown when the data of the graphs could not be loaded
 #: stellarisdashboard/dashboard_app/graph_ledger.py:51
 msgid "The graphs could not be loaded."
-msgstr ""
+msgstr "Die Diagramme konnten nicht geladen werden."
 
 #. something and how many there are, e.g. "Mining Station: 3"
 #: stellarisdashboard/dashboard_app/history_ledger.py:307

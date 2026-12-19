@@ -3255,25 +3255,23 @@ msgstr "누적 그래프 정규화"
 #. button of an enlarged graph that saves it as an image
 #: stellarisdashboard/dashboard_app/graph_ledger.py:45
 #: stellarisdashboard/dashboard_app/templates/timeline_page.html:47
-#, fuzzy
 msgid "Download PNG"
-msgstr ".txt 다운로드"
+msgstr "PNG 다운로드"
 
 #. placeholder of the box that filters the legend of an enlarged graph
 #: stellarisdashboard/dashboard_app/graph_ledger.py:47
-#, fuzzy
 msgid "Filter the legend"
-msgstr "로그 필터"
+msgstr "범례 필터"
 
 #. shown instead of the graphs of a tab that has no data
 #: stellarisdashboard/dashboard_app/graph_ledger.py:49
 msgid "There is no data for these graphs yet."
-msgstr ""
+msgstr "이 그래프에 대한 데이터가 아직 없습니다."
 
 #. shown when the data of the graphs could not be loaded
 #: stellarisdashboard/dashboard_app/graph_ledger.py:51
 msgid "The graphs could not be loaded."
-msgstr ""
+msgstr "그래프를 불러올 수 없습니다."
 
 #. something and how many there are, e.g. "Mining Station: 3"
 #: stellarisdashboard/dashboard_app/history_ledger.py:307
