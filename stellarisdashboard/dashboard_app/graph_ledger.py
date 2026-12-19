@@ -10,8 +10,8 @@ from urllib import parse
 
 import flask
 
-from stellarisdashboard import config, datamodel
-from stellarisdashboard.dashboard_app import flask_app, graph_data, shell
+from stellarisdashboard import config, datamodel, serving_cache
+from stellarisdashboard.dashboard_app import flask_app, graph_data, shell, utils
 from stellarisdashboard.i18n import gettext as _, pgettext
 
 logger = logging.getLogger(__name__)
@@ -114,16 +114,10 @@ def graphs_api(game_id: str, tab: str):
     if tab not in graph_data.tab_names():
         return _json_error("Unknown tab", 404)
     perspective = _parse_perspective(flask.request.args.get("perspective"))
-    known_etag = None
-    for tag in flask.request.if_none_match:  # the version the browser has, as sent back by it
-        known_etag = tag
-    result = graph_data.get_tab(game_id, tab, perspective, known_etag)
-    if result.body is None:
-        response = flask.Response(status=304)
-    else:
-        response = flask.Response(result.body, mimetype="application/json")
-    # The data of a live game changes with every import, so the browser asks again for each use,
-    # and gets a 304 as long as nothing changed. No compression: the server is on the same machine.
-    response.set_etag(result.etag)
-    response.headers["Cache-Control"] = "no-cache"
-    return response
+    with datamodel.get_db_session(game_id) as session:
+        state = serving_cache.game_state(session, game_id)
+    # not compressed: the server is on the same machine
+    etag = utils.make_etag(game_id, tab, perspective, state)
+    return utils.not_modified(etag) or utils.with_etag(
+        graph_data.get_tab(game_id, tab, perspective, state), etag, mimetype="application/json"
+    )

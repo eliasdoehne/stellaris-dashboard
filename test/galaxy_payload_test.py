@@ -1,15 +1,11 @@
-"""The galaxy map payload, its ownership resolver (a reference of the client's JS), and the endpoint."""
-import gzip
-import itertools
+"""The galaxy map payload, its ownership resolver (whose rules the client's JS follows), and the endpoint."""
 import json
 import math
-import pathlib
 
 import pytest
 
-from stellarisdashboard import config, datamodel, galaxy_cache, import_worker
-from stellarisdashboard.dashboard_app import flask_app, galaxy_payload, visualization_data
-import stellarisdashboard.dashboard_app.galaxy_map  # noqa: F401  (registers the routes)
+from stellarisdashboard import config, datamodel, serving_cache
+from stellarisdashboard.dashboard_app import flask_app, galaxy_payload, timelapse_exporter
 
 GAME = "galaxy_game"
 N_SYSTEMS = 14
@@ -22,11 +18,10 @@ def isolated_env(tmp_path, monkeypatch):
     monkeypatch.setattr(config.CONFIG, "show_everything", False)
     monkeypatch.setattr(config.CONFIG, "hide_other_players", True)
     datamodel.dispose_engines()
-    galaxy_cache.clear_all()
-    visualization_data.GAME_COUNTRY_COLORS.clear()
+    serving_cache.clear_all()
     yield
     datamodel.dispose_engines()
-    galaxy_cache.clear_all()
+    serving_cache.clear_all()
 
 
 def _seed(game_id=GAME, observer=False):
@@ -111,13 +106,9 @@ def _seed(game_id=GAME, observer=False):
         session.commit()
 
 
-def _dates():
-    return sorted(set(range(0, 900, 7)) | set(GAMESTATE_DATES) | {149, 150, 151, 299, 300, 301, 350, 351, 99, 100})
-
-
 def test_payload_structure():
     _seed()
-    payload = json.loads(json.dumps(galaxy_payload.build_payload(GAME)))
+    payload = galaxy_payload.build_payload(GAME)
     n = N_SYSTEMS
     assert len(payload["names"]) == len(payload["sysids"]) == len(payload["terr"]) == len(payload["own"]) == len(payload["cur"]) == n
     assert len(payload["xy"]) == 2 * n
@@ -130,102 +121,57 @@ def test_payload_structure():
     assert all(-1 <= ridges[j] < n and -1 <= ridges[j + 1] < n and 0 <= ridges[j + 2] < n_verts for j in range(0, len(ridges), 4))
     assert any(r == -1 for r in ridges[0::4]) or any(r == -1 for r in ridges[1::4])  # the outer ring
     # only A and B are shown; C was never met
-    assert sorted(payload["countries"]) == ["7", "8"]
-    assert payload["countries"]["7"][0].endswith("(7)")
-    assert len(payload["countries"]["7"][1]) == 3 and isinstance(payload["countries"]["7"][2], int)
+    assert sorted(payload["countries"]) == [7, 8]
+    name, color, country_id = payload["countries"][7]
+    assert name.endswith("(7)") and len(color) == 3 and isinstance(country_id, int)
     assert payload["own"][0][:3] == [0, 150, 7]
 
 
-def _orm_owner_key(session, system, t):
-    country = system.get_owner_country_at(t)
-    if country is None:
-        return None
-    if datamodel.effective_show_everything(country=country) or country.has_met_player():
-        return country.country_id_in_game
-    return None
+# (system, day, owner); 9 is country C, which is only shown in observer games
+OWNERS = [
+    (0, 0, 7), (0, 150, 7), (0, 151, None), (0, 300, 8), (0, 350, 8), (0, 351, 9),
+    (1, 49, None), (1, 50, 8), (1, 130, 8), (1, 800, 8),
+    (2, 99, None), (2, 150, 9), (2, 201, None),
+    (3, 99, None), (3, 100, 7), (3, 550, 7),
+    (4, 0, 7), (4, 800, 7),
+    (5, 199, None), (5, 200, 7), (5, 301, 8),
+    (6, 0, 9),
+    (7, 399, None), (7, 450, 8), (7, 501, 7),
+    (8, 25, None), (8, 35, 8),
+    (9, 0, None),
+]
 
 
 @pytest.mark.parametrize("observer", [False, True])
-def test_reference_resolver_matches_get_owner_country_at(observer):
+def test_owners_at(observer):
     _seed(observer=observer)
-    payload = json.loads(json.dumps(galaxy_payload.build_payload(GAME)))
-    mismatches = []
-    seen_owners = set()
-    with datamodel.get_db_session(GAME) as session:
-        systems = {s.system_id_in_game: s for s in session.query(datamodel.System)}
-        order = sorted(systems)
-        for t in _dates():
-            owners = galaxy_payload.owners_at(payload, t)
-            for i, sys_in_game in enumerate(order):
-                expected = _orm_owner_key(session, systems[sys_in_game], t)
-                seen_owners.add(expected)
-                if owners[i] != expected:
-                    mismatches.append((t, sys_in_game, owners[i], expected))
-    assert not mismatches
-    assert {None, 7, 8} <= seen_owners
-    assert (9 in seen_owners) == observer  # country C (id 9) is only shown in observer games
+    payload = galaxy_payload.build_payload(GAME)
+    for system, day, owner in OWNERS:
+        expected = None if owner == 9 and not observer else owner
+        assert galaxy_payload.owners_at(payload, day)[system] == expected, (system, day)
 
 
-def test_border_rule_matches_previous_server_borders():
-    _seed()
-    payload = json.loads(json.dumps(galaxy_payload.build_payload(GAME)))
-    galaxy = visualization_data.GalaxyMapData(GAME)
-    galaxy.initialize_galaxy_graph()
-    graph = galaxy.galaxy_graph
-    verts = payload["verts"]
-    R = lambda v: round(float(v), 1)
-
-    def old_borders(t):
-        galaxy.update_graph_for_date(t)
-        borders = graph.graph["system_borders"]
-        unclaimed = visualization_data.GalaxyMapData.UNCLAIMED
-        country_ridges = {unclaimed: set(borders.get(galaxy.ARTIFICIAL_NODE, set()))}
-        for node in graph.nodes:
-            country_ridges.setdefault(graph.nodes[node]["country"], set()).update(borders.get(node, set()))
-        return {
-            frozenset([(R(xs[0]), R(ys[0])), (R(xs[1]), R(ys[1]))])
-            for xs, ys in galaxy.get_country_border_ridges(country_ridges)
-        }
-
-    checked_nonempty = 0
-    for t in [0, 40, 110, 160, 220, 310, 420, 550, 700]:
-        owners = galaxy_payload.owners_at(payload, t)
-        new = {
-            frozenset([(verts[2 * a], verts[2 * a + 1]), (verts[2 * b], verts[2 * b + 1])])
-            for a, b in galaxy_payload.border_ridges(payload, owners)
-        }
-        old = old_borders(t)
-        assert new == old, f"borders differ at day {t}"
-        checked_nonempty += bool(old)
-    assert checked_nonempty >= 5
+def test_border_ridges_separate_different_owners():
+    outside = galaxy_payload.OUTSIDE
+    payload = dict(ridges=[0, 1, 10, 11, 1, 2, 11, 12, 2, outside, 12, 13, 0, outside, 13, 14])
+    assert galaxy_payload.border_ridges(payload, [7, 8, None]) == [(10, 11), (11, 12), (13, 14)]
+    assert galaxy_payload.border_ridges(payload, [7, 7, 7]) == [(12, 13), (13, 14)]
+    assert galaxy_payload.border_ridges(payload, [None, None, None]) == []
 
 
-def test_map_json_etag_gzip_and_not_modified():
+def test_map_json_and_its_etag():
     _seed()
     client = flask_app.test_client()
-    resp = client.get(f"/galaxy/{GAME}/map.json", headers={"Accept-Encoding": "gzip"})
-    assert resp.status_code == 200
-    assert resp.headers["Content-Encoding"] == "gzip"
-    assert resp.headers["Cache-Control"] == "private, no-cache"
-    etag = resp.headers["ETag"]
-    assert etag.startswith(f'"{GAME}-') and etag.endswith('"')
-    payload = json.loads(gzip.decompress(resp.data))
-    assert payload["names"][0] == "Sys0"
-
-    plain = client.get(f"/galaxy/{GAME}/map.json")
-    assert "Content-Encoding" not in plain.headers
-    assert json.loads(plain.data) == payload
-    assert plain.headers["ETag"] == etag
-
-    again = client.get(f"/galaxy/{GAME}/map.json", headers={"If-None-Match": etag})
+    url = f"/galaxy/{GAME}/map.json"
+    response = client.get(url)
+    assert response.status_code == 200 and response.mimetype == "application/json"
+    assert response.headers["Cache-Control"] == "no-cache"
+    assert response.get_json()["names"][0] == "Sys0"
+    etag = response.headers["ETag"]
+    again = client.get(url, headers={"If-None-Match": etag})
     assert again.status_code == 304 and again.data == b""
-    stale = client.get(f"/galaxy/{GAME}/map.json", headers={"If-None-Match": '"other"'})
-    assert stale.status_code == 200
-
+    assert client.get(url, headers={"If-None-Match": '"other"'}).status_code == 200
     assert client.get("/galaxy/no_such_game/map.json").status_code == 404
-    # the removed endpoints
-    assert client.get(f"/galaxy/{GAME}/geometry").status_code == 404
-    assert client.get(f"/galaxy/{GAME}/data?days=5").status_code == 404
 
 
 def test_visibility_settings_are_part_of_the_cache_key(monkeypatch):
@@ -239,38 +185,27 @@ def test_visibility_settings_are_part_of_the_cache_key(monkeypatch):
     assert sorted(json.loads(second.data)["countries"]) == ["7", "8", "9"]
 
 
-def test_cache_is_reused_and_dropped_after_import(monkeypatch):
+def test_the_map_is_built_once_per_state(monkeypatch):
     _seed()
     builds = []
     real = galaxy_payload.build_payload
     monkeypatch.setattr(galaxy_payload, "build_payload", lambda g: builds.append(g) or real(g))
-    first = galaxy_payload.get_cached_map(GAME)
-    assert galaxy_payload.get_cached_map(GAME) is first and builds == [GAME]
+    client = flask_app.test_client()
 
-    other = galaxy_payload.get_cached_map(GAME)
-    result = import_worker.ImportResult(game_id=GAME, save_file=pathlib.Path("x.sav"))
-    import_worker.after_import(result)
-    rebuilt = galaxy_payload.get_cached_map(GAME)
-    assert rebuilt is not other and len(builds) == 2
+    def etag():
+        return client.get(f"/galaxy/{GAME}/map.json").headers["ETag"]
 
-    # a new gamestate (e.g. imported by another process) changes the ETag and rebuilds
+    first = etag()
+    assert etag() == first and builds == [GAME]
+    serving_cache.game_imported(GAME)
+    second = etag()
+    assert second != first and len(builds) == 2
+    # a gamestate imported by another process
     with datamodel.get_db_session(GAME, write=True) as session:
         game = session.query(datamodel.Game).one()
         session.add(datamodel.GameState(date=900, game_id=game.game_id))
         session.commit()
-    newer = galaxy_payload.get_cached_map(GAME)
-    assert newer.etag != rebuilt.etag and len(builds) == 3
-
-    galaxy_cache.clear_all()
-    galaxy_payload.get_cached_map(GAME)
-    assert len(builds) == 4
-
-
-def test_cache_is_bounded():
-    for i in range(galaxy_cache.MAX_ENTRIES + 3):
-        galaxy_cache.put((f"g{i}", "v"), galaxy_cache.CachedMap(i, "e", b"", b""))
-    assert galaxy_cache.get(("g0", "v")) is None
-    assert galaxy_cache.get((f"g{galaxy_cache.MAX_ENTRIES + 2}", "v")) is not None
+    assert etag() != second and len(builds) == 3
 
 
 def test_no_dead_outer_outer_ridges_and_empty_galaxy():
@@ -288,27 +223,7 @@ def test_no_dead_outer_outer_ridges_and_empty_galaxy():
     assert empty["names"] == [] and empty["terr"] == [] and empty["ridges"] == []
 
 
-def test_visibility_hash_tracks_language_and_colors(monkeypatch):
-    from stellarisdashboard import country_color_cache, game_info
-
-    _seed()
-    base = galaxy_payload.visibility_hash()
-    monkeypatch.setattr(config.CONFIG, "stellaris_language", "l_german")
-    assert galaxy_payload.visibility_hash() != base
-    monkeypatch.setattr(config.CONFIG, "stellaris_language", "l_english")
-    before = galaxy_payload.visibility_hash()
-    country_color_cache.clear_cached_country_colors()
-    assert galaxy_payload.visibility_hash() != before
-    client = flask_app.test_client()
-    etag1 = client.get(f"/galaxy/{GAME}/map.json").headers["ETag"]
-    monkeypatch.setattr(game_info, "global_renderer", game_info.NameRenderer([]))
-    etag2 = client.get(f"/galaxy/{GAME}/map.json").headers["ETag"]
-    assert etag2 != etag1
-
-
 def test_duplicate_system_coordinates_do_not_crash_payload_or_timelapse():
-    from stellarisdashboard.dashboard_app import timelapse_exporter
-
     with datamodel.get_db_session("dup_galaxy", write=True) as session:
         game = datamodel.Game(game_name="dup_galaxy", player_country_name="Alpha")
         session.add(game)
@@ -325,15 +240,6 @@ def test_duplicate_system_coordinates_do_not_crash_payload_or_timelapse():
     payload = galaxy_payload.build_payload("dup_galaxy")
     assert len(payload["names"]) == 4
 
-    # Ensure timelapse drawing skips degenerate <3-vertex polygons without raising ValueError.
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    gmap = visualization_data.GalaxyMapData("dup_galaxy")
-    gmap.initialize_galaxy_graph()
-    exporter = timelapse_exporter.TimelapseExporter("dup_galaxy", width=4, height=4, dpi=50)
-    fig = plt.figure()
-    ax = fig.add_subplot(111)
-    exporter._draw_systems(ax)
-    plt.close(fig)
+    # a territory without an area is skipped
+    frame = timelapse_exporter.TimelapseExporter("dup_galaxy", width=4, height=4, dpi=50).draw_frame(0, None, None)
+    assert frame.size == (200, 200)

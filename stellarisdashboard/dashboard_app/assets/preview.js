@@ -4,7 +4,7 @@
 (function () {
     "use strict";
     var KINDS = ["country", "leader", "war", "system", "planet"];
-    var LINKS = "a.textlink, a.titlelink, a.search-hit";
+    var LINKS = "a.textlink, a.search-hit";
     var SHOW_DELAY_MS = 350;
     var HIDE_DELAY_MS = 250;
     var CACHE_MS = 60000;

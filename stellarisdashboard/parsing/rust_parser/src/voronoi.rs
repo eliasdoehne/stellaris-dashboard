@@ -1,7 +1,4 @@
-//! Pure-Rust Voronoi territory polygons and border ridges via `delaunator`.
-//!
-//! Replaces `scipy.spatial.Voronoi` for both `/galaxy/<game>/map.json` and the timelapse exporter,
-//! allowing `scipy` and eager `numpy` startup imports to be dropped.
+//! Voronoi territory polygons and border ridges of the galaxy map, via the `delaunator` triangulation.
 
 use delaunator::{triangulate, Point, EMPTY};
 use rustc_hash::FxHashMap;
@@ -63,10 +60,8 @@ fn next_halfedge(e: usize) -> usize {
     }
 }
 
-/// Compute Voronoi territory polygons and border ridges for galaxy coordinates.
-///
-/// Mirrors `GalaxyMapData._prepare_system_shapes` and `galaxy_payload.build_payload`, omitting
-/// dead `(-1, -1)` outer-outer ridges and collapsed zero-length ridges.
+/// The territory polygon of each point and the ridges between them, as ids of vertices rounded to one
+/// decimal. A ridge is `(side, side, vertex, vertex)`, with `OUTSIDE` for the ring around the galaxy.
 pub fn build_voronoi(coords: &[(f64, f64)]) -> VoronoiResult {
     let n = coords.len();
     if n == 0 {
@@ -97,7 +92,7 @@ pub fn build_voronoi(coords: &[(f64, f64)]) -> VoronoiResult {
         min_r = 0.0;
     }
 
-    // 31 unique outer and 31 unique inner boundary points (matching linspace(0, 2*pi, 32) without duplicate endpoint).
+    // 31 unique outer and 31 unique inner boundary points.
     let outer = 1.1 * max_r;
     let inner = 0.8 * min_r;
     for i in 0..31 {
@@ -191,7 +186,7 @@ pub fn build_voronoi(coords: &[(f64, f64)]) -> VoronoiResult {
         let q = tri.triangles[next_halfedge(e)];
         let side_a = if p < n { p as i32 } else { OUTSIDE };
         let side_b = if q < n { q as i32 } else { OUTSIDE };
-        // Skip dead outer-outer ridges (owner(-1) == owner(-1) always).
+        // between two outside cells there is never a border
         if side_a == OUTSIDE && side_b == OUTSIDE {
             continue;
         }

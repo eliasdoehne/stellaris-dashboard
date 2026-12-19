@@ -117,7 +117,7 @@
     return `${pad(2200 + yearOffset, 4)}.${pad(1 + monthOffset, 2)}.${pad(day, 2)}`;
   }
 
-  // Exact port of System.get_owner_country_at (see galaxy_payload.resolve_owner).
+  // Same rules as resolve_owner in galaxy_payload.py.
   // Returns the in-game country key, or null for unclaimed.
   function resolveOwner(own, current, t) {
     if (own.length === 0 && current === null) return null;
@@ -239,7 +239,7 @@
     }
     const w = Math.max(maxX - minX, 1);
     const h = Math.max(maxY - minY, 1);
-    // Fit with a small margin (2^-0.15, as the deck.gl version did).
+    // Fit with a small margin (2^-0.15).
     baseScale = Math.min((vw || 800) / w, (vh || 800) / h) * Math.pow(2, -0.15);
     view = { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, scale: baseScale };
   }

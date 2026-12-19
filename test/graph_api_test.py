@@ -5,9 +5,9 @@ import time
 
 import pytest
 
-from stellarisdashboard import config, datamodel
+from stellarisdashboard import config, datamodel, serving_cache
 from stellarisdashboard.dashboard_app import flask_app, graph_data, visualization_data
-from graph_game import GAME_ID, seed_graph_game
+from graph_game import GAME_ID, load_tab, seed_graph_game
 
 TAB = "All"
 
@@ -21,13 +21,13 @@ def env(tmp_path, monkeypatch):
     plots = [k for k, s in visualization_data.PLOT_SPECIFICATIONS.items() if not s.plot_id.startswith("total-")]
     monkeypatch.setattr(config.CONFIG, "tab_layout", {TAB: plots, "Other": plots[:3], config.MARKET_TAB: []})
     datamodel.dispose_engines()
-    graph_data.clear_cache()
+    serving_cache.clear_all()
     graph_data.STATS.clear()
     seed_graph_game(GAME_ID)
-    datamodel.clear_available_games_cache()
+    datamodel.GAME_INDEX.invalidate()
     yield
     datamodel.dispose_engines()
-    graph_data.clear_cache()
+    serving_cache.clear_all()
 
 
 @pytest.fixture
@@ -91,12 +91,12 @@ def test_new_gamestate_changes_etag_and_recomputes(client):
     assert response.status_code == 200 and response.headers["ETag"] != etag
 
 
-def test_drop_cached_plot_data_forces_recompute(client):
+def test_an_import_forces_recompute(client):
     client.get(f"/api/graphs/{GAME_ID}/{TAB}")
     calls = graph_data.STATS["compute_calls"]
     client.get(f"/api/graphs/{GAME_ID}/{TAB}")
     assert graph_data.STATS["compute_calls"] == calls  # served from the cache
-    visualization_data.drop_cached_plot_data(GAME_ID)
+    serving_cache.game_imported(GAME_ID)  # also if it only replaced a gamestate
     client.get(f"/api/graphs/{GAME_ID}/{TAB}")
     assert graph_data.STATS["compute_calls"] == calls + 1
 
@@ -127,7 +127,7 @@ def test_concurrent_identical_requests_compute_once(monkeypatch):
     results = []
 
     def request():
-        results.append(graph_data.get_tab(GAME_ID, TAB).body)
+        results.append(load_tab(GAME_ID, TAB))
 
     threads = [threading.Thread(target=request) for _ in range(4)]
     for t in threads:
@@ -149,27 +149,7 @@ def test_sample_indices_is_stable_and_bounded():
     assert a <= b
 
 
-def test_fragment_cache_is_bounded_lru():
-    cache = graph_data._FragmentCache(10)
-    cache.put(("g", 1), b"12345")
-    cache.put(("g", 2), b"12345")
-    cache.get(("g", 1))
-    cache.put(("g", 3), b"12345")
-    assert cache.size <= 10 and cache.get(("g", 2)) is None and cache.get(("g", 1)) is not None
-    cache.drop_game("g")
-    assert len(cache) == 0 and cache.size == 0
-
-
-def test_etag_changes_when_localisation_renderer_changes(client, monkeypatch):
-    from stellarisdashboard import game_info
-
-    etag1 = client.get(f"/api/graphs/{GAME_ID}/{TAB}").headers["ETag"]
-    monkeypatch.setattr(game_info, "global_renderer", game_info.NameRenderer([]))
-    etag2 = client.get(f"/api/graphs/{GAME_ID}/{TAB}").headers["ETag"]
-    assert etag2 != etag1
-
-
-def test_colliding_rendered_faction_names_match_python_and_rust(monkeypatch):
+def test_factions_with_the_same_rendered_name_share_a_trace(monkeypatch):
     from stellarisdashboard import game_info
 
     collide_game = "collide_factions"
@@ -207,16 +187,5 @@ def test_colliding_rendered_faction_names_match_python_and_rust(monkeypatch):
 
     monkeypatch.setattr(config.CONFIG, "tab_layout", {"Factions": ["faction_distribution_graph"], config.MARKET_TAB: []})
     monkeypatch.setattr(game_info, "render_name_or_prettify", lambda name: "Shared" if name in ("Faction A", "Faction B") else name)
-    datamodel.dispose_engines()
-
-    monkeypatch.setattr(graph_data, "_USE_RUST_GRAPHS", False)
-    graph_data.clear_cache()
-    py_payload = json.loads(graph_data.get_tab(collide_game, "Factions").body)
-
-    datamodel.dispose_engines()
-    monkeypatch.setattr(graph_data, "_USE_RUST_GRAPHS", True)
-    graph_data.clear_cache()
-    rs_payload = json.loads(graph_data.get_tab(collide_game, "Factions").body)
-
-    assert rs_payload == py_payload
-    assert py_payload["plots"][0]["traces"][0]["y"] == [5, 10]
+    payload = json.loads(load_tab(collide_game, "Factions"))
+    assert [trace["y"] for trace in payload["plots"][0]["traces"]] == [[5, 10]]

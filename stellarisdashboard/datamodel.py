@@ -623,198 +623,106 @@ def days_to_date(days: float) -> str:
     return f"{year:04}.{month:02}.{day:02}"
 
 
-def get_last_modified_time(path: pathlib.Path) -> int:
-    return path.stat().st_mtime
-
-
 class GameIndex:
-    """Process-wide index of the game databases: the data of get_available_games_dict() and the ids that
-    get_known_games() lists, newest database first.
+    """The games in the database folder, the most recently written first, with some basic info about each.
 
-    Each request stats every game's .db and .db-wal file (about 10 us per game) and queries only the games
-    whose stat key changed since they were last read, with a single combined query. That also notices
-    imports by another process, because those change the WAL. after_import() marks a game stale at once
-    (invalidate), and dispose_engines() forgets everything (reset).
+    A game is read again once its .db or .db-wal file changed, which also notices imports by other processes.
+    The files are checked at most every _SCAN_INTERVAL seconds, because a page asks several times, and right
+    after invalidate()."""
 
-    A page calls this several times per request, so the folder is scanned at most every
-    _MIN_SCAN_INTERVAL seconds; invalidated games are re-read at once regardless."""
-
-    _MIN_SCAN_INTERVAL = 0.25
-    _FAILURE_BACKOFF_SECONDS = 10.0
+    _SCAN_INTERVAL = 0.25
+    _RETRY_INTERVAL = 10.0  # for databases that cannot be read
 
     def __init__(self):
-        self._lock = threading.RLock()
-        # Serializes actual DB refreshes so callers wait behind one reader instead of seeing stale
-        # data or piling onto a cold start. Lock order is always `_refresh_lock` -> `_lock`.
-        self._refresh_lock = threading.Lock()
-        self._entries: Dict[str, Tuple[Optional[tuple], Optional[Dict[str, str]]]] = {}
-        self._failed: Dict[str, Tuple[tuple, float]] = {}  # game_id -> (stat_key, retry_after)
-        self._order: List[str] = []
-        self._dir: Optional[pathlib.Path] = None
-        self._last_scan = float("-inf")
-        self._has_invalidated = False
-        self._generation = 0
-        self._invalidation_gen = 0
-        self._game_gen: Dict[str, int] = {}
-
-    @staticmethod
-    def _stat_key(db_file: str, db_stat) -> tuple:
-        try:
-            wal = os.stat(db_file + "-wal")
-            wal_key = (wal.st_mtime_ns, wal.st_size)
-        except OSError:
-            wal_key = None
-        return (db_stat.st_mtime_ns, db_stat.st_size, wal_key)
+        # held while databases are read, so that simultaneous requests read them once
+        self._lock = threading.Lock()
+        self.reset()
 
     def reset(self) -> None:
         with self._lock:
-            self._entries = {}
-            self._failed = {}
-            self._order = []
-            self._dir = None
-            self._last_scan = float("-inf")
-            self._has_invalidated = False
-            self._generation += 1
-            self._game_gen = {}
+            self._folder: Optional[pathlib.Path] = None
+            self._next_scan = float("-inf")
+            self._games: Dict[str, Optional[Dict[str, str]]] = {}  # game ID -> info, None if there is none
+            self._versions: Dict[str, tuple] = {}  # game ID -> the file stats that its info belongs to
+            self._retry_at: Dict[str, float] = {}
 
     def invalidate(self, game_id: Optional[str] = None) -> None:
-        """Re-read the game (or all games) on the next access, whatever the files look like."""
+        """Read the game (or all games) again on the next access, whatever the files look like."""
         with self._lock:
-            self._invalidation_gen += 1
-            if game_id is not None:
-                self._game_gen[game_id] = self._game_gen.get(game_id, 0) + 1
-                self._failed.pop(game_id, None)
-                if game_id in self._entries:
-                    self._entries[game_id] = (None, self._entries[game_id][1])
-            else:
-                self._generation += 1
-                self._failed.clear()
-                for gid in list(self._entries):
-                    self._entries[gid] = (None, self._entries[gid][1])
-            self._has_invalidated = True
-
-    def _scan(self) -> List[Tuple[int, str, str, tuple]]:
-        """(mtime_ns, game id, path, stat key) of the game databases that exist."""
-        found = []
-        try:
-            with os.scandir(config.CONFIG.db_path) as it:
-                for entry in it:
-                    if not entry.name.endswith(".db") or not entry.is_file():
-                        continue
-                    try:
-                        st = entry.stat()
-                    except OSError:
-                        continue  # vanished meanwhile
-                    found.append((st.st_mtime_ns, entry.name[:-3], entry.path, self._stat_key(entry.path, st)))
-        except OSError:
-            pass  # no database folder yet
-        found.sort(key=lambda f: f[0], reverse=True)
-        return found
-
-    def refresh(self) -> None:
-        db_dir = config.CONFIG.db_path
-        now = time.monotonic()
-        with self._lock:
-            if (
-                self._dir == db_dir
-                and not self._has_invalidated
-                and now - self._last_scan < self._MIN_SCAN_INTERVAL
-            ):
-                return
-
-        # Serialize refreshes so concurrent callers after a cold start or invalidate() wait for the
-        # single in-flight reader rather than reading stale cached entries or duplicating DB work.
-        with self._refresh_lock:
-            db_dir = config.CONFIG.db_path
-            now = time.monotonic()
-            with self._lock:
-                if (
-                    self._dir == db_dir
-                    and not self._has_invalidated
-                    and now - self._last_scan < self._MIN_SCAN_INTERVAL
-                ):
-                    return
-                if self._dir != db_dir:
-                    self._entries = {}
-                    self._failed = {}
-                    self._order = []
-                    self._dir = db_dir
-                    self._generation += 1
-                    self._game_gen = {}
-                gen = self._generation
-                inv_gen = self._invalidation_gen
-                found = self._scan()
-                seen = set()
-                to_read = []
-                for _mtime, game_id, _path, key in found:
-                    seen.add(game_id)
-                    entry = self._entries.get(game_id)
-                    if entry is not None and entry[0] == key:
-                        continue
-                    failed = self._failed.get(game_id)
-                    if failed is not None and failed[0] == key and now < failed[1]:
-                        continue
-                    to_read.append((game_id, key, self._game_gen.get(game_id, 0)))
-
-            # Perform SQLite I/O outside self._lock so readers using cached entries do not block.
-            results = [(game_id, key, item_gen, self._read_game(game_id)) for game_id, key, item_gen in to_read]
-            done_at = time.monotonic()
-            with self._lock:
-                if self._dir != db_dir or self._generation != gen:
-                    return
-                for game_id in [g for g in self._entries if g not in seen]:
-                    del self._entries[game_id]
-                    self._game_gen.pop(game_id, None)
-                for game_id in [g for g in self._failed if g not in seen]:
-                    del self._failed[game_id]
-                self._order = [game_id for _mtime, game_id, _path, _key in found]
-                for game_id, key, item_gen, outcome in results:
-                    if self._game_gen.get(game_id, 0) != item_gen:
-                        continue
-                    ok, info = outcome
-                    if ok:
-                        self._entries[game_id] = (key, info)
-                        self._failed.pop(game_id, None)
-                    else:
-                        self._failed[game_id] = (key, done_at + self._FAILURE_BACKOFF_SECONDS)
-                self._last_scan = done_at
-                if self._invalidation_gen == inv_gen:
-                    self._has_invalidated = False
-
-    @staticmethod
-    def _read_game(game_id: str) -> Tuple[bool, Optional[Dict[str, str]]]:
-        try:
-            with get_db_session(game_id) as session:
-                row = session.query(
-                    Game,
-                    sqlalchemy.select(sqlalchemy.func.max(GameState.date)).scalar_subquery(),
-                    sqlalchemy.select(sqlalchemy.func.count(GameState.gamestate_id)).scalar_subquery(),
-                ).first()
-                if row is None or row[1] is None:
-                    return True, None  # genuine empty database (no game or no gamestate yet)
-                game, latest_date, num_saves = row
-                return True, dict(
-                    game_id=game_id,
-                    game_date=days_to_date(latest_date),
-                    num_saves=num_saves,
-                    country_name=game_info.render_name(game.player_country_name),
-                    difficulty=game.difficulty,
-                    galaxy=game.galaxy,
-                    last_updated=game.last_updated,
-                )
-        except Exception:
-            logger.exception(f"Could not read the database of game {game_id}")
-            return False, None
+            for stale in [game_id] if game_id is not None else list(self._versions):
+                self._versions.pop(stale, None)
+            self._next_scan = float("-inf")
 
     def known_games(self, prefix: str = "") -> List[str]:
-        self.refresh()
         with self._lock:
-            return [g for g in self._order if g.startswith(prefix)]
+            self._refresh()
+            return [game_id for game_id in self._games if game_id.startswith(prefix)]
 
     def available_games(self) -> Dict[str, Dict[str, str]]:
-        self.refresh()
         with self._lock:
-            return {g: self._entries[g][1] for g in self._order if g in self._entries and self._entries[g][1] is not None}
+            self._refresh()
+            return {game_id: info for game_id, info in self._games.items() if info is not None}
+
+    def _refresh(self) -> None:
+        now = time.monotonic()
+        folder = config.CONFIG.db_path
+        if folder != self._folder:
+            self._folder, self._games, self._versions, self._retry_at = folder, {}, {}, {}
+        elif now < self._next_scan:
+            return
+        versions = self._scan(folder)
+        games = {}
+        for game_id, version in versions.items():
+            games[game_id] = self._games.get(game_id)
+            if self._versions.get(game_id) == version and now < self._retry_at.get(game_id, float("inf")):
+                continue
+            self._retry_at.pop(game_id, None)
+            try:
+                games[game_id] = self._read_game(game_id)
+            except Exception:
+                logger.exception(f"Could not read the database of game {game_id}")
+                self._retry_at[game_id] = now + self._RETRY_INTERVAL
+        self._games, self._versions = games, versions
+        self._next_scan = time.monotonic() + self._SCAN_INTERVAL
+
+    @staticmethod
+    def _scan(folder: pathlib.Path) -> Dict[str, tuple]:
+        """game ID -> the stats of its database files, the most recently written first."""
+        versions = {}
+        for db_file in folder.glob("*.db"):
+            try:
+                db = db_file.stat()
+            except OSError:
+                continue  # deleted meanwhile
+            try:
+                wal = os.stat(f"{db_file}-wal")
+                wal_version = (wal.st_mtime_ns, wal.st_size)
+            except OSError:
+                wal_version = None
+            versions[db_file.stem] = (db.st_mtime_ns, db.st_size, wal_version)
+        return dict(sorted(versions.items(), key=lambda v: v[1][0], reverse=True))
+
+    @staticmethod
+    def _read_game(game_id: str) -> Optional[Dict[str, str]]:
+        """The info about a game, None if nothing was imported yet."""
+        with get_db_session(game_id) as session:
+            row = session.query(
+                Game,
+                sqlalchemy.select(sqlalchemy.func.max(GameState.date)).scalar_subquery(),
+                sqlalchemy.select(sqlalchemy.func.count(GameState.gamestate_id)).scalar_subquery(),
+            ).first()
+            if row is None or row[1] is None:
+                return None
+            game, latest_date, num_saves = row
+            return dict(
+                game_id=game_id,
+                game_date=days_to_date(latest_date),
+                num_saves=num_saves,
+                country_name=game_info.render_name(game.player_country_name),
+                difficulty=game.difficulty,
+                galaxy=game.galaxy,
+                last_updated=game.last_updated,
+            )
 
 
 GAME_INDEX = GameIndex()
@@ -823,11 +731,6 @@ GAME_INDEX = GameIndex()
 def get_known_games(game_name_prefix: str = "") -> List[str]:
     """Ids of the games that have a database, the most recently written first."""
     return GAME_INDEX.known_games(game_name_prefix)
-
-
-def clear_available_games_cache():
-    """Make the next get_available_games_dict() call read all the databases again."""
-    GAME_INDEX.invalidate()
 
 
 def invalidate_game(game_id: str) -> None:
@@ -969,27 +872,6 @@ class System(Base):
         for hl in self.hyperlanes_two:
             yield hl.system_one
 
-    def get_owner_country_at(self, time_in_days: int) -> Optional["Country"]:
-        """
-        Get the (database) country ID of the empire that owned this system.
-
-        :param time_in_days:
-        :return: Database country ID
-        """
-        if not self.ownership_history and self.country is None:
-            return None
-        # could be slow, but fine for now
-        for ownership in sorted(
-            self.ownership_history, key=lambda oh: oh.start_date_days
-        ):
-            start = ownership.start_date_days or float("-inf")
-            end = ownership.end_date_days or float("inf")
-            if start <= time_in_days <= end:
-                return ownership.country
-            elif ownership.start_date_days > time_in_days:
-                return None
-        return self.country
-
     @property
     def rendered_name(self):
         rendered = game_info.render_name(self.name)
@@ -1100,6 +982,9 @@ class GameState(Base):
     def __str__(self):
         return f"Gamestate of {self.game.game_name} @ {days_to_date(self.date)}"
 
+
+# Empires: countries with routine data that are shown everywhere.
+REAL_COUNTRY_TYPES = frozenset({"default", "fallen_empire", "awakened_fallen_empire"})
 
 # Countries of the galaxy-wide crises: special countries without routine data whose events and
 # conquests are still shown in the ledger.
@@ -1230,11 +1115,7 @@ class Country(Base):
         return self.is_player or self.first_player_contact_date is not None
 
     def is_real_country(self):
-        return (
-            self.country_type == "default"
-            or self.country_type == "fallen_empire"
-            or self.country_type == "awakened_fallen_empire"
-        )
+        return self.country_type in REAL_COUNTRY_TYPES
 
     def is_crisis_country(self):
         return self.country_type in CRISIS_COUNTRY_TYPES

@@ -200,13 +200,6 @@ def test_list_save_games_missing_folder(tmp_path):
 # --- ImportJob ---
 
 
-@pytest.fixture
-def dropped_caches(monkeypatch):
-    calls = []
-    monkeypatch.setattr(visualization_data, "drop_cached_plot_data", calls.append)
-    return calls
-
-
 def _fake_parse(monkeypatch, fail_name=None, on_first_save=None, gate=None, calls=None):
     """Replace cli.f_parse_saves; the save named fail_name fails to parse."""
     def fake(
@@ -246,7 +239,7 @@ def _three_saves(tmp_path):
     return game
 
 
-def test_finished_job_with_error(tmp_path, monkeypatch, dropped_caches):
+def test_finished_job_with_error(tmp_path, monkeypatch):
     _three_saves(tmp_path)
     _fake_parse(monkeypatch, fail_name="s2.sav")
     job = bulk_import.start_import("gameA")
@@ -260,7 +253,6 @@ def test_finished_job_with_error(tmp_path, monkeypatch, dropped_caches):
     assert job.num_errors == 1
     assert len(job.errors) == 1
     assert "s2.sav" in job.errors[0] and "boom" in job.errors[0]
-    assert dropped_caches == ["gameA"]
     assert job.elapsed_seconds >= 0
 
 
@@ -279,7 +271,7 @@ def test_start_import_refuses_missing_save_folder(tmp_path, monkeypatch):
         bulk_import.start_import("gameA")
 
 
-def test_second_import_refused_and_cancel(tmp_path, monkeypatch, dropped_caches):
+def test_second_import_refused_and_cancel(tmp_path, monkeypatch):
     _three_saves(tmp_path)
     make_save(tmp_path / "gameB", "x.sav", "2200.01.01")
     gate = threading.Event()
@@ -297,7 +289,6 @@ def test_second_import_refused_and_cancel(tmp_path, monkeypatch, dropped_caches)
         job._thread.join(timeout=10)
     assert job.status == bulk_import.ImportJob.CANCELLED
     assert job.done < job.total
-    assert dropped_caches == ["gameA"]
     # a new import can start once the old one has ended
     gate.set()
     job2 = bulk_import.start_import("gameB")
@@ -309,7 +300,7 @@ def test_cancel_without_job():
     assert bulk_import.cancel_import() is None
 
 
-def test_failed_job(tmp_path, monkeypatch, dropped_caches):
+def test_failed_job(tmp_path, monkeypatch):
     _three_saves(tmp_path)
 
     def broken(**kw):
@@ -320,10 +311,9 @@ def test_failed_job(tmp_path, monkeypatch, dropped_caches):
     job._thread.join(timeout=10)
     assert job.status == bulk_import.ImportJob.FAILED
     assert job.num_errors == 1 and "db gone" in job.errors[0]
-    assert dropped_caches == ["gameA"]
 
 
-def test_defer_to_running_import(tmp_path, monkeypatch, dropped_caches):
+def test_defer_to_running_import(tmp_path, monkeypatch):
     _three_saves(tmp_path)
     assert bulk_import.defer_to_running_import("gameA") is False  # no job
     gate = threading.Event()
@@ -339,7 +329,7 @@ def test_defer_to_running_import(tmp_path, monkeypatch, dropped_caches):
     assert bulk_import.defer_to_running_import("gameA") is False  # finished
 
 
-def test_no_deferring_after_cancel(tmp_path, monkeypatch, dropped_caches):
+def test_no_deferring_after_cancel(tmp_path, monkeypatch):
     _three_saves(tmp_path)
     gate = threading.Event()
     _fake_parse(monkeypatch, gate=gate)
@@ -352,7 +342,7 @@ def test_no_deferring_after_cancel(tmp_path, monkeypatch, dropped_caches):
         job._thread.join(timeout=10)
 
 
-def test_deferred_save_is_imported_after_first_batch(tmp_path, monkeypatch, dropped_caches):
+def test_deferred_save_is_imported_after_first_batch(tmp_path, monkeypatch):
     game = _three_saves(tmp_path)
     calls = []
     new_files = []
@@ -376,7 +366,7 @@ def test_deferred_save_is_imported_after_first_batch(tmp_path, monkeypatch, drop
     assert bulk_import.defer_to_running_import("gameA") is False
 
 
-def test_save_written_during_import_is_imported_without_deferral(tmp_path, monkeypatch, dropped_caches):
+def test_save_written_during_import_is_imported_without_deferral(tmp_path, monkeypatch):
     # e.g. a save the busy watcher skipped
     game = _three_saves(tmp_path)
     calls = []
@@ -606,7 +596,7 @@ def test_start_reprocess_refuses_without_copies():
     assert bulk_import.get_current_job() is None
 
 
-def test_reprocess_all_games(monkeypatch, dropped_caches):
+def test_reprocess_all_games(monkeypatch):
     kept = [
         _keep("gameB", "b.sav", "2200.01.01"),
         _keep("gameA", "a2.sav", "2201.01.01"),
@@ -620,10 +610,9 @@ def test_reprocess_all_games(monkeypatch, dropped_caches):
     assert job.is_reprocess and job.total == 3 and job.done == 3
     # one pass over all games, in order of game and date
     assert calls == [[kept[2], kept[1], kept[0]]]
-    assert sorted(dropped_caches) == ["gameA", "gameB"]
 
 
-def test_reprocess_one_game_replaces_existing(monkeypatch, dropped_caches):
+def test_reprocess_one_game_replaces_existing(monkeypatch):
     _keep("gameA", "a.sav", "2200.01.01")
     kept_b = _keep("gameB", "b.sav", "2200.01.01")
     seen = {}
@@ -639,10 +628,9 @@ def test_reprocess_one_game_replaces_existing(monkeypatch, dropped_caches):
     assert seen["files"] == [kept_b]
     assert seen["replace_existing"] is True
     assert seen["save_path"] == save_copies.failed_saves_path()
-    assert dropped_caches == ["gameB"]
 
 
-def test_reprocess_reports_errors_and_refuses_second_job(monkeypatch, dropped_caches):
+def test_reprocess_reports_errors_and_refuses_second_job(monkeypatch):
     _keep("gameA", "a1.sav", "2200.01.01")
     _keep("gameA", "a2.sav", "2200.02.01")
     gate = threading.Event()
@@ -655,7 +643,7 @@ def test_reprocess_reports_errors_and_refuses_second_job(monkeypatch, dropped_ca
     assert job.num_errors == 1 and "a2.sav" in job.errors[0]
 
 
-def test_reprocess_does_not_defer_the_watcher(monkeypatch, dropped_caches):
+def test_reprocess_does_not_defer_the_watcher(monkeypatch):
     _keep("gameA", "a.sav", "2200.01.01")
     gate = threading.Event()
     _fake_parse(monkeypatch, gate=gate)
@@ -677,7 +665,7 @@ def test_clean_import_of_kept_copy_removes_it(tmp_path):
     datamodel.dispose_engines()
 
 
-def test_failed_saves_page(monkeypatch, dropped_caches):
+def test_failed_saves_page(monkeypatch):
     from stellarisdashboard.dashboard_app import flask_app, import_page
 
     _keep("gameA", "a.sav", "2200.01.01", error="x\nKeyError: 'boom'")
@@ -707,7 +695,7 @@ def test_list_kept_copies_ignores_glob_and_traversal_in_game_id():
     assert bulk_import.get_current_job() is None
 
 
-def test_reprocess_all_with_a_single_game_targets_that_game(monkeypatch, dropped_caches):
+def test_reprocess_all_with_a_single_game_targets_that_game(monkeypatch):
     from stellarisdashboard.dashboard_app import flask_app, import_page
 
     _keep("gameA", "a.sav", "2200.01.01")
@@ -720,7 +708,7 @@ def test_reprocess_all_with_a_single_game_targets_that_game(monkeypatch, dropped
     assert "Finished reprocessing" in html and "game_name=gameA" in html.replace("?", "&").replace("/timeline/&", "")
 
 
-def test_reprocess_of_several_games_has_no_game_links(monkeypatch, dropped_caches):
+def test_reprocess_of_several_games_has_no_game_links(monkeypatch):
     from stellarisdashboard.dashboard_app import flask_app, import_page
 
     _keep("gameA", "a.sav", "2200.01.01")
@@ -733,7 +721,7 @@ def test_reprocess_of_several_games_has_no_game_links(monkeypatch, dropped_cache
     assert "Timeline Graphs" not in html
 
 
-def test_finished_bulk_import_wording(tmp_path, monkeypatch, dropped_caches):
+def test_finished_bulk_import_wording(tmp_path, monkeypatch):
     from stellarisdashboard.dashboard_app import flask_app, import_page
 
     _three_saves(tmp_path)
@@ -744,7 +732,7 @@ def test_finished_bulk_import_wording(tmp_path, monkeypatch, dropped_caches):
         assert "Finished importing" in import_page.import_status()
 
 
-def test_reprocess_skips_copy_that_disappeared(monkeypatch, dropped_caches):
+def test_reprocess_skips_copy_that_disappeared(monkeypatch):
     gone = _keep("gameA", "gone.sav", "2200.01.01")
     kept = _keep("gameA", "kept.sav", "2200.02.01")
     real = bulk_import.read_save_info

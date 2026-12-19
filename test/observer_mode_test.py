@@ -1,14 +1,13 @@
 import pytest
 
-from stellarisdashboard import config, datamodel
+from stellarisdashboard import config, datamodel, serving_cache
 from stellarisdashboard.dashboard_app import (
     entity_preview,
     flask_app,
+    galaxy_payload,
     history_ledger,
-    ledger_search,
     ledger_timeline,
     overview,
-    visualization_data,
 )
 
 
@@ -106,9 +105,8 @@ def test_pure_observer_game_reveals_data_without_mutating_global_setting():
 
         cd = session.query(datamodel.CountryData).filter_by(country_id=c.country_id).one()
 
-        gmap = visualization_data.GalaxyMapData("obs_game")
-        display = gmap._country_display_tuple(c)
-        assert display[0] == c.country_id and display[1] == 0
+        # every empire is on the galaxy map
+        assert galaxy_payload.is_country_shown(datamodel.effective_show_everything(session), c.is_player, None)
 
         # overview._visible_keys exposes all KPIs
         row = session.query(
@@ -125,12 +123,9 @@ def test_pure_observer_game_reveals_data_without_mutating_global_setting():
         assert len(items) == 2
 
         # ledger_timeline counts include those events too
-        q = ledger_timeline.LedgerQuery(session, "obs_game", ledger_timeline.LedgerParams())
+        state = serving_cache.game_state(session, "obs_game")
+        q = ledger_timeline.LedgerQuery(session, "obs_game", ledger_timeline.LedgerParams(), state)
         assert sum(q.rows().counts.values()) == 2
-
-        # ledger_search index key reflects effective show_everything=True
-        key = ledger_search._index_key(session)
-        assert key[2] is True
 
         # entity_preview sparks override visibility
         sparks = entity_preview._sparks(session, c)

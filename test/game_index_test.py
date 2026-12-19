@@ -11,7 +11,7 @@ from stellarisdashboard import config, datamodel
 def isolated_env(tmp_path, monkeypatch):
     monkeypatch.setattr(config.CONFIG, "base_output_path", tmp_path / "out")
     # these tests change files between accesses: scan on every access
-    monkeypatch.setattr(datamodel.GameIndex, "_MIN_SCAN_INTERVAL", 0.0)
+    monkeypatch.setattr(datamodel.GameIndex, "_SCAN_INTERVAL", 0.0)
     datamodel.dispose_engines()
     yield
     datamodel.dispose_engines()
@@ -96,7 +96,7 @@ def test_invalidate_one_game_and_all_games(monkeypatch):
     datamodel.invalidate_game("beta")
     datamodel.get_available_games_dict()
     assert reads == ["beta"]
-    datamodel.clear_available_games_cache()
+    datamodel.GAME_INDEX.invalidate()
     datamodel.get_available_games_dict()
     assert sorted(reads[1:]) == ["alpha", "beta"]
     datamodel.invalidate_game("not-a-game")  # harmless
@@ -189,12 +189,12 @@ def test_concurrent_access_is_safe():
 
 
 def test_scans_are_throttled_but_invalidation_is_immediate(monkeypatch):
-    monkeypatch.setattr(datamodel.GameIndex, "_MIN_SCAN_INTERVAL", 60.0)
+    monkeypatch.setattr(datamodel.GameIndex, "_SCAN_INTERVAL", 60.0)
     _make_game("g1", dates=(360,))
     assert datamodel.get_available_games_dict()["g1"]["num_saves"] == 1
     scans = []
     original_scan = datamodel.GameIndex._scan
-    monkeypatch.setattr(datamodel.GameIndex, "_scan", lambda self: scans.append(1) or original_scan(self))
+    monkeypatch.setattr(datamodel.GameIndex, "_scan", staticmethod(lambda f: scans.append(1) or original_scan(f)))
     _add_gamestate("g1", 720)
     # within the interval the folder is not scanned again
     assert datamodel.get_available_games_dict()["g1"]["num_saves"] == 1
@@ -206,7 +206,7 @@ def test_scans_are_throttled_but_invalidation_is_immediate(monkeypatch):
 
 
 def test_transient_read_error_is_retried_and_not_cached(monkeypatch):
-    monkeypatch.setattr(datamodel.GameIndex, "_FAILURE_BACKOFF_SECONDS", 0.0)
+    monkeypatch.setattr(datamodel.GameIndex, "_RETRY_INTERVAL", 0.0)
     _make_game("alpha")
     original = datamodel.GameIndex._read_game
     attempts = []
@@ -214,7 +214,7 @@ def test_transient_read_error_is_retried_and_not_cached(monkeypatch):
     def flaky(game_id):
         attempts.append(game_id)
         if len(attempts) == 1:
-            return False, None
+            raise OSError("busy")
         return original(game_id)
 
     monkeypatch.setattr(datamodel.GameIndex, "_read_game", staticmethod(flaky))
@@ -224,7 +224,7 @@ def test_transient_read_error_is_retried_and_not_cached(monkeypatch):
 
 
 def test_broken_database_backs_off_instead_of_retrying_every_call(monkeypatch):
-    monkeypatch.setattr(datamodel.GameIndex, "_FAILURE_BACKOFF_SECONDS", 60.0)
+    monkeypatch.setattr(datamodel.GameIndex, "_RETRY_INTERVAL", 60.0)
     _make_game("alpha")
     (config.CONFIG.db_path / "junk.db").write_text("not a database")
     reads = _count_reads(monkeypatch)
@@ -260,7 +260,7 @@ def test_concurrent_reader_after_invalidate_waits_for_fresh_data(monkeypatch):
     assert entered.wait(timeout=5.0)
     t2 = threading.Thread(target=lambda: results.append(datamodel.get_available_games_dict()["alpha"]["num_saves"]))
     t2.start()
-    # Give t2 a moment to hit refresh() while t1 is mid-read; it must wait and see 2, not stale 1.
+    # Give t2 a moment to ask while t1 is mid-read; it must wait and see 2, not stale 1.
     threading.Event().wait(0.05)
     release.set()
     t1.join(timeout=5.0)

@@ -17,12 +17,8 @@ authors = [{ name = "Elias Doehne" }]
 # verified (or partially rolled back), pin sensible lower bounds here.
 dependencies = [
     "Flask",
-    "Flask-Compress",
-    "Brotli",
     "waitress",
     "matplotlib",
-    "networkx",
-    "numpy",
     "Pillow",
     "PyYAML",
     "click",

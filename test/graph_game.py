@@ -9,12 +9,21 @@ be rebuilt to compare against stored expectations (test/data/graph_golden.json).
 import datetime
 import math
 
-from stellarisdashboard import datamodel
+from stellarisdashboard import datamodel, serving_cache
+from stellarisdashboard.dashboard_app import graph_data
 
 GAME_ID = "graph_game"
 DATES = [0, 30, 60, 90, 120, 150, 360, 390, 420, 450, 480, 3600]
 
 A = datamodel.Attitude
+
+
+def load_tab(game_id, tab, perspective=None) -> bytes:
+    """A tab of the graphs, for the present state of the game."""
+    with datamodel.get_db_session(game_id) as session:
+        state = serving_cache.game_state(session, game_id)
+    return graph_data.get_tab(game_id, tab, perspective, state)
+
 
 # (id_in_game, name, type, is_player, is_other_player, contact date, first gamestate index)
 COUNTRIES = [

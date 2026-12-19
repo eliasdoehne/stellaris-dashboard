@@ -1,15 +1,13 @@
-"""The galaxy map payload: everything the client needs to draw the map at any date.
+"""The galaxy map payload: everything that is needed to draw the map at any date.
 
-``build_payload`` turns the database into one compact, date-independent structure (see
-``assets/galaxy_map.js``, which renders it with Canvas2D and resolves system ownership
-for the date slider client-side). ``owners_at`` is the pure Python reference of the
-client's ownership resolver; it replicates ``System.get_owner_country_at`` exactly,
-including its quirks, and is what the tests compare against the ORM method.
+``build_payload`` turns the database into one compact, date-independent structure. The browser
+(``assets/galaxy_map.js``) and the timelapse export draw it, and resolve who owns a system at a date
+from it: ``resolve_owner`` here and ``resolveOwner`` there follow the same rules.
 
 Payload layout (JSON; ``i`` is the index into the sorted-by-in-game-ID systems):
 
 * ``names[i]``, ``sysids[i]`` (database ``system_id``, for ledger links), ``xy`` (flat x, y;
-  already sign-flipped like the old graph's ``pos``)
+  with the signs flipped, so that the map has the orientation of the game)
 * ``verts``: flat x, y of the deduplicated Voronoi vertices (1 decimal)
 * ``terr[i]``: vertex indices of the territory polygon of system ``i``
 * ``ridges``: flat quadruples ``(sideA, sideB, v1, v2)``; a side is a system index or -1 for
@@ -20,50 +18,26 @@ Payload layout (JSON; ``i`` is the index into the sorted-by-in-game-ID systems):
 * ``countries``: ``{countryKey: [name, [r, g, b], database country_id]}`` for the countries that
   are visible (see ``is_country_shown``); a country without an entry is displayed as unclaimed.
 """
-import gzip
-import hashlib
 import json
 import logging
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Hashable, List, Optional, Tuple
 
-from sqlalchemy import func
-
-from stellarisdashboard import config, datamodel, galaxy_cache, game_info, i18n
-from stellarisdashboard.country_color_cache import PROCESS_CACHE_TOKEN, color_generation
+from stellarisdashboard import datamodel, game_info, serving_cache
 from stellarisdashboard.dashboard_app import visualization_data
 from stellarisdashboard.parsing.save_parser import rust_parser
 
 logger = logging.getLogger(__name__)
 
-PAYLOAD_VERSION = 1
-
-# the artificial outer ring around the galaxy, and "no owner", in ridge sides and owner lists
+# the ring around the galaxy, as a side of a ridge
 OUTSIDE = -1
 UNCLAIMED = None
 
-
-def visibility_hash() -> str:
-    """Everything outside the database that changes the payload (visibility, names, and colors)."""
-    parts = [
-        PAYLOAD_VERSION,
-        PROCESS_CACHE_TOKEN,
-        config.CONFIG.show_everything,
-        config.CONFIG.hide_other_players,
-        config.CONFIG.mp_username,
-        config.CONFIG.stellaris_language,
-        str(config.CONFIG.stellaris_install_path),
-        id(game_info.get_global_renderer()),
-        i18n.current_locale(),
-        color_generation(),
-        str(config.CONFIG.base_output_path),
-    ]
-    return hashlib.sha1(repr(parts).encode()).hexdigest()[:10]
+_MAPS = serving_cache.GameCache(8)  # (game ID, state) -> JSON document
 
 
 def is_country_shown(show_everything: bool, is_player, first_player_contact_date) -> bool:
-    """Same rule as ``GalaxyMapData._country_display_tuple``: a country that is not shown
-    is displayed as unclaimed space."""
+    """The space of a country that is not shown is displayed as unclaimed."""
     return bool(show_everything or is_player or first_player_contact_date is not None)
 
 
@@ -73,8 +47,7 @@ def _round1(v: float) -> float:
 
 
 def build_payload(game_id: str) -> Dict[str, Any]:
-    """Read galaxy rows via Python's single SQLite library (POSIX-safe locking) and compute
-    Voronoi polygons and border ridges in Rust with the GIL released."""
+    """The map of a game, see the top of this file."""
     start = time.perf_counter()
     with datamodel.get_db_session(game_id) as session:
         conn = session.connection()
@@ -114,7 +87,6 @@ def build_payload(game_id: str) -> Dict[str, Any]:
 
     verts, terr, ridges = rust_parser.compute_galaxy_voronoi(coords)
 
-    # Undirected deduplicated hyperlanes (matches networkx.Graph edge set).
     lane_set = set()
     lanes: List[int] = []
     for s1, s2 in hyperlanes:
@@ -175,36 +147,18 @@ def build_payload(game_id: str) -> Dict[str, Any]:
     return payload
 
 
-def encode(payload: Dict[str, Any]) -> Tuple[bytes, bytes]:
-    body = json.dumps(payload, separators=(",", ":")).encode()
-    return body, gzip.compress(body, 6, mtime=0)
-
-
-def get_cached_map(game_id: str) -> galaxy_cache.CachedMap:
-    """The encoded payload of the game, built on first use and after each import."""
-    vis = visibility_hash()
-    key = (game_id, vis)
-    with datamodel.get_db_session(game_id) as session:
-        last_gamestate_id = session.query(func.max(datamodel.GameState.gamestate_id)).scalar() or 0
-    entry = galaxy_cache.get(key)
-    if entry is not None and entry.last_gamestate_id == last_gamestate_id:
-        return entry
-    body, gzipped = encode(build_payload(game_id))
-    entry = galaxy_cache.CachedMap(
-        last_gamestate_id=last_gamestate_id,
-        etag=f'"{game_id}-{last_gamestate_id}-{vis}"',
-        body=body,
-        gzipped=gzipped,
+def get_map(game_id: str, state: Hashable) -> bytes:
+    """The payload as JSON, built on the first use of a state of the game (see serving_cache.game_state)."""
+    return _MAPS.get_or_build(
+        (game_id, state), lambda: json.dumps(build_payload(game_id), separators=(",", ":")).encode()
     )
-    galaxy_cache.put(key, entry)
-    return entry
 
 
 # --------------------------------------------------------------------------- ownership resolver
 
 
 def resolve_owner(own: List, current: Optional[int], t: float) -> Optional[int]:
-    """The country key owning one system at day ``t``: a port of ``System.get_owner_country_at``.
+    """The country key owning one system at day ``t``: its owner in the interval containing ``t``.
 
     ``own`` is the flat (start, end, key) list of the system, sorted by start; ``current`` its
     current country key. A start or end of 0 or null counts as open. The walk stops with
@@ -225,11 +179,11 @@ def resolve_owner(own: List, current: Optional[int], t: float) -> Optional[int]:
 
 def owners_at(payload: Dict[str, Any], t: float) -> List[Optional[int]]:
     """Country key per system index at day ``t``; None for unclaimed or not shown."""
-    shown = {str(key) for key in payload["countries"]}  # a JSON round trip makes the keys strings
+    shown = payload["countries"]
     result = []
     for own, cur in zip(payload["own"], payload["cur"]):
         key = resolve_owner(own, cur, t)
-        result.append(key if key is not None and str(key) in shown else UNCLAIMED)
+        result.append(key if key in shown else UNCLAIMED)
     return result
 
 
@@ -237,7 +191,7 @@ def border_ridges(payload: Dict[str, Any], owners: List[Optional[int]]) -> List[
     """(v1, v2) vertex index pairs of the ridges separating different owners."""
 
     def owner(side):
-        return owners[side] if side >= 0 else UNCLAIMED
+        return owners[side] if side != OUTSIDE else UNCLAIMED
 
     ridges = payload["ridges"]
     return [

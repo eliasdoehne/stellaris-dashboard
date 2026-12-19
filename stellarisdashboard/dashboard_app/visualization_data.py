@@ -6,18 +6,15 @@ import logging
 import pathlib
 import random
 import re
-import time
-from collections import defaultdict
-from typing import List, Dict, Tuple, Iterable, Union, Set, Optional, Any
+from typing import Any, Dict, Iterable, List, Set, Tuple, Union
 
-from sqlalchemy.orm import aliased, selectinload
-
-from stellarisdashboard import datamodel, config, game_info
+from stellarisdashboard import config, datamodel, game_info, serving_cache
 from stellarisdashboard.i18n import gettext as _, N_
-from stellarisdashboard.country_color_cache import GAME_COUNTRY_COLORS
 from stellarisdashboard.parsing.save_parser import rust_parser
 
 logger = logging.getLogger(__name__)
+
+_COUNTRY_COLORS = serving_cache.GameCache(16)  # (game ID, install path) -> CountryColors
 
 COLOR_PHYSICS = (0.12, 0.4, 0.66)
 COLOR_SOCIETY = (0.23, 0.59, 0.35)
@@ -141,13 +138,6 @@ def _filter_known_plot_ids(tab: str, plot_ids: Iterable[str]) -> List[str]:
     return known
 
 
-def drop_cached_plot_data(game_name: str) -> None:
-    """Forget the graph data of the game, e.g. after saves were inserted before its last known date."""
-    from stellarisdashboard.dashboard_app import graph_data
-
-    graph_data.drop_game(game_name)
-
-
 def get_color_vals(
     game_id: str, key: Union[str, int], range_min: float = 0.1, range_max: float = 1.0
 ) -> Tuple[float, float, float]:
@@ -158,12 +148,9 @@ def get_color_vals(
     For unknown identifiers, a random color is generated, with the key being applied as a seed to
     the random number generator. This makes colors consistent across figures and executions.
     """
-    if game_id not in GAME_COUNTRY_COLORS:
-        country_colors = CountryColors()
-        country_colors.load(game_id)
-        GAME_COUNTRY_COLORS[game_id] = country_colors
-    else:
-        country_colors = GAME_COUNTRY_COLORS[game_id]
+    country_colors = _COUNTRY_COLORS.get_or_build(
+        (game_id, config.CONFIG.stellaris_install_path), lambda: CountryColors.of_game(game_id)
+    )
 
     key_str = str(key)
     if isinstance(key, int):
@@ -177,8 +164,6 @@ def get_color_vals(
         r, g, b = COLOR_SOCIETY
     elif key_str.lower() == "engineering":
         r, g, b = COLOR_ENGINEERING
-    elif key_str == GalaxyMapData.UNCLAIMED:  # for unclaimed system in the galaxy map
-        r, g, b = 255, 255, 255
     elif key_str.endswith("galactic_market"):
         r, g, b = 255, 0, 0
     elif key_str.endswith("internal_market"):
@@ -787,181 +772,6 @@ def get_market_graphs(resource_config) -> List[PlotSpecification]:
     return res
 
 
-GalaxyMapCoordinate = Tuple[float, float]
-
-
-class GalaxyMapData:
-    """Maintains the data for the historical galaxy map."""
-
-    UNCLAIMED = "Unclaimed"
-    ARTIFICIAL_NODE = "artificial-node"
-    _UNCLAIMED_TUPLE = (None, UNCLAIMED, UNCLAIMED)
-
-    def __init__(self, game_id: str):
-        self.game_id = game_id
-        self.galaxy_graph: "networkx.Graph" = None
-
-    def initialize_galaxy_graph(self):
-        """Load the systems and hyperlanes of the game and build the graph (see initialize_from_rows)."""
-        with datamodel.get_db_session(self.game_id) as session:
-            systems = session.query(
-                datamodel.System.system_id,
-                datamodel.System.system_id_in_game,
-                datamodel.System.name,
-                datamodel.System.coordinate_x,
-                datamodel.System.coordinate_y,
-            ).all()
-            lanes = self.query_hyperlanes(session)
-        self.initialize_from_rows(systems, lanes)
-
-    @staticmethod
-    def query_hyperlanes(session) -> List[Tuple[int, int]]:
-        """(in-game ID, in-game ID) of the systems each hyperlane connects, in one query."""
-        one = aliased(datamodel.System)
-        two = aliased(datamodel.System)
-        return (
-            session.query(one.system_id_in_game, two.system_id_in_game)
-            .select_from(datamodel.HyperLane)
-            .join(one, one.system_id == datamodel.HyperLane.system_one_id)
-            .join(two, two.system_id == datamodel.HyperLane.system_two_id)
-            .all()
-        )
-
-    def initialize_from_rows(self, systems, lanes):
-        """Build the graph from (system_id, system_id_in_game, name, x, y) rows and
-        (in-game ID, in-game ID) hyperlane rows, and compute the Voronoi shapes."""
-        start_time = time.process_time()
-        import networkx  # only needed for the timelapse export, ~20 MB
-
-        self.galaxy_graph = networkx.Graph()
-        for system_id, system_id_in_game, name, x, y in systems:
-            self.galaxy_graph.add_node(
-                system_id_in_game,
-                name=game_info.render_name(name),
-                # "country" is the owner's key: in-game country ID, or UNCLAIMED
-                country=GalaxyMapData.UNCLAIMED,
-                country_name=GalaxyMapData.UNCLAIMED,
-                system_id=system_id,
-                country_id=None,
-                pos=[-x, -y],
-            )
-        for sys_one, sys_two in lanes:
-            self.galaxy_graph.add_edge(sys_one, sys_two, country=self.UNCLAIMED)
-
-        self._prepare_system_shapes()
-
-        logger.debug(
-            f"Initialized galaxy graph in {time.process_time() - start_time} seconds."
-        )
-
-    def update_graph_for_date(self, time_days: int):
-        """
-        Update all time-variable properties of the galaxy in the networkx graph (primarily system ownership).
-        """
-        start_time = time.process_time()
-        systems_by_owner = self._get_system_ids_by_owner(time_days)
-        owner_by_system = {}
-        for country_tuple, nodes in systems_by_owner.items():
-            country_id, country_key, country_name = country_tuple
-            for node in nodes:
-                owner_by_system[node] = country_key
-                self.galaxy_graph.nodes[node]["country"] = country_key
-                self.galaxy_graph.nodes[node]["country_name"] = country_name
-                self.galaxy_graph.nodes[node]["country_id"] = country_id
-
-        for edge in self.galaxy_graph.edges:
-            i, j = edge
-            i_country = owner_by_system.get(i, self.UNCLAIMED)
-            j_country = owner_by_system.get(j, self.UNCLAIMED)
-            if i_country == j_country:
-                self.galaxy_graph.edges[edge]["country"] = i_country
-            else:
-                self.galaxy_graph.edges[edge]["country"] = self.UNCLAIMED
-
-        logger.debug(
-            f"Updated galaxy graph in {time.process_time() - start_time:5.3f} seconds."
-        )
-
-    def get_country_border_ridges(
-        self,
-        country_ridges: Dict[str, Set[Tuple[GalaxyMapCoordinate, GalaxyMapCoordinate]]],
-    ) -> Iterable[Tuple[List[float], List[float]]]:
-        """
-        :param country_ridges: Dict mapping country key (see _country_display_tuple) to ridges (defined by pairs of vertices)
-        :return: Iterate over those ridges which lie at the border of a country (to another country,
-            to unclaimed space, or to the edge of the galaxy)
-        """
-        for (_, r1), (_, r2) in itertools.combinations(country_ridges.items(), 2):
-            for rv1, rv2 in r1 & r2:
-                yield [rv1[0], rv2[0]], [rv1[1], rv2[1]]
-
-    def _get_system_ids_by_owner(
-        self, time_days
-    ) -> Dict[Tuple[Optional[int], Union[int, str], str], Set[int]]:
-        owned_systems = set()
-        systems_by_owner = {self._UNCLAIMED_TUPLE: set()}
-
-        with datamodel.get_db_session(self.game_id) as session:
-            # eager-load to avoid an N+1 lazy SELECT per system in get_owner_country_at
-            systems = session.query(datamodel.System).options(
-                selectinload(datamodel.System.ownership_history).selectinload(
-                    datamodel.SystemOwnership.country
-                ),
-                selectinload(datamodel.System.country),
-            )
-            for system in systems:
-                country = system.get_owner_country_at(time_days)
-                country_tuple = self._country_display_tuple(country)
-                owned_systems.add(system.system_id_in_game)
-                if country_tuple not in systems_by_owner:
-                    systems_by_owner[country_tuple] = set()
-                systems_by_owner[country_tuple].add(system.system_id_in_game)
-
-        systems_by_owner[self._UNCLAIMED_TUPLE] |= (
-            set(self.galaxy_graph.nodes) - owned_systems
-        )
-        return systems_by_owner
-
-    def _prepare_system_shapes(self):
-        nodes = sorted(self.galaxy_graph.nodes)
-        self.galaxy_graph.graph["system_borders"] = defaultdict(set)
-        if not nodes:
-            return
-        points = [tuple(self.galaxy_graph.nodes[node]["pos"]) for node in nodes]
-        verts, terr, ridges = rust_parser.compute_galaxy_voronoi(points)
-        for node, poly in zip(nodes, terr):
-            shape_x = tuple(verts[2 * v] for v in poly)
-            shape_y = tuple(verts[2 * v + 1] for v in poly)
-            self.galaxy_graph.nodes[node]["shape"] = shape_x, shape_y
-
-        borders = self.galaxy_graph.graph["system_borders"]
-        for j in range(0, len(ridges), 4):
-            side_a, side_b, v1, v2 = ridges[j], ridges[j + 1], ridges[j + 2], ridges[j + 3]
-            pt1 = (verts[2 * v1], verts[2 * v1 + 1])
-            pt2 = (verts[2 * v2], verts[2 * v2 + 1])
-            edge = (pt1, pt2) if pt1 <= pt2 else (pt2, pt1)
-            for side in (side_a, side_b):
-                rp = nodes[side] if side >= 0 else GalaxyMapData.ARTIFICIAL_NODE
-                borders[rp].add(edge)
-
-    def _country_display_tuple(
-        self, country: datamodel.Country
-    ) -> Tuple[Optional[int], Union[int, str], str]:
-        """(database ID, key, display name) of the country shown as owner. The key is
-        the in-game ID, as names are not unique."""
-        if country is None:
-            return self._UNCLAIMED_TUPLE
-        if datamodel.effective_show_everything(country=country):
-            return (
-                country.country_id,
-                country.country_id_in_game,
-                country.rendered_name,
-            )
-        if not country.has_met_player():
-            return self._UNCLAIMED_TUPLE
-        return (country.country_id, country.country_id_in_game, country.rendered_name)
-
-
 _MIN_V = 0.4
 _MAX_V = 1.0
 _V_SHIFTS = [
@@ -977,6 +787,12 @@ class CountryColors:
         self.map_colors: Dict[str, tuple] = {}
         self.country_id_to_primary_color: Dict[int, tuple] = {}
         self._used_hsv = set()
+
+    @classmethod
+    def of_game(cls, game_id: str) -> "CountryColors":
+        colors = cls()
+        colors.load(game_id)
+        return colors
 
     def load(self, game_id: str):
         for game_data_dir in reversed(config.CONFIG.game_data_dirs):

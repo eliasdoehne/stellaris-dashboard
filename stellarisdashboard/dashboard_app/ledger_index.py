@@ -1,34 +1,70 @@
 """The ledger index: one light scan of a game's events, from which every view of the ledger is derived.
 
-The ledger counts rows (a storyline, a run of envoy assignments, a mirrored pair of contact events is one
-row) for the current level and the next one on every request, which means grouping the whole game again
-though the answer only changes when a save is imported. The index does that grouping once per database
-state: it keeps the visible events as plain tuples and, per view (the galaxy or one entity, at one level),
-the ``ledger_timeline.Rows`` (the same counts the SQL path computes) plus the rows in page order, each with
-the ids of its events. Everything a request needs of the whole game is then dictionary lookups, and a row's
-ids are the fingerprint of its rendered HTML (see history_ledger).
-
-``LedgerQuery._count_rows`` stays the reference implementation: test/ledger_index_test.py asserts that both
-agree on every level, and ``ledger_cache.set_enabled(False)`` bypasses the index.
+Which rows a ledger page has, and how many, depends on the grouping of the whole game. The index groups
+the visible events once per state of the game (see serving_cache) and keeps, per view (the galaxy or one
+entity, at one level), the row counts and the rows in page order, each with the ids of its events. The
+rows are built and rendered from those events by history_ledger.
 """
 import collections
+import dataclasses
 import logging
 import threading
 import time
-from typing import Dict, List, NamedTuple, Optional, Tuple
+from typing import Dict, List, NamedTuple, Optional
 
-from stellarisdashboard import config, datamodel, ledger_cache
-from stellarisdashboard.dashboard_app import event_grouping, event_registry, ledger_timeline as lt
+from stellarisdashboard import config, datamodel, serving_cache
+from stellarisdashboard.dashboard_app import event_grouping, event_registry
 from stellarisdashboard.dashboard_app.event_registry import Category, Tier
 
 logger = logging.getLogger(__name__)
+
+DAYS_PER_YEAR = 360
+
+# shown even for countries of other types
+_ANY_COUNTRY_EVENT_TYPES = (
+    datamodel.HistoricalEventType.pre_ftl_age_change,
+    datamodel.HistoricalEventType.galactic_crisis,
+)
 
 _SINGLE, _ENVOY, _MIRRORED = 0, 1, 2  # how a type's events form rows
 
 MAX_FOCUS_VIEWS = 96  # focus views (entity, level) kept per game
 
-_BUILD_LOCKS: Dict[str, threading.Lock] = {}
-_BUILD_LOCKS_LOCK = threading.Lock()
+_INDEXES = serving_cache.GameCache(3)  # (game ID, state) -> LedgerIndex
+
+
+def year_of(days) -> int:
+    # events from before the game started (leaders hired earlier) count as its first year
+    return max(int(days // DAYS_PER_YEAR) + 2200, 2200)
+
+
+def row_key(event_id: int, storyline_id: Optional[int]) -> str:
+    """Identifies a ledger row across levels: its storyline, or its (first) event."""
+    return f"s{storyline_id}" if storyline_id is not None else f"e{event_id}"
+
+
+@dataclasses.dataclass
+class Rows:
+    """The rows one level shows in the whole game: how many per (year, category), and the storylines
+    listed in each year (with the category of their row)."""
+    counts: collections.Counter = dataclasses.field(default_factory=collections.Counter)
+    storylines: dict = dataclasses.field(default_factory=lambda: collections.defaultdict(dict))
+
+    def year_counts(self, categories) -> dict:
+        counts = collections.Counter()
+        for (year, category), n in self.counts.items():
+            if category in categories:
+                counts[year] += n
+        return dict(counts)
+
+
+class _Storyline(NamedTuple):
+    storyline_id: int
+    storyline_type: datamodel.StorylineType
+    start_date_days: int
+    end_date_days: Optional[int]
+    country_id: Optional[int]
+    target_country_id: Optional[int]
 
 
 class _Leader(NamedTuple):
@@ -67,11 +103,16 @@ class RowRef(NamedTuple):
     pos: int  # rank of the row's first event: orders rows with the same start, like build_items does
     mirrored: bool  # a contact event of both directions, whose kept event build_items chooses
 
+    @property
+    def item_keys(self) -> set:
+        """The keys that build_items may give the row."""
+        return {self.key, *self.side_keys, *(row_key(i, None) for i in self.ids if self.mirrored)}
+
 
 class View:
     """The rows of one level of the galaxy or of one entity."""
 
-    def __init__(self, rows: lt.Rows, listing: Dict[int, List[RowRef]], seen: "_SeenSource"):
+    def __init__(self, rows: Rows, listing: Dict[int, List[RowRef]], seen: "_SeenSource"):
         self.rows = rows
         self.listing = listing  # year -> rows by (start, pos)
         self.seen = seen
@@ -83,41 +124,20 @@ class _SeenSource(NamedTuple):
     storyline_cats: Dict[int, set]  # storyline id -> categories of its events
 
 
-def state_key(session) -> tuple:
-    """Changes whenever a save was imported: the number and newest date of the gamestates and the newest
-    event and storyline. A few indexed lookups."""
-    return tuple(session.connection().exec_driver_sql(
-        "SELECT (SELECT count(*) FROM gamestate), (SELECT max(date) FROM gamestate),"
-        " (SELECT max(historical_event_id) FROM historical_event), (SELECT max(storyline_id) FROM storyline)"
-    ).fetchone())
+def get_index(session, game_id: str, state) -> "LedgerIndex":
+    """The index of a state of the game (see serving_cache.game_state), built now if there is none."""
 
-
-def cache_key(session) -> tuple:
-    """(database state, show_everything, settings): what the index depends on. The settings include the
-    languages, which the rows depend on but the index does not; a language change rebuilds it anyway."""
-    return state_key(session), datamodel.effective_show_everything(session), ledger_cache.settings_signature()
-
-
-def current_index(session, game_id: str) -> "LedgerIndex":
-    """The index of the game's current database state, built now if there is none."""
-    key = cache_key(session)
-    index = ledger_cache.get_index(game_id, key)
-    if index is not None:
-        return index
-    with _BUILD_LOCKS_LOCK:
-        lock = _BUILD_LOCKS.setdefault(game_id, threading.Lock())
-    with lock:  # one build at a time; a request waits for the prewarm already running
-        index = ledger_cache.get_index(game_id, key)
-        if index is None:
-            start = time.perf_counter()
-            index = LedgerIndex.build(session, key)
-            ledger_cache.put_index(game_id, key, index)
-            logger.info(f"Built the ledger index of {game_id}: {len(index.evs)} events in "
-                        f"{time.perf_counter() - start:.2f}s")
+    def build():
+        start = time.perf_counter()
+        index = LedgerIndex.build(session)
+        logger.info(f"Built the ledger index of {game_id}: {len(index.evs)} events in "
+                    f"{time.perf_counter() - start:.2f}s")
         return index
 
+    return _INDEXES.get_or_build((game_id, state), build)
 
-def rank_type_info() -> Dict[str, tuple]:
+
+def _shown_event_types() -> Dict[str, tuple]:
     """event type name -> (type, category, tier, kind) for the types the ledger shows."""
     info = {}
     for t in datamodel.HistoricalEventType:
@@ -129,44 +149,40 @@ def rank_type_info() -> Dict[str, tuple]:
 
 
 class LedgerIndex:
-    def __init__(self, key, evs, storylines, players):
-        self.key = key
+    def __init__(self, evs, storylines, players):
         self.evs: List[_Ev] = evs
-        self.storylines: Dict[int, lt._Storyline] = storylines
+        self.storylines: Dict[int, _Storyline] = storylines
         self.players = players
         self._views: "collections.OrderedDict[tuple, View]" = collections.OrderedDict()
         self._lock = threading.Lock()
-        for level, _, tier in lt.LEVELS:
-            self._views[(None, level)] = self._build_view(tier, None)
 
     # ---- building
 
     @classmethod
-    def build(cls, session, key) -> "LedgerIndex":
-        con = session.connection()
-        show_everything = key[1]
+    def build(cls, session) -> "LedgerIndex":
+        run = session.connection().exec_driver_sql
+        show_everything = datamodel.effective_show_everything(session)
         c = config.CONFIG
-        run = lambda sql: con.exec_driver_sql(sql)
         leaders = {lid: _Leader(a, ld) for lid, a, ld in run("SELECT leader_id, is_active, last_date FROM leader")}
         countries = {cid: (ct, bool(p), bool(op))
                      for cid, ct, p, op in run("SELECT country_id, country_type, is_player, is_other_player FROM country")}
         players = frozenset(cid for cid, v in countries.items() if v[1])
         others = {cid for cid, v in countries.items() if v[2]}
-        real_types = lt._REAL_COUNTRY_TYPES + tuple(datamodel.CRISIS_COUNTRY_TYPES)
-        special = {cid for cid, v in countries.items() if v[0] is None or v[0] not in real_types}
+        shown_types = datamodel.REAL_COUNTRY_TYPES | datamodel.CRISIS_COUNTRY_TYPES
+        special = {cid for cid, v in countries.items() if v[0] not in shown_types}
         other_combats = set()
         if show_everything and c.hide_other_players and others:
             other_combats = {cid for (cid,) in run(
                 "SELECT cp.combat_id FROM combat_participant cp"
                 " JOIN war_participant wp ON cp.war_participant_id = wp.warparticipant_id"
                 " WHERE wp.country_id IN (SELECT country_id FROM country WHERE is_other_player)")}
-        storylines = {r[0]: lt._Storyline(r[0], datamodel.StorylineType[r[1]], *r[2:]) for r in run(
+        storylines = {r[0]: _Storyline(r[0], datamodel.StorylineType[r[1]], *r[2:]) for r in run(
             "SELECT storyline_id, storyline_type, start_date_days, end_date_days, country_id, target_country_id"
             " FROM storyline")}
-        info = rank_type_info()
-        any_types = {t.name for t in lt._ANY_COUNTRY_EVENT_TYPES}
+        info = _shown_event_types()
+        any_types = {t.name for t in _ANY_COUNTRY_EVENT_TYPES}
         hide_others = show_everything and c.hide_other_players and others
-        all_types = not c.show_all_country_types
+        only_shown_types = not c.show_all_country_types
         evs = []
         for (hid, et, country, target, did, start, end, lid, sid, combat, known, war, system, planet) in run(
             "SELECT historical_event_id, event_type, country_id, target_country_id, description_id, start_date_days,"
@@ -176,7 +192,7 @@ class LedgerIndex:
             ti = info.get(et)
             if ti is None:
                 continue
-            # the rules of LedgerQuery._visible
+            # which events the ledger shows
             if not show_everything:
                 if not known:
                     continue
@@ -185,7 +201,7 @@ class LedgerIndex:
                         country not in others and (target is None or target not in others)
                         and (combat is None or combat not in other_combats))):
                     continue
-            if all_types and not (country is None or country not in special or et in any_types):
+            if only_shown_types and not (country is None or country not in special or et in any_types):
                 continue
             leader = None
             if lid is not None:
@@ -197,11 +213,11 @@ class LedgerIndex:
             for rank, (start, _, hid, t, country, target, did, end, leader, sid, lid, war, system, planet, ti)
             in enumerate(evs)
         ]
-        return cls(key, ordered, storylines, players)
+        return cls(ordered, storylines, players)
 
     def _build_view(self, min_tier: int, focus) -> View:
         """The rows of a level of the galaxy (focus None) or of an entity (focus: (kind, id)), grouped as
-        LedgerQuery._count_rows and build_items group them."""
+        EventTemplateDictBuilder.build_items groups them."""
         players = self.players
         if focus is None:
             others_tier = min(min_tier + 1, int(Tier.HEADLINE))
@@ -219,14 +235,13 @@ class LedgerIndex:
                 def passes(e):
                     return e.tier >= min_tier and (e.country_id == entity_id or e.target_country_id == entity_id)
 
-        rows = lt.Rows()
+        rows = Rows()
         listing = collections.defaultdict(list)
         keys_by_year = collections.defaultdict(lambda: collections.defaultdict(list))
         story_cats = collections.defaultdict(set)
         singles = {}
         story_events = {}  # storyline id -> [first start, [event ids], first rank]
         envoys = []
-        year_of = lt.year_of
         refs = []  # (year, ref) of single events, in rank order
         for e in self.evs:
             if not passes(e):
@@ -285,7 +300,6 @@ class LedgerIndex:
             listing[year].append(RowRef("e%d" % first.historical_event_id, category, (), ids, first.start_date_days,
                                         first.rank, False))
             rows.counts[(year, category)] += 1
-            rows.envoy_events[year].update((i, category) for i in ids)
         for refs_of_year in listing.values():
             refs_of_year.sort(key=lambda r: (r.start, r.pos))
         return View(rows, dict(listing), _SeenSource(
@@ -293,16 +307,16 @@ class LedgerIndex:
 
     # ---- views
 
-    def view(self, focus, level: str) -> View:
+    def view(self, focus, min_tier: Tier) -> View:
         """The rows of a level of the galaxy (focus None) or of an entity (focus: (kind, id))."""
-        key = (focus, level)
+        key = (focus, int(min_tier))
         with self._lock:
             view = self._views.get(key)
             if view is not None:
                 if focus is not None:
                     self._views.move_to_end(key)
                 return view
-        view = self._build_view(lt._LEVEL_TIERS[level], focus)
+        view = self._build_view(int(min_tier), focus)
         with self._lock:
             self._views[key] = view
             focus_keys = [k for k in self._views if k[0] is not None]
@@ -310,10 +324,10 @@ class LedgerIndex:
                 del self._views[old]
         return view
 
-    def row_keys(self, focus, level: str, year: int, categories, storyline_ids) -> set:
+    def row_keys(self, focus, min_tier: Tier, year: int, categories, storyline_ids) -> set:
         """The keys of the rows the level shows in this year in these categories (see
         LedgerQuery.row_keys): single events dated in the year and the listed storylines."""
-        seen = self.view(focus, level).seen
+        seen = self.view(focus, min_tier).seen
         keys = set()
         for category, ids in seen.keys_by_year.get(year, {}).items():
             if category in categories:
@@ -324,17 +338,3 @@ class LedgerIndex:
         return keys
 
 
-def prewarm(game_id: str) -> None:
-    """Build the game's index, rows of its default views and search index in the background after an import."""
-    from stellarisdashboard.dashboard_app import history_ledger, ledger_search
-
-    with datamodel.get_db_session(game_id) as session:
-        current_index(session, game_id)
-    try:
-        ledger_search.get_index(game_id)
-    except Exception:
-        logger.exception(f"Failed to build the search index of {game_id}")
-    history_ledger.prewarm_game(game_id)
-
-
-ledger_cache.register_prewarm(prewarm)

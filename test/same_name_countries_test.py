@@ -2,9 +2,9 @@ import json
 
 import pytest
 
-from stellarisdashboard import config, datamodel, game_info
-from stellarisdashboard.country_color_cache import GAME_COUNTRY_COLORS
-from stellarisdashboard.dashboard_app import graph_data, visualization_data
+from stellarisdashboard import config, datamodel, game_info, serving_cache
+from stellarisdashboard.dashboard_app import visualization_data
+from graph_game import load_tab
 
 
 def _seed(game_id: str):
@@ -37,15 +37,15 @@ def game(tmp_path, monkeypatch):
     monkeypatch.setattr(config.CONFIG, "tab_layout", {"Planets": ["planet_count_graph"]})
     monkeypatch.setattr(game_info, "render_name", lambda name: name)
     datamodel.dispose_engines()
-    graph_data.clear_cache()
+    serving_cache.clear_all()
     _seed("same_name_game")
     yield "same_name_game"
     datamodel.dispose_engines()
-    graph_data.clear_cache()
+    serving_cache.clear_all()
 
 
 def _traces(game_id):
-    payload = json.loads(graph_data.get_tab(game_id, "Planets").body)
+    payload = json.loads(load_tab(game_id, "Planets"))
     return payload, {t["key"]: t for t in payload["plots"][0]["traces"]}
 
 
@@ -60,7 +60,7 @@ def test_same_name_countries_are_separate_series(game):
 def test_same_name_countries_get_distinct_colors(game, monkeypatch):
     colors = visualization_data.CountryColors()
     colors.country_id_to_primary_color = {1: (200, 0, 0), 2: (0, 0, 200)}
-    monkeypatch.setitem(GAME_COUNTRY_COLORS, game, colors)
+    monkeypatch.setattr(visualization_data.CountryColors, "of_game", lambda game_id: colors)
     _payload, traces = _traces(game)
     assert traces[1]["color"] == "#c80000"
     assert traces[2]["color"] == "#0000c8"

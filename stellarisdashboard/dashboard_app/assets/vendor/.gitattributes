@@ -1,4 +1,3 @@
-# Vendored, pre-built bundle: keep byte-exact, no EOL conversion.
-deck.gl.min.js -text
+# Vendored, pre-built bundles: keep byte-exact, no EOL conversion.
 uPlot.iife.min.js -text
 uPlot.min.css -text

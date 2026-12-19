@@ -1067,11 +1067,6 @@ a.textlink {
     font-size: 14px;
 }
 
-a.titlelink {
-    color: var(--amber-bright);
-    font-size: 1.05rem;
-}
-
 /* ---- Notifications (game index warnings/info) ---------------------------- */
 .notifications {
     li {

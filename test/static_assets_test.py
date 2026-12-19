@@ -20,7 +20,7 @@ def test_asset_url_contains_the_content_hash():
     assert re.fullmatch(r"/assets/v/[0-9a-f]{12}/app\.js", url)
     assert url == asset_path("app.js")
     assert asset_path("app.css") != url
-    assert asset_path("vendor/deck.gl.min.js").endswith("/vendor/deck.gl.min.js")
+    assert asset_path("vendor/uPlot.iife.min.js").endswith("/vendor/uPlot.iife.min.js")
 
 
 def test_unknown_asset_falls_back_to_unversioned_url():

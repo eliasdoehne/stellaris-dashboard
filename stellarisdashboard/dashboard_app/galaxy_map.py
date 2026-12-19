@@ -1,19 +1,15 @@
-"""Flask routes for the standalone galaxy map page.
+"""The galaxy map page (/galaxy/), its data and the timelapse export.
 
-The galaxy map used to be a tab inside the Dash timeline app, rendered with Plotly.
-It now lives on its own page at ``/galaxy/<game_id>`` and is drawn client-side on a
-canvas (see ``templates/galaxy_map.html`` + ``assets/galaxy_map.js``). This module
-only serves the page shell, the map payload as one cached JSON document, and the
-timelapse export trigger; the payload is built in ``galaxy_payload.py`` and the client
-resolves ownership for the selected date itself.
+The page shell is drawn by ``assets/galaxy_map.js`` from a single JSON document (see ``galaxy_payload``),
+which also lets the browser resolve who owns what at the selected date.
 """
 import logging
 
-from flask import Response, render_template, request, jsonify, redirect, url_for
+from flask import render_template, request, jsonify, redirect, url_for
 from markupsafe import escape
 from PIL import features
 
-from stellarisdashboard import config, datamodel
+from stellarisdashboard import datamodel, serving_cache
 from stellarisdashboard.dashboard_app import (
     flask_app,
     utils,
@@ -67,27 +63,17 @@ def galaxy_page(game_id=""):
 
 @flask_app.route("/galaxy/<game_id>/map.json")
 def galaxy_map_json(game_id):
-    """The whole map as one compact, cached payload (see galaxy_payload.py). Date-dependent
-    ownership and borders are resolved by the client, so the slider needs no further requests."""
+    """The map at all dates, see galaxy_payload."""
     matches = datamodel.get_known_games(game_id)
     if not matches:
         return jsonify({"error": "unknown game"}), 404
     game_id = matches[0]
-
-    entry = galaxy_payload.get_cached_map(game_id)
-    headers = {
-        "ETag": entry.etag,
-        "Cache-Control": "private, no-cache",
-        "Vary": "Accept-Encoding",
-    }
-    if entry.etag in {tag.strip() for tag in request.headers.get("If-None-Match", "").split(",")}:
-        return Response(status=304, headers=headers)
-    if "gzip" in request.headers.get("Accept-Encoding", "").lower():
-        headers["Content-Encoding"] = "gzip"
-        body = entry.gzipped
-    else:
-        body = entry.body
-    return Response(body, mimetype="application/json", headers=headers)
+    with datamodel.get_db_session(game_id) as session:
+        state = serving_cache.game_state(session, game_id)
+    etag = utils.make_etag(game_id, "map", state)
+    return utils.not_modified(etag) or utils.with_etag(
+        galaxy_payload.get_map(game_id, state), etag, mimetype="application/json"
+    )
 
 
 def _timelapse_toast(message, game_id, kind):

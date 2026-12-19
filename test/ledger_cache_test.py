@@ -1,22 +1,18 @@
-"""The ledger caches: the index of a game (rows, counts), the rendered row HTML, ETags and invalidation.
+"""The ledger pages: the index of a game (rows, counts), the cached rows, ETags and failing rows.
 
-Everything is checked against the uncached path on a synthetic game with all the kinds of rows the ledger
-groups: single events, mirrored first contact events, storylines (also first contacts seen from both
+They are checked on a synthetic game with all the kinds of rows the ledger groups: single events, mirrored first contact events, storylines (also first contacts seen from both
 sides), runs of envoy assignments, events of several empires, leaders, systems and a hidden empire.
 """
-import collections
 import datetime
 import html
 import logging
 import random
 import re
-import threading
 
 import pytest
 
-from stellarisdashboard import config, datamodel, ledger_cache
+from stellarisdashboard import config, datamodel, serving_cache
 from stellarisdashboard.dashboard_app import flask_app, history_ledger, ledger_index, ledger_timeline as lt
-from stellarisdashboard.dashboard_app.event_registry import Category
 
 ET = datamodel.HistoricalEventType
 GAME = "ledgercachegame"
@@ -144,11 +140,9 @@ def game():
 
 @pytest.fixture(autouse=True)
 def fresh_caches():
-    ledger_cache.clear_all()
-    ledger_cache.set_enabled(True)
+    serving_cache.clear_all()
     yield
-    ledger_cache.set_enabled(True)
-    ledger_cache.clear_all()
+    serving_cache.clear_all()
 
 
 def _get(url, **kwargs):
@@ -201,22 +195,19 @@ def _all_responses(game):
     return result
 
 
-# ---- parity of the pages
+# ---- the pages and the rows
 
-def test_pages_are_identical_with_and_without_the_cache(game):
-    ledger_cache.set_enabled(False)
-    reference = _all_responses(game)
-    assert len(reference) > 30
-    ledger_cache.set_enabled(True)
-    cold = _all_responses(game)  # the first request of each row renders it
-    warm = _all_responses(game)  # then every row comes from the cache
-    assert set(cold) == set(reference) == set(warm)
-    for url, expected in reference.items():
-        assert cold[url] == expected, url
-        assert warm[url] == expected, url
-    assert ledger_cache.row_bytes() > 0
+def test_pages_are_the_same_with_cold_and_warm_caches(game):
+    cold = {}
+    for url in _urls(game):
+        serving_cache.clear_all()
+        cold[url] = _get(url).get_data(as_text=True)
+    serving_cache.clear_all()
+    _all_responses(game)
+    warm = _all_responses(game)  # rows rendered for one page are used by the others
+    assert {url: warm[url] for url in cold} == cold
     # the fixture really holds the interesting rows
-    joined = "".join(reference.values())
+    joined = "".join(warm.values())
     for marker in ("ledger-story", "story-stages", "ledger-span", "is-new", "ledger-date-year", "ledger-pager",
                    "ledger-more", "ledger-fewer", "textlink", "focus", "ledger-facts"):
         assert marker in joined, marker
@@ -225,81 +216,59 @@ def test_pages_are_identical_with_and_without_the_cache(game):
 def test_no_row_falls_back_on_the_synthetic_game(game, caplog):
     with caplog.at_level(logging.ERROR):
         _all_responses(game)
-    assert not [r for r in caplog.records if "Failed to" in r.getMessage()]
+    assert not caplog.records
 
 
-# ---- the index against the SQL counts
-
-def _foci(game):
-    c = game["countries"]
-    return [None, ("country", c["Alpha"]), ("country", c["Beta"]), ("leader", game["leaders"][1]),
-            ("leader", game["leaders"][0]), ("system", game["systems"][0]), ("system", game["systems"][2]),
-            ("war", 1), ("planet", 1)]
-
-
-@pytest.mark.parametrize("show_all_types", [False, True])
-def test_index_rows_match_the_sql_counts(game, show_all_types):
-    old = config.CONFIG.show_all_country_types
-    config.CONFIG.show_all_country_types = show_all_types
-    try:
-        with flask_app.test_request_context(f"/history/{GAME}"), datamodel.get_db_session(GAME) as session:
-            index = ledger_index.current_index(session, GAME)
-            for focus in _foci(game):
-                for level, _, tier in lt.LEVELS:
-                    params = lt.LedgerParams(game_id=GAME, level=level, focus_kind=focus and focus[0],
-                                             focus_id=focus and focus[1])
-                    query = lt.LedgerQuery(session, GAME, params)
-                    expected = query._count_rows(query._clause(frozenset(Category), tier))
-                    rows = index.view(focus, level).rows
-                    for name in ("counts", "storylines", "envoy_events"):
-                        want = {k: v for k, v in getattr(expected, name).items() if v}
-                        got = {k: v for k, v in getattr(rows, name).items() if v}
-                        assert got == want, (focus, level, name)
-                    # the listing holds each counted row once
-                    listed = collections.Counter(
-                        (year, ref.category) for year, refs in index.view(focus, level).listing.items() for ref in refs)
-                    assert listed == +rows.counts
-    finally:
-        config.CONFIG.show_all_country_types = old
+@pytest.mark.parametrize("level", ["notable", "detailed", "everything"])
+def test_a_page_holds_the_rows_that_the_index_counts(game, level):
+    page = _get(f"/history/{GAME}?level={level}").get_data(as_text=True)
+    with datamodel.get_db_session(GAME) as session:
+        index = ledger_index.get_index(session, GAME, serving_cache.game_state(session, GAME))
+    rows = index.view(None, dict((key, tier) for key, _, tier in lt.LEVELS)[level]).rows
+    years = re.findall(r'<section class="ledger-year" id="y(\d+)">(.*?)</section>', page, re.DOTALL)
+    assert years
+    for year, section in years:
+        counted = sum(n for (y, _category), n in rows.counts.items() if y == int(year))
+        assert section.count('<li class="ledger-item') == counted, year
 
 
-def test_index_row_keys_match_the_sql_ones(game):
-    with flask_app.test_request_context(f"/history/{GAME}"), datamodel.get_db_session(GAME) as session:
-        for focus in _foci(game)[:4]:
-            for level, previous in (("notable", "headlines"), ("detailed", "notable"), ("everything", "detailed")):
-                for cats in (frozenset(Category), frozenset({Category.DIPLOMACY, Category.SCIENCE})):
-                    params = lt.LedgerParams(game_id=GAME, level=level, categories=cats, focus_kind=focus and focus[0],
-                                             focus_id=focus and focus[1])
-                    indexed = lt.LedgerQuery(session, GAME, params)
-                    ledger_cache.set_enabled(False)
-                    plain = lt.LedgerQuery(session, GAME, params)
-                    ledger_cache.set_enabled(True)
-                    for year in range(2200, 2271):
-                        assert indexed.row_keys(year, previous) == plain.row_keys(year, previous), (focus, level, year)
+def test_both_sides_of_a_contact_share_a_row(game):
+    page = _get(f"/history/{GAME}?level=everything&year=2220&cat=diplomacy").get_data(as_text=True)
+    assert page.count('<details class="ledger-story">') == 1
 
 
-def test_index_events_match_the_sql_events(game):
-    with flask_app.test_request_context(f"/history/{GAME}"), datamodel.get_db_session(GAME) as session:
-        for focus in _foci(game)[:5]:
-            for level in ("notable", "everything"):
-                params = lt.LedgerParams(game_id=GAME, level=level, focus_kind=focus and focus[0],
-                                         focus_id=focus and focus[1])
-                indexed = lt.LedgerQuery(session, GAME, params)
-                ledger_cache.set_enabled(False)
-                plain = lt.LedgerQuery(session, GAME, params)
-                ledger_cache.set_enabled(True)
-                years = indexed.window(indexed.year_counts())
-                assert [e.historical_event_id for e in indexed.events(years)] == [
-                    e.historical_event_id for e in plain.events(years)]
+def test_events_of_special_countries_need_the_setting(game, monkeypatch):
+    url = f"/history/{GAME}?country={game['countries']['Primitives']}&level=everything&cat=expansion"
+    assert 'class="ledger-item' not in _get(url).get_data(as_text=True)
+    monkeypatch.setattr(config.CONFIG, "show_all_country_types", True)
+    assert _get(url).get_data(as_text=True).count('<li class="ledger-item') == 5
+
+
+def test_unknown_events_need_show_everything(game, monkeypatch):
+    def count():
+        with datamodel.get_db_session(GAME) as session:
+            return len(ledger_index.get_index(session, GAME, serving_cache.game_state(session, GAME)).evs)
+
+    known = count()
+    monkeypatch.setattr(config.CONFIG, "show_everything", True)
+    assert count() > known
 
 
 # ---- keys and invalidation
+
+def _cached_rows():
+    return history_ledger._ROWS.keys()
+
+
+def _states():
+    return {state for _game_id, state, _ref in _cached_rows()}
+
 
 def _count_builds(monkeypatch):
     calls = []
     original = ledger_index.LedgerIndex.build
     monkeypatch.setattr(ledger_index.LedgerIndex, "build", classmethod(
-        lambda cls, session, key: calls.append(key) or original.__func__(cls, session, key)))
+        lambda cls, session: calls.append(1) or original.__func__(cls, session)))
     return calls
 
 
@@ -314,8 +283,7 @@ def test_the_index_is_built_once_per_database_state(game, monkeypatch):
 def test_a_new_gamestate_or_event_makes_a_new_index(game, monkeypatch):
     builds = _count_builds(monkeypatch)
     _get(f"/history/{GAME}")
-    row_count = len(ledger_cache._ROWS)
-    assert row_count > 0
+    assert len(_states()) == 1
     with datamodel.get_db_session(GAME, write=True) as s:
         s.add(datamodel.GameState(game_id=s.query(datamodel.Game).one().game_id, date=71 * 360))
         s.commit()
@@ -323,7 +291,7 @@ def test_a_new_gamestate_or_event_makes_a_new_index(game, monkeypatch):
         _get(f"/history/{GAME}")
         assert len(builds) == 2
         # the rows of the old state are not reused: the key holds the state
-        assert len({k[1] for k in ledger_cache._ROWS}) == 2
+        assert len(_states()) == 2
     finally:
         with datamodel.get_db_session(GAME, write=True) as s:
             s.query(datamodel.GameState).filter(datamodel.GameState.date == 71 * 360).delete()
@@ -340,87 +308,28 @@ def test_settings_are_part_of_the_keys(game, monkeypatch, setting):
     try:
         _get(f"/history/{GAME}")
         assert len(builds) == 2
-        assert len({k[1] for k in ledger_cache._ROWS}) == 2
+        assert len(_states()) == 2
     finally:
         setattr(config.CONFIG, setting, old)
 
 
-def test_the_ui_locale_is_part_of_the_keys(game):
-    old = config.CONFIG.dashboard_language
-    _get(f"/history/{GAME}")
-    english = {k[1] for k in ledger_cache._ROWS}
-    try:
-        config.CONFIG.dashboard_language = "de"
-        german = _get(f"/history/{GAME}?level=everything").get_data(as_text=True)
-        assert {k[1] for k in ledger_cache._ROWS} > english
-        config.CONFIG.dashboard_language = old
-        # and back: English is rendered again, not served the German rows
-        again = _get(f"/history/{GAME}?level=everything").get_data(as_text=True)
-        ledger_cache.set_enabled(False)
-        assert again == _get(f"/history/{GAME}?level=everything").get_data(as_text=True)
-        assert german != again
-    finally:
-        config.CONFIG.dashboard_language = old
-
-
-def test_the_index_cache_keeps_the_latest_games():
-    ledger_cache.clear_all()
-    for i in range(ledger_cache.MAX_INDEX_GAMES + 2):
-        ledger_cache.put_index(f"g{i}", "key", object())
-    assert ledger_cache.get_index("g0", "key") is None
-    assert ledger_cache.get_index(f"g{ledger_cache.MAX_INDEX_GAMES + 1}", "key") is not None
-    assert ledger_cache.get_index(f"g{ledger_cache.MAX_INDEX_GAMES + 1}", "other state") is None
-
-
-def test_the_row_cache_is_bounded(monkeypatch):
-    monkeypatch.setattr(ledger_cache, "MAX_ROW_BYTES", 10_000)
-    for i in range(200):
-        ledger_cache.put_row(("g", "s", f"e{i}", (i,)), ledger_cache.CachedRow("x" * 500, "a", 1, f"e{i}", frozenset()))
-    assert 0 < ledger_cache.row_bytes() <= 10_000
-    assert ledger_cache.get_row(("g", "s", "e0", (0,))) == (False, None)
-    assert ledger_cache.get_row(("g", "s", "e199", (199,)))[0]
-    ledger_cache.clear_game("g")
-    assert ledger_cache.row_bytes() == 0
-
-
-def test_after_import_drops_the_game_and_rebuilds_in_the_background(game):
-    from stellarisdashboard import import_worker
-
-    _get(f"/history/{GAME}")
-    assert ledger_cache._INDEXES and ledger_cache._ROWS
-    done = threading.Event()
-    seen = []
-
-    def hook(game_id):
-        seen.append((game_id, len(ledger_cache._INDEXES)))
-        done.set()
-
-    ledger_cache.register_prewarm(hook)
-    try:
-        # as ledger_cache.game_imported does for an imported save, without touching the activity log
-        result = import_worker.ImportResult(game_id=GAME, save_file="x.sav", imported=True)
-        import_worker.activity.STORE.record_import = lambda *a, **k: None
-        import_worker.after_import(result)
-        assert done.wait(10)
-        assert seen[0][0] == GAME
-    finally:
-        ledger_cache._PREWARM_HOOKS.remove(hook)
-    # an import that added nothing leaves the caches alone
-    _get(f"/history/{GAME}")
-    before = len(ledger_cache._ROWS)
-    import_worker.after_import(import_worker.ImportResult(game_id=GAME, save_file="x.sav", imported=False))
-    assert len(ledger_cache._ROWS) == before
+def test_the_ui_locale_is_part_of_the_keys(game, monkeypatch):
+    url = f"/history/{GAME}?level=everything"
+    english = _get(url).get_data(as_text=True)
+    monkeypatch.setattr(config.CONFIG, "dashboard_language", "de")
+    assert _get(url).get_data(as_text=True) != english
+    monkeypatch.setattr(config.CONFIG, "dashboard_language", "en")
+    assert _get(url).get_data(as_text=True) == english
 
 
 def test_the_prewarm_leaves_the_default_views_ready(game, monkeypatch):
-    ledger_index.prewarm(GAME)
+    history_ledger._prewarm(GAME)
     builds = _count_builds(monkeypatch)
-    with datamodel.get_db_session(GAME) as session:
-        assert ledger_cache.get_index(GAME, ledger_index.cache_key(session)) is not None
-    rows = len(ledger_cache._ROWS)
-    assert rows > 0
+    rows = _cached_rows()
+    assert rows
     _get(f"/history/{GAME}")
-    assert len(ledger_cache._ROWS) == rows and not builds
+    _get(f"/history/{GAME}?focus=player")
+    assert len(_cached_rows()) == len(rows) and not builds
 
 
 # ---- ETags
@@ -463,17 +372,12 @@ def test_the_etag_follows_the_database_and_the_settings(game):
         datamodel.invalidate_game(GAME)
 
 
-def test_no_etag_without_the_cache(game):
-    ledger_cache.set_enabled(False)
-    assert "ETag" not in _get(f"/history/{GAME}").headers
-
-
 # ---- one failing row must not take the page down
 
 def test_a_failing_row_becomes_a_plain_line(game, caplog, monkeypatch):
     with datamodel.get_db_session(GAME) as session:
         victim = session.query(datamodel.HistoricalEvent).filter_by(event_type=ET.leader_recruited).first()
-        victim_id, victim_year = victim.historical_event_id, lt.year_of(victim.start_date_days)
+        victim_id, victim_year = victim.historical_event_id, ledger_index.year_of(victim.start_date_days)
     original = datamodel.HistoricalEvent.description_fields
 
     def broken(self):
@@ -483,22 +387,27 @@ def test_a_failing_row_becomes_a_plain_line(game, caplog, monkeypatch):
 
     monkeypatch.setattr(datamodel.HistoricalEvent, "description_fields", property(broken))
     url = f"/history/{GAME}?level=everything&year={victim_year}&part=year"
-    for enabled in (False, True):
-        ledger_cache.set_enabled(enabled)
-        ledger_cache.clear_all()
-        caplog.clear()
-        with caplog.at_level(logging.ERROR):
-            response = _get(url)
-        assert response.status_code == 200
-        text = response.get_data(as_text=True)
-        assert "Leader recruited" in text  # the minimal line, with the kind of event
-        assert any("Failed to build the ledger row" in r.getMessage() for r in caplog.records)
-        # the other rows of the year are all there
-        ledger_cache.set_enabled(False)
-        monkeypatch.undo()
-        expected = _get(url).get_data(as_text=True)
-        assert text.count("<li class=\"ledger-item") == expected.count("<li class=\"ledger-item")
-        monkeypatch.setattr(datamodel.HistoricalEvent, "description_fields", property(broken))
+    with caplog.at_level(logging.ERROR):
+        text = _get(url).get_data(as_text=True)
+    assert "Leader recruited" in text  # the minimal line, with the kind of event
+    assert any("Failed to build the ledger row" in r.getMessage() for r in caplog.records)
+    # the other rows of the year are all there, and the failed one is not cached
+    monkeypatch.undo()
+    fixed = _get(url).get_data(as_text=True)
+    assert text.count('<li class="ledger-item') == fixed.count('<li class="ledger-item')
+    assert text != fixed
+
+
+@pytest.mark.parametrize("method", ["_add_stage", "_finish_storyline"])
+def test_a_failing_storyline_becomes_a_plain_line(game, caplog, monkeypatch, method):
+    def broken(self, *args):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(history_ledger.EventTemplateDictBuilder, method, broken)
+    with caplog.at_level(logging.ERROR):
+        response = _get(f"/history/{GAME}?level=everything&year=2240&part=year")
+    assert response.status_code == 200 and caplog.records
+    assert '<li class="ledger-item' in response.get_data(as_text=True)
 
 
 def test_a_row_failing_to_render_becomes_a_plain_line(game, caplog, monkeypatch):
@@ -518,5 +427,5 @@ def test_a_row_failing_to_render_becomes_a_plain_line(game, caplog, monkeypatch)
     # a row that failed is not cached: after the fix it renders properly
     monkeypatch.undo()
     fixed = _get(f"/history/{GAME}?level=everything").get_data(as_text=True)
-    ledger_cache.set_enabled(False)
+    serving_cache.clear_all()
     assert fixed == _get(f"/history/{GAME}?level=everything").get_data(as_text=True)
