@@ -282,12 +282,12 @@ def test_the_worker_exits_when_the_dashboard_is_killed(tmp_path):
 
 def test_after_import_clears_the_caches(monkeypatch):
     country_color_cache.GAME_COUNTRY_COLORS["g"] = object()
-    monkeypatch.setattr(datamodel, "_available_games_cache", (time.time(), {"g": {}}))
+    stale = []
+    monkeypatch.setattr(datamodel, "invalidate_game", stale.append)
     result = import_worker.ImportResult(game_id="g", save_file=pathlib.Path("x.sav"))
     import_worker.after_import(result)
     assert "g" not in country_color_cache.GAME_COUNTRY_COLORS
-    assert datamodel._available_games_cache[1] == {}
-    assert time.time() - datamodel._available_games_cache[0] > datamodel._AVAILABLE_GAMES_CACHE_TTL_SECONDS
+    assert stale == ["g"]
 
 
 def test_get_import_worker_makes_one_pool_of_threads_workers(monkeypatch):

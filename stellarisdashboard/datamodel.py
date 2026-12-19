@@ -3,6 +3,7 @@ import enum
 import itertools
 import json
 import logging
+import os
 import pathlib
 import re
 import sqlite3
@@ -164,6 +165,7 @@ def dispose_engines():
         _ENGINES.clear()
         _SESSIONMAKERS.clear()
         _DB_LOCKS.clear()
+    GAME_INDEX.reset()
 
 
 def warm_up_databases():
@@ -625,58 +627,153 @@ def get_last_modified_time(path: pathlib.Path) -> int:
     return path.stat().st_mtime
 
 
+class GameIndex:
+    """Process-wide index of the game databases: the data of get_available_games_dict() and the ids that
+    get_known_games() lists, newest database first.
+
+    Each request stats every game's .db and .db-wal file (about 10 us per game) and queries only the games
+    whose stat key changed since they were last read, with a single combined query. That also notices
+    imports by another process, because those change the WAL. after_import() marks a game stale at once
+    (invalidate), and dispose_engines() forgets everything (reset).
+
+    A page calls this several times per request, so the folder is scanned at most every
+    _MIN_SCAN_INTERVAL seconds; invalidated games are re-read at once regardless."""
+
+    _MIN_SCAN_INTERVAL = 0.25
+
+    def __init__(self):
+        self._lock = threading.RLock()
+        self._entries: Dict[str, Tuple[Optional[tuple], Optional[Dict[str, str]]]] = {}
+        self._order: List[str] = []
+        self._dir: Optional[pathlib.Path] = None
+        self._last_scan = float("-inf")
+        self._has_invalidated = False
+
+    @staticmethod
+    def _stat_key(db_file: str, db_stat) -> tuple:
+        try:
+            wal = os.stat(db_file + "-wal")
+            wal_key = (wal.st_mtime_ns, wal.st_size)
+        except OSError:
+            wal_key = None
+        return (db_stat.st_mtime_ns, db_stat.st_size, wal_key)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._entries = {}
+            self._order = []
+            self._dir = None
+            self._last_scan = float("-inf")
+
+    def invalidate(self, game_id: Optional[str] = None) -> None:
+        """Re-read the game (or all games) on the next access, whatever the files look like."""
+        with self._lock:
+            for gid in [game_id] if game_id is not None else list(self._entries):
+                if gid in self._entries:
+                    self._entries[gid] = (None, self._entries[gid][1])
+            self._has_invalidated = True
+
+    def _scan(self) -> List[Tuple[int, str, str, tuple]]:
+        """(mtime_ns, game id, path, stat key) of the game databases that exist."""
+        found = []
+        try:
+            with os.scandir(config.CONFIG.db_path) as it:
+                for entry in it:
+                    if not entry.name.endswith(".db") or not entry.is_file():
+                        continue
+                    try:
+                        st = entry.stat()
+                    except OSError:
+                        continue  # vanished meanwhile
+                    found.append((st.st_mtime_ns, entry.name[:-3], entry.path, self._stat_key(entry.path, st)))
+        except OSError:
+            pass  # no database folder yet
+        found.sort(key=lambda f: f[0], reverse=True)
+        return found
+
+    def refresh(self) -> None:
+        with self._lock:
+            db_dir = config.CONFIG.db_path
+            now = time.monotonic()
+            if (
+                self._dir == db_dir
+                and not self._has_invalidated
+                and now - self._last_scan < self._MIN_SCAN_INTERVAL
+            ):
+                return
+            if self._dir != db_dir:
+                self._entries = {}
+                self._dir = db_dir
+            self._has_invalidated = False
+            self._last_scan = now
+            found = self._scan()
+            seen = set()
+            for _mtime, game_id, _path, key in found:
+                seen.add(game_id)
+                entry = self._entries.get(game_id)
+                if entry is None or entry[0] != key:
+                    self._entries[game_id] = (key, self._read_game(game_id))
+            for game_id in [g for g in self._entries if g not in seen]:
+                del self._entries[game_id]
+            self._order = [game_id for _mtime, game_id, _path, _key in found]
+
+    @staticmethod
+    def _read_game(game_id: str) -> Optional[Dict[str, str]]:
+        try:
+            with get_db_session(game_id) as session:
+                row = session.query(
+                    Game,
+                    sqlalchemy.select(sqlalchemy.func.max(GameState.date)).scalar_subquery(),
+                    sqlalchemy.select(sqlalchemy.func.count(GameState.gamestate_id)).scalar_subquery(),
+                ).first()
+                if row is None or row[1] is None:
+                    return None  # no game or no gamestate yet
+                game, latest_date, num_saves = row
+                return dict(
+                    game_id=game_id,
+                    game_date=days_to_date(latest_date),
+                    num_saves=num_saves,
+                    country_name=game_info.render_name(game.player_country_name),
+                    difficulty=game.difficulty,
+                    galaxy=game.galaxy,
+                    last_updated=game.last_updated,
+                )
+        except Exception:
+            logger.exception(f"Could not read the database of game {game_id}")
+            return None
+
+    def known_games(self, prefix: str = "") -> List[str]:
+        with self._lock:
+            self.refresh()
+            return [g for g in self._order if g.startswith(prefix)]
+
+    def available_games(self) -> Dict[str, Dict[str, str]]:
+        with self._lock:
+            self.refresh()
+            return {g: self._entries[g][1] for g in self._order if self._entries[g][1] is not None}
+
+
+GAME_INDEX = GameIndex()
+
+
 def get_known_games(game_name_prefix: str = "") -> List[str]:
-    files = sorted(
-        config.CONFIG.db_path.glob(f"{game_name_prefix}*.db"),
-        key=get_last_modified_time,
-        reverse=True,
-    )
-    return [fname.stem for fname in files]
-
-
-# get_available_games_dict opens and queries every game database, and is called
-# from several request handlers and Dash callbacks. Cache the result briefly so
-# one page interaction doesn't re-scan all databases multiple times.
-_AVAILABLE_GAMES_CACHE_TTL_SECONDS = 5.0
-_available_games_cache = (float("-inf"), {})  # (timestamp, result)
+    """Ids of the games that have a database, the most recently written first."""
+    return GAME_INDEX.known_games(game_name_prefix)
 
 
 def clear_available_games_cache():
-    """Make the next get_available_games_dict() call read the databases, e.g. after a save was imported."""
-    global _available_games_cache
-    _available_games_cache = (float("-inf"), {})
+    """Make the next get_available_games_dict() call read all the databases again."""
+    GAME_INDEX.invalidate()
+
+
+def invalidate_game(game_id: str) -> None:
+    """Make the next access read this game's database again, e.g. after a save was imported."""
+    GAME_INDEX.invalidate(game_id)
 
 
 def get_available_games_dict() -> Dict[str, Dict[str, str]]:
-    """Returns a dictionary mapping game id to some basic info about the game.
-
-    Results may be up to _AVAILABLE_GAMES_CACHE_TTL_SECONDS stale.
-    """
-    global _available_games_cache
-    cached_time, cached_games = _available_games_cache
-    now = time.time()
-    if now - cached_time < _AVAILABLE_GAMES_CACHE_TTL_SECONDS:
-        return cached_games
-    games = {}
-    for game_id in get_known_games():
-        with get_db_session(game_id) as session:
-            game = session.query(Game).one_or_none()
-            if game is None:
-                continue
-            most_recent_gamestate = (
-                session.query(GameState).order_by(GameState.date.desc()).first()
-            )
-            games[game_id] = dict(
-                game_id=game_id,
-                game_date=days_to_date(most_recent_gamestate.date),
-                num_saves=session.query(GameState.gamestate_id).count(),
-                country_name=game_info.render_name(game.player_country_name),
-                difficulty=game.difficulty,
-                galaxy=game.galaxy,
-                last_updated=game.last_updated,
-            )
-    _available_games_cache = (now, games)
-    return games
+    """Returns a dictionary mapping game id to some basic info about the game, newest database first."""
+    return GAME_INDEX.available_games()
 
 
 def count_gamestates_since(game_name: str, date: float) -> int:
@@ -1363,6 +1460,9 @@ class CountryData(Base):
     """Representation of the state of a single country at a specific time."""
 
     __tablename__ = "country_data"
+    # (country_id, date) serves the Overview's latest-date and sparkline queries; the single-column
+    # ix_country_data_country_id stays for the other queries. Mirrored in the Rust importer's schema.
+    __table_args__ = (sqlalchemy.Index("ix_country_data_country_id_date", "country_id", "date"),)
     country_data_id = Column(Integer, primary_key=True)
     country_id = Column(ForeignKey(Country.country_id), index=True)
     game_state_id = Column(ForeignKey(GameState.gamestate_id), index=True)

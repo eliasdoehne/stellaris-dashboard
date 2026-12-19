@@ -48,7 +48,7 @@
             </form>
         {% elif not job.is_reprocess or job.reprocess_game_ids|length == 1 %}
             <p>
-                <a class="button" href="{{ url_for('/timeline/', game_name=job.game_id) }}">{{ _("Timeline Graphs") }}</a>
+                <a class="button" href="{{ url_for('timeline_page', game_name=job.game_id) }}">{{ _("Timeline Graphs") }}</a>
                 <a class="button" href="{{ url_for('history_page', game_id=job.game_id) }}">{{ _("Event Ledger") }}</a>
             </p>
         {% endif %}
