@@ -38,12 +38,9 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 // path: {game} and {tab} are substituted; per: "game" (once per game), "tab" (for each graph tab),
 // "none" (not game specific). ready: JS expression evaluated in the page (true = page rendered).
 // ignoreNet: URLs matching this regex (polling) are not counted for the network-idle detection.
-// Plotly charts of the former Dash page, or the uPlot charts of the Jinja page: graphs.js sets
-// data-graphs-ready on #graph-grid once every chart of the tab is drawn (and clears it while loading).
+// graphs.js sets data-graphs-ready on #graph-grid once every chart of the tab is drawn (and clears it while loading).
 const ALL_PLOTS_RENDERED =
-  "(function(){var g=document.querySelectorAll('.js-plotly-plot');" +
-  "if(g.length>0)return Array.prototype.every.call(g,function(p){return !!p.querySelector('.main-svg');});" +
-  "var grid=document.getElementById('graph-grid');" +
+  "(function(){var grid=document.getElementById('graph-grid');" +
   "return !!grid&&grid.hasAttribute('data-graphs-ready')&&grid.querySelectorAll('.uplot').length>0;})()";
 const DOM_COMPLETE = "document.readyState==='complete'";
 const POLLING = /\/activity\/(status|imports|chip)|\/import\/status/;
@@ -56,7 +53,7 @@ const PAGES = [
   { name: "graphs tab={tab}", group: "graphs", path: "/timeline/?game_name={game}&tab={tab}", per: "tab",
     ready: ALL_PLOTS_RENDERED },
   { name: "galaxy map", group: "galaxy", path: "/galaxy/{game}", per: "game",
-    ready: "(function(){var l=document.getElementById('galaxy-loading');var c=(document.querySelector('#galaxy-canvas')||document.querySelector('#galaxy-deck canvas'));" +
+    ready: "(function(){var l=document.getElementById('galaxy-loading');var c=document.querySelector('#galaxy-canvas');" +
       "return !!c&&c.width>0&&(!l||l.style.display==='none'||l.textContent.indexOf('fail')>=0);})()" },
   { name: "ledger", group: "ledger", path: "/history/{game}", per: "game", ready: DOM_COMPLETE },
   { name: "codex", group: "codex", path: "/codex/{game}", per: "game", ready: DOM_COMPLETE },
