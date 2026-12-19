@@ -1,15 +1,16 @@
-/* Galaxy map renderer (deck.gl, OrthographicView).
+/* Galaxy map renderer (Canvas2D).
  *
- * Replaces the old Plotly/Dash galaxy tab. Static geometry (system positions,
- * names, territory polygons, hyperlane segments) is fetched once; per-date
- * ownership colors + border ridges are fetched on date-slider changes and
- * recolor the existing geometry client-side. See galaxy_map.py for the endpoints.
+ * The whole map arrives as one cached JSON payload (see galaxy_payload.py for its layout):
+ * geometry, ownership intervals per system and the visible countries. Everything that
+ * depends on the selected date (who owns which system, territory colours, hyperlane
+ * colours, borders, empire labels) is resolved here, so moving the date slider needs no
+ * network request and only redraws the canvas.
  */
 (function () {
   "use strict";
 
   const root = document.querySelector(".galaxy-page");
-  if (!root || !window.deck) return;
+  if (!root) return;
 
   const cfg = JSON.parse(root.dataset.galaxyConfig);
 
@@ -29,338 +30,591 @@
       name in values ? values[name] : match
     );
   }
-  const {
-    Deck,
-    OrthographicView,
-    SolidPolygonLayer,
-    PathLayer,
-    ScatterplotLayer,
-    TextLayer,
-  } = window.deck;
+
+  function escapeHtml(text) {
+    return String(text).replace(
+      /[&<>"']/g,
+      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
+    );
+  }
 
   // --- theme colors (kept in sync with assets/theme.css) ---
-  const UNOWNED_DOT = [150, 160, 156];
-  const HYPERLANE_OWNED_ALPHA = 150;
-  const HYPERLANE_FAINT = [90, 110, 104, 70];
-  const BORDER_COLOR = [235, 238, 236, 230];
-  const FILL_ALPHA = 48;
-  const SYS_LABEL_COLOR = [223, 230, 227, 255];
-  const SYS_LABEL_BG = [20, 25, 25, 170];
+  const UNOWNED_DOT = "rgb(150,160,156)";
+  const HYPERLANE_OWNED_ALPHA = 150 / 255;
+  const HYPERLANE_FAINT = "rgba(90,110,104," + 70 / 255 + ")";
+  const BORDER_COLOR = "rgba(235,238,236," + 230 / 255 + ")";
+  const FILL_ALPHA = 48 / 255;
+  const SYS_LABEL_COLOR = "rgb(223,230,227)";
+  const SYS_LABEL_BG = "rgba(20,25,25," + 170 / 255 + ")";
+  const COUNTRY_LABEL_BG = "rgba(10,14,14," + 150 / 255 + ")";
 
   // Label visibility is tiered by how far you've zoomed past the initial "fit"
-  // zoom (dz), so it behaves the same regardless of galaxy size.
+  // zoom (dz, in powers of two), so it behaves the same regardless of galaxy size.
   //   country labels: shown from COUNTRY_DZOOM_MIN up (hidden when zoomed out
   //                   very far, where they'd pile into an unreadable heap).
   //   system labels:  owned-only from +OWNED, then every system from +ALL.
-  const COUNTRY_DZOOM_MIN = -0.8; // hide empire names when zoomed out past this
-  const LABEL_DZOOM_OWNED = 1.5; // ~2.8x zoomed in past the overview
-  const LABEL_DZOOM_ALL = 3.0; // ~8x
+  const COUNTRY_DZOOM_MIN = -0.8;
+  const LABEL_DZOOM_OWNED = 1.5;
+  const LABEL_DZOOM_ALL = 3.0;
 
-  // Labels are sized in world units (sizeUnits "common") so they grow/shrink
-  // with zoom, then clamped to a readable pixel range. getSize is derived so a
-  // label is ~<px-at-fit> at the fit zoom and scales from there:
-  //   on-screen px = pxAtFit * 2^dz, clamped to [min, max].
-  const SYS_LABEL_PX_AT_FIT = 4.5; // small at fit; only shown once zoomed in
-  const SYS_LABEL_PX = [9, 26]; // [min, max] clamp
+  // Label size on screen: pxAtFit * 2^dz, clamped to a readable range.
+  const SYS_LABEL_PX_AT_FIT = 4.5;
+  const SYS_LABEL_PX = [9, 26];
   const COUNTRY_LABEL_PX_AT_FIT = 15;
   const COUNTRY_LABEL_PX = [12, 23];
 
-  const container = document.getElementById("galaxy-deck");
+  const DOT_RADIUS = 2.5; // px
+  const PICK_RADIUS = 8; // px, forgiving hover/click target around the small dots
+  const MIN_DZOOM = -2;
+  const MAX_DZOOM = 10;
+
+  const stage = root.querySelector(".galaxy-stage");
+  const canvas = document.getElementById("galaxy-canvas");
+  const ctx = canvas.getContext("2d");
+  const tooltip = document.getElementById("galaxy-tooltip");
   const loadingEl = document.getElementById("galaxy-loading");
   const dateLabel = document.getElementById("galaxy-date-label");
   const slider = document.getElementById("galaxy-date-slider");
   const selectionEl = document.getElementById("galaxy-selection");
+  const fontFamily = getComputedStyle(document.body).fontFamily || "sans-serif";
 
-  let geometry = null; // {systems, territory, hyperlanes}
-  let owners = {}; // in-game system id -> {country_id, country_key, country_name, color}
-  let countryLabels = []; // [{name, x, y, color}]
-  let borders = []; // [[x0,y0],[x1,y1]], ...
-  let dataVersion = 0;
-  let baseZoom = 0; // initial fit zoom
-  let currentZoom = 0;
-  let deckgl = null;
+  // ---------------------------------------------------------------- data
+  let map = null; // the payload
+  let n = 0; // number of systems
+  let sx = null; // Float64Array: system x
+  let sy = null;
+  let countryKeys = []; // country index -> in-game country key
+  let countryInfo = []; // country index -> {name, id, rgb, fill, lane, solid, bright}
+  let keyToIndex = new Map(); // in-game key -> country index
 
-  function ownerColor(id) {
-    const o = owners[id];
-    return o ? o.color : null;
+  // per date
+  let ownerIdx = null; // Int32Array: country index per system, -1 unclaimed
+  let fillPaths = []; // Path2D per country
+  let lanePaths = []; // Path2D per country (lanes whose ends share this owner)
+  let faintLanes = null; // Path2D of the other lanes
+  let borderPath = null;
+  let dotsByCountry = []; // arrays of system indices per country
+  let unownedDots = [];
+  let countryLabels = []; // {name, x, y, color}
+  let currentDays = cfg.maxDate;
+
+  // view: world point at the canvas centre, and pixels per world unit
+  let view = { cx: 0, cy: 0, scale: 1 };
+  let baseScale = 1;
+  let vw = 0; // CSS pixel size of the canvas
+  let vh = 0;
+  let dpr = 1;
+  let fitted = false;
+
+  // ---------------------------------------------------------------- dates
+  function daysToDate(days) {
+    days = Math.trunc(days);
+    const yearOffset = Math.floor(days / 360);
+    days -= 360 * yearOffset;
+    const monthOffset = Math.floor(days / 30);
+    const day = days - 30 * monthOffset + 1;
+    const pad = (v, w) => String(v).padStart(w, "0");
+    return `${pad(2200 + yearOffset, 4)}.${pad(1 + monthOffset, 2)}.${pad(day, 2)}`;
   }
 
-  // Mix a color toward white so empire names stay legible on the dark map.
-  function brighten(c, t = 0.5) {
-    return [
-      Math.round(c[0] + (255 - c[0]) * t),
-      Math.round(c[1] + (255 - c[1]) * t),
-      Math.round(c[2] + (255 - c[2]) * t),
-      255,
-    ];
+  // Exact port of System.get_owner_country_at (see galaxy_payload.resolve_owner).
+  // Returns the in-game country key, or null for unclaimed.
+  function resolveOwner(own, current, t) {
+    if (own.length === 0 && current === null) return null;
+    for (let j = 0; j < own.length; j += 3) {
+      const rawStart = own[j];
+      const start = rawStart || -Infinity;
+      const end = own[j + 1] || Infinity;
+      if (start <= t && t <= end) return own[j + 2];
+      if (rawStart !== null && rawStart > t) return null;
+    }
+    return current;
   }
 
-  function fitViewState() {
-    // Center on the systems and zoom so the whole galaxy fits the viewport.
-    const xs = geometry.systems.map((s) => s.x);
-    const ys = geometry.systems.map((s) => s.y);
-    const minX = Math.min(...xs),
-      maxX = Math.max(...xs);
-    const minY = Math.min(...ys),
-      maxY = Math.max(...ys);
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
+  // ---------------------------------------------------------------- per date
+  function brighten(rgb, t) {
+    const c = rgb.map((v) => Math.round(v + (255 - v) * t));
+    return `rgb(${c[0]},${c[1]},${c[2]})`;
+  }
+
+  function applyDate(days) {
+    currentDays = days;
+    const { own, cur, terr, verts, ridges, lanes } = map;
+    const nc = countryKeys.length;
+
+    ownerIdx = new Int32Array(n);
+    for (let i = 0; i < n; i++) {
+      const key = resolveOwner(own[i], cur[i], days);
+      const ci = key === null ? undefined : keyToIndex.get(key);
+      ownerIdx[i] = ci === undefined ? -1 : ci;
+    }
+
+    fillPaths = new Array(nc);
+    lanePaths = new Array(nc);
+    dotsByCountry = new Array(nc);
+    for (let c = 0; c < nc; c++) dotsByCountry[c] = [];
+    unownedDots = [];
+    const sumX = new Float64Array(nc);
+    const sumY = new Float64Array(nc);
+    const count = new Int32Array(nc);
+
+    for (let i = 0; i < n; i++) {
+      const c = ownerIdx[i];
+      if (c < 0) {
+        unownedDots.push(i);
+        continue;
+      }
+      dotsByCountry[c].push(i);
+      sumX[c] += sx[i];
+      sumY[c] += sy[i];
+      count[c] += 1;
+      const poly = terr[i];
+      if (poly.length < 3) continue;
+      let p = fillPaths[c];
+      if (!p) p = fillPaths[c] = new Path2D();
+      p.moveTo(verts[2 * poly[0]], verts[2 * poly[0] + 1]);
+      for (let k = 1; k < poly.length; k++) p.lineTo(verts[2 * poly[k]], verts[2 * poly[k] + 1]);
+      p.closePath();
+    }
+
+    faintLanes = new Path2D();
+    for (let j = 0; j < lanes.length; j += 2) {
+      const a = lanes[j];
+      const b = lanes[j + 1];
+      const ca = ownerIdx[a];
+      let p = faintLanes;
+      if (ca >= 0 && ca === ownerIdx[b]) p = lanePaths[ca] || (lanePaths[ca] = new Path2D());
+      p.moveTo(sx[a], sy[a]);
+      p.lineTo(sx[b], sy[b]);
+    }
+
+    borderPath = new Path2D();
+    for (let j = 0; j < ridges.length; j += 4) {
+      const a = ridges[j];
+      const b = ridges[j + 1];
+      const oa = a >= 0 ? ownerIdx[a] : -1;
+      const ob = b >= 0 ? ownerIdx[b] : -1;
+      if (oa === ob) continue;
+      const v1 = ridges[j + 2];
+      const v2 = ridges[j + 3];
+      borderPath.moveTo(verts[2 * v1], verts[2 * v1 + 1]);
+      borderPath.lineTo(verts[2 * v2], verts[2 * v2 + 1]);
+    }
+
+    countryLabels = [];
+    for (let c = 0; c < nc; c++) {
+      if (!count[c]) continue;
+      countryLabels.push({
+        name: countryInfo[c].name,
+        x: sumX[c] / count[c],
+        y: sumY[c] / count[c],
+        color: countryInfo[c].bright,
+      });
+    }
+
+    if (dateLabel) dateLabel.textContent = daysToDate(days);
+  }
+
+  // ---------------------------------------------------------------- view
+  function fitView() {
+    let minX = Infinity,
+      maxX = -Infinity,
+      minY = Infinity,
+      maxY = -Infinity;
+    for (let i = 0; i < n; i++) {
+      if (sx[i] < minX) minX = sx[i];
+      if (sx[i] > maxX) maxX = sx[i];
+      if (sy[i] < minY) minY = sy[i];
+      if (sy[i] > maxY) maxY = sy[i];
+    }
     const w = Math.max(maxX - minX, 1);
     const h = Math.max(maxY - minY, 1);
-    const vw = container.clientWidth || 800;
-    const vh = container.clientHeight || 800;
-    // OrthographicView: pixels-per-world-unit = 2^zoom. Fit with a small margin.
-    const zoom = Math.log2(Math.min(vw / w, vh / h)) - 0.15;
-    return { target: [cx, cy, 0], zoom };
+    // Fit with a small margin (2^-0.15, as the deck.gl version did).
+    baseScale = Math.min((vw || 800) / w, (vh || 800) / h) * Math.pow(2, -0.15);
+    view = { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, scale: baseScale };
   }
 
-  // Recompute empire-name labels (one per owner, at the mean of its systems).
-  function computeCountryLabels() {
-    const acc = {};
-    for (const s of geometry.systems) {
-      const o = owners[s.id];
-      if (!o) continue;
-      let a = acc[o.country_key];
-      if (!a)
-        a = acc[o.country_key] = {
-          name: o.country_name,
-          sx: 0,
-          sy: 0,
-          n: 0,
-          color: o.color,
-        };
-      a.sx += s.x;
-      a.sy += s.y;
-      a.n += 1;
+  const dz = () => Math.log2(view.scale / baseScale);
+
+  function clampScale(s) {
+    return Math.min(Math.max(s, baseScale * Math.pow(2, MIN_DZOOM)), baseScale * Math.pow(2, MAX_DZOOM));
+  }
+
+  const toScreenX = (x) => (x - view.cx) * view.scale + vw / 2;
+  const toScreenY = (y) => vh / 2 - (y - view.cy) * view.scale;
+
+  function zoomAt(px, py, factor) {
+    const next = clampScale(view.scale * factor);
+    const wx = view.cx + (px - vw / 2) / view.scale;
+    const wy = view.cy - (py - vh / 2) / view.scale;
+    view.scale = next;
+    view.cx = wx - (px - vw / 2) / next;
+    view.cy = wy + (py - vh / 2) / next;
+  }
+
+  function panBy(dx, dy) {
+    view.cx -= dx / view.scale;
+    view.cy += dy / view.scale;
+  }
+
+  // ---------------------------------------------------------------- drawing
+  let drawQueued = false;
+  function requestDraw() {
+    if (drawQueued) return;
+    drawQueued = true;
+    requestAnimationFrame(() => {
+      drawQueued = false;
+      draw();
+    });
+  }
+
+  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+
+  function draw() {
+    if (!map || !vw || !vh) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // world space (y up)
+    const s = view.scale;
+    ctx.setTransform(dpr * s, 0, 0, -dpr * s, dpr * (vw / 2 - view.cx * s), dpr * (vh / 2 + view.cy * s));
+    for (let c = 0; c < fillPaths.length; c++) {
+      if (!fillPaths[c]) continue;
+      ctx.fillStyle = countryInfo[c].fill;
+      ctx.fill(fillPaths[c]);
     }
-    return Object.values(acc).map((a) => ({
-      name: a.name,
-      x: a.sx / a.n,
-      y: a.sy / a.n,
-      color: brighten(a.color, 0.55),
-    }));
+    ctx.lineWidth = 1 / s;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = HYPERLANE_FAINT;
+    ctx.stroke(faintLanes);
+    for (let c = 0; c < lanePaths.length; c++) {
+      if (!lanePaths[c]) continue;
+      ctx.strokeStyle = countryInfo[c].lane;
+      ctx.stroke(lanePaths[c]);
+    }
+    ctx.lineCap = "butt";
+    ctx.lineWidth = 1.2 / s;
+    ctx.strokeStyle = BORDER_COLOR;
+    ctx.stroke(borderPath);
+
+    // screen space
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const r = DOT_RADIUS;
+    const dot = (list) => {
+      ctx.beginPath();
+      for (const i of list) {
+        const x = toScreenX(sx[i]);
+        const y = toScreenY(sy[i]);
+        if (x < -10 || y < -10 || x > vw + 10 || y > vh + 10) continue;
+        ctx.moveTo(x + r, y);
+        ctx.arc(x, y, r, 0, 6.2832);
+      }
+      ctx.fill();
+    };
+    ctx.fillStyle = UNOWNED_DOT;
+    dot(unownedDots);
+    for (let c = 0; c < dotsByCountry.length; c++) {
+      ctx.fillStyle = countryInfo[c].solid;
+      dot(dotsByCountry[c]);
+    }
+
+    drawLabels();
   }
 
-  // World-unit size that renders as `pxAtFit` pixels at the fit zoom (so labels
-  // then scale with zoom; px = pxAtFit * 2^dz, clamped per-layer).
-  function worldSize(pxAtFit) {
-    return pxAtFit / Math.pow(2, baseZoom);
+  function drawLabels() {
+    const d = dz();
+    const zoomFactor = Math.pow(2, d);
+    ctx.textBaseline = "middle";
+
+    if (d >= LABEL_DZOOM_OWNED) {
+      const all = d >= LABEL_DZOOM_ALL;
+      const px = clamp(SYS_LABEL_PX_AT_FIT * zoomFactor, SYS_LABEL_PX[0], SYS_LABEL_PX[1]);
+      ctx.font = `${px}px ${fontFamily}`;
+      ctx.textAlign = "left";
+      const padX = 3;
+      const padY = 1;
+      for (let i = 0; i < n; i++) {
+        if (!all && ownerIdx[i] < 0) continue;
+        const x = toScreenX(sx[i]);
+        const y = toScreenY(sy[i]);
+        if (x < -200 || y < -20 || x > vw + 20 || y > vh + 20) continue;
+        const text = map.names[i];
+        const w = ctx.measureText(text).width;
+        ctx.fillStyle = SYS_LABEL_BG;
+        ctx.fillRect(x + 7 - padX, y - px / 2 - padY, w + 2 * padX, px + 2 * padY);
+        ctx.fillStyle = SYS_LABEL_COLOR;
+        ctx.fillText(text, x + 7, y);
+      }
+    }
+
+    if (d >= COUNTRY_DZOOM_MIN) {
+      const px = clamp(COUNTRY_LABEL_PX_AT_FIT * zoomFactor, COUNTRY_LABEL_PX[0], COUNTRY_LABEL_PX[1]);
+      ctx.font = `bold ${px}px ${fontFamily}`;
+      ctx.textAlign = "center";
+      const padX = 5;
+      const padY = 2;
+      for (const label of countryLabels) {
+        const x = toScreenX(label.x);
+        const y = toScreenY(label.y);
+        if (x < -300 || y < -20 || x > vw + 300 || y > vh + 20) continue;
+        const w = ctx.measureText(label.name).width;
+        ctx.fillStyle = COUNTRY_LABEL_BG;
+        ctx.fillRect(x - w / 2 - padX, y - px / 2 - padY, w + 2 * padX, px + 2 * padY);
+        ctx.fillStyle = label.color;
+        ctx.fillText(label.name, x, y);
+      }
+    }
   }
 
-  function buildLayers() {
-    const dz = currentZoom - baseZoom;
-    const ownedLabels = dz >= LABEL_DZOOM_OWNED;
-    const allLabels = dz >= LABEL_DZOOM_ALL;
-    const countryLabelsVisible = dz >= COUNTRY_DZOOM_MIN;
-
-    const territoryLayer = new SolidPolygonLayer({
-      id: "territory",
-      data: geometry.territory,
-      getPolygon: (d) => d.polygon,
-      getFillColor: (d) => {
-        const c = ownerColor(d.id);
-        return c ? [c[0], c[1], c[2], FILL_ALPHA] : [0, 0, 0, 0];
-      },
-      pickable: false,
-      updateTriggers: { getFillColor: dataVersion },
-    });
-
-    const hyperlaneLayer = new PathLayer({
-      id: "hyperlanes",
-      data: geometry.hyperlanes,
-      getPath: (d) => [d.source, d.target],
-      getColor: (d) => {
-        const oa = owners[d.a];
-        const ob = owners[d.b];
-        if (oa && ob && oa.country_key === ob.country_key) {
-          const c = oa.color;
-          return [c[0], c[1], c[2], HYPERLANE_OWNED_ALPHA];
-        }
-        return HYPERLANE_FAINT;
-      },
-      widthUnits: "pixels",
-      getWidth: 1,
-      capRounded: true,
-      pickable: false,
-      updateTriggers: { getColor: dataVersion },
-    });
-
-    const borderLayer = new PathLayer({
-      id: "borders",
-      data: borders,
-      getPath: (d) => d,
-      getColor: BORDER_COLOR,
-      widthUnits: "pixels",
-      getWidth: 1.2,
-      pickable: false,
-      updateTriggers: { getPath: dataVersion },
-    });
-
-    const systemLayer = new ScatterplotLayer({
-      id: "systems",
-      data: geometry.systems,
-      getPosition: (d) => [d.x, d.y],
-      getFillColor: (d) => ownerColor(d.id) || UNOWNED_DOT,
-      getRadius: 2.5,
-      radiusUnits: "pixels",
-      radiusMinPixels: 2,
-      radiusMaxPixels: 7,
-      pickable: true,
-      updateTriggers: { getFillColor: dataVersion },
-    });
-
-    // System name labels — tiered by zoom (owned first, then everything).
-    const sysLabelData = !ownedLabels
-      ? []
-      : allLabels
-      ? geometry.systems
-      : geometry.systems.filter((d) => owners[d.id]);
-
-    const systemLabelLayer = new TextLayer({
-      id: "system-labels",
-      data: sysLabelData,
-      getPosition: (d) => [d.x, d.y],
-      getText: (d) => d.name,
-      getColor: SYS_LABEL_COLOR,
-      getSize: worldSize(SYS_LABEL_PX_AT_FIT),
-      sizeUnits: "common",
-      sizeMinPixels: SYS_LABEL_PX[0],
-      sizeMaxPixels: SYS_LABEL_PX[1],
-      getTextAnchor: "start",
-      getAlignmentBaseline: "center",
-      getPixelOffset: [7, 0],
-      background: true,
-      getBackgroundColor: SYS_LABEL_BG,
-      backgroundPadding: [3, 1],
-      updateTriggers: { getSize: baseZoom },
-    });
-
-    // Empire name labels — shown except when zoomed out very far, bold, on top.
-    const countryLabelLayer = new TextLayer({
-      id: "country-labels",
-      data: countryLabelsVisible ? countryLabels : [],
-      getPosition: (d) => [d.x, d.y],
-      getText: (d) => d.name,
-      getColor: (d) => d.color,
-      getSize: worldSize(COUNTRY_LABEL_PX_AT_FIT),
-      sizeUnits: "common",
-      sizeMinPixels: COUNTRY_LABEL_PX[0],
-      sizeMaxPixels: COUNTRY_LABEL_PX[1],
-      fontWeight: "bold",
-      getTextAnchor: "middle",
-      getAlignmentBaseline: "center",
-      background: true,
-      getBackgroundColor: [10, 14, 14, 150],
-      backgroundPadding: [5, 2],
-      characterSet: "auto",
-      updateTriggers: { getText: dataVersion, getColor: dataVersion, getSize: baseZoom },
-    });
-
-    return [
-      territoryLayer,
-      hyperlaneLayer,
-      borderLayer,
-      systemLayer,
-      systemLabelLayer,
-      countryLabelLayer,
-    ];
+  // ---------------------------------------------------------------- sizing
+  function resize() {
+    const rect = stage.getBoundingClientRect();
+    const w = Math.round(rect.width);
+    const h = Math.round(rect.height);
+    const ratio = window.devicePixelRatio || 1;
+    if (w === vw && h === vh && ratio === dpr) return;
+    const first = !vw || !vh;
+    vw = w;
+    vh = h;
+    dpr = ratio;
+    canvas.width = Math.max(1, Math.round(vw * dpr));
+    canvas.height = Math.max(1, Math.round(vh * dpr));
+    canvas.style.width = vw + "px";
+    canvas.style.height = vh + "px";
+    if (map && vw && vh) {
+      if (!fitted || first) {
+        fitView();
+        fitted = true;
+      }
+      requestDraw();
+    }
   }
 
-  function render() {
-    if (!deckgl) return;
-    deckgl.setProps({ layers: buildLayers() });
+  // ---------------------------------------------------------------- picking
+  function nearestSystem(px, py) {
+    let best = -1;
+    let bestD = PICK_RADIUS * PICK_RADIUS;
+    for (let i = 0; i < n; i++) {
+      const dx = toScreenX(sx[i]) - px;
+      if (dx > PICK_RADIUS || dx < -PICK_RADIUS) continue;
+      const dy = toScreenY(sy[i]) - py;
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= bestD) {
+        bestD = d2;
+        best = i;
+      }
+    }
+    return best;
   }
 
-  function showSelection(system) {
-    if (!system) return;
-    const owner = owners[system.id];
-    const sysHref = `${cfg.historyUrl}?system=${system.system_id}`;
-    let ownerHtml = labels.unclaimed;
-    if (owner) {
-      const ownerHref = `${cfg.historyUrl}?country=${owner.country_id}`;
-      ownerHtml = `<a class="textlink" href="${ownerHref}">${owner.country_name}</a>`;
+  function ownerName(i) {
+    const c = ownerIdx[i];
+    return c >= 0 ? countryInfo[c].name : labels.unclaimed;
+  }
+
+  function showTooltip(i, px, py) {
+    if (i < 0) {
+      tooltip.style.display = "none";
+      return;
+    }
+    tooltip.textContent = `${map.names[i]}\n${ownerName(i)}`;
+    tooltip.style.display = "block";
+    const w = tooltip.offsetWidth;
+    const h = tooltip.offsetHeight;
+    tooltip.style.left = Math.max(0, Math.min(px + 12, vw - w - 4)) + "px";
+    tooltip.style.top = Math.max(0, Math.min(py + 12, vh - h - 4)) + "px";
+  }
+
+  function showSelection(i) {
+    if (i < 0) return;
+    const sysHref = `${cfg.historyUrl}?system=${map.sysids[i]}`;
+    const c = ownerIdx[i];
+    let ownerHtml = escapeHtml(labels.unclaimed);
+    if (c >= 0) {
+      const ownerHref = `${cfg.historyUrl}?country=${countryInfo[c].id}`;
+      ownerHtml = `<a class="textlink" href="${ownerHref}">${escapeHtml(countryInfo[c].name)}</a>`;
     }
     selectionEl.innerHTML = format(labels.selectedSystem, {
-      system: `<a class="textlink" href="${sysHref}">${system.name}</a>`,
+      system: `<a class="textlink" href="${sysHref}">${escapeHtml(map.names[i])}</a>`,
       owner: ownerHtml,
     });
   }
 
-  async function fetchData(days) {
-    const res = await fetch(`${cfg.dataUrl}?days=${Math.round(days)}`);
-    const payload = await res.json();
-    owners = payload.owners || {};
-    borders = payload.borders || [];
-    countryLabels = computeCountryLabels();
-    dataVersion += 1;
-    if (dateLabel) dateLabel.textContent = payload.date;
-    render();
+  // ---------------------------------------------------------------- input
+  const pointers = new Map(); // pointerId -> {x, y}
+  let dragMoved = 0;
+  let pinchDist = 0;
+  let velocity = { x: 0, y: 0, t: 0 };
+  let inertiaFrame = 0;
+
+  const localPos = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+
+  function stopInertia() {
+    if (inertiaFrame) cancelAnimationFrame(inertiaFrame);
+    inertiaFrame = 0;
   }
 
-  function debounce(fn, ms) {
-    let t = null;
-    return function (...args) {
-      clearTimeout(t);
-      t = setTimeout(() => fn.apply(this, args), ms);
+  function startInertia(vx, vy) {
+    stopInertia();
+    let last = performance.now();
+    const step = (now) => {
+      const dt = Math.min(now - last, 50);
+      last = now;
+      panBy(vx * dt, vy * dt);
+      const decay = Math.pow(0.995, dt);
+      vx *= decay;
+      vy *= decay;
+      draw();
+      if (Math.hypot(vx, vy) > 0.02) inertiaFrame = requestAnimationFrame(step);
+      else inertiaFrame = 0;
     };
+    inertiaFrame = requestAnimationFrame(step);
   }
 
-  // A signature of which labels are visible at a given zoom. We only rebuild
-  // layers when this changes (label size scales smoothly via "common" units, so
-  // it needs no rebuild — only visibility changes do).
-  function labelVisKey(dz) {
-    const sysTier = dz >= LABEL_DZOOM_ALL ? 2 : dz >= LABEL_DZOOM_OWNED ? 1 : 0;
-    const countryVisible = dz >= COUNTRY_DZOOM_MIN ? 1 : 0;
-    return sysTier * 2 + countryVisible;
+  canvas.addEventListener("pointerdown", (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    stopInertia();
+    pointers.set(e.pointerId, localPos(e));
+    if (pointers.size === 1) {
+      dragMoved = 0;
+      velocity = { x: 0, y: 0, t: performance.now() };
+    } else if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+    }
+    tooltip.style.display = "none";
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    const pos = localPos(e);
+    if (!pointers.has(e.pointerId)) {
+      // plain hover
+      const i = nearestSystem(pos.x, pos.y);
+      canvas.style.cursor = i >= 0 ? "pointer" : "grab";
+      showTooltip(i, pos.x, pos.y);
+      return;
+    }
+    const prev = pointers.get(e.pointerId);
+    pointers.set(e.pointerId, pos);
+    if (pointers.size === 1) {
+      const dx = pos.x - prev.x;
+      const dy = pos.y - prev.y;
+      dragMoved += Math.abs(dx) + Math.abs(dy);
+      const now = performance.now();
+      const dt = Math.max(now - velocity.t, 1);
+      velocity = { x: dx / dt, y: dy / dt, t: now };
+      panBy(dx, dy);
+      requestDraw();
+    } else if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinchDist > 0) {
+        zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, dist / pinchDist);
+        requestDraw();
+      }
+      pinchDist = dist;
+      dragMoved = 99;
+    }
+  });
+
+  function endPointer(e) {
+    const wasOnly = pointers.size === 1;
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinchDist = 0;
+    if (!wasOnly) return;
+    if (dragMoved < 4 && e.type === "pointerup") {
+      const pos = localPos(e);
+      showSelection(nearestSystem(pos.x, pos.y));
+    } else if (e.type === "pointerup") {
+      const age = performance.now() - velocity.t;
+      if (age < 60 && Math.hypot(velocity.x, velocity.y) > 0.1) startInertia(velocity.x, velocity.y);
+    }
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("pointerleave", () => {
+    if (pointers.size === 0) tooltip.style.display = "none";
+  });
+
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      stopInertia();
+      const pos = localPos(e);
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      zoomAt(pos.x, pos.y, Math.pow(2, (-e.deltaY * unit) / 300));
+      tooltip.style.display = "none";
+      requestDraw();
+    },
+    { passive: false }
+  );
+
+  // ---------------------------------------------------------------- date slider
+  let pendingDays = null;
+  if (slider) {
+    slider.addEventListener("input", (e) => {
+      if (!map) return;
+      const first = pendingDays === null;
+      pendingDays = Number(e.target.value);
+      if (!first) return;
+      requestAnimationFrame(() => {
+        const days = pendingDays;
+        pendingDays = null;
+        applyDate(days);
+        draw();
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------- load
+  function prepare(payload) {
+    map = payload;
+    n = map.names.length;
+    sx = new Float64Array(n);
+    sy = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      sx[i] = map.xy[2 * i];
+      sy[i] = map.xy[2 * i + 1];
+    }
+    countryKeys = Object.keys(map.countries).map(Number);
+    keyToIndex = new Map(countryKeys.map((k, i) => [k, i]));
+    countryInfo = countryKeys.map((k) => {
+      const [name, rgb, id] = map.countries[k];
+      const [r, g, b] = rgb;
+      return {
+        name,
+        id,
+        rgb,
+        fill: `rgba(${r},${g},${b},${FILL_ALPHA})`,
+        lane: `rgba(${r},${g},${b},${HYPERLANE_OWNED_ALPHA})`,
+        solid: `rgb(${r},${g},${b})`,
+        bright: brighten(rgb, 0.55),
+      };
+    });
   }
 
   async function init() {
-    const geomRes = await fetch(cfg.geometryUrl);
-    geometry = await geomRes.json();
-
-    const initialViewState = fitViewState();
-    baseZoom = initialViewState.zoom;
-    currentZoom = baseZoom;
-
-    deckgl = new Deck({
-      parent: container,
-      views: new OrthographicView({ flipY: false }),
-      initialViewState,
-      controller: { inertia: true },
-      pickingRadius: 8, // forgiving hover/click target around the small dots
-      layers: [],
-      getTooltip: ({ object, layer }) => {
-        if (!layer || layer.id !== "systems" || !object) return null;
-        const owner = owners[object.id];
-        return {
-          text: `${object.name}\n${owner ? owner.country_name : labels.unclaimed}`,
-        };
-      },
-      onClick: (info) => {
-        if (info.layer && info.layer.id === "systems" && info.object) {
-          showSelection(info.object);
-        }
-      },
-      onViewStateChange: ({ viewState }) => {
-        const z = viewState.zoom;
-        const changed =
-          labelVisKey(z - baseZoom) !== labelVisKey(currentZoom - baseZoom);
-        currentZoom = z;
-        if (changed) render();
-      },
-    });
-
-    // Load the most recent date first, then reveal the map.
-    await fetchData(cfg.maxDate);
+    const res = await fetch(cfg.mapUrl);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    prepare(await res.json());
+    resize();
+    if (!fitted && vw && vh) {
+      fitView();
+      fitted = true;
+    }
+    applyDate(cfg.maxDate);
+    draw();
     if (loadingEl) loadingEl.style.display = "none";
   }
 
-  if (slider) {
-    slider.addEventListener(
-      "input",
-      debounce((e) => fetchData(Number(e.target.value)), 120)
-    );
-  }
+  // The rail collapse (and any layout change) resizes the stage without a window resize.
+  new ResizeObserver(resize).observe(stage);
+  window.addEventListener("resize", resize);
+  resize();
 
   init().catch((err) => {
     console.error("Galaxy map failed to load", err);

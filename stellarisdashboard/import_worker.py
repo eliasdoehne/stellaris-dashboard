@@ -27,7 +27,7 @@ import threading
 import time
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
-from stellarisdashboard import activity, config, country_color_cache, datamodel, game_info
+from stellarisdashboard import activity, config, country_color_cache, datamodel, galaxy_cache, game_info
 from stellarisdashboard.parsing import save_copies
 
 logger = logging.getLogger(__name__)
@@ -95,6 +95,7 @@ def after_import(result: ImportResult, source: str = activity.SOURCE_WATCHER) ->
     """
     country_color_cache.clear_cached_country_colors()
     datamodel.invalidate_game(result.game_id)
+    galaxy_cache.clear_game(result.game_id)
     activity.STORE.record_import(result, source)
 
 
@@ -158,6 +159,7 @@ def _apply_settings(settings: Dict[str, Any]) -> None:
         _close_importers()
     if config.CONFIG.base_output_path != previous_output_path:
         datamodel.dispose_engines()  # the engines point into the previous output folder
+        galaxy_cache.clear_all()
     logging.getLogger().setLevel(config.LOG_LEVELS.get(config.CONFIG.log_level, logging.INFO))
 
 
