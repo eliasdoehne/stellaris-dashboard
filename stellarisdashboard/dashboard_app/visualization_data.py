@@ -17,7 +17,7 @@ from typing import List, Dict, Callable, Tuple, Iterable, Iterator, Union, Set, 
 import networkx as nx
 import numpy as np
 from scipy.spatial import Voronoi
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import aliased, selectinload
 
 from stellarisdashboard import activity, datamodel, config, game_info
 from stellarisdashboard.i18n import gettext as _, N_
@@ -1709,8 +1709,6 @@ PLOT_SPECIFICATIONS = {
     "victory_economy_score_graph": VICTORY_ECONOMY_SCORE_GRAPH,
 }
 
-_GALAXY_DATA: Dict[str, "GalaxyMapData"] = {}
-
 
 def market_graph_id(resource_config) -> str:
     return f"trade-price-{resource_config['name']}"
@@ -1745,16 +1743,6 @@ def get_market_graphs(resource_config) -> List[PlotSpecification]:
     return res
 
 
-def get_galaxy_data(game_name: str) -> "GalaxyMapData":
-    """Similar to the plot data (see plot_data), the GalaxyMapData for
-    each game is cached in the _GALAXY_DATA dictionary.
-    """
-    if game_name not in _GALAXY_DATA:
-        _GALAXY_DATA[game_name] = GalaxyMapData(game_name)
-        _GALAXY_DATA[game_name].initialize_galaxy_graph()
-    return _GALAXY_DATA[game_name]
-
-
 GalaxyMapCoordinate = Tuple[float, float]
 
 
@@ -1770,27 +1758,49 @@ class GalaxyMapData:
         self.galaxy_graph: nx.Graph = None
 
     def initialize_galaxy_graph(self):
+        """Load the systems and hyperlanes of the game and build the graph (see initialize_from_rows)."""
+        with datamodel.get_db_session(self.game_id) as session:
+            systems = session.query(
+                datamodel.System.system_id,
+                datamodel.System.system_id_in_game,
+                datamodel.System.name,
+                datamodel.System.coordinate_x,
+                datamodel.System.coordinate_y,
+            ).all()
+            lanes = self.query_hyperlanes(session)
+        self.initialize_from_rows(systems, lanes)
+
+    @staticmethod
+    def query_hyperlanes(session) -> List[Tuple[int, int]]:
+        """(in-game ID, in-game ID) of the systems each hyperlane connects, in one query."""
+        one = aliased(datamodel.System)
+        two = aliased(datamodel.System)
+        return (
+            session.query(one.system_id_in_game, two.system_id_in_game)
+            .select_from(datamodel.HyperLane)
+            .join(one, one.system_id == datamodel.HyperLane.system_one_id)
+            .join(two, two.system_id == datamodel.HyperLane.system_two_id)
+            .all()
+        )
+
+    def initialize_from_rows(self, systems, lanes):
+        """Build the graph from (system_id, system_id_in_game, name, x, y) rows and
+        (in-game ID, in-game ID) hyperlane rows, and compute the Voronoi shapes."""
         start_time = time.process_time()
         self.galaxy_graph = nx.Graph()
-        with datamodel.get_db_session(self.game_id) as session:
-            for system in session.query(datamodel.System):
-                assert isinstance(system, datamodel.System)
-                self.galaxy_graph.add_node(
-                    system.system_id_in_game,
-                    name=system.rendered_name,
-                    # "country" is the owner's key: in-game country ID, or UNCLAIMED
-                    country=GalaxyMapData.UNCLAIMED,
-                    country_name=GalaxyMapData.UNCLAIMED,
-                    system_id=system.system_id,
-                    country_id=None,
-                    pos=[-system.coordinate_x, -system.coordinate_y],
-                )
-            for hl in session.query(datamodel.HyperLane).all():
-                sys_one, sys_two = (
-                    hl.system_one.system_id_in_game,
-                    hl.system_two.system_id_in_game,
-                )
-                self.galaxy_graph.add_edge(sys_one, sys_two, country=self.UNCLAIMED)
+        for system_id, system_id_in_game, name, x, y in systems:
+            self.galaxy_graph.add_node(
+                system_id_in_game,
+                name=game_info.render_name(name),
+                # "country" is the owner's key: in-game country ID, or UNCLAIMED
+                country=GalaxyMapData.UNCLAIMED,
+                country_name=GalaxyMapData.UNCLAIMED,
+                system_id=system_id,
+                country_id=None,
+                pos=[-x, -y],
+            )
+        for sys_one, sys_two in lanes:
+            self.galaxy_graph.add_edge(sys_one, sys_two, country=self.UNCLAIMED)
 
         self._prepare_system_shapes()
 

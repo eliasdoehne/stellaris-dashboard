@@ -13,15 +13,15 @@
 } %}
 <div class="galaxy-page" data-galaxy-config='{{ {
         "gameName": game_name,
-        "geometryUrl": url_for("galaxy_geometry", game_id=game_name),
-        "dataUrl": url_for("galaxy_data", game_id=game_name),
+        "mapUrl": url_for("galaxy_map_json", game_id=game_name),
         "historyUrl": url_for("history_page", game_id=game_name),
         "maxDate": max_date,
         "labels": labels
     } | tojson }}'>
 
     <div class="galaxy-stage">
-        <div id="galaxy-deck" class="galaxy-deck"></div>
+        <canvas id="galaxy-canvas" class="galaxy-canvas"></canvas>
+        <div id="galaxy-tooltip" class="galaxy-tooltip" role="tooltip"></div>
         <div id="galaxy-loading" class="galaxy-loading">{{ _("Loading galaxy…") }}</div>
         <div class="galaxy-date-readout">
             {# Translators: keep the <strong id="galaxy-date-label"> tag around the date, the map updates it #}
@@ -71,6 +71,5 @@
     </aside>
 </div>
 
-<script src="{{ url_for('static', filename='vendor/deck.gl.min.js') }}"></script>
 <script src="{{ url_for('static', filename='galaxy_map.js') }}"></script>
 {% endblock %}
