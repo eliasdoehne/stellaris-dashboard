@@ -10,7 +10,6 @@ import time
 from collections import defaultdict
 from typing import List, Dict, Tuple, Iterable, Union, Set, Optional, Any
 
-import networkx as nx
 import numpy as np
 from scipy.spatial import Voronoi
 from sqlalchemy.orm import aliased, selectinload
@@ -802,7 +801,7 @@ class GalaxyMapData:
 
     def __init__(self, game_id: str):
         self.game_id = game_id
-        self.galaxy_graph: nx.Graph = None
+        self.galaxy_graph: "networkx.Graph" = None
 
     def initialize_galaxy_graph(self):
         """Load the systems and hyperlanes of the game and build the graph (see initialize_from_rows)."""
@@ -834,7 +833,9 @@ class GalaxyMapData:
         """Build the graph from (system_id, system_id_in_game, name, x, y) rows and
         (in-game ID, in-game ID) hyperlane rows, and compute the Voronoi shapes."""
         start_time = time.process_time()
-        self.galaxy_graph = nx.Graph()
+        import networkx  # only needed for the timelapse export, ~20 MB
+
+        self.galaxy_graph = networkx.Graph()
         for system_id, system_id_in_game, name, x, y in systems:
             self.galaxy_graph.add_node(
                 system_id_in_game,
