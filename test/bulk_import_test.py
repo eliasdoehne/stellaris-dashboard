@@ -681,7 +681,7 @@ def test_failed_saves_page(monkeypatch, dropped_caches):
     from stellarisdashboard.dashboard_app import flask_app, import_page
 
     _keep("gameA", "a.sav", "2200.01.01", error="x\nKeyError: 'boom'")
-    # the views are called directly: the app's before-request hooks need the whole Dash layout
+    # the views are called directly: the app's before-request hooks need the whole app
     with flask_app.test_request_context("/import/failed"):
         html = import_page.import_failed_saves()
     assert "a.sav" in html and "KeyError: &#39;boom&#39;" in html

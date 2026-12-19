@@ -7,8 +7,8 @@ in a process pool. The parsed gamestate never leaves the worker: it reads the sa
 it and sends back a small ImportResult. Log records of the workers are handled by the logging of
 the submitting process (stdout, log.txt). See docs/import-worker.md.
 
-This module is imported by the worker processes, so it must not import the dashboard app (dash,
-plotly, flask), ``cli`` or ``bulk_import``, not even indirectly. test/import_worker_test.py checks that.
+This module is imported by the worker processes, so it must not import the dashboard app (flask,
+waitress), ``cli`` or ``bulk_import``, not even indirectly. test/import_worker_test.py checks that.
 """
 
 import atexit

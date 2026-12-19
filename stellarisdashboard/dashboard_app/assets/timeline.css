@@ -138,7 +138,7 @@
 
 .tl-plot-card__header:hover .tl-expand-icon { color: var(--tl-accent); }
 
-.tl-graph--compact { padding: 0.35rem 0.35rem 0.1rem; position: relative; }
+.tl-graph--compact { padding: 0.35rem 0.35rem 0.1rem; position: relative; min-height: 1px; }
 
 /* ------------------------------ Modal ---------------------------------- */
 .tl-modal {
@@ -287,8 +287,6 @@
 .tl-legend__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------------------------- Charts ----------------------------------- */
-.tl-graph--compact { min-height: 1px; }
-
 .tl-skeleton {
     height: 450px;
     margin: 0.35rem;

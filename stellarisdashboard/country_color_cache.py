@@ -2,7 +2,7 @@
 
 Lives in its own dependency-free module so the save-parsing pipeline
 (`parsing.timeline`) can invalidate the cache when a country's color may have
-changed, without importing the heavy visualization stack (plotly / scipy /
+changed, without importing the heavy visualization stack (scipy /
 networkx) that `dashboard_app.visualization_data` pulls in.
 
 `visualization_data.get_color_vals` owns the cache's contents; this module only
