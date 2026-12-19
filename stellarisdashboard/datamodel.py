@@ -941,22 +941,8 @@ class GameState(Base):
 
 
 # Countries of the galaxy-wide crises: special countries without routine data whose events and
-# conquests are still shown in the ledger.
-CRISIS_COUNTRY_TYPES = frozenset(
-    {
-        "extradimensional",
-        "extradimensional_2",
-        "extradimensional_3",
-        "swarm",
-        "ai_empire",
-        "synth_queen_storm",
-        "synth_queen",
-        "awakened_synth_queen",
-        "gray_goo",
-        "voidworms_crisis",
-        "awakened_marauders",
-    }
-)
+# conquests are still shown in the ledger. Kept as a fallback alias; prefer game_info.crisis_country_types().
+CRISIS_COUNTRY_TYPES = game_info.DEFAULT_CRISIS_COUNTRY_TYPES
 
 
 class Country(Base):
@@ -1069,14 +1055,10 @@ class Country(Base):
         return self.is_player or self.first_player_contact_date is not None
 
     def is_real_country(self):
-        return (
-            self.country_type == "default"
-            or self.country_type == "fallen_empire"
-            or self.country_type == "awakened_fallen_empire"
-        )
+        return self.country_type in game_info.real_country_types()
 
     def is_crisis_country(self):
-        return self.country_type in CRISIS_COUNTRY_TYPES
+        return self.country_type in game_info.crisis_country_types()
 
     def is_hidden_country(self):
         if self.is_other_player and config.CONFIG.hide_other_players:

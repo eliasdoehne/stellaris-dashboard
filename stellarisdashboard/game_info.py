@@ -573,8 +573,274 @@ def situation_type(key: str) -> Optional[SituationType]:
     return _situation_types().get(key)
 
 
-def importer_metadata() -> tuple[dict[str, int], set[str]]:
-    """Game-install metadata needed by the native Rust importer: (dig_site_stages, hidden_situations)."""
+def parse_script_items(text: str) -> list:
+    """Like parse_script, but also preserves bare list tokens (e.g. `upgrade_from = { foo bar }`) as `(None, token)`."""
+    root = []
+    stack = [root]
+    pending = None
+    saw_op = False
+    for token in _SCRIPT_TOKEN_RE.findall(text):
+        if token[0] == "#":
+            continue
+        if token[0] in "=<>":
+            saw_op = True
+            continue
+        if token == "{":
+            block = []
+            stack[-1].append((pending, block))
+            stack.append(block)
+            pending = None
+            saw_op = False
+        elif token == "}":
+            if pending is not None:
+                stack[-1].append((None, pending))
+                pending = None
+            saw_op = False
+            if len(stack) > 1:
+                stack.pop()
+        else:
+            val = token.strip('"')
+            if pending is None:
+                pending = val
+                saw_op = False
+            elif saw_op:
+                stack[-1].append((pending, val))
+                pending = None
+                saw_op = False
+            else:
+                stack[-1].append((None, pending))
+                pending = val
+                saw_op = False
+    if pending is not None:
+        stack[-1].append((None, pending))
+    return root
+
+
+def _block_has_kv(block, key: str, value: str) -> bool:
+    if not isinstance(block, list):
+        return False
+    for k, v in block:
+        if k == key and v == value:
+            return True
+        if isinstance(v, list) and _block_has_kv(v, key, value):
+            return True
+    return False
+
+
+def _collect_block_values(block, key: str) -> set[str]:
+    found: set[str] = set()
+    if not isinstance(block, list):
+        return found
+    for k, v in block:
+        if k == key and isinstance(v, str):
+            found.add(v)
+        elif isinstance(v, list):
+            found.update(_collect_block_values(v, key))
+    return found
+
+
+@functools.lru_cache(maxsize=1)
+def _discovered_colonizable_planet_classes() -> frozenset[str]:
+    return frozenset(
+        pc
+        for pc, val in _common_block_fields("planet_classes", "colonizable").items()
+        if val == "yes"
+    )
+
+
+def colonizable_planet_classes() -> frozenset[str]:
+    """Colonizable planet classes from common/planet_classes/*.txt, falling back to vanilla defaults."""
+    return _discovered_colonizable_planet_classes() or frozenset(COLONIZABLE_PLANET_CLASSES)
+
+
+@functools.lru_cache(maxsize=1)
+def _discovered_real_country_types() -> frozenset[str]:
+    return frozenset(
+        ct
+        for ct, val in _common_block_fields("country_types", "counts_for_victory").items()
+        if val == "yes"
+    )
+
+
+def real_country_types() -> frozenset[str]:
+    """Playable/major empire country types (counts_for_victory = yes), falling back to vanilla defaults."""
+    return _discovered_real_country_types() or DEFAULT_REAL_COUNTRY_TYPES
+
+
+@functools.lru_cache(maxsize=1)
+def _discovered_end_game_crisis_types() -> frozenset[str]:
+    return frozenset(
+        ct
+        for ct, val in _common_block_fields("country_types", "end_game_crisis").items()
+        if val == "yes"
+    )
+
+
+def end_game_crisis_country_types() -> frozenset[str]:
+    """Endgame crisis country types (end_game_crisis = yes), falling back to vanilla defaults."""
+    return _discovered_end_game_crisis_types() or DEFAULT_END_GAME_CRISIS_TYPES
+
+
+@functools.lru_cache(maxsize=1)
+def _discovered_crisis_country_types() -> frozenset[str]:
+    found: set[str] = set()
+    for text in _read_common_scripts("scripted_triggers"):
+        if "is_crisis_faction" not in text:
+            continue
+        for name, block in parse_script(text):
+            if name == "is_crisis_faction" and isinstance(block, list):
+                found.update(_collect_block_values(block, "is_country_type"))
+    found.update(_discovered_end_game_crisis_types())
+    return frozenset(found)
+
+
+def crisis_country_types() -> frozenset[str]:
+    """All crisis country types (is_crisis_faction scripted trigger + end_game_crisis), with vanilla fallback."""
+    return _discovered_crisis_country_types() or DEFAULT_CRISIS_COUNTRY_TYPES
+
+
+@functools.lru_cache(maxsize=1)
+def megastructure_stages() -> dict[str, tuple[str, bool]]:
+    """
+    Major multi-stage megastructure upgrade chains from common/megastructures/*.txt.
+
+    Maps each stage key to `(canonical_final_stage_key, is_finished)`. Only includes major
+    multi-stage megastructures (those not marked `construction_blocks_and_blocked_by = none|self_type`,
+    excluding ruined/restored/destroyed variants). Empty if game files are unavailable.
+    """
+    megas: dict[str, tuple[list[str], bool]] = {}
+    for text in _read_common_scripts("megastructures"):
+        for key, block in parse_script_items(text):
+            if not key or not isinstance(block, list) or key.startswith("@"):
+                continue
+            fields: dict[str, object] = {}
+            for fk, fv in block:
+                if fk is not None and fk not in fields:
+                    fields[fk] = fv
+            if fields.get("construction_blocks_and_blocked_by") in ("none", "self_type"):
+                continue
+            if any(s in key for s in ("_ruined", "_restored", "_destroyed")):
+                continue
+            up = fields.get("upgrade_from")
+            parents = (
+                [v for _, v in up if isinstance(v, str)]
+                if isinstance(up, list)
+                else []
+            )
+            marks_complete = _block_has_kv(
+                fields.get("on_build_complete"),
+                "set_country_flag",
+                "has_built_or_repaired_megastructure",
+            )
+            megas[key] = (parents, marks_complete)
+
+    children: dict[str, list[str]] = {k: [] for k in megas}
+    for key, (parents, _) in megas.items():
+        for parent in parents:
+            if parent in children:
+                children[parent].append(key)
+
+    stages: dict[str, tuple[str, bool]] = {}
+    roots = [
+        k
+        for k, (parents, _) in megas.items()
+        if not any(p in megas for p in parents) and children[k]
+    ]
+    for root in sorted(roots):
+        comp: list[str] = []
+        seen: set[str] = {root}
+        queue = [root]
+        while queue:
+            cur = queue.pop(0)
+            comp.append(cur)
+            for ch in children[cur]:
+                if ch not in seen:
+                    seen.add(ch)
+                    queue.append(ch)
+        finished = {x for x in comp if not children[x] or megas[x][1]}
+        if not finished:
+            continue
+        canonical = min(finished)
+        for stage_key in comp:
+            stages[stage_key] = (canonical, stage_key in finished)
+    return stages
+
+
+def _ship_hull_idx_from_slot(ship_class: str, slot_size: int) -> int:
+    if ship_class == "shipclass_military_special" and slot_size >= 16:
+        return 6  # colossus
+    if slot_size <= 1:
+        return 1  # corvette
+    if slot_size == 2:
+        return 2  # destroyer
+    if slot_size == 3:
+        return 3  # cruiser
+    if slot_size <= 7:
+        return 4  # battleship
+    return 5  # titan
+
+
+@functools.lru_cache(maxsize=1)
+def ship_size_metadata() -> tuple[dict[str, int], frozenset[str]]:
+    """
+    Ship-size classification from common/ship_sizes/*.txt:
+    - `ship_size_hulls`: fallback hull bucket (0..6) for designable military ships by fleet_slot_size
+    - `science_ship_sizes`: ship sizes with `class = shipclass_science_ship`
+    """
+    hulls: dict[str, int] = {}
+    science_ships: set[str] = set()
+    for text in _read_common_scripts("ship_sizes"):
+        for key, block in parse_script_items(text):
+            if not key or not isinstance(block, list) or key.startswith("@"):
+                continue
+            fields: dict[str, object] = {}
+            for fk, fv in block:
+                if fk is not None and fk not in fields:
+                    fields[fk] = fv
+            ship_class = _script_text(fields.get("class"))
+            if ship_class == "shipclass_science_ship":
+                science_ships.add(key)
+                continue
+            if ship_class not in ("shipclass_military", "shipclass_military_special"):
+                continue
+            if fields.get("is_designable") == "no":
+                continue
+            if fields.get("is_civilian") == "yes" or fields.get("is_space_station") == "yes":
+                continue
+            slot_str = _script_text(fields.get("fleet_slot_size"))
+            if slot_str is not None and slot_str.isdigit():
+                hulls[key] = _ship_hull_idx_from_slot(ship_class, int(slot_str))
+    return hulls, frozenset(science_ships)
+
+
+@dataclasses.dataclass(frozen=True)
+class ImporterMetadata:
+    dig_site_stages: dict[str, int]
+    hidden_situations: set[str]
+    colonizable_planet_classes: set[str]
+    real_country_types: set[str]
+    crisis_country_types: set[str]
+    end_game_crisis_types: set[str]
+    megastructure_stages: dict[str, tuple[str, bool]]
+    ship_size_hulls: dict[str, int]
+    science_ship_sizes: set[str]
+
+    def as_kwargs(self) -> dict:
+        return {
+            "dig_site_stages": self.dig_site_stages or None,
+            "hidden_situations": self.hidden_situations or None,
+            "colonizable_planet_classes": self.colonizable_planet_classes or None,
+            "real_country_types": self.real_country_types or None,
+            "crisis_country_types": self.crisis_country_types or None,
+            "end_game_crisis_types": self.end_game_crisis_types or None,
+            "megastructure_stages": self.megastructure_stages or None,
+            "ship_size_hulls": self.ship_size_hulls or None,
+            "science_ship_sizes": self.science_ship_sizes or None,
+        }
+
+
+def importer_metadata() -> ImporterMetadata:
+    """Game-install metadata dynamically discovered for the native Rust importer."""
     dig_stages = {
         site_type: int(stages)
         for site_type, stages in _common_block_fields("archaeological_site_types", "stages").items()
@@ -583,7 +849,32 @@ def importer_metadata() -> tuple[dict[str, int], set[str]]:
     hidden_situations = {
         key for key, definition in _situation_types().items() if not definition.show_in_outliner
     }
-    return dig_stages, hidden_situations
+    ship_hulls, science_ships = ship_size_metadata()
+    return ImporterMetadata(
+        dig_site_stages=dig_stages,
+        hidden_situations=hidden_situations,
+        colonizable_planet_classes=set(_discovered_colonizable_planet_classes()),
+        real_country_types=set(_discovered_real_country_types()),
+        crisis_country_types=set(_discovered_crisis_country_types()),
+        end_game_crisis_types=set(_discovered_end_game_crisis_types()),
+        megastructure_stages=dict(megastructure_stages()),
+        ship_size_hulls=dict(ship_hulls),
+        science_ship_sizes=set(science_ships),
+    )
+
+
+def clear_game_info_caches() -> None:
+    """Clears all cached game-file metadata (e.g. when game_data_dirs changes)."""
+    _common_block_fields.cache_clear()
+    _scripted_loc.cache_clear()
+    _situation_types.cache_clear()
+    _first_contact_stages.cache_clear()
+    _discovered_colonizable_planet_classes.cache_clear()
+    _discovered_real_country_types.cache_clear()
+    _discovered_end_game_crisis_types.cache_clear()
+    _discovered_crisis_country_types.cache_clear()
+    megastructure_stages.cache_clear()
+    ship_size_metadata.cache_clear()
 
 
 def situation_name(key: str) -> str:
@@ -724,6 +1015,29 @@ def get_global_renderer() -> NameRenderer:
     return global_renderer
 
 
+DEFAULT_REAL_COUNTRY_TYPES = frozenset({
+    "default",
+    "fallen_empire",
+    "awakened_fallen_empire",
+})
+
+DEFAULT_END_GAME_CRISIS_TYPES = frozenset({
+    "swarm",
+    "extradimensional",
+    "extradimensional_2",
+    "extradimensional_3",
+    "ai_empire",
+    "synth_queen",
+    "awakened_synth_queen",
+    "synth_queen_storm",
+})
+
+DEFAULT_CRISIS_COUNTRY_TYPES = DEFAULT_END_GAME_CRISIS_TYPES | frozenset({
+    "gray_goo",
+    "awakened_marauders",
+    "voidworms_crisis",
+})
+
 COLONIZABLE_PLANET_CLASSES_PLANETS = {
     "pc_desert",
     "pc_arid",
@@ -734,13 +1048,23 @@ COLONIZABLE_PLANET_CLASSES_PLANETS = {
     "pc_tundra",
     "pc_arctic",
     "pc_alpine",
+    "pc_volcanic",
     "pc_gaia",
     "pc_nuked",
     "pc_machine",
+    "pc_hive",
+    "pc_relic",
+    "pc_city",
+    "pc_nanotech",
+    "pc_cosmogenesis_world",
+    "pc_ark",
 }
 COLONIZABLE_PLANET_CLASSES_MEGA_STRUCTURES = {
     "pc_ringworld_habitable",
+    "pc_shattered_ring_habitable",
     "pc_habitat",
+    "pc_crystal_habitat",
+    "pc_warden_guardian",
 }
 
 # Planet classes for the planetary diversity mod
@@ -812,7 +1136,7 @@ def is_destroyed_planet(planet_class):
 
 
 def is_colonizable_planet(planet_class):
-    return planet_class in COLONIZABLE_PLANET_CLASSES
+    return planet_class in colonizable_planet_classes()
 
 
 def is_colonizable_megastructure(planet_class):

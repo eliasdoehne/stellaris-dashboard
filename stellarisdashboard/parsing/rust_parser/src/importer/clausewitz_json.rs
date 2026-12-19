@@ -438,7 +438,7 @@ pub fn is_real_country(country_type: &str) -> bool {
 }
 
 #[inline]
-pub fn is_crisis_country(country_type: &str) -> bool {
+pub fn is_end_game_crisis_country(country_type: &str) -> bool {
     matches!(
         country_type,
         "swarm"
@@ -446,13 +446,19 @@ pub fn is_crisis_country(country_type: &str) -> bool {
             | "extradimensional_2"
             | "extradimensional_3"
             | "ai_empire"
-            | "gray_goo"
-            | "awakened_marauders"
-            | "synth_queen_storm"
             | "synth_queen"
             | "awakened_synth_queen"
-            | "voidworms_crisis"
+            | "synth_queen_storm"
     )
+}
+
+#[inline]
+pub fn is_crisis_country(country_type: &str) -> bool {
+    is_end_game_crisis_country(country_type)
+        || matches!(
+            country_type,
+            "gray_goo" | "awakened_marauders" | "voidworms_crisis"
+        )
 }
 
 #[inline]
@@ -639,14 +645,21 @@ pub fn is_colonizable_planet(pc: &str) -> bool {
             | "pc_tundra"
             | "pc_arctic"
             | "pc_alpine"
+            | "pc_volcanic"
             | "pc_gaia"
             | "pc_nuked"
             | "pc_machine"
             | "pc_ringworld_habitable"
+            | "pc_shattered_ring_habitable"
             | "pc_habitat"
+            | "pc_crystal_habitat"
+            | "pc_warden_guardian"
             | "pc_city"
             | "pc_relic"
             | "pc_hive"
+            | "pc_nanotech"
+            | "pc_cosmogenesis_world"
+            | "pc_ark"
             | "pc_antarctic"
             | "pc_deadcity"
             | "pc_retinal"

@@ -19,7 +19,7 @@ from typing import NamedTuple, Optional
 import sqlalchemy
 from flask import request, url_for
 
-from stellarisdashboard import config, datamodel
+from stellarisdashboard import config, datamodel, game_info
 from stellarisdashboard.dashboard_app import event_grouping, event_registry, utils
 from stellarisdashboard.dashboard_app.event_registry import Category, Tier
 from stellarisdashboard.i18n import N_
@@ -164,7 +164,6 @@ def _category(event_type) -> Category:
     return event_registry.REGISTRY[event_type.name].category
 
 
-_REAL_COUNTRY_TYPES = ("default", "fallen_empire", "awakened_fallen_empire")
 # shown even for countries of other types
 _ANY_COUNTRY_EVENT_TYPES = (
     datamodel.HistoricalEventType.pre_ftl_age_change,
@@ -198,9 +197,12 @@ def _visible(show_everything: bool) -> list:
             ),
         ))
     if not c.show_all_country_types:
+        visible_types = tuple(
+            game_info.real_country_types() | game_info.crisis_country_types()
+        )
         special = sqlalchemy.select(Country.country_id).where(sqlalchemy.or_(
             Country.country_type.is_(None),
-            Country.country_type.notin_(_REAL_COUNTRY_TYPES + tuple(datamodel.CRISIS_COUNTRY_TYPES)),
+            Country.country_type.notin_(visible_types),
         ))
         rules.append(sqlalchemy.or_(
             HE.country_id.is_(None),

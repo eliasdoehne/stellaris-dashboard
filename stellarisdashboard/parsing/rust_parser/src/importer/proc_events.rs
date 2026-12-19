@@ -45,7 +45,7 @@ pub fn proc_first_contact(
         };
         let o_db = oc.db_id;
         let o_met = oc.has_met_player();
-        let o_real = oc.is_real();
+        let o_real = oc.is_real(&state.game_meta);
         let t_db = tc.db_id;
         let leader_db = as_game_id(fc.leader)
             .and_then(|l| state.leaders.get(&l))
@@ -292,12 +292,12 @@ pub fn proc_federations(
         let start = f.start_date.and_then(date_to_days);
         let mut roles: FxHashMap<i64, bool> = FxHashMap::default();
         for &cid in &f.associates {
-            if state.countries.get(&cid).map(|c| c.is_real()).unwrap_or(false) {
+            if state.countries.get(&cid).map(|c| c.is_real(&state.game_meta)).unwrap_or(false) {
                 roles.insert(cid, true);
             }
         }
         for &cid in &f.members {
-            if state.countries.get(&cid).map(|c| c.is_real()).unwrap_or(false) {
+            if state.countries.get(&cid).map(|c| c.is_real(&state.game_meta)).unwrap_or(false) {
                 roles.insert(cid, false);
             }
         }
@@ -332,7 +332,7 @@ pub fn proc_federations(
             let (c_met, c_real) = state
                 .countries
                 .get(&cid)
-                .map(|c| (c.has_met_player(), c.is_real()))
+                .map(|c| (c.has_met_player(), c.is_real(&state.game_meta)))
                 .unwrap_or((false, true));
             emit_event(
                 state,
@@ -601,7 +601,7 @@ pub fn proc_federation_progress(
         };
         let p_db = pcs.db_id;
         let p_met = pcs.has_met_player();
-        let p_real = pcs.is_real();
+        let p_real = pcs.is_real(&state.game_meta);
 
         let (fdb, fstart, fname, old_type, old_level) = {
             let fs = &state.active_federations[&fid];
@@ -766,7 +766,7 @@ pub fn proc_crisis_progress(
         }
         let c_db = state.countries[&cid].db_id;
         let c_met = state.countries[&cid].has_met_player();
-        let c_real = state.countries[&cid].is_real();
+        let c_real = state.countries[&cid].is_real(&state.game_meta);
         for &lv in new_levels {
             let desc = get_or_add_desc(state, sink, lv)?;
             emit_event(
@@ -849,7 +849,7 @@ pub fn proc_galactic_community(
         };
         let p_db = prop_cs.db_id;
         let p_met = prop_cs.has_met_player();
-        let p_real = prop_cs.is_real();
+        let p_real = prop_cs.is_real(&state.game_meta);
         let t_db = tgt_cid
             .and_then(|c| state.countries.get(&c))
             .map(|c| c.db_id)
@@ -952,7 +952,7 @@ pub fn proc_galactic_community(
     }
     if let (Some(lcid), Some(ldb)) = (leader_cid, leader_db) {
         let met = state.countries[&lcid].has_met_player();
-        let real = state.countries[&lcid].is_real();
+        let real = state.countries[&lcid].is_real(&state.game_meta);
         let desc = get_or_add_desc(state, sink, role)?;
         if let Some(eid) = emit_event(
             state,
@@ -1026,7 +1026,7 @@ fn apply_galcom_member(
     };
     let c_db = cs.db_id;
     let c_met = cs.has_met_player();
-    let c_real = cs.is_real();
+    let c_real = cs.is_real(&state.game_meta);
     let prev = state.open_galcom_membership.get(&(is_council, c_db)).copied();
     if prev.is_none() && !is_join {
         return Ok(());
@@ -1084,7 +1084,7 @@ pub fn proc_scientist(
         let crec = ctx.country_rec_map[&cid];
         let c_db = state.countries[&cid].db_id;
         let c_met = state.countries[&cid].has_met_player();
-        let c_real = state.countries[&cid].is_real();
+        let c_real = state.countries[&cid].is_real(&state.game_meta);
 
         let mut still_in_progress: FxHashSet<String> = FxHashSet::default();
         for q in &crec.tech_queues {
@@ -1188,7 +1188,7 @@ pub fn proc_envoy(
         let c_cid = ls.country_ingame_id;
         let (c_met, c_real) = c_cid
             .and_then(|c| state.countries.get(&c))
-            .map(|c| (c.has_met_player(), c.is_real()))
+            .map(|c| (c.has_met_player(), c.is_real(&state.game_meta)))
             .unwrap_or((false, true));
 
         let mut target_db: Option<i64> = None;
@@ -1340,7 +1340,9 @@ pub fn proc_fleet_info(
                     }
                     (*fdb, *civ)
                 } else {
-                    let civ = sz == Some("science");
+                    let civ = sz
+                        .map(|s| state.game_meta.is_science_ship(s))
+                        .unwrap_or(false);
                     state.ids.fleet += 1;
                     let fdb = state.ids.fleet;
                     sink.insert_fleet(fdb, fid, civ, fname)?;
@@ -1349,7 +1351,7 @@ pub fn proc_fleet_info(
                 };
                 new_cmd.insert(lid, (f_db, is_civ));
             }
-            if let Some(hidx) = sz.and_then(fleet_composition_hull_idx) {
+            if let Some(hidx) = sz.and_then(|s| state.game_meta.fleet_composition_hull_idx(s)) {
                 compos.entry(owner_cid).or_insert([0; 7])[hidx] += 1;
             }
         }
@@ -1381,7 +1383,7 @@ pub fn proc_fleet_info(
         if let Some((fdb, is_civ)) = new_fl {
             let (is_player, is_real, att) = c_cid
                 .and_then(|c| state.countries.get(&c))
-                .map(|c| (c.is_player, Some(c.is_real()), c.last_attitude))
+                .map(|c| (c.is_player, Some(c.is_real(&state.game_meta)), c.last_attitude))
                 .unwrap_or((false, None, "unknown"));
             let has_cd = c_cid
                 .map(|c| ctx.country_diplo_mask.contains_key(&c))
@@ -1468,7 +1470,7 @@ pub fn proc_anomalies(
         };
         let c_db = cs.db_id;
         let c_met = cs.has_met_player();
-        let c_real = cs.is_real();
+        let c_real = cs.is_real(&state.game_meta);
         let p_db = ps.db_id;
         let s_db = ps.system_db_id;
         let desc = get_or_add_desc(state, sink, cat)?;
@@ -1559,7 +1561,7 @@ pub fn proc_anomalies(
                 .countries
                 .values()
                 .find(|c| c.db_id == c_db)
-                .map(|c| (c.has_met_player(), c.is_real()))
+                .map(|c| (c.has_met_player(), c.is_real(&state.game_meta)))
                 .unwrap_or((false, true));
             emit_event(
                 state,
@@ -1754,7 +1756,7 @@ pub fn proc_archaeology(
             } else {
                 let c_db = state.countries[&cid].db_id;
                 let c_met = state.countries[&cid].has_met_player();
-                let c_real = state.countries[&cid].is_real();
+                let c_real = state.countries[&cid].is_real(&state.game_meta);
                 let desc = get_or_add_desc(state, sink, &format!("{}|{}", site.stype, chap))?;
                 if let Some(eid) = emit_event(
                     state,
@@ -1813,7 +1815,7 @@ pub fn proc_astral_rifts(
         };
         let c_db = cs.db_id;
         let c_met = cs.has_met_player();
-        let c_real = cs.is_real();
+        let c_real = cs.is_real(&state.game_meta);
         let s_db = sys.db_id;
         let leader_db = as_game_id(rift.leader)
             .and_then(|l| state.leaders.get(&l))
@@ -1976,16 +1978,13 @@ pub fn proc_situations(
         let (Some(stage), Some(cid)) = (sit.stage, as_game_id(sit.country)) else {
             continue;
         };
-        if sit.stype.is_empty()
-            || is_hidden_situation(sit.stype)
-            || state.game_meta.hidden_situations.contains(sit.stype)
-        {
+        if sit.stype.is_empty() || state.game_meta.is_hidden_situation(sit.stype) {
             continue;
         }
         let Some(cs) = state.countries.get(&cid) else {
             continue;
         };
-        if !cs.is_real() {
+        if !cs.is_real(&state.game_meta) {
             continue;
         }
         let c_db = cs.db_id;
@@ -2212,7 +2211,7 @@ pub fn proc_special_projects(
         let Some(cs) = state.countries.get(&cid) else {
             continue;
         };
-        if !cs.is_real() {
+        if !cs.is_real(&state.game_meta) {
             continue;
         }
         let c_db = cs.db_id;
@@ -2294,7 +2293,7 @@ pub fn proc_relics(
         }
         let c_db = state.countries[&cid].db_id;
         let c_met = state.countries[&cid].has_met_player();
-        let c_real = state.countries[&cid].is_real();
+        let c_real = state.countries[&cid].is_real(&state.game_meta);
         for &rel in &crec.relics {
             let key = (cid, rel.to_string());
             if state.known_relics.contains(&key) {
@@ -2361,7 +2360,7 @@ pub fn proc_leviathans(
         };
         let c_db = cs.db_id;
         let c_met = cs.has_met_player();
-        let c_real = cs.is_real();
+        let c_real = cs.is_real(&state.game_meta);
         let t_db = tid.and_then(|t| state.countries.get(&t)).map(|c| c.db_id);
         state.known_leviathans.insert((cid, dd));
         emit_event(
@@ -2436,7 +2435,11 @@ pub fn proc_megastructures(
         let Some(ms) = save.megastructures.get(&msid) else {
             continue;
         };
-        let Some((final_type, finished)) = megastructure_stage(ms.mtype) else {
+        let Some((final_type, finished)) = state
+            .game_meta
+            .megastructure_stage(ms.mtype)
+            .map(|(f, done)| (f.to_string(), done))
+        else {
             continue;
         };
         let Some(cs) = state.countries.get(&bid) else {
@@ -2444,7 +2447,7 @@ pub fn proc_megastructures(
         };
         let c_db = cs.db_id;
         let c_met = cs.has_met_player();
-        let c_real = cs.is_real();
+        let c_real = cs.is_real(&state.game_meta);
         let sys_db = ms
             .coord_origin
             .and_then(|s| state.systems.get(&s))
@@ -2490,7 +2493,11 @@ pub fn proc_megastructures(
     for msid in open_ms {
         let (eid, ref family, sday, _) = state.megastructures[&msid];
         let finished = match save.megastructures.get(&msid) {
-            Some(ms) => megastructure_stage(ms.mtype).map(|x| x.1).unwrap_or(false),
+            Some(ms) => state
+                .game_meta
+                .megastructure_stage(ms.mtype)
+                .map(|x| x.1)
+                .unwrap_or(false),
             None => family == "ring_world_3_intermediate",
         };
         if finished {
@@ -2532,7 +2539,7 @@ pub fn proc_espionage(
         };
         let o_db = oc.db_id;
         let o_met = oc.has_met_player();
-        let o_real = oc.is_real();
+        let o_real = oc.is_real(&state.game_meta);
         let t_db = tc.db_id;
         let leader_db = as_game_id(net.leader)
             .and_then(|l| state.leaders.get(&l))
@@ -2668,16 +2675,6 @@ pub fn proc_galaxy_events(
         }
     };
 
-    const END_GAME_CRISIS_TYPES: &[&str] = &[
-        "extradimensional",
-        "extradimensional_2",
-        "extradimensional_3",
-        "swarm",
-        "ai_empire",
-        "synth_queen_storm",
-        "synth_queen",
-        "awakened_synth_queen",
-    ];
     const FALLEN_EMPIRE_TYPES: &[&str] = &["awakened_fallen_empire", "fallen_empire"];
 
     // Classify an awakened fallen empire identically to `galaxy_events.py::_classify_awakening`
@@ -2843,26 +2840,27 @@ pub fn proc_galaxy_events(
                 continue;
             }
             let dd = event_date(flag_date_days(fraw));
-            let mut matched = None;
-            'outer_cs: for &ct in END_GAME_CRISIS_TYPES {
-                for &cid in &ctx.country_ids_sorted {
-                    if ctx.country_rec_map[&cid].ctype == Some(ct) {
-                        matched = Some(cid);
-                        break 'outer_cs;
-                    }
-                }
-            }
+            let mut matched = ctx
+                .country_ids_sorted
+                .iter()
+                .copied()
+                .find(|&cid| {
+                    ctx.country_rec_map[&cid]
+                        .ctype
+                        .map(|ct| state.game_meta.is_end_game_crisis(ct))
+                        .unwrap_or(false)
+                });
             if matched.is_none() {
-                for &ct in END_GAME_CRISIS_TYPES {
-                    if let Some(cs) = state
-                        .countries
-                        .values()
-                        .find(|c| c.country_type.as_deref() == Some(ct))
-                    {
-                        matched = Some(cs.ingame_id);
-                        break;
-                    }
-                }
+                matched = state
+                    .countries
+                    .values()
+                    .find(|c| {
+                        c.country_type
+                            .as_deref()
+                            .map(|ct| state.game_meta.is_end_game_crisis(ct))
+                            .unwrap_or(false)
+                    })
+                    .map(|c| c.ingame_id);
             }
             if let Some(cid) = matched {
                 record_galaxy_event(state, sink, stage_key, cid, dd, true)?;
@@ -2917,7 +2915,7 @@ fn record_galaxy_event(
         return Ok(());
     };
     let c_db = cs.db_id;
-    let c_real = cs.is_real();
+    let c_real = cs.is_real(&state.game_meta);
     state.known_galaxy_keys.insert(key.to_string());
     state.known_galaxy_pairs.insert(pair);
     let desc = get_or_add_desc(state, sink, key)?;
@@ -3028,7 +3026,7 @@ pub fn proc_wars(
             };
             let c_db = cs.db_id;
             let c_met = cs.has_met_player();
-            let c_real = cs.is_real();
+            let c_real = cs.is_real(&state.game_meta);
             let is_attacker = atk_set.contains(&cid) || is_atk;
             let call_type = party.call_type.unwrap_or("unknown");
             let caller_db = party
@@ -3392,7 +3390,7 @@ fn finish_war(
         let (c_met, c_real) = state
             .countries
             .get(&wp.country_ingame_id)
-            .map(|c| (c.has_met_player(), c.is_real()))
+            .map(|c| (c.has_met_player(), c.is_real(&state.game_meta)))
             .unwrap_or((false, true));
         emit_event(
             state,
@@ -3444,7 +3442,7 @@ pub fn proc_country_destroyed(
                 && state
                     .countries
                     .get(cid)
-                    .map(|c| c.is_real() && !state.destroyed_countries.contains(&c.db_id))
+                    .map(|c| c.is_real(&state.game_meta) && !state.destroyed_countries.contains(&c.db_id))
                     .unwrap_or(false)
         })
         .collect();
@@ -3538,7 +3536,7 @@ pub fn proc_subjects(
         let (Some(sub_cs), Some(ov_cs)) = (state.countries.get(&sub_id), state.countries.get(&ov_id)) else {
             continue;
         };
-        if !sub_cs.is_real() || !ov_cs.is_real() {
+        if !sub_cs.is_real(&state.game_meta) || !ov_cs.is_real(&state.game_meta) {
             continue;
         }
         let sub_db = sub_cs.db_id;
@@ -3704,7 +3702,7 @@ pub fn proc_pop_stats(
 
     let mut per_country: FxHashMap<i64, CountryPopAcc<'_>> = FxHashMap::default();
     for &cid in &ctx.country_ids_sorted {
-        if state.countries[&cid].is_real() {
+        if state.countries[&cid].is_real(&state.game_meta) {
             per_country.insert(
                 cid,
                 CountryPopAcc {
