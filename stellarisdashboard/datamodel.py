@@ -648,6 +648,8 @@ class GameIndex:
         self._dir: Optional[pathlib.Path] = None
         self._last_scan = float("-inf")
         self._has_invalidated = False
+        self._generation = 0
+        self._game_gen: Dict[str, int] = {}
 
     @staticmethod
     def _stat_key(db_file: str, db_stat) -> tuple:
@@ -664,12 +666,20 @@ class GameIndex:
             self._order = []
             self._dir = None
             self._last_scan = float("-inf")
+            self._has_invalidated = False
+            self._generation += 1
+            self._game_gen = {}
 
     def invalidate(self, game_id: Optional[str] = None) -> None:
         """Re-read the game (or all games) on the next access, whatever the files look like."""
         with self._lock:
-            for gid in [game_id] if game_id is not None else list(self._entries):
-                if gid in self._entries:
+            if game_id is not None:
+                self._game_gen[game_id] = self._game_gen.get(game_id, 0) + 1
+                if game_id in self._entries:
+                    self._entries[game_id] = (None, self._entries[game_id][1])
+            else:
+                self._generation += 1
+                for gid in list(self._entries):
                     self._entries[gid] = (None, self._entries[gid][1])
             self._has_invalidated = True
 
@@ -703,22 +713,51 @@ class GameIndex:
                 return
             if self._dir != db_dir:
                 self._entries = {}
+                self._order = []
                 self._dir = db_dir
+                self._generation += 1
+                self._game_gen = {}
             self._has_invalidated = False
             self._last_scan = now
+            gen = self._generation
             found = self._scan()
             seen = set()
+            to_read = []
             for _mtime, game_id, _path, key in found:
                 seen.add(game_id)
                 entry = self._entries.get(game_id)
                 if entry is None or entry[0] != key:
-                    self._entries[game_id] = (key, self._read_game(game_id))
+                    to_read.append((game_id, key, self._game_gen.get(game_id, 0)))
+            if any(game_id not in self._entries for game_id, _key, _g in to_read):
+                # Do not publish a throttled timestamp before brand-new games finish loading.
+                self._last_scan = float("-inf")
             for game_id in [g for g in self._entries if g not in seen]:
                 del self._entries[game_id]
+                self._game_gen.pop(game_id, None)
             self._order = [game_id for _mtime, game_id, _path, _key in found]
 
+        if not to_read:
+            return
+
+        # Perform SQLite I/O outside self._lock so readers using cached entries do not block.
+        results = [(game_id, key, item_gen, self._read_game(game_id)) for game_id, key, item_gen in to_read]
+        with self._lock:
+            if self._dir != db_dir or self._generation != gen:
+                return
+            for game_id, key, item_gen, outcome in results:
+                if self._game_gen.get(game_id, 0) != item_gen:
+                    continue
+                if game_id not in self._order:
+                    continue
+                ok, info = outcome
+                if ok:
+                    self._entries[game_id] = (key, info)
+                # Transient read failures are not cached against `key`, so a later scan retries.
+            if all(game_id in self._entries for game_id in self._order):
+                self._last_scan = time.monotonic()
+
     @staticmethod
-    def _read_game(game_id: str) -> Optional[Dict[str, str]]:
+    def _read_game(game_id: str) -> Tuple[bool, Optional[Dict[str, str]]]:
         try:
             with get_db_session(game_id) as session:
                 row = session.query(
@@ -727,9 +766,9 @@ class GameIndex:
                     sqlalchemy.select(sqlalchemy.func.count(GameState.gamestate_id)).scalar_subquery(),
                 ).first()
                 if row is None or row[1] is None:
-                    return None  # no game or no gamestate yet
+                    return True, None  # genuine empty database (no game or no gamestate yet)
                 game, latest_date, num_saves = row
-                return dict(
+                return True, dict(
                     game_id=game_id,
                     game_date=days_to_date(latest_date),
                     num_saves=num_saves,
@@ -740,17 +779,17 @@ class GameIndex:
                 )
         except Exception:
             logger.exception(f"Could not read the database of game {game_id}")
-            return None
+            return False, None
 
     def known_games(self, prefix: str = "") -> List[str]:
+        self.refresh()
         with self._lock:
-            self.refresh()
             return [g for g in self._order if g.startswith(prefix)]
 
     def available_games(self) -> Dict[str, Dict[str, str]]:
+        self.refresh()
         with self._lock:
-            self.refresh()
-            return {g: self._entries[g][1] for g in self._order if self._entries[g][1] is not None}
+            return {g: self._entries[g][1] for g in self._order if g in self._entries and self._entries[g][1] is not None}
 
 
 GAME_INDEX = GameIndex()

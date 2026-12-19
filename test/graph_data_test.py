@@ -6,7 +6,7 @@ import pathlib
 
 import pytest
 
-from stellarisdashboard import config, datamodel
+from stellarisdashboard import config, datamodel, game_info
 from stellarisdashboard.dashboard_app import graph_data, visualization_data
 from graph_game import GAME_ID, seed_graph_game
 
@@ -21,6 +21,15 @@ def isolated_env(tmp_path, monkeypatch):
     monkeypatch.setattr(config.CONFIG, "hide_other_players", True)
     monkeypatch.setattr(config.CONFIG, "show_all_country_types", False)
     monkeypatch.setattr(config.CONFIG, "plot_time_resolution", 500)
+    monkeypatch.setattr(game_info, "global_renderer", game_info.NameRenderer([]))
+    name_caches = (
+        game_info.render_name,
+        game_info.lookup_id_name,
+        game_info.lookup_faction_type,
+        game_info.render_name_or_prettify,
+    )
+    for fn in name_caches:
+        fn.cache_clear()
     # every plot, in a tab of its own so that they can be requested together
     all_plots = [
         key for key, spec in visualization_data.PLOT_SPECIFICATIONS.items() if not spec.plot_id.startswith("total-")
@@ -31,6 +40,9 @@ def isolated_env(tmp_path, monkeypatch):
     seed_graph_game(GAME_ID)
     seed_graph_game(OBSERVER_GAME_ID, observer=True)
     yield
+    for fn in name_caches:
+        fn.cache_clear()
+    game_info.global_renderer = None
     datamodel.dispose_engines()
     graph_data.clear_cache()
 

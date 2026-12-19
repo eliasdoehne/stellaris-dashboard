@@ -217,6 +217,11 @@
 
   // ---------------------------------------------------------------- view
   function fitView() {
+    if (n === 0) {
+      baseScale = 1;
+      view = { cx: 0, cy: 0, scale: 1 };
+      return;
+    }
     let minX = Infinity,
       maxX = -Infinity,
       minY = Infinity,
@@ -226,6 +231,11 @@
       if (sx[i] > maxX) maxX = sx[i];
       if (sy[i] < minY) minY = sy[i];
       if (sy[i] > maxY) maxY = sy[i];
+    }
+    if (!Number.isFinite(minX)) {
+      baseScale = 1;
+      view = { cx: 0, cy: 0, scale: 1 };
+      return;
     }
     const w = Math.max(maxX - minX, 1);
     const h = Math.max(maxY - minY, 1);
@@ -475,6 +485,7 @@
   }
 
   canvas.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId);
     stopInertia();
     pointers.set(e.pointerId, localPos(e));

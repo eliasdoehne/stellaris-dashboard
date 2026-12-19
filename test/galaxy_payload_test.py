@@ -271,3 +271,31 @@ def test_cache_is_bounded():
         galaxy_cache.put((f"g{i}", "v"), galaxy_cache.CachedMap(i, "e", b"", b""))
     assert galaxy_cache.get(("g0", "v")) is None
     assert galaxy_cache.get((f"g{galaxy_cache.MAX_ENTRIES + 2}", "v")) is not None
+
+
+def test_no_dead_outer_outer_ridges_and_empty_galaxy():
+    _seed()
+    payload = galaxy_payload.build_payload(GAME)
+    ridges = payload["ridges"]
+    assert ridges and len(ridges) % 4 == 0
+    for j in range(0, len(ridges), 4):
+        assert not (ridges[j] == -1 and ridges[j + 1] == -1)
+
+    with datamodel.get_db_session("empty_galaxy", write=True) as session:
+        session.add(datamodel.Game(game_name="empty_galaxy", player_country_name="Nobody"))
+        session.commit()
+    empty = galaxy_payload.build_payload("empty_galaxy")
+    assert empty["names"] == [] and empty["terr"] == [] and empty["ridges"] == []
+
+
+def test_visibility_hash_tracks_language_and_colors(monkeypatch):
+    from stellarisdashboard import country_color_cache
+
+    _seed()
+    base = galaxy_payload.visibility_hash()
+    monkeypatch.setattr(config.CONFIG, "stellaris_language", "l_german")
+    assert galaxy_payload.visibility_hash() != base
+    monkeypatch.setattr(config.CONFIG, "stellaris_language", "l_english")
+    before = galaxy_payload.visibility_hash()
+    country_color_cache.clear_cached_country_colors()
+    assert galaxy_payload.visibility_hash() != before

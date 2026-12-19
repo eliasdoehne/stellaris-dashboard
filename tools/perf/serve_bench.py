@@ -43,7 +43,10 @@ import json
 import os
 import pathlib
 import re
-import resource
+try:
+    import resource
+except ImportError:
+    resource = None  # Windows
 import signal
 import statistics
 import subprocess
@@ -528,7 +531,7 @@ def worker_main(args):
 
 def limit_memory(mb):
     def _set():
-        if mb:
+        if mb and resource is not None:
             limit = mb * 1024 * 1024
             resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
     return _set

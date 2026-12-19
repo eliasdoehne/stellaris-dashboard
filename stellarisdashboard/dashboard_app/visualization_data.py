@@ -10,8 +10,6 @@ import time
 from collections import defaultdict
 from typing import List, Dict, Tuple, Iterable, Union, Set, Optional, Any
 
-import numpy as np
-from scipy.spatial import Voronoi
 from sqlalchemy.orm import aliased, selectinload
 
 from stellarisdashboard import datamodel, config, game_info
@@ -925,73 +923,26 @@ class GalaxyMapData:
         return systems_by_owner
 
     def _prepare_system_shapes(self):
-        points = [
-            self.galaxy_graph.nodes[node]["pos"]
-            for node in sorted(self.galaxy_graph.nodes)
-        ]
-
-        min_radius = float("inf")
-        max_radius = float("-inf")
-        for x, y in points:
-            radius = np.sqrt(x**2 + y**2)
-            min_radius = min(min_radius, radius)
-            max_radius = max(max_radius, radius)
-
-        # add artificial points around the galaxy and the center to make a clean boundary
-        angles = np.linspace(0, 2 * np.pi, 32)
-        _sin = np.sin(angles)
-        _cos = np.cos(angles)
-        outer = 1.1 * max_radius
-        points += [[outer * _c, outer * _s] for _c, _s in zip(_sin, _cos)]
-        inner = 0.8 * min_radius
-        points += [[inner * _c, inner * _s] for _c, _s in zip(_sin, _cos)]
-
-        voronoi = Voronoi(np.array(points))
-        for i, node in enumerate(sorted(self.galaxy_graph.nodes)):
-            region = voronoi.regions[voronoi.point_region[i]]
-
-            vertices = [voronoi.vertices[v] for v in region if v != -1]
-            shape_x, shape_y = zip(
-                *[
-                    v
-                    for v in vertices
-                    if 0.5 * min_radius
-                    <= np.sqrt(v[0] ** 2 + v[1] ** 2)
-                    <= 1.5 * max_radius
-                ]
-            )
+        nodes = sorted(self.galaxy_graph.nodes)
+        self.galaxy_graph.graph["system_borders"] = defaultdict(set)
+        if not nodes:
+            return
+        points = [tuple(self.galaxy_graph.nodes[node]["pos"]) for node in nodes]
+        verts, terr, ridges = rust_parser.compute_galaxy_voronoi(points)
+        for node, poly in zip(nodes, terr):
+            shape_x = tuple(verts[2 * v] for v in poly)
+            shape_y = tuple(verts[2 * v + 1] for v in poly)
             self.galaxy_graph.nodes[node]["shape"] = shape_x, shape_y
 
-        self._extract_voronoi_ridges(voronoi)
-
-    def _extract_voronoi_ridges(self, voronoi: Voronoi):
-        """
-        Adjacent systems in the Voronoi diagram are separated by ridges, which can be described in two ways:
-        - ridge points: Index to the pair of input points separated by the ridge
-        - ridge vertices: Index to the pair of "output" points connected by the ridge
-
-        For each node, we collect all ridges for which it is a ridge point, transform the ridge vertices
-        into map coordinates, and store these in the graph metadata. Ridge vertices for artificial nodes are stored
-        as well (so the borders can also be drawn around the edge of the galaxy).
-        """
-        self.galaxy_graph.graph["system_borders"] = defaultdict(set)
-        # the Voronoi input points are the sorted nodes, followed by the artificial points
-        nodes = sorted(self.galaxy_graph.nodes)
-
-        for ridge_points, ridge_vertices in zip(
-            voronoi.ridge_points, voronoi.ridge_vertices
-        ):
-            for rp in ridge_points:
-                if rp < len(nodes):
-                    rp = nodes[rp]
-                else:
-                    # substitute placeholder for artificial nodes
-                    rp = GalaxyMapData.ARTIFICIAL_NODE
-
-                rv1, rv2 = ridge_vertices
-                rv_tuple = (tuple(voronoi.vertices[rv1]), tuple(voronoi.vertices[rv2]))
-
-                self.galaxy_graph.graph["system_borders"][rp].add(rv_tuple)
+        borders = self.galaxy_graph.graph["system_borders"]
+        for j in range(0, len(ridges), 4):
+            side_a, side_b, v1, v2 = ridges[j], ridges[j + 1], ridges[j + 2], ridges[j + 3]
+            pt1 = (verts[2 * v1], verts[2 * v1 + 1])
+            pt2 = (verts[2 * v2], verts[2 * v2 + 1])
+            edge = (pt1, pt2) if pt1 <= pt2 else (pt2, pt1)
+            for side in (side_a, side_b):
+                rp = nodes[side] if side >= 0 else GalaxyMapData.ARTIFICIAL_NODE
+                borders[rp].add(edge)
 
     def _country_display_tuple(
         self, country: datamodel.Country

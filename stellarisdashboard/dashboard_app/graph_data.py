@@ -31,6 +31,7 @@ from stellarisdashboard import config, datamodel, game_info, i18n
 from stellarisdashboard.country_color_cache import color_generation
 from stellarisdashboard.dashboard_app import visualization_data as vd
 from stellarisdashboard.i18n import N_, gettext as _
+from stellarisdashboard.parsing.save_parser import rust_parser
 
 logger = logging.getLogger(__name__)
 
@@ -234,7 +235,7 @@ def _connect(game_id: str) -> sqlite3.Connection:
     path = config.CONFIG.db_path / f"{game_id}.db"
     conn = sqlite3.connect(str(path), timeout=30, isolation_level=None)
     conn.execute("PRAGMA query_only=ON")
-    conn.execute("PRAGMA cache_size=-32768")
+    conn.execute("PRAGMA cache_size=-4096")
     conn.execute("BEGIN")
     return conn
 
@@ -822,11 +823,147 @@ def _perspective_plots(req: _Request, perspective: Optional[int], items) -> Dict
     return result
 
 
+def _spec_to_rust(spec: vd.PlotSpecification) -> Optional[dict]:
+    source = spec.source
+    base = {"plot_id": spec.plot_id, "style": spec.style.name}
+    if isinstance(source, vd.CountryMetric):
+        return {**base, "kind": "country", "sql": source.sql, "category": _CATEGORY_INDEX[source.category]}
+    if isinstance(source, vd.BudgetByItem):
+        return {**base, "kind": "budget", "column": source.column}
+    if isinstance(source, vd.PopStatsPlot):
+        return {
+            **base,
+            "kind": "pop",
+            "table": source.table,
+            "column": source.column,
+            "zero_default": bool(source.zero_default),
+        }
+    if isinstance(source, vd.ScienceByField):
+        return {**base, "kind": "science"}
+    if isinstance(source, vd.FleetComposition):
+        return {**base, "kind": "fleet"}
+    if isinstance(source, vd.MarketPrice):
+        return {
+            **base,
+            "kind": "market",
+            "resource_name": source.resource_name,
+            "base_price": float(source.base_price),
+            "resource_index": int(source.resource_index),
+        }
+    return None
+
+
+def _color_hex(color_cache: Dict[Any, str], game_id: str, key: Any) -> str:
+    color = color_cache.get(key)
+    if color is None:
+        r, g, b = vd.get_color_vals(game_id, key)
+        color = color_cache[key] = f"#{int(r + 0.5):02x}{int(g + 0.5):02x}{int(b + 0.5):02x}"
+    return color
+
+
+def _compute_fragments_rust(
+    game_id: str,
+    settings: GraphSettings,
+    perspective: Optional[int],
+    specs: List[vd.PlotSpecification],
+) -> Dict[str, bytes]:
+    rust_specs = []
+    market_sources: Dict[str, vd.MarketPrice] = {}
+    for spec in specs:
+        item = _spec_to_rust(spec)
+        if item is None:
+            raise ValueError(f"Unsupported plot source for Rust engine: {type(spec.source)}")
+        rust_specs.append(item)
+        if isinstance(spec.source, vd.MarketPrice):
+            market_sources[f"market:{spec.source.resource_name}"] = spec.source
+
+    db_path = str(config.CONFIG.db_path / f"{game_id}.db")
+    fees = sorted(config.CONFIG.market_fee, key=lambda f: f["date"])
+    fee_schedule = [(datamodel.date_to_days(fee["date"]), float(fee["fee"])) for fee in fees]
+    cfg_prices = {
+        r["name"]: (float(r["base_price"]) if r["base_price"] is not None else None)
+        for r in config.CONFIG.market_resources
+    }
+    batch = rust_parser.compute_graph_batch(
+        db_path,
+        settings.show_everything,
+        settings.show_all_country_types,
+        settings.hide_other_players,
+        settings.time_resolution,
+        fee_schedule,
+        cfg_prices,
+        perspective,
+        rust_specs,
+    )
+    needed = batch.needed_keys()
+    color_cache: Dict[Any, str] = {}
+
+    countries = {}
+    for ig, raw_name in needed["countries"]:
+        label = dict_key_to_legend_label(f"{game_info.render_name_or_prettify(raw_name)} ({ig})")
+        countries[ig] = (label, _color_hex(color_cache, game_id, ig))
+
+    species = {}
+    for raw_name, ig in needed["species"]:
+        rkey = f"{game_info.render_name(raw_name)} ({ig})"
+        species[(raw_name, ig)] = (rkey, dict_key_to_legend_label(rkey), _color_hex(color_cache, game_id, rkey))
+
+    planets = {}
+    for raw_name, ig in needed["planets"]:
+        rkey = f"{game_info.render_name(raw_name)} ({ig})"
+        planets[(raw_name, ig)] = (rkey, dict_key_to_legend_label(rkey), _color_hex(color_cache, game_id, rkey))
+
+    factions = {}
+    for raw_name in needed["factions"]:
+        rkey = game_info.render_name_or_prettify(raw_name)
+        factions[raw_name] = (rkey, dict_key_to_legend_label(rkey), _color_hex(color_cache, game_id, rkey))
+
+    pop_labels = {
+        "job": _pop_stats_label_function("job"),
+        "stratum": _pop_stats_label_function("stratum"),
+        "ethos": _pop_stats_label_function("ethos"),
+    }
+    market_labels = {kind: _market_label(src) for kind, src in market_sources.items()}
+    strings = {}
+    for plot_kind, key in needed["strings"]:
+        if plot_kind in pop_labels:
+            raw_label = pop_labels[plot_kind](key)
+        elif plot_kind == "science":
+            raw_label = _(SCIENCE_LABELS[key])
+        elif plot_kind == "fleet":
+            raw_label = _(FLEET_LABELS[key])
+        elif plot_kind in market_labels:
+            raw_label = market_labels[plot_kind](key)
+        else:
+            raw_label = key
+        strings[(plot_kind, key)] = (dict_key_to_legend_label(raw_label), _color_hex(color_cache, game_id, key))
+
+    plot_meta = {
+        spec.plot_id: (
+            spec.display_title(),
+            spec.style.name,
+            spec.display_x_axis_label(),
+            spec.display_y_axis_label(),
+            bool(spec.y_axis_reversed),
+        )
+        for spec in specs
+    }
+    return batch.encode_fragments(plot_meta, countries, species, planets, factions, strings)
+
+
 def _compute_fragments(req: _Request, perspective: Optional[int], specs: List[vd.PlotSpecification]) -> Dict[str, bytes]:
     """The JSON of the plots (empty for plots without data)."""
     STATS["compute_calls"] += 1
     STATS["computed_plots"] += len(specs)
     started = time.perf_counter()
+    try:
+        result = _compute_fragments_rust(req.game_id, req.settings, perspective, specs)
+        logger.debug(f"Computed {len(specs)} plots of {req.game_id} (Rust) in {time.perf_counter() - started:.3f} seconds")
+        return result
+    except (RuntimeError, ValueError) as exc:
+        if "unsupported country metric SQL" not in str(exc) and "Unsupported plot source" not in str(exc):
+            raise
+        logger.debug(f"Falling back to Python graph computation for {req.game_id}: {exc}")
     country_items = [(spec, spec.source) for spec in specs if isinstance(spec.source, vd.CountryMetric)]
     perspective_items = [(spec, spec.source) for spec in specs if not isinstance(spec.source, vd.CountryMetric)]
     result: Dict[str, bytes] = {}

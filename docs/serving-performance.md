@@ -74,18 +74,65 @@ localisation, settings, activity/import coupling) for 1–5 ms per request; not 
 All changes listed above are language-neutral (query shapes, caching keyed on DB state,
 ETags, compact payloads, client-side rendering) and carry over to any backend.
 
+## Consolidated Rust Serving Engine (December 2026)
+
+Combining PR #278's full-featured Flask + Jinja + uPlot + Canvas2D + `LedgerIndex` + `StaticAssets`
+app with the native Rust serving modules (`stellarisdashboard/parsing/rust_parser/src/serving/`)
+inside the existing PyO3 workspace crate (Shape A — no extra process, packaging, or i18n
+duplication):
+
+- **Native Rust graph engine (`serving/graphs.rs`, `serving/jw.rs`)**: runs all SQLite reads,
+  power-of-two sampling, visibility checks, series pivoting, and compact JSON fragment encoding
+  off the GIL via `rusqlite` + `itoa` + `ryu`. Python resolves only the small set of unique trace
+  keys through `game_info`, `i18n`, and `CountryColors`, keeping `_FragmentCache`, single-flight
+  locking, and ETag/304 parity across all 9 golden scenarios in `test/data/graph_golden.json.gz`.
+- **Native Rust Voronoi & galaxy payload (`serving/voronoi.rs`, `serving/galaxy.rs`)**: replaces
+  `scipy.spatial.Voronoi` and SQLAlchemy/NetworkX galaxy loading for both `/galaxy/<game>/map.json`
+  and `GalaxyMapData._prepare_system_shapes()` (timelapse export) using `delaunator`, omitting dead
+  `(-1, -1)` outer-outer ridges.
+- **Dropped `scipy` and eager `numpy` startup imports**: removed `scipy` from `pyproject.toml` /
+  `uv.lock`, deleted `_force_imports.py`, and replaced the lone `np.array(...).T` in
+  `timelapse_exporter.py` with `list(zip(*...))`. Verified with a Windows PyInstaller build and
+  boot smoke test.
+- **Review bug fixes**: fixed `galaxy_payload.visibility_hash()` (`stellaris_language`,
+  `i18n.current_locale()`, `color_generation()`), ignored non-primary mouse buttons and guarded
+  empty `fitView()` in `galaxy_map.js`, moved `GameIndex._read_game()` outside `self._lock` and
+  stopped permanently caching transient DB read failures, isolated `game_info.global_renderer` in
+  `test/graph_data_test.py`, and guarded Unix-only `import resource` in `tools/perf/serve_bench.py`.
+
+### 4-way real-HTTP benchmark (Windows 11, quiet machine)
+
+Measured with `tools/perf/compare_backends.py` over loopback HTTP (`TCP_NODELAY`, persistent
+keep-alive, real child PID WorkingSet RSS) across 4 local campaigns:
+`gundersenresearchsociety_509756073` (325.6 MB, 1,968 saves, 2.3M `budget_item`),
+`unitednationsofearth3_769114477` (227.3 MB, 1,440 saves),
+`oracularityofnoerm_-240218793` (154.4 MB, 992 saves), and
+`federatedtheianpreservers2_1811767534` (12.9 MB, 174 saves). 0 HTTP errors on all four backends.
+
+| Metric | `master` (Waitress + Dash) | PR #278 (pure-Python API) | Consolidated (PR #278 + Rust PyO3) | Standalone Rust (`axum`) |
+|---|---:|---:|---:|---:|
+| Startup / ready | 4,829 ms | 12,968 ms* | **2,636 ms** | 512 ms |
+| Base RSS | 262.3 MB | 218.2 MB | **161.9 MB** | 44.9 MB |
+| Peak RSS (all 4 DBs) | 857.0 MB | 332.7 MB | **246.4 MB** | 144.1 MB |
+| Cold graphs sum (9 tabs × 4 DBs) | 32,667.6 ms | 3,371.9 ms | **1,148.5 ms** | 1,736.6 ms |
+| Cold galaxy payload sum (4 DBs) | 1,351.4 ms | 3,119.1 ms | **61.9 ms** | 51.5 ms |
+| Warm ledger notable sum (4 DBs) | 384.1 ms | 30.0 ms | **30.8 ms** | 134.7 ms |
+| Warm overview (10y) sum (4 DBs) | 89.6 ms | 45.5 ms | **45.8 ms** | 8.1 ms |
+| `gundersen` Budget cold / warm | 7,564.3 / 147.4 ms | 52.2 / 2.3 ms | **23.9 / 2.5 ms** | 15.8 / 0.3 ms |
+| `gundersen` Economy cold / warm | 817.6 / 819.5 ms | 187.3 / 3.1 ms | **42.4 / 2.7 ms** | 180.7 / 0.6 ms |
+| `gundersen` Budget persp=alt cold | — | 164.8 ms | **47.2 ms** | 34.0 ms |
+| `gundersen` galaxy payload cold | 182.6 ms | 2,862.9 ms | **17.3 ms** | 11.5 ms |
+
+*PR #278's first run included the one-off creation of `ix_country_data_country_id_date` across
+the local databases; subsequent runs start in ~2.6–3 s.
+
 ## Left for later
 
-- An authoritative before/after run on a quiet machine with real game files and long campaigns
-  (all numbers above were taken while several benchmark processes shared 4 CPUs, and without the
-  game's localisation files).
-- Python-only startup/memory items: matplotlib and networkx are now imported only for timelapse
-  exports (idle RSS 173 → 132 MB on the corpus). Still open: scipy is imported at startup by
-  `_force_imports` (keep until the frozen build is checked without it), and the alembic schema
-  comparison could be skipped for unchanged databases (~60 ms per DB at startup).
+- An authoritative before/after run with synthetic 3,600-save endgame databases (`scale_db.py`)
+  and Linux headless Chromium frontend timings.
+- The alembic schema comparison could still be skipped for unchanged databases (~60 ms per DB at
+  startup).
 - Ledger: cap appended rows (~2,000) and split very dense years; a `part=main` fragment for region
   swaps.
-- Server RSS after visiting all graph tabs (~280–365 MB on 1,500 gamestates) is higher than the
-  fragment cache explains; worth a look with a memory profiler.
-- Galaxy timelapse export still uses its own NetworkX graph; it could reuse the client-side
-  ownership resolver's Python twin.
+- Galaxy timelapse export still uses its own NetworkX graph for rendering (though its Voronoi step
+  now uses Rust and `scipy` is gone); it could reuse the client-side ownership resolver's Python twin.

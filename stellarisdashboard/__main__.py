@@ -4,9 +4,6 @@ import multiprocessing as mp
 # imports below, so the worker starts quickly and without loading the web server. Otherwise a no-op.
 mp.freeze_support()
 
-from stellarisdashboard import _force_imports
-
-_force_imports.force_imports()
 import logging
 import socket
 import threading

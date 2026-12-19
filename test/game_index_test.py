@@ -203,3 +203,29 @@ def test_scans_are_throttled_but_invalidation_is_immediate(monkeypatch):
     datamodel.invalidate_game("g1")
     assert datamodel.get_available_games_dict()["g1"]["num_saves"] == 2
     assert scans == [1]
+
+
+def test_transient_read_error_is_retried_and_not_cached(monkeypatch):
+    _make_game("alpha")
+    original = datamodel.GameIndex._read_game
+    attempts = []
+
+    def flaky(game_id):
+        attempts.append(game_id)
+        if len(attempts) == 1:
+            return False, None
+        return original(game_id)
+
+    monkeypatch.setattr(datamodel.GameIndex, "_read_game", staticmethod(flaky))
+    assert datamodel.get_available_games_dict() == {}
+    assert "alpha" in datamodel.get_available_games_dict()
+    assert attempts == ["alpha", "alpha"]
+
+
+def test_empty_zero_save_database_is_cached_as_omitted(monkeypatch):
+    with datamodel.get_db_session("zero", write=True):
+        pass
+    assert datamodel.get_available_games_dict() == {}
+    reads = _count_reads(monkeypatch)
+    assert datamodel.get_available_games_dict() == {}
+    assert reads == []

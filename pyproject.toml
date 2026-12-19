@@ -23,7 +23,6 @@ dependencies = [
     "matplotlib",
     "networkx",
     "numpy",
-    "scipy",
     "Pillow",
     "PyYAML",
     "click",

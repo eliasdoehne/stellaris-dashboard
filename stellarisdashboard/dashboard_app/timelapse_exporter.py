@@ -7,7 +7,6 @@ import threading
 from collections import defaultdict
 from typing import Tuple, Optional
 
-import numpy as np
 import tqdm
 from PIL import Image
 
@@ -295,7 +294,7 @@ class TimelapseExporter:
 
             polygon_patches.append(
                 matplotlib.patches.Polygon(
-                    np.array(list(nx_graph.nodes[node]["shape"])).T,
+                    list(zip(*nx_graph.nodes[node]["shape"])),
                     fill=True,
                     facecolor=nodecolor,
                     alpha=0.2,
