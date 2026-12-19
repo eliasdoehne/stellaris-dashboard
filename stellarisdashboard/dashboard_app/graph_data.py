@@ -373,7 +373,7 @@ def _plot_number(v) -> Optional[float]:
     return int(r) if r == int(r) else r
 
 
-def _build_fragment(req: _Request, series: _Series, label_of, group_of=None) -> bytes:
+def _build_fragment(req: _Request, series: _Series, label_of) -> bytes:
     """The JSON of the plot of a series; empty if the plot has no data."""
     spec = series.spec
     rows = [i for i, present in enumerate(series.present) if present]
@@ -493,7 +493,7 @@ def _sql_list(ids: Iterable[int]) -> str:
 
 
 _POP_STATS_QUERIES = {
-    # table: (query of the keys, columns of the key, function of the key from its columns, order column)
+    # table: (query: country data id, the columns of the key, then the values; number of key columns)
     "species": (
         "SELECT p.country_data_id, k.species_name, k.species_id_in_game, {values} FROM popstats_species p"
         " JOIN species k ON k.species_id = p.species_id WHERE p.country_data_id IN ({cds}) ORDER BY p.rowid",
