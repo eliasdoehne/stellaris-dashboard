@@ -204,7 +204,7 @@
                     entry.fill = fill;
                     entry.fillTo = function () { return 0; };
                 } else {
-                    bands.push({series: [position + 1, below], fill: fill});
+                    bands.push({series: [position + 1, below], fill: fill, dir: layer.group === "neg" ? 1 : -1});
                 }
                 lastOfGroup[layer.group] = position + 1;
             } else if (emphasized) {
@@ -243,7 +243,12 @@
                     grid: {show: false},
                     ticks: {show: false},
                     incrs: [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000],
-                    values: function (u, values) { return values.map(function (v) { return String(Math.round(v)); }); },
+                    space: 80,
+                    values: function (u, values) {
+                        // no label for a tick at the very edge, it would be cut off
+                        var sc = u.scales.x, edge = (sc.max - sc.min) * 0.04;
+                        return values.map(function (v) { return sc.max - v < edge ? "" : String(Math.round(v)); });
+                    },
                     label: options.compact ? undefined : plot.x_label || undefined,
                     labelFont: FONT,
                 },
