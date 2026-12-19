@@ -372,6 +372,7 @@
         });
         state.cards = [];
         grid.textContent = "";
+        grid.removeAttribute("data-graphs-ready");
     }
 
     function setMessage(text) {
@@ -451,6 +452,7 @@
             });
             card.observer.observe(card.body);
         });
+        grid.setAttribute("data-graphs-ready", "1"); // all charts are drawn (read by tools/perf/frontend_bench.mjs)
     }
 
     // ------------------------------------------------------------------ loading

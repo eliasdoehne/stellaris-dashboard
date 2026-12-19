@@ -38,9 +38,13 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 // path: {game} and {tab} are substituted; per: "game" (once per game), "tab" (for each graph tab),
 // "none" (not game specific). ready: JS expression evaluated in the page (true = page rendered).
 // ignoreNet: URLs matching this regex (polling) are not counted for the network-idle detection.
+// Plotly charts of the former Dash page, or the uPlot charts of the Jinja page: graphs.js sets
+// data-graphs-ready on #graph-grid once every chart of the tab is drawn (and clears it while loading).
 const ALL_PLOTS_RENDERED =
   "(function(){var g=document.querySelectorAll('.js-plotly-plot');" +
-  "return g.length>0&&Array.prototype.every.call(g,function(p){return !!p.querySelector('.main-svg');});})()";
+  "if(g.length>0)return Array.prototype.every.call(g,function(p){return !!p.querySelector('.main-svg');});" +
+  "var grid=document.getElementById('graph-grid');" +
+  "return !!grid&&grid.hasAttribute('data-graphs-ready')&&grid.querySelectorAll('.uplot').length>0;})()";
 const DOM_COMPLETE = "document.readyState==='complete'";
 const POLLING = /\/activity\/(status|imports|chip)|\/import\/status/;
 const IDLE_MS = 300; // no request in flight for this long = network idle
@@ -63,7 +67,7 @@ const PAGES = [
 // the action + completion predicate. Each returns {name, action, done} as JS source strings:
 //   action : evaluated at t0 (performance.now taken right before); done: predicate polled per frame.
 // A tab switch is done when the set of plot card titles differs from before the click and every plot
-// is rendered (Dash may reuse the grid's DOM nodes, so node identity is not a usable signal).
+// is rendered (the page may reuse the grid's DOM nodes, so node identity is not a usable signal).
 const GRID_SIG = "Array.prototype.map.call(document.querySelectorAll('.tl-plot-card__title'),function(e){return e.textContent;}).join('|')";
 const GRID_STATE = "(function(){var s=" + GRID_SIG + ";return s!==''&&s!==window.__sig&&" + ALL_PLOTS_RENDERED + ";})()";
 const MARK_OLD_GRID = "window.__sig=" + GRID_SIG;
@@ -86,7 +90,7 @@ function interactions(tabs) {
     steps: [{
       name: "graphs: open enlarged-plot modal",
       action: "document.querySelector('.tl-plot-card__header').click();",
-      done: "(function(){var m=document.getElementById('plot-modal');return !!m&&m.className.indexOf('tl-modal--hidden')<0&&!!m.querySelector('.main-svg');})()",
+      done: "(function(){var m=document.getElementById('plot-modal');return !!m&&m.className.indexOf('tl-modal--hidden')<0&&(!!m.querySelector('.main-svg')||!!m.querySelector('.uplot canvas'));})()",
     }],
   });
   list.push({
