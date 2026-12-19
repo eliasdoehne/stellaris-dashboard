@@ -16,12 +16,10 @@ authors = [{ name = "Elias Doehne" }]
 # uv.lock captures the exact resolved versions. Once the bumped stack is
 # verified (or partially rolled back), pin sensible lower bounds here.
 dependencies = [
-    "dash",
     "Flask",
     "Flask-Compress",
     "Brotli",
     "waitress",
-    "plotly",
     "matplotlib",
     "networkx",
     "numpy",
