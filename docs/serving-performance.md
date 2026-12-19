@@ -45,6 +45,7 @@ either side count, and per-request compression is a net loss (it is not used).
 | Static assets | content-hashed URLs with `immutable`, global JS/CSS bundled into `app.js`/`app.css`, htmx settle delay 0 | requests per full load 15 → 3 |
 | Game list | stat-keyed `GameIndex` (scan at most every 250 ms, push invalidation after imports) | 20 games: 17 → 3.5 ms per page, chip poll 15 → 0.3 ms (204 when unchanged) |
 | Overview | `country_data(country_id, date)` index, two-step sparkline sampling | ~17 → ~13 ms on 1,500 gamestates |
+| Startup memory | matplotlib/networkx imported only for timelapse exports; Dash/plotly gone | idle RSS after warm-up ~190 → 132 MB |
 
 ## Would a Rust serving layer help?
 
@@ -78,8 +79,10 @@ ETags, compact payloads, client-side rendering) and carry over to any backend.
 - An authoritative before/after run on a quiet machine with real game files and long campaigns
   (all numbers above were taken while several benchmark processes shared 4 CPUs, and without the
   game's localisation files).
-- Python-only startup/memory items: import matplotlib/scipy/networkx lazily (~60–90 MB idle, ~0.5 s
-  startup), skip the alembic schema comparison for unchanged databases (~60 ms per DB at startup).
+- Python-only startup/memory items: matplotlib and networkx are now imported only for timelapse
+  exports (idle RSS 173 → 132 MB on the corpus). Still open: scipy is imported at startup by
+  `_force_imports` (keep until the frozen build is checked without it), and the alembic schema
+  comparison could be skipped for unchanged databases (~60 ms per DB at startup).
 - Ledger: cap appended rows (~2,000) and split very dense years; a `part=main` fragment for region
   swaps.
 - Server RSS after visiting all graph tabs (~280–365 MB on 1,500 gamestates) is higher than the
