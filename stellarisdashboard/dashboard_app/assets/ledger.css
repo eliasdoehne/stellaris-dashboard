@@ -146,7 +146,8 @@
 }
 .ledger-empty { color: var(--text-dim); }
 
-.ledger-year { margin-bottom: 1.5rem; scroll-margin-top: 7rem; }
+/* years far off screen skip layout and paint (a long page is hundreds of rows per year); the size is a guess until first rendered */
+.ledger-year { margin-bottom: 1.5rem; scroll-margin-top: 7rem; content-visibility: auto; contain-intrinsic-size: auto 1500px; }
 .ledger-year-head {
     display: flex;
     align-items: baseline;
@@ -286,4 +287,10 @@
     .ledger-cats { flex-wrap: nowrap; }
     .ledger-item { grid-template-columns: 2.9rem 0.5rem minmax(0, 1fr); padding-left: 0.25rem; padding-right: 0.25rem; }
     .ledger-year-foot { margin-left: 3.6rem; }
+}
+
+/* a region swap in flight (ledger.js): dim only if it takes noticeable time */
+.ledger[aria-busy="true"] .ledger-body { opacity: 0.55; transition: opacity 0.15s ease 0.2s; cursor: progress; }
+@media (prefers-reduced-motion: reduce) {
+    .ledger[aria-busy="true"] .ledger-body { transition: none; }
 }

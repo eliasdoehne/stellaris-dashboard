@@ -68,6 +68,7 @@
         point = x === undefined ? null : {x: x, y: y};
         var url = previewUrl(link);
         var mySeq = ++seq;
+        load(url);  // start fetching now, so the card can appear right when the delay ends
         showTimer = setTimeout(function () {
             load(url).then(function (html) {
                 if (mySeq !== seq || !link.isConnected) return;

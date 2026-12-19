@@ -1,7 +1,7 @@
 {% extends "layout.html" %}
 
 {% block head_extra %}
-<link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='galaxy_map.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ asset_url('galaxy_map.css') }}">
 {% endblock %}
 
 {% block body %}
@@ -71,5 +71,5 @@
     </aside>
 </div>
 
-<script src="{{ url_for('static', filename='galaxy_map.js') }}"></script>
+<script src="{{ asset_url('galaxy_map.js') }}"></script>
 {% endblock %}
