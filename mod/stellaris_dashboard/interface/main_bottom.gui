@@ -5,6 +5,11 @@ guiTypes = {
 		position = { x = 246 y = 0 }
 	}
 
+	positionType = {
+		name = "mapmodes_offset_per_extra_column"
+		position = { x = -35 y = 0 }
+	}
+
 	#Adjusts offset for tooltips for all elements at the bottom of the screen
 	@tt_offset_y = 0
 
@@ -179,6 +184,7 @@ guiTypes = {
 				quadTextureSprite = "GFX_restricted_system_icon"
 				position = { x = -114 y = 43 }
 			}
+
 			containerWindowType = {
 				name = "ideology_window"
 				position = { x = -80 y = 38 }
@@ -344,7 +350,7 @@ guiTypes = {
 			gridBoxType = {
 				name = "map_modes"
 				slotSize = { width = 34 height = 34 }
-				max_slots_horizontal = 4
+				max_slots = { x = 4 y = 2 }
 				format = "LOWER_LEFT"
 				orientation = "LOWER_LEFT"
 			}
@@ -366,7 +372,7 @@ guiTypes = {
 			iconType = {
 				name = "bottombar_details"
 				spriteType = "GFX_bottombar_details"
-				position = { x = 0 y = -5 }
+				position = { x = 0 y = 0 }
 			}
 
 			buttonType = {
@@ -389,10 +395,12 @@ guiTypes = {
 				alwaystransparent = yes
 			}
 
+			# Kept defined (Stellaris 4.6 expects these elements and shortcut), moved off-screen
+			# so the multiplayer chat button does not overlap the dashboard button at (-221, -45).
 			buttonType = {
 				name = "button_topbar_chat"
 				quadTextureSprite = "GFX_button_60_29"
-				position = { x = -221 y = -45 }
+				position = { x = 10000 y = 10000 }
 				orientation = lower_right
 				shortcut = "l"
 			}
@@ -400,7 +408,7 @@ guiTypes = {
 			iconType = {
 				name = "chat_icon"
 				spriteType = "GFX_chat_icon"
-				position = { x = -206 y = -35 }
+				position = { x = 10000 y = 10000 }
 				orientation = lower_right
 				alwaystransparent = yes
 			}
@@ -597,7 +605,7 @@ guiTypes = {
 			buttonType = {
 				name = "error_log_button"
 				quadTextureSprite = "GFX_error_log_button"
-				position = { x = -345 y = -68 }
+				position = { x = -464 y = -32 }
 				text = "ERROR"
 				buttonFont = "cg_16b"
 				Orientation = "LOWER_RIGHT"
@@ -608,7 +616,7 @@ guiTypes = {
 
 	containerWindowType = {
 		name = "control_group_window"
-		size = { width=62 height=47 }
+		size = { width = 62 height = 47 }
 
 		buttonType = {
 			name ="background"
