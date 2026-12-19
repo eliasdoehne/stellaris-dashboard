@@ -19,10 +19,29 @@
   overflow: hidden;
 }
 
-/* deck.gl appends an absolutely-positioned canvas into this element. */
-.galaxy-deck {
+.galaxy-canvas {
   position: absolute;
   inset: 0;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+
+.galaxy-tooltip {
+  position: absolute;
+  display: none;
+  z-index: 2;
+  max-width: 260px;
+  padding: 4px 8px;
+  background: rgba(20, 25, 25, 0.92);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-line;
+  pointer-events: none;
 }
 
 .galaxy-loading {

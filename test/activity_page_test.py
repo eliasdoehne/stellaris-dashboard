@@ -193,6 +193,49 @@ def test_chip_follows_new_imports_and_toasts_problems(client):
     assert "toast" not in client.get(f"/activity/chip?game=game1&seen={seen}").get_data(as_text=True)
 
 
+def _chip_version(html):
+    import re
+    return re.search(r'"v": "([0-9a-f]+)"', html).group(1)
+
+
+def test_chip_poll_is_204_while_nothing_changed(client):
+    record(date="2210.01.01")
+    html = client.get("/activity/chip?game=game1&date=2210.01.01").get_data(as_text=True)
+    seen = activity.STORE.last_import_seq
+    args = f"game=game1&date=2210.01.01&seen={seen}&v={_chip_version(html)}"
+    assert client.get(f"/activity/chip?{args}").status_code == 204
+    # no version sent (older page): rendered as before
+    assert client.get(f"/activity/chip?game=game1&date=2210.01.01&seen={seen}").status_code == 200
+    # a stale version swaps
+    assert client.get(f"/activity/chip?game=game1&date=2210.01.01&seen={seen}&v=0000").status_code == 200
+
+
+def test_chip_poll_swaps_after_a_new_import_then_settles(client):
+    record(date="2210.01.01")
+    html = client.get("/activity/chip?game=game1&date=2210.01.01").get_data(as_text=True)
+    seen = activity.STORE.last_import_seq
+    record(date="2230.01.01")
+    response = client.get(f"/activity/chip?game=game1&date=2210.01.01&seen={seen}&v={_chip_version(html)}")
+    assert response.status_code == 200 and "2230.01.01" in response.get_data(as_text=True)
+    html = response.get_data(as_text=True)
+    assert "is-fresh" in html
+    seen = activity.STORE.last_import_seq
+    # the next poll clears the highlight, then nothing changes any more
+    response = client.get(f"/activity/chip?game=game1&date=2230.01.01&seen={seen}&v={_chip_version(html)}")
+    assert response.status_code == 200 and "is-fresh" not in response.get_data(as_text=True)
+    html = response.get_data(as_text=True)
+    assert client.get(f"/activity/chip?game=game1&date=2230.01.01&seen={seen}&v={_chip_version(html)}").status_code == 204
+
+
+def test_chip_poll_with_a_problem_always_swaps_and_toasts(client):
+    record(date="2210.01.01")
+    html = client.get("/activity/chip?game=game1&date=2210.01.01").get_data(as_text=True)
+    seen = activity.STORE.last_import_seq
+    record(save="broken.sav", imported=False, parsed=False, failures=[{"stage": "parse", "error": "bad"}])
+    response = client.get(f"/activity/chip?game=game1&date=2210.01.01&seen={seen}&v={_chip_version(html)}")
+    assert response.status_code == 200 and "toast" in response.get_data(as_text=True)
+
+
 class FakePool:
     size = 2
 

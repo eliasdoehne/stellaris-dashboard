@@ -23,6 +23,11 @@ simdutf8 = "0.1"
 rustc-hash = "2"
 # Bundled SQLite for direct native save-to-SQLite campaign ingestion.
 rusqlite = { version = "0.37", features = ["bundled"] }
+# Pure-Rust Delaunay triangulation for galaxy Voronoi territory polygons and borders.
+delaunator = "1"
+# Allocation-free integer and float formatting for compact JSON graph fragments.
+itoa = "1"
+ryu = "1"
 
 [dev-dependencies]
 # Original nom parser kept strictly as a test oracle to guarantee 0-diff parity in `cargo test`.

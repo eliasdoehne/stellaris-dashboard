@@ -7,14 +7,8 @@ import threading
 from collections import defaultdict
 from typing import Tuple, Optional
 
-import matplotlib
-import matplotlib.pyplot as plt
-import matplotlib.patheffects as path_effects
-import networkx as nx
-import numpy as np
 import tqdm
 from PIL import Image
-from matplotlib.collections import PatchCollection
 
 from stellarisdashboard import config, datamodel
 from stellarisdashboard.dashboard_app.visualization_data import (
@@ -22,8 +16,18 @@ from stellarisdashboard.dashboard_app.visualization_data import (
     get_color_vals,
 )
 
-matplotlib.use("Agg")
 logger = logging.getLogger(__name__)
+
+
+def _pyplot():
+    """matplotlib (and networkx) take ~75 MB and are only needed while exporting, so they are imported
+    on first use instead of at startup."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    return plt
 
 
 @dataclasses.dataclass(frozen=True)
@@ -215,6 +219,9 @@ class TimelapseExporter:
         x_range: Optional[Tuple[float, float]],
         y_range: Optional[Tuple[float, float]],
     ) -> Image:
+        import networkx as nx
+
+        plt = _pyplot()
         self.galaxy_map_data.update_graph_for_date(day)
         nx_galaxy = self.galaxy_map_data.galaxy_graph
 
@@ -260,6 +267,11 @@ class TimelapseExporter:
         return Image.open(buf)
 
     def _draw_systems(self, ax):
+        _pyplot()
+        import matplotlib.patches
+        import matplotlib.patheffects as path_effects
+        from matplotlib.collections import PatchCollection
+
         nx_graph = self.galaxy_map_data.galaxy_graph
         systems_by_country = defaultdict(lambda: defaultdict(int))
         country_border_ridges = defaultdict(set)
@@ -280,15 +292,17 @@ class TimelapseExporter:
             systems_by_country[country]["color"] = nodecolor
             systems_by_country[country]["name"] = nx_graph.nodes[node]["country_name"]
 
-            polygon_patches.append(
-                matplotlib.patches.Polygon(
-                    np.array(list(nx_graph.nodes[node]["shape"])).T,
-                    fill=True,
-                    facecolor=nodecolor,
-                    alpha=0.2,
-                    linewidth=0,
+            shape = nx_graph.nodes[node]["shape"]
+            if len(shape[0]) >= 3:
+                polygon_patches.append(
+                    matplotlib.patches.Polygon(
+                        list(zip(*shape)),
+                        fill=True,
+                        facecolor=nodecolor,
+                        alpha=0.2,
+                        linewidth=0,
+                    )
                 )
-            )
             country_border_ridges[country] |= nx_graph.graph["system_borders"].get(
                 node, set()
             )

@@ -13,7 +13,7 @@
             {% endif %}
         </div>
         {% if focus %}
-        <a class="chip-link" href="{{ params.url(focus_kind=None, focus_id=None, focus_player=False) }}">✕ <span>{{ _("Back to the galaxy") }}</span></a>
+        <a class="chip-link" data-ledger-nav href="{{ params.url(focus_kind=None, focus_id=None, focus_player=False) }}">✕ <span>{{ _("Back to the galaxy") }}</span></a>
         {% endif %}
     </div>
 
@@ -37,7 +37,7 @@
     {% endif %}
     {% endif %}
 
-    <div class="ledger-toolbar" hx-boost="true">
+    <div class="ledger-toolbar" data-ledger-nav>
         <nav class="segmented" aria-label="{{ _('Detail level') }}">
             {% for key, label, tier in levels %}
             <a class="segmented-option{% if key == params.level %} is-active{% endif %}" href="{{ params.url(level=key) }}">{{ label }}</a>
@@ -67,7 +67,7 @@
 
         {% if decades %}
         {% set peak = decades | map(attribute=1) | max %}
-        <nav class="ledger-scrubber" aria-label="{{ _('Jump to decade') }}" hx-boost="true">
+        <nav class="ledger-scrubber" aria-label="{{ _('Jump to decade') }}" data-ledger-nav>
             {% for decade in decades %}
             {% set d = decade[0] %}
             {% set in_view = by_year and (d <= by_year.keys()|max and d + 9 >= by_year.keys()|min) %}
