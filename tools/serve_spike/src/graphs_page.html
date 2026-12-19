@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Graphs (spike)</title>
+<style>
+body{background:#111;color:#ddd;font-family:sans-serif;margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px;padding:12px}
+.card{background:#1b1b1b;border-radius:6px;padding:6px}.card h4{margin:2px 6px;font-size:13px}
+.plot{height:300px}
+</style>
+<script src="/static/plotly.min.js"></script>
+</head><body>
+<div id="grid" class="grid"></div>
+<script>
+const TABS = {
+  Budget: ["energy-budget","mineral-budget","food-budget","consumer-goods-budget","alloys-budget","trade-budget","influence-budget","unity-budget","volatile-motes-budget","exotic-gases-budget","rare-crystals-budget","living-metal-budget","zro-budget","dark-matter-budget","nanites-budget","minor-artifacts-budget","astral-threads-budget","biomass-budget"],
+  Economy: ["net-energy-income","net-mineral-income","net-food-income","net-consumer-goods-income","net-alloys-income","net-trade-income","net-biomass-income","empire-size"],
+  Demographics: ["species-distribution","job-distribution","ethos-distribution","strata-distribution","faction-distribution","planet-pop-distribution"],
+  Pops: ["species-happiness","species-crime","species-power","job-happiness","job-crime","job-power","ethos-happiness","ethos-crime","ethos-power","faction-approval","faction-happiness","faction-support","faction-crime","faction-power","strata-happiness","strata-crime","strata-power"],
+  Planets: ["planet-count","planet-stability","planet-happiness","planet-amenities","planet-housing","planet-crime","planet-power"],
+  Science: ["tech-count","total-science","science-by-field"],
+  Military: ["fleet-size","military-power","fleet-composition"],
+  Victory: ["victory-rank","victory-score","economy-score"],
+};
+const STACKED = /-(budget|distribution)$|^science-by-field$|^fleet-composition$/;
+function color(key, a) {
+  let h = 0; for (const c of String(key)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return `hsla(${h % 360},70%,55%,${a})`;
+}
+function traces(id, p, x) {
+  const out = [];
+  const budget = id.endsWith("-budget");
+  const stacked = STACKED.test(id);
+  let net = budget ? new Array(x.length).fill(0) : null;
+  p.y.forEach((y, i) => {
+    const label = p.labels[i];
+    const ht = "%{x:.2f}: %{y:.2f} - " + label.replace(/[<>%&]/g, "") + "<extra></extra>";
+    if (!stacked) { out.push({x, y, name: label, mode: "lines", line: {color: color(p.keys[i], 1)}, hovertemplate: ht}); return; }
+    if (budget) y.forEach((v, j) => net[j] += v || 0);
+    let mn = Infinity, mx = -Infinity; for (const v of y) { if (v < mn) mn = v; if (v > mx) mx = v; }
+    const series = (mn < 0 && mx > 0) ? [[y.map(v => v > 0 ? v : 0), "pos"], [y.map(v => v < 0 ? v : 0), "neg"]] : [[y, mn < 0 ? "neg" : "pos"]];
+    series.forEach(([yy, g], k) => out.push({x, y: yy, name: label, legendgroup: String(p.keys[i]), mode: "lines", stackgroup: g,
+      line: {width: 0.5, color: color(p.keys[i], 1)}, fillcolor: color(p.keys[i], 0.5), showlegend: k === 0, hovertemplate: ht}));
+  });
+  if (budget && out.length) out.push({x, y: net, name: "Net result", line: {color: "rgba(255,255,255,1)"}});
+  return out;
+}
+(async () => {
+  const qs = new URLSearchParams(location.search);
+  const game = location.pathname.split("/").pop();
+  const tab = qs.get("tab") || "Budget";
+  const t0 = performance.now(); window.__start = t0;
+  const resp = await fetch(`/api/graph/${game}`);
+  const data = await resp.json();
+  window.__fetched = performance.now() - t0;
+  const grid = document.getElementById("grid");
+  for (const id of TABS[tab] || []) {
+    const p = data.plots[id];
+    if (!p || !p.y.length) continue;
+    const card = document.createElement("div"); card.className = "card";
+    card.innerHTML = `<h4>${id}</h4><div class="plot"></div>`;
+    grid.appendChild(card);
+    Plotly.newPlot(card.lastChild, traces(id, p, data.x), {
+      margin: {l: 40, r: 10, t: 10, b: 30}, paper_bgcolor: "#1b1b1b", plot_bgcolor: "#1b1b1b",
+      font: {color: "#ddd", size: 10}, showlegend: false, hovermode: "closest", xaxis: {showgrid: false}, yaxis: {showgrid: false},
+    }, {displayModeBar: false, responsive: true});
+  }
+  window.__done = performance.now(); window.__render = window.__done - t0;
+})();
+</script>
+</body></html>

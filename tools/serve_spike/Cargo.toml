@@ -1,0 +1,38 @@
+[package]
+name = "serve_spike"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "serve_spike"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+python = ["dep:pyo3"]
+server = ["dep:axum", "dep:tokio"]
+
+[dependencies]
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde_json = "1.0"
+serde = { version = "1", features = ["derive"] }
+itoa = "1"
+ryu = "1"
+rustc-hash = "2"
+pyo3 = { version = "0.30", features = ["extension-module"], optional = true }
+axum = { version = "0.8", optional = true, default-features = false, features = ["http1", "tokio", "query"] }
+tokio = { version = "1", optional = true, features = ["rt-multi-thread", "macros", "net"] }
+
+[[bin]]
+name = "spike_bench"
+path = "src/bin/spike_bench.rs"
+
+[[bin]]
+name = "spike_server"
+path = "src/bin/spike_server.rs"
+required-features = ["server"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
