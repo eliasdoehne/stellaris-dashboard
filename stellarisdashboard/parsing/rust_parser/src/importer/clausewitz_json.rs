@@ -332,6 +332,7 @@ fn parse_cw_val<'a>(b: &'a [u8], pos: &mut usize) -> CwVal<'a> {
                 }
                 break;
             }
+            let before = *pos;
             let (k, _) = parse_cw_atom(b, pos);
             *pos = skip_ws_slice(b, *pos);
             if *pos < b.len() && b[*pos] == b'=' {
@@ -350,9 +351,14 @@ fn parse_cw_val<'a>(b: &'a [u8], pos: &mut usize) -> CwVal<'a> {
                 } else {
                     map.insert(key_s, v);
                 }
-            } else {
-                // stray item
-                if *pos == save {
+            } else if *pos == before {
+                if *pos < b.len() && b[*pos] == b'{' {
+                    // skip stray nested block so its keys don't leak into the parent map
+                    let _ = parse_cw_val(b, pos);
+                    if *pos == before {
+                        *pos += 1;
+                    }
+                } else {
                     *pos += 1;
                 }
             }
@@ -688,7 +694,6 @@ pub fn is_destroyed_planet(pc: &str) -> bool {
             | "pc_habitat_shielded"
             | "pc_ringworld_habitable_damaged"
             | "pc_egg_cracked"
-            | "pc_shrouded"
             | "pc_ai"
             | "pc_infested"
             | "pc_gray_goo"
@@ -940,5 +945,20 @@ mod tests {
         assert_eq!(fleet_composition_hull_idx("colossus"), Some(6));
         assert_eq!(fleet_composition_hull_idx("mauler_stage_2"), Some(1));
         assert_eq!(fleet_composition_hull_idx("science"), None);
+    }
+
+    #[test]
+    fn test_malformed_map_terminates() {
+        assert_eq!(
+            clausewitz_slice_to_py_json(r#"{ key="UNE" { key="A" } }"#, ""),
+            r#"{"key": "UNE"}"#
+        );
+        let _ = clausewitz_slice_to_py_json(r#"{ a=1 > }"#, "");
+    }
+
+    #[test]
+    fn test_pc_shrouded_is_not_destroyed_planet() {
+        assert!(!is_destroyed_planet("pc_shrouded"));
+        assert!(is_destroyed_planet("pc_shattered"));
     }
 }

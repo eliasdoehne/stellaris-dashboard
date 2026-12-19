@@ -324,3 +324,109 @@ def test_replace_existing_replaces_gamestate_and_snapshot_rows(tmp_path):
         net_energy, fleet_size = con.execute("SELECT net_energy, fleet_size FROM country_data").fetchone()
         assert net_energy == pytest.approx(42.0)
         assert fleet_size == pytest.approx(99.0)
+
+
+def test_stray_quote_save_is_rejected_without_committing(tmp_path):
+    """Regression for PR #275 #2: malformed saves must fail loudly instead of losing data."""
+    bad = tmp_path / "saves" / "g" / "corrupt.sav"
+    bad.parent.mkdir(parents=True, exist_ok=True)
+    gs = 'version="4.6.2"\ndate="2200.01.01"\ncountry={ 0={ name={ key="UNE } } }\n'
+    with zipfile.ZipFile(bad, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("meta", 'version="4.6.2"\ndate="2200.01.01"\n')
+        zf.writestr("gamestate", gs)
+    db_file = tmp_path / "corrupt.db"
+    with rust_parser.CampaignImporter(str(db_file), "g") as imp:
+        with pytest.raises(ValueError):
+            imp.import_save(str(bad))
+        assert imp.num_imported == 0
+
+
+def test_malformed_name_map_does_not_hang(tmp_path):
+    """Regression for PR #275 #1: stray item in a map after its first entry must terminate."""
+    gs = (
+        'version="4.6.2"\ndate="2200.01.01"\n'
+        'country={ 0={ name={ key="UNE" { key="A" } } type="default" } }\n'
+    )
+    db_file = tmp_path / "malformed_map.db"
+    with rust_parser.CampaignImporter(str(db_file), "g") as imp:
+        res = imp.import_gamestate_str(gs)
+        assert res["imported"] is True
+
+
+def test_researched_technology_closes_across_importer_restart(tmp_path):
+    """Regression for PR #275 #3 (hydrate.rs): open researched_technology events must re-attach on hydrate."""
+    def make_gs(date: str, tech_status: str) -> str:
+        return f'''
+version="4.6.2"
+date="{date}"
+galaxy={{ template="medium" shape="elliptical" difficulty=1 }}
+player={{ {{ name="Player" country=0 }} }}
+country={{
+    0={{
+        name={{ key="UNE" }}
+        type="default"
+        {tech_status}
+    }}
+}}
+'''
+    db_file = tmp_path / "tech_hydrate.db"
+    gs1 = make_gs(
+        "2200.01.01",
+        'tech_status={ physics_queue={ { technology="tech_lasers_1" } } }',
+    )
+    gs2 = make_gs(
+        "2201.01.01",
+        'tech_status={ technology="tech_lasers_1" level=1 }',
+    )
+    with rust_parser.CampaignImporter(str(db_file), "g") as imp:
+        assert imp.import_gamestate_str(gs1)["imported"] is True
+    # Fresh importer forces SQLite hydration before save 2
+    with rust_parser.CampaignImporter(str(db_file), "g") as imp:
+        assert imp.import_gamestate_str(gs2)["imported"] is True
+
+    with sqlite3.connect(db_file) as con:
+        rows = con.execute(
+            "SELECT start_date_days, end_date_days FROM historical_event WHERE event_type='researched_technology'"
+        ).fetchall()
+    assert rows == [(0, 359)]
+
+
+def test_overlapped_path_rejects_stray_top_level_bytes_without_hanging(tmp_path):
+    """Regression for Checkpoint 1 #2: >4.5 MB saves use overlapped scanner and must reject stray '}' or '>'."""
+    filler = base64.b64encode(os.urandom(5_000_000)).decode("ascii")
+    base_gs = (
+        f'version="4.6.2"\ndate="2200.01.01"\n'
+        f'filler="{filler}"\n'
+        f'country={{ 0={{ name={{ key="UNE" }} type="default" }} }}\n'
+    )
+    db_file = tmp_path / "overlapped_bad.db"
+    with rust_parser.CampaignImporter(str(db_file), "g") as imp:
+        for label, suffix in (("brace", "\n}\n"), ("angle", "\n>\n")):
+            bad = tmp_path / f"bad_{label}.sav"
+            with zipfile.ZipFile(bad, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("meta", 'version="4.6.2"\ndate="2200.01.01"\n')
+                zf.writestr("gamestate", base_gs + suffix)
+            assert bad.stat().st_size >= 4_500_000
+            with pytest.raises(ValueError):
+                imp.import_save(str(bad))
+        assert imp.num_imported == 0
+
+
+def test_apply_settings_clears_importer_cache_on_mp_username_change(tmp_path, monkeypatch):
+    """Regression for PR #275 #5: changing mp_username must invalidate cached importers."""
+    closed = []
+
+    class DummyImporter:
+        def close(self):
+            closed.append(True)
+
+    monkeypatch.setattr(config.CONFIG, "mp_username", "alice")
+    import_worker._IMPORTERS[(tmp_path / "g.db", "g", "alice")] = DummyImporter()
+    try:
+        snapshot = import_worker.settings_snapshot()
+        snapshot["mp_username"] = "bob"
+        import_worker._apply_settings(snapshot)
+        assert closed == [True]
+        assert import_worker._IMPORTERS == {}
+    finally:
+        import_worker._IMPORTERS.clear()

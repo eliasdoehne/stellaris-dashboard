@@ -616,6 +616,29 @@ fn run_bulk_into(
                             Some(owned.data().date.to_string())
                         };
                         let date_days = game_date.as_deref().and_then(date_to_days);
+                        if date_days.is_none() {
+                            let msg = format!(
+                                "missing or invalid date in save {}",
+                                save_paths[expected]
+                            );
+                            let _ = drop_tx.send(owned);
+                            if continue_on_error {
+                                outcomes.push(SaveImportOutcome {
+                                    save_path: save_paths[expected].clone(),
+                                    game_date,
+                                    date_days: None,
+                                    imported: false,
+                                    parse_s: ps,
+                                    import_s: 0.0,
+                                    error: Some(msg),
+                                });
+                                expected += 1;
+                                continue;
+                            } else {
+                                writer_err = Some(msg);
+                                break;
+                            }
+                        }
                         let t1 = Instant::now();
                         if continue_on_error {
                             if let Err(e) = inner.conn.execute_batch("SAVEPOINT sp_save;") {

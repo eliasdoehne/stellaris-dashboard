@@ -797,7 +797,7 @@ DESTROYED_BY_WEAPONS_PLANET_CLASSES = {
 }
 DESTROYED_BY_EVENTS_AND_CRISES_PLANET_CLASSES = {
     "pc_egg_cracked",
-    "pc_shrouded",
+    # not pc_shrouded: phase-shifting worlds cycle in and out of it
     "pc_ai",
     "pc_infested",
     "pc_gray_goo",

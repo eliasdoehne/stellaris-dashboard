@@ -14,7 +14,7 @@ realistic data. It is not needed for `uv run pytest` and is not available to oth
   therefore crosses each of those transitions.
 - `notes/<game id>/`: the run notes and game setup, which say what happened when in each game.
 
-The selection is defined in `tools/corpus/corpus.toml` and is about 500 MB.
+The selection is defined in `tools/corpus/corpus.toml` and is about 180 MB.
 
 ## Using it
 

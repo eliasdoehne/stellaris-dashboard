@@ -21,7 +21,7 @@ import time
 import zipfile
 from typing import Dict, List, Optional, Set, Tuple
 
-from stellarisdashboard import config, datamodel, import_worker
+from stellarisdashboard import activity, config, datamodel, import_worker
 from stellarisdashboard.i18n import gettext as _
 from stellarisdashboard.parsing import save_copies, save_parser
 
@@ -311,9 +311,10 @@ class ImportJob:
 
         game_ids = self.reprocess_game_ids if self.is_reprocess else [self.game_id]
         status = ImportJob.FINISHED
+        extra = activity.game_extra(self.game_id if len(game_ids) == 1 else None)
         try:
             action = "Reprocessing" if self.is_reprocess else "Importing"
-            logger.info(f"{action} {self.total} saves of {self.game_id}")
+            logger.info(f"{action} {self.total} saves of {self.game_id}", extra=extra)
             if self.is_reprocess:
                 cli.f_parse_saves(
                     save_path=self.save_path,
@@ -322,6 +323,7 @@ class ImportJob:
                     stop_event=self._stop_event,
                     on_save_processed=self._on_save_processed,
                     worker=import_worker.get_import_worker(),
+                    source=activity.SOURCE_REPROCESS,
                 )
             else:
                 while self._batch:
@@ -336,7 +338,7 @@ class ImportJob:
                         break
                     self._batch = self._next_batch()
         except Exception as e:
-            logger.exception(f"Import of game {self.game_id} failed")
+            logger.exception(f"Import of game {self.game_id} failed", extra=extra)
             self._record_error(f"{type(e).__name__}: {e}")
             status = ImportJob.FAILED
         finally:
@@ -350,7 +352,8 @@ class ImportJob:
                 self.finished = time.time()
                 self.status = status
             logger.info(
-                f"Import of game {self.game_id} {status}: {self.done} of {self.total} saves, {self.num_errors} errors"
+                f"Import of game {self.game_id} {status}: {self.done} of {self.total} saves, {self.num_errors} errors",
+                extra=extra,
             )
 
 
@@ -446,5 +449,5 @@ def defer_to_running_import(game_id: str) -> bool:
             return False
         job._has_deferred_saves = True
         job.num_deferred_by_watcher += 1
-    logger.info(f"Leaving a new save of game {game_id} to the running import")
+    logger.info(f"Leaving a new save of game {game_id} to the running import", extra=activity.game_extra(game_id))
     return True

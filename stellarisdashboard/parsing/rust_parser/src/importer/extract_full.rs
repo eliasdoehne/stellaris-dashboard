@@ -3527,8 +3527,48 @@ fn extract_one_pop_group<'a>(cur: &mut Cursor<'a>, id_s: &'a str, gs: &mut SaveD
 // Public Entry Points: Single-Threaded Direct & Overlapped Streaming Direct
 // ===========================================================================
 
+fn validate_clausewitz_structure(bytes: &[u8]) -> Result<(), String> {
+    let mut depth: i32 = 0;
+    let mut in_q = false;
+    let mut esc = false;
+    for &b in bytes {
+        if in_q {
+            if esc {
+                esc = false;
+            } else if b == b'\\' {
+                esc = true;
+            } else if b == b'"' {
+                in_q = false;
+            }
+        } else {
+            match b {
+                b'"' => in_q = true,
+                b'{' => depth += 1,
+                b'}' => {
+                    depth -= 1;
+                    if depth < 0 {
+                        return Err("Unexpected closing brace '}' in gamestate".to_string());
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    if in_q {
+        return Err("Unterminated string literal in gamestate".to_string());
+    }
+    if depth != 0 {
+        return Err(format!(
+            "Unbalanced braces in gamestate (unclosed depth {})",
+            depth
+        ));
+    }
+    Ok(())
+}
+
 pub fn extract_from_padded<'a>(padded: &'a [u8], len: usize) -> Result<SaveData<'a>, String> {
     simdutf8::basic::from_utf8(&padded[..len]).map_err(|e| format!("UTF-8 error: {}", e))?;
+    validate_clausewitz_structure(&padded[..len])?;
     let mut cur = Cursor::from_padded(padded, 0, len);
     let mut gs = SaveData::default();
     while let Some(section) = cur.next_kv() {
@@ -3551,7 +3591,8 @@ pub fn extract_save_from_bytes(bytes: &[u8]) -> Result<OwnedSave, String> {
     Ok(OwnedSave { data, _raw: raw })
 }
 
-pub fn extract_save_direct(zip_bytes: &[u8], _verify_crc: bool) -> Result<OwnedSave, String> {
+pub fn extract_save_direct(zip_bytes: &[u8], verify_crc: bool) -> Result<OwnedSave, String> {
+    let _ = verify_crc; // inflate_entry_zlib_rs always verifies CRC32
     let raw = Box::new(inflate_entry_zlib_rs(zip_bytes, "gamestate")?);
     let len = raw.len();
     let padded_static: &'static [u8] =
@@ -3611,6 +3652,7 @@ pub fn extract_save_overlapped(
 
     let mut crc_mismatch = false;
     let mut inflate_err: Option<String> = None;
+    let mut scan_err: Option<String> = None;
     let mut partial_results: Vec<Result<SaveData<'static>, String>> = Vec::with_capacity(workers);
 
     std::thread::scope(|scope| {
@@ -3649,11 +3691,12 @@ pub fn extract_save_overlapped(
         // using AVX2 `skip_balanced_braces` as inflated chunks arrive!
         let scan_progress = progress.clone();
         let scan_tx = work_tx.clone();
-        let scan_handle = scope.spawn(move || {
+        let scan_handle = scope.spawn(move || -> Option<String> {
             let base = raw_ptr_addr as *const u8;
             let mut pos = 0usize;
             let mut avail = 0usize;
             let mut done = false;
+            let mut scan_err: Option<String> = None;
 
             let wait_for = |need: usize, avail: &mut usize, done: &mut bool| -> bool {
                 if *avail >= need {
@@ -3685,7 +3728,7 @@ pub fn extract_save_overlapped(
                         for _ in 0..workers {
                             let _ = scan_tx.send(WorkUnit::Done);
                         }
-                        return;
+                        return None;
                     }
                     let b = unsafe { std::slice::from_raw_parts(base, avail) };
                     while pos < avail && is_ascii_ws(b[pos]) {
@@ -3712,6 +3755,13 @@ pub fn extract_save_overlapped(
                     }
                 }
                 let key_end = pos;
+                if key_end == key_start {
+                    scan_err = Some(format!(
+                        "Unexpected byte at top-level offset {}",
+                        key_start
+                    ));
+                    break;
+                }
                 let key_slice = unsafe { std::slice::from_raw_parts(base.add(key_start), key_end - key_start) };
                 let shardable = is_shardable(key_slice);
 
@@ -3761,6 +3811,7 @@ pub fn extract_save_overlapped(
                             }
                         }
                     } else {
+                        let val_start = pos;
                         loop {
                             if !wait_for(pos + 1, &mut avail, &mut done) {
                                 break;
@@ -3772,6 +3823,13 @@ pub fn extract_save_overlapped(
                             if pos < avail {
                                 break;
                             }
+                        }
+                        if pos == val_start {
+                            scan_err = Some(format!(
+                                "Unexpected byte at value offset {}",
+                                val_start
+                            ));
+                            break;
                         }
                     }
                     if batch_start.is_none() {
@@ -3882,14 +3940,17 @@ pub fn extract_save_overlapped(
                     }
                 }
             }
-            if let Some(bs) = batch_start.take() {
-                if pos > bs {
-                    let _ = scan_tx.send(WorkUnit::TopLevel(bs, pos));
+            if scan_err.is_none() {
+                if let Some(bs) = batch_start.take() {
+                    if pos > bs {
+                        let _ = scan_tx.send(WorkUnit::TopLevel(bs, pos));
+                    }
                 }
             }
             for _ in 0..workers {
                 let _ = scan_tx.send(WorkUnit::Done);
             }
+            scan_err
         });
 
         // Worker pool
@@ -4068,7 +4129,7 @@ pub fn extract_save_overlapped(
             cvar.notify_all();
         }
 
-        let _ = scan_handle.join();
+        scan_err = scan_handle.join().unwrap();
         for h in worker_handles {
             partial_results.push(h.join().unwrap());
         }
@@ -4086,6 +4147,10 @@ pub fn extract_save_overlapped(
     if crc_mismatch {
         return Err("CRC32 mismatch on gamestate".to_string());
     }
+    if let Some(e) = scan_err {
+        return Err(e);
+    }
+    validate_clausewitz_structure(raw.as_bytes())?;
     let mut merged = SaveData::default();
     for res in partial_results {
         merged.merge_from(res?);
@@ -4094,4 +4159,17 @@ pub fn extract_save_overlapped(
         data: merged,
         _raw: raw,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_clausewitz_structure;
+
+    #[test]
+    fn test_validate_clausewitz_structure() {
+        assert!(validate_clausewitz_structure(br#"a="hello { } \"world\"" b={ c=1 }"#).is_ok());
+        assert!(validate_clausewitz_structure(br#"a="unterminated"#).is_err());
+        assert!(validate_clausewitz_structure(br#"a={ b=1"#).is_err());
+        assert!(validate_clausewitz_structure(br#"a={ b=1 } }"#).is_err());
+    }
 }

@@ -1,0 +1,85 @@
+{# KPI tiles and recent imports of the current session with 2-stage timings.
+   Polls itself; the server answers 204 (no swap) until there is a new import. #}
+{% from "_icons.html" import icon %}
+<div id="activity-imports" class="act-imports"
+     hx-get="{{ url_for('activity_imports', game=game_id or None) }}" hx-vals='{"known": {{ imports_seq }}}'
+     hx-trigger="every 3s [document.visibilityState === 'visible']" hx-swap="outerHTML">
+    <div class="kpi-grid act-kpis act-kpis--{{ kpis|length }}">
+        {% for t in kpis %}
+        <div class="kpi-tile act-kpi">
+            <span class="kpi-label">{{ t.label }}</span>
+            <span class="kpi-value">{{ t.value }}</span>
+            <span class="kpi-meta{% if t.tone %} act-tone--{{ t.tone }}{% endif %}">
+                {% if t.href %}<a class="act-kpi-link" href="{{ t.href }}">{{ t.meta }}</a>{% else %}{{ t.meta }}{% endif %}
+            </span>
+        </div>
+        {% endfor %}
+    </div>
+
+    <section class="act-card" aria-labelledby="act-imports-title">
+        <header class="act-card-head">
+            <h2 class="act-card-title" id="act-imports-title">{{ _("Recent imports") }}</h2>
+            {% if rows %}
+            <ul class="act-legend" aria-label="{{ _('Legend') }}">
+                <li><span class="act-swatch act-seg--parse"></span>{{ _("Parse") }}</li>
+                <li><span class="act-swatch act-seg--import"></span>{{ _("Import") }}</li>
+            </ul>
+            {% endif %}
+        </header>
+        {% if rows %}
+        <div class="act-table">
+            <div class="act-row act-row--head" aria-hidden="true">
+                <span></span>
+                <span>{{ _("Time") }}</span>
+                <span>{% if show_game_column %}{{ _("Save and game") }}{% else %}{{ _("Save") }}{% endif %}</span>
+                <span>{{ _("Date") }}</span>
+                <span>{{ _("Result") }}</span>
+                <span>{{ _("Duration") }}</span>
+            </div>
+            {% for row in rows %}
+            {% set r = row.record %}
+            <details class="act-item act-item--{{ r.outcome }}" data-import-key="{{ r.key }}">
+                <summary class="act-row">
+                    <span class="act-chevron" aria-hidden="true">▸</span>
+                    <span class="act-mono act-dim act-ellipsis" title="{{ format_timestamp(r.finished_at) }} · {{ format_ago(r.finished_at) }}">{{ format_when(r.finished_at) }}</span>
+                    <span class="act-save">
+                        <span class="act-mono act-ellipsis" title="{{ r.save_path }}">{{ r.save_name }}</span>
+                        {% if show_game_column %}<span class="act-save-game act-ellipsis">{{ r.game_id }}</span>{% endif %}
+                    </span>
+                    <span class="act-mono act-date">{{ r.game_date or "–" }}</span>
+                    <span class="act-result"><span class="act-badge act-badge--{{ r.outcome }}">{{ outcome_label(r.outcome) }}</span></span>
+                    <span class="act-duration">
+                        <span class="act-bar" aria-hidden="true">
+                            {% for seg in row.segments %}<span class="act-seg act-seg--{{ seg.key }}" style="width: {{ '%.2f'|format(seg.width) }}%" title="{{ seg.label }}: {{ format_duration(seg.seconds) }}"></span>{% endfor %}
+                        </span>
+                        <span class="act-duration-value">{{ format_duration(r.total_seconds) }}</span>
+                    </span>
+                </summary>
+                <div class="act-detail">
+                    {% if r.errors %}
+                    <ul class="act-errors">{% for e in r.errors %}<li><code>{{ e }}</code></li>{% endfor %}</ul>
+                    {% if r.outcome == "failed" and keep_failed_saves %}<p class="act-detail-hint">{% trans trimmed %}Reprocess on <a class="textlink" href="/import/#failed-saves">Import Saves</a>.{% endtrans %}</p>{% endif %}
+                    {% endif %}
+                    <dl class="act-facts act-facts--inline">
+                        {% if show_game_column %}<dt>{{ _("Game") }}</dt><dd><a class="textlink act-mono" href="{{ url_for('activity_page', game_id=r.game_id) }}">{{ r.game_id }}</a></dd>{% endif %}
+                        <dt>{{ _("Source") }}</dt><dd>{{ source_label(r.source) }}</dd>
+                        <dt>{{ _("Size") }}</dt><dd>{{ format_bytes(r.save_size) }}</dd>
+                        {% for seg in row.segments %}<dt><span class="act-swatch act-seg--{{ seg.key }}"></span>{{ seg.label }}</dt><dd>{{ format_duration(seg.seconds) }}</dd>{% endfor %}
+                        <dt>{{ _("File") }}</dt>
+                        <dd class="act-path-row">
+                            <span class="act-path act-mono" title="{{ r.save_path }}">{{ r.save_path }}</span>
+                            <button type="button" class="icon-button act-copy-btn" data-copy-text="{{ r.save_path }}" title="{{ _('Copy path') }}" aria-label="{{ _('Copy path') }}">{{ icon("copy") }}</button>
+                        </dd>
+                    </dl>
+                </div>
+            </details>
+            {% endfor %}
+        </div>
+        {% if num_imports > rows|length %}
+        <p class="act-foot-note">{{ _("Showing latest %(shown)s of %(total)s", shown=rows|length, total=num_imports) }}</p>
+        {% endif %}
+        {% else %}
+        <p class="act-empty">{{ _("No saves imported in this session.") }}</p>
+        {% endif %}
+    </section>
+</div>

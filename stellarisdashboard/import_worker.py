@@ -27,14 +27,14 @@ import threading
 import time
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
-from stellarisdashboard import config, country_color_cache, datamodel, game_info
+from stellarisdashboard import activity, config, country_color_cache, datamodel, game_info
 from stellarisdashboard.parsing import save_copies
 
 logger = logging.getLogger(__name__)
 
-# Per-worker cached native Rust CampaignImporter handles keyed by (db_path, game_id),
+# Per-worker cached native Rust CampaignImporter handles keyed by (db_path, game_id, mp_username),
 # keeping CampaignState warm in memory across live saves without re-hydrating from SQLite.
-_IMPORTERS: Dict[Tuple[pathlib.Path, str], Any] = {}
+_IMPORTERS: Dict[Tuple[pathlib.Path, str, Optional[str]], Any] = {}
 
 
 def _close_importers() -> None:
@@ -56,6 +56,9 @@ class ImportResult:
     failures: List[Dict[str, Any]] = dataclasses.field(default_factory=list)  # save_copies.failure
     error: Optional[str] = None  # an unexpected exception, or the worker died
     timings: Dict[str, float] = dataclasses.field(default_factory=dict)  # seconds: "parse", "import"
+    started_at: Optional[float] = None  # wall clock time
+    finished_at: Optional[float] = None
+    save_size: Optional[int] = None  # bytes
 
     def error_messages(self) -> List[str]:
         """One line per failure, e.g. for the error list of the import page."""
@@ -83,13 +86,16 @@ def settings_snapshot() -> Dict[str, Any]:
     return snapshot
 
 
-def after_import(result: ImportResult) -> None:
+def after_import(result: ImportResult, source: str = activity.SOURCE_WATCHER) -> None:
     """
     What the UI process does after each result, whoever submitted the job. Light work only.
     The plot data is not updated here: the next request updates it incrementally.
+
+    :param source: What submitted the job, one of the activity.SOURCE_* values.
     """
     country_color_cache.clear_cached_country_colors()
     datamodel.clear_available_games_cache()
+    activity.STORE.record_import(result, source)
 
 
 # ----------------------------------------------------------------------------- worker process
@@ -103,7 +109,13 @@ def _init_worker(log_queue) -> None:
         # the stdout and log.txt handlers of config.initialize(): the submitting process logs for us
         root.removeHandler(handler)
         handler.close()
-    root.addHandler(logging.handlers.QueueHandler(log_queue))
+    # If another worker was terminated while it sent a record, the queue's write lock stays taken and
+    # records can no longer be sent; then this worker must still be able to exit (see
+    # ImportWorkerPool._get_executor). Records are sent as they are logged, so none wait at the exit.
+    log_queue.cancel_join_thread()
+    queue_handler = logging.handlers.QueueHandler(log_queue)
+    queue_handler.addFilter(_tag_with_job_game)
+    root.addHandler(queue_handler)
     # The pool's workers wait for jobs forever, also when the dashboard was killed: exit with it.
     threading.Thread(target=_exit_with_parent, daemon=True).start()
     try:
@@ -114,6 +126,17 @@ def _init_worker(log_queue) -> None:
         logger.exception("Failed to load the game text, it will be loaded on first use")
 
 
+# the game of the job this worker runs, see _tag_with_job_game
+_job_game_id: Optional[str] = None
+
+
+def _tag_with_job_game(record: logging.LogRecord) -> bool:
+    """Name the game of the running job in the worker's log records, for the Activity page."""
+    if _job_game_id is not None and getattr(record, activity.GAME_ATTR, None) is None:
+        setattr(record, activity.GAME_ATTR, _job_game_id)
+    return True
+
+
 def _exit_with_parent() -> None:
     multiprocessing.parent_process().join()
     os._exit(0)
@@ -121,10 +144,19 @@ def _exit_with_parent() -> None:
 
 def _apply_settings(settings: Dict[str, Any]) -> None:
     previous_output_path = config.CONFIG.base_output_path
+    previous_mp_username = config.CONFIG.mp_username
+    previous_install = config.CONFIG.stellaris_install_path
+    previous_user_data = config.CONFIG.stellaris_user_data_path
     for key, value in settings.items():
         setattr(config.CONFIG, key, value)
-    if config.CONFIG.base_output_path != previous_output_path:
+    if (
+        config.CONFIG.base_output_path != previous_output_path
+        or config.CONFIG.mp_username != previous_mp_username
+        or config.CONFIG.stellaris_install_path != previous_install
+        or config.CONFIG.stellaris_user_data_path != previous_user_data
+    ):
         _close_importers()
+    if config.CONFIG.base_output_path != previous_output_path:
         datamodel.dispose_engines()  # the engines point into the previous output folder
     logging.getLogger().setLevel(config.LOG_LEVELS.get(config.CONFIG.log_level, logging.INFO))
 
@@ -132,12 +164,20 @@ def _apply_settings(settings: Dict[str, Any]) -> None:
 def _run_job(save_file: pathlib.Path, game_id: str, replace_existing: bool, settings) -> ImportResult:
     import rust_parser
 
-    result = ImportResult(game_id=game_id, save_file=save_file)
+    global _job_game_id
+    _job_game_id = game_id
+    result = ImportResult(game_id=game_id, save_file=save_file, started_at=time.time())
+    key = None
     try:
+        try:
+            result.save_size = save_file.stat().st_size
+        except OSError:
+            pass
         _apply_settings(settings)
         save_copies.back_up_save(save_file, game_id)
         db_file = config.CONFIG.db_path / f"{game_id}.db"
-        key = (db_file, game_id)
+        mp_user = config.CONFIG.mp_username or None
+        key = (db_file, game_id, mp_user)
         imp = _IMPORTERS.get(key)
         if imp is None:
             dig_stages, hidden_sits = game_info.importer_metadata()
@@ -146,7 +186,7 @@ def _run_job(save_file: pathlib.Path, game_id: str, replace_existing: bool, sett
                 game_id,
                 dig_site_stages=dig_stages,
                 hidden_situations=hidden_sits,
-                mp_username=config.CONFIG.mp_username or None,
+                mp_username=mp_user,
             )
             _IMPORTERS[key] = imp
         out = imp.import_save(str(save_file.absolute()), replace_existing=replace_existing)
@@ -162,9 +202,13 @@ def _run_job(save_file: pathlib.Path, game_id: str, replace_existing: bool, sett
             save_copies.failure(save_copies.STAGE_PARSE, save_copies.format_exception(e))
         )
         save_copies.keep_failed_save(save_file, game_id, result.failures, result.game_date)
-    except Exception as e:
+    except BaseException as e:
+        if isinstance(e, (KeyboardInterrupt, SystemExit)):
+            raise
         logger.exception(f"Importing save file {save_file} failed:")
-        bad = _IMPORTERS.pop((config.CONFIG.db_path / f"{game_id}.db", game_id), None)
+        if key is None:
+            key = (config.CONFIG.db_path / f"{game_id}.db", game_id, config.CONFIG.mp_username or None)
+        bad = _IMPORTERS.pop(key, None)
         if bad is not None:
             try:
                 bad.close()
@@ -174,6 +218,9 @@ def _run_job(save_file: pathlib.Path, game_id: str, replace_existing: bool, sett
             save_copies.failure(save_copies.STAGE_IMPORT, save_copies.format_exception(e))
         )
         save_copies.keep_failed_save(save_file, game_id, result.failures, result.game_date)
+    finally:
+        result.finished_at = time.time()
+        _job_game_id = None
     return result
 
 
@@ -186,6 +233,18 @@ def _handle_worker_logs(log_queue) -> None:
             logging.getLogger(record.name).handle(record)
     except (EOFError, OSError):
         pass  # the queue was closed at exit
+
+
+@dataclasses.dataclass(frozen=True)
+class QueuedJob:
+    QUEUED = "queued"  # waits for an earlier save of the same game
+    STARTING = "starting"  # waits for a free worker process
+    RUNNING = "running"
+
+    game_id: str
+    save_file: pathlib.Path
+    state: str
+    since: Optional[float]  # when it was handed to the workers
 
 
 class ImportWorkerPool:
@@ -210,7 +269,30 @@ class ImportWorkerPool:
         # per game: the jobs not finished yet, the first one is with the executor
         self._games: Dict[str, Deque[Tuple[tuple, concurrent.futures.Future]]] = {}
         self._running: Dict[concurrent.futures.Future, Tuple[tuple, concurrent.futures.Future]] = {}
+        # when each running job was handed to the executor
+        self._handed_at: Dict[concurrent.futures.Future, float] = {}
         self._closed = False
+
+    @property
+    def size(self) -> int:
+        return self._size
+
+    def snapshot(self) -> List["QueuedJob"]:
+        """The jobs that are queued or running, per game in import order. For the Activity page."""
+        with self._lock:
+            handed = {id(job[1]): (running, self._handed_at.get(running)) for running, job in self._running.items()}
+            jobs = []
+            for game_id, game_jobs in self._games.items():
+                for (save_file, *_), future in game_jobs:
+                    running, since = handed.get(id(future), (None, None))
+                    if running is not None and running.running():
+                        state = QueuedJob.RUNNING
+                    elif running is not None:
+                        state = QueuedJob.STARTING  # with the executor, waiting for a free worker
+                    else:
+                        state = QueuedJob.QUEUED
+                    jobs.append(QueuedJob(game_id, pathlib.Path(save_file), state, since))
+            return jobs
 
     @property
     def num_waiting(self) -> int:
@@ -225,7 +307,10 @@ class ImportWorkerPool:
                 self._get_executor().submit(int)
 
     def submit(
-        self, save_file: pathlib.Path, game_id: str, replace_existing: bool = False
+        self,
+        save_file: pathlib.Path,
+        game_id: str,
+        replace_existing: bool = False,
     ) -> "concurrent.futures.Future[ImportResult]":
         """
         Queue a save for import with the settings as they are now. The future resolves to an
@@ -248,6 +333,10 @@ class ImportWorkerPool:
         if self._executor is None:
             if self._log_queue is None:
                 self._log_queue = self._context.Queue()
+                # This process only puts the end marker of shutdown() into the queue. A worker
+                # terminated while it sends a record keeps the queue's write lock forever, and the
+                # marker can then never be sent: don't let the exit of this process wait for that.
+                self._log_queue.cancel_join_thread()
                 threading.Thread(
                     target=_handle_worker_logs, args=(self._log_queue,), name="import-worker-logs", daemon=True
                 ).start()
@@ -261,14 +350,16 @@ class ImportWorkerPool:
         # called with the lock held: send the game's next job that was not cancelled to the executor
         jobs = self._games[game_id]
         while jobs:
-            (save_file, _, _), future = job = jobs[0]
+            (save_file, *_), future = job = jobs[0]
             if future.set_running_or_notify_cancel():
                 try:
                     running = self._submit(job[0])
                 except Exception as e:
-                    future.set_result(self._failed(game_id, save_file, f"could not start the import worker: {e!r}"))
+                    error = f"could not start the import worker: {e!r}"
+                    future.set_result(self._failed(game_id, save_file, error))
                 else:
                     self._running[running] = job
+                    self._handed_at[running] = time.time()
                     running.add_done_callback(lambda running, game_id=game_id: self._done.put((game_id, running)))
                     return
             jobs.popleft()
@@ -288,9 +379,10 @@ class ImportWorkerPool:
     def _finished(self, game_id: str, running: concurrent.futures.Future) -> None:
         with self._lock:
             job = self._running.pop(running, None)
+            self._handed_at.pop(running, None)
             if job is None or running.cancelled():
                 return  # stopped by shutdown(), which fails the job
-            (save_file, _, _), future = job
+            (save_file, *_), future = job
             try:
                 result = running.result()
             except Exception as e:
@@ -304,8 +396,8 @@ class ImportWorkerPool:
 
     @staticmethod
     def _failed(game_id: str, save_file: pathlib.Path, error: str) -> ImportResult:
-        logger.error(f"Not importing {save_file}: {error}")
-        result = ImportResult(game_id, save_file, error=error)
+        logger.error(f"Not importing {save_file}: {error}", extra=activity.game_extra(game_id))
+        result = ImportResult(game_id, save_file, error=error, finished_at=time.time())
         result.failures.append(save_copies.failure(save_copies.STAGE_IMPORT, error))
         save_copies.keep_failed_save(save_file, game_id, result.failures)
         return result
@@ -327,6 +419,7 @@ class ImportWorkerPool:
             _, not_done = concurrent.futures.wait(running, timeout)
             with self._lock:
                 self._running.clear()  # the jobs left fail below
+                self._handed_at.clear()
             if not_done:
                 logger.warning("The import workers did not stop in time, terminating them")
                 executor.terminate_workers()
@@ -342,6 +435,11 @@ class ImportWorkerPool:
 
 _worker: Optional[ImportWorkerPool] = None
 _worker_lock = threading.Lock()
+
+
+def current_import_worker() -> Optional[ImportWorkerPool]:
+    """The import workers of this process if they exist, without creating them."""
+    return _worker
 
 
 def get_import_worker() -> ImportWorkerPool:

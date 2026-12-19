@@ -935,10 +935,12 @@ pub fn hydrate_from_db(conn: &Connection, game_name: &str) -> SqlResult<Campaign
                         state.seen_edicts.insert((c, d, eday));
                     }
                 }
-                "started_researching" | "completed_research" => {
-                    if let (Some(c), Some(txt)) = (c_db, desc_text) {
-                        if let Some(entry) = state.country_techs.get_mut(&(c, txt.to_string())) {
-                            entry.2 = Some(eid);
+                "researched_technology" => {
+                    if eday.is_none() {
+                        if let (Some(c), Some(txt)) = (c_db, desc_text) {
+                            if let Some(entry) = state.country_techs.get_mut(&(c, txt.to_string())) {
+                                entry.2 = Some(eid);
+                            }
                         }
                     }
                 }
