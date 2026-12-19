@@ -8,8 +8,8 @@ from typing import Optional
 
 from flask import abort, render_template, url_for
 
-from stellarisdashboard import config, datamodel
-from stellarisdashboard.dashboard_app import flask_app, history_ledger, ledger_timeline
+from stellarisdashboard import config, datamodel, ledger_cache
+from stellarisdashboard.dashboard_app import flask_app, history_ledger, ledger_index, ledger_timeline
 from stellarisdashboard.i18n import N_, gettext as _, pgettext
 
 logger = logging.getLogger(__name__)
@@ -46,6 +46,13 @@ def entity_preview(game_id, kind, entity_id):
     game_id = matches[0]
     model, kind_label = ledger_timeline.FOCUS_KINDS[kind]
     with datamodel.get_db_session(game_id) as session:
+        # a preview changes only with the database, the settings and the language
+        cache_key = None
+        if ledger_cache.enabled():
+            cache_key = (game_id, ledger_index.cache_key(session), "preview", kind, entity_id)
+            cached = ledger_cache.get_small(cache_key)
+            if cached is not None:
+                return cached, 200, {"Cache-Control": "private, max-age=60"}
         entity = session.get(model, entity_id)
         if entity is None or _is_hidden(entity):
             abort(404)
@@ -78,6 +85,8 @@ def entity_preview(game_id, kind, entity_id):
             links=builder._formatted_urls,
             ledger_url=url_for("history_page", game_id=game_id, **{kind: entity_id}),
         )
+    if cache_key is not None:
+        ledger_cache.put_small(cache_key, response)
     return response, 200, {"Cache-Control": "private, max-age=60"}
 
 
