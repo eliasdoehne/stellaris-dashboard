@@ -34,5 +34,15 @@ class LRUDict(OrderedDict):
 GAME_COUNTRY_COLORS = LRUDict(16)
 
 
+# changes whenever the colors are cleared, for caches of what was made with them
+_generation = 0
+
+
+def color_generation() -> int:
+    return _generation
+
+
 def clear_cached_country_colors():
+    global _generation
+    _generation += 1
     GAME_COUNTRY_COLORS.clear()

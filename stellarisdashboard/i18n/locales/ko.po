@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-19 01:57+0100\n"
+"POT-Creation-Date: 2026-12-19 15:49+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ko\n"
@@ -3144,60 +3144,136 @@ msgstr "타임랩스 내보내기를 대기열에 추가했습니다(앞서 진�
 msgid "Timelapse export started in the background. Check your output folder when it finishes."
 msgstr "타임랩스 내보내기를 백그라운드에서 시작했습니다. 완료되면 출력 폴더를 확인하세요."
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:235
-msgid "Click to enlarge"
-msgstr "클릭하여 확대"
+#: stellarisdashboard/dashboard_app/graph_data.py:56
+msgid "Physics"
+msgstr "물리학"
 
-#. entry of the country perspective dropdown that selects no country
-#: stellarisdashboard/dashboard_app/graph_ledger.py:272
-msgctxt "country perspective"
-msgid "None"
-msgstr "없음"
+#: stellarisdashboard/dashboard_app/graph_data.py:57
+msgid "Society"
+msgstr "사회학"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:304
-#: stellarisdashboard/dashboard_app/templates/404_page.html:7
-msgid "Game not found"
-msgstr "게임을 찾을 수 없음"
+#: stellarisdashboard/dashboard_app/graph_data.py:58
+msgid "Engineering"
+msgstr "공학"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:305
+#: stellarisdashboard/dashboard_app/graph_data.py:61
+msgid "Frigates"
+msgstr "호위함"
+
+#: stellarisdashboard/dashboard_app/graph_data.py:62
+msgid "Corvettes"
+msgstr "초계함"
+
+#: stellarisdashboard/dashboard_app/graph_data.py:63
+msgid "Destroyers"
+msgstr "구축함"
+
+#: stellarisdashboard/dashboard_app/graph_data.py:64
+msgid "Cruisers"
+msgstr "순양함"
+
+#: stellarisdashboard/dashboard_app/graph_data.py:65
+msgid "Battleships"
+msgstr "전함"
+
+#: stellarisdashboard/dashboard_app/graph_data.py:66
+msgid "Titans"
+msgstr "타이탄"
+
+#: stellarisdashboard/dashboard_app/graph_data.py:67
+msgid "Colossi"
+msgstr "콜로서스"
+
+#. legend label of the market price graph, price without market fee
+#: stellarisdashboard/dashboard_app/graph_data.py:716
 #, python-format
-msgid "No game matches \"%(game)s\"."
-msgstr "\"%(game)s\"에 해당하는 게임이 없습니다."
+msgid "%(resource)s base price"
+msgstr "%(resource)s 기준 가격"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:306
-msgid "Back to game selection"
-msgstr "게임 선택으로 돌아가기"
+#. legend label of the market price graph, price to buy the resource (includes the market fee)
+#: stellarisdashboard/dashboard_app/graph_data.py:719
+#, python-format
+msgid "%(resource)s buy price"
+msgstr "%(resource)s 구매 가격"
 
-#. legend label of the line showing the sum of all budget items
-#: stellarisdashboard/dashboard_app/graph_ledger.py:564
-msgid "Net result"
-msgstr "순 수지"
+#. legend label of the market price graph, price to sell the resource (after the market fee)
+#: stellarisdashboard/dashboard_app/graph_data.py:722
+#, python-format
+msgid "%(resource)s sell price"
+msgstr "%(resource)s 판매 가격"
+
+#. legend label of the market price graph, marks the period in which the player could trade on the
+#. galactic market
+#: stellarisdashboard/dashboard_app/graph_data.py:725
+msgid "Traded on galactic market"
+msgstr "은하 시장에서 거래됨"
+
+#. legend label of the market price graph, marks the period in which the player could only trade on
+#. their internal market
+#: stellarisdashboard/dashboard_app/graph_data.py:728
+msgid "Traded on internal market"
+msgstr "내부 시장에서 거래됨"
 
 #. hover text of a point in a graph. Placeholders: the in-game date, the value and the name of the
 #. plotted item
-#: stellarisdashboard/dashboard_app/graph_ledger.py:598
+#: stellarisdashboard/dashboard_app/graph_ledger.py:35
 #, python-format
 msgid "%(date)s: %(value)s - %(label)s"
 msgstr "%(date)s: %(value)s - %(label)s"
 
-#. label of the dropdown that selects the country from whose perspective the graphs are shown
-#: stellarisdashboard/dashboard_app/graph_ledger.py:673
-msgid "Perspective"
-msgstr "관점"
+#. legend label of the line showing the sum of all budget items
+#: stellarisdashboard/dashboard_app/graph_ledger.py:37
+msgid "Net result"
+msgstr "순 수지"
+
+#. label of the time axis of the graphs
+#: stellarisdashboard/dashboard_app/graph_ledger.py:38
+#: stellarisdashboard/dashboard_app/visualization_data.py:108
+msgid "Year"
+msgstr "연도"
+
+#: stellarisdashboard/dashboard_app/graph_ledger.py:39
+msgid "Click to enlarge"
+msgstr "클릭하여 확대"
+
+#: stellarisdashboard/dashboard_app/graph_ledger.py:40
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:48
+msgid "Close"
+msgstr "닫기"
 
 #. shown in the country perspective dropdown when no country is selected, the graphs then show the
 #. default view of the whole galaxy
-#: stellarisdashboard/dashboard_app/graph_ledger.py:682
+#: stellarisdashboard/dashboard_app/graph_ledger.py:42
 msgid "Galaxy default"
 msgstr "은하 기본값"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:693
+#: stellarisdashboard/dashboard_app/graph_ledger.py:43
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:31
 msgid "Normalize stacked plots"
 msgstr "누적 그래프 정규화"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:734
-msgid "Close"
-msgstr "닫기"
+#. button of an enlarged graph that saves it as an image
+#: stellarisdashboard/dashboard_app/graph_ledger.py:45
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:47
+#, fuzzy
+msgid "Download PNG"
+msgstr ".txt 다운로드"
+
+#. placeholder of the box that filters the legend of an enlarged graph
+#: stellarisdashboard/dashboard_app/graph_ledger.py:47
+#, fuzzy
+msgid "Filter the legend"
+msgstr "로그 필터"
+
+#. shown instead of the graphs of a tab that has no data
+#: stellarisdashboard/dashboard_app/graph_ledger.py:49
+msgid "There is no data for these graphs yet."
+msgstr ""
+
+#. shown when the data of the graphs could not be loaded
+#: stellarisdashboard/dashboard_app/graph_ledger.py:51
+msgid "The graphs could not be loaded."
+msgstr ""
 
 #. something and how many there are, e.g. "Mining Station: 3"
 #: stellarisdashboard/dashboard_app/history_ledger.py:307
@@ -4191,6 +4267,11 @@ msgstr "군사"
 msgctxt "graph tab"
 msgid "Victory"
 msgstr "승리"
+
+#: stellarisdashboard/dashboard_app/templates/404_page.html:7
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:14
+msgid "Game not found"
+msgstr "게임을 찾을 수 없음"
 
 #: stellarisdashboard/dashboard_app/templates/404_page.html:8
 #, python-format
@@ -5244,397 +5325,336 @@ msgstr "이 제국의 사건 기록 열기"
 msgid "Changes are saved to the settings file when you select Save settings."
 msgstr "설정 저장을 선택하면 변경 사항이 설정 파일에 저장됩니다."
 
-#. label of the time axis of the graphs
-#: stellarisdashboard/dashboard_app/visualization_data.py:60
-msgid "Year"
-msgstr "연도"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:567
-msgid "Physics"
-msgstr "물리학"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:568
-msgid "Society"
-msgstr "사회학"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:569
-msgid "Engineering"
-msgstr "공학"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:590
-msgid "Frigates"
-msgstr "호위함"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:591
-msgid "Corvettes"
-msgstr "초계함"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:592
-msgid "Destroyers"
-msgstr "구축함"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:593
-msgid "Cruisers"
-msgstr "순양함"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:594
-msgid "Battleships"
-msgstr "전함"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:595
-msgid "Titans"
-msgstr "타이탄"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:596
-msgid "Colossi"
-msgstr "콜로서스"
-
-#. legend label of the market price graph, price without market fee
-#: stellarisdashboard/dashboard_app/visualization_data.py:633
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:15
 #, python-format
-msgid "%(resource)s base price"
-msgstr "%(resource)s 기준 가격"
+msgid "No game matches \"%(game)s\"."
+msgstr "\"%(game)s\"에 해당하는 게임이 없습니다."
 
-#. legend label of the market price graph, price to buy the resource (includes the market fee)
-#: stellarisdashboard/dashboard_app/visualization_data.py:636
-#, python-format
-msgid "%(resource)s buy price"
-msgstr "%(resource)s 구매 가격"
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:16
+msgid "Back to game selection"
+msgstr "게임 선택으로 돌아가기"
 
-#. legend label of the market price graph, price to sell the resource (after the market fee)
-#: stellarisdashboard/dashboard_app/visualization_data.py:639
-#, python-format
-msgid "%(resource)s sell price"
-msgstr "%(resource)s 판매 가격"
+#. label of the dropdown that selects the country from whose perspective the graphs are shown
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:26
+msgid "Perspective"
+msgstr "관점"
 
-#. legend label of the market price graph, marks the period in which the player could trade on the
-#. galactic market
-#: stellarisdashboard/dashboard_app/visualization_data.py:642
-msgid "Traded on galactic market"
-msgstr "은하 시장에서 거래됨"
-
-#. legend label of the market price graph, marks the period in which the player could only trade on
-#. their internal market
-#: stellarisdashboard/dashboard_app/visualization_data.py:645
-msgid "Traded on internal market"
-msgstr "내부 시장에서 거래됨"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:1140
+#: stellarisdashboard/dashboard_app/visualization_data.py:208
 msgid "Owned Planets"
 msgstr "소유 행성"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1146
+#: stellarisdashboard/dashboard_app/visualization_data.py:214
 msgid "Controlled Systems"
 msgstr "지배 항성계"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1152
+#: stellarisdashboard/dashboard_app/visualization_data.py:220
 msgid "Net Mineral Income"
 msgstr "순 광물 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1158
+#: stellarisdashboard/dashboard_app/visualization_data.py:226
 msgid "Net Energy Income"
 msgstr "순 에너지 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1164
+#: stellarisdashboard/dashboard_app/visualization_data.py:232
 msgid "Net Alloys Income"
 msgstr "순 합금 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1170
+#: stellarisdashboard/dashboard_app/visualization_data.py:238
 msgid "Net Trade Income"
 msgstr "순 교역 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1176
+#: stellarisdashboard/dashboard_app/visualization_data.py:244
 msgid "Net Consumer Goods Income"
 msgstr "순 소비재 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1182
+#: stellarisdashboard/dashboard_app/visualization_data.py:250
 msgid "Net Food Income"
 msgstr "순 식량 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1188
+#: stellarisdashboard/dashboard_app/visualization_data.py:256
 msgid "Net Biomass Income"
 msgstr "순 바이오매스 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1194
+#: stellarisdashboard/dashboard_app/visualization_data.py:262
 msgid "Empire Size"
 msgstr "제국 규모"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1200
+#: stellarisdashboard/dashboard_app/visualization_data.py:268
 msgid "Researched Technologies"
 msgstr "연구한 기술"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1206
+#: stellarisdashboard/dashboard_app/visualization_data.py:274
 msgid "Research Output"
 msgstr "연구 산출량"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1212
+#: stellarisdashboard/dashboard_app/visualization_data.py:280
 msgid "Total Research Output"
 msgstr "총 연구 산출량"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1218
+#: stellarisdashboard/dashboard_app/visualization_data.py:286
 msgid "Military Strength"
 msgstr "군사력"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1224
+#: stellarisdashboard/dashboard_app/visualization_data.py:292
 msgid "Fleet Size"
 msgstr "함대 규모"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1230
+#: stellarisdashboard/dashboard_app/visualization_data.py:298
 msgid "Fleet Composition"
 msgstr "함대 구성"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1236
+#: stellarisdashboard/dashboard_app/visualization_data.py:304
 msgid "Species Demographics"
 msgstr "종족별 인구 구성"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1242
+#: stellarisdashboard/dashboard_app/visualization_data.py:310
 msgid "Happiness by Species"
 msgstr "종족별 행복도"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1248
+#: stellarisdashboard/dashboard_app/visualization_data.py:316
 msgid "Power by Species"
 msgstr "종족별 정치력"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1254
+#: stellarisdashboard/dashboard_app/visualization_data.py:322
 msgid "Crime by Species"
 msgstr "종족별 범죄"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1260
+#: stellarisdashboard/dashboard_app/visualization_data.py:328
 msgid "Faction Demographics"
 msgstr "파벌별 인구 구성"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1266
+#: stellarisdashboard/dashboard_app/visualization_data.py:334
 msgid "Faction Support"
 msgstr "파벌 지지"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1272
+#: stellarisdashboard/dashboard_app/visualization_data.py:340
 msgid "Faction Approval"
 msgstr "파벌 승인도"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1278
+#: stellarisdashboard/dashboard_app/visualization_data.py:346
 msgid "Crime by Faction"
 msgstr "파벌별 범죄"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1284
+#: stellarisdashboard/dashboard_app/visualization_data.py:352
 msgid "Power by Faction"
 msgstr "파벌별 정치력"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1290
+#: stellarisdashboard/dashboard_app/visualization_data.py:358
 msgid "Happiness by Faction"
 msgstr "파벌별 행복도"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1296
+#: stellarisdashboard/dashboard_app/visualization_data.py:364
 msgid "Population by Planet"
 msgstr "행성별 인구"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1302
+#: stellarisdashboard/dashboard_app/visualization_data.py:370
 msgid "Free Amenities by Planet"
 msgstr "행성별 잉여 편의 시설"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1308
+#: stellarisdashboard/dashboard_app/visualization_data.py:376
 msgid "Stability by Planet"
 msgstr "행성별 안정도"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1314
+#: stellarisdashboard/dashboard_app/visualization_data.py:382
 msgid "Free Housing by Planet"
 msgstr "행성별 잉여 주거 공간"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1320
+#: stellarisdashboard/dashboard_app/visualization_data.py:388
 msgid "Crime by Planet"
 msgstr "행성별 범죄"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1326
+#: stellarisdashboard/dashboard_app/visualization_data.py:394
 msgid "Power by Planet"
 msgstr "행성별 정치력"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1332
+#: stellarisdashboard/dashboard_app/visualization_data.py:400
 msgid "Happiness by Planet"
 msgstr "행성별 행복도"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1338
+#: stellarisdashboard/dashboard_app/visualization_data.py:406
 msgid "Ethos Demographics"
 msgstr "성향별 인구 구성"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1345
+#: stellarisdashboard/dashboard_app/visualization_data.py:413
 msgid "Crime by Ethos"
 msgstr "성향별 범죄"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1352
+#: stellarisdashboard/dashboard_app/visualization_data.py:420
 msgid "Power by Ethos"
 msgstr "성향별 정치력"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1358
+#: stellarisdashboard/dashboard_app/visualization_data.py:426
 msgid "Happiness by Ethos"
 msgstr "성향별 행복도"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1364
+#: stellarisdashboard/dashboard_app/visualization_data.py:432
 msgid "Stratum Demographics"
 msgstr "계층별 인구 구성"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1370
+#: stellarisdashboard/dashboard_app/visualization_data.py:438
 msgid "Crime by Stratum"
 msgstr "계층별 범죄"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1376
+#: stellarisdashboard/dashboard_app/visualization_data.py:444
 msgid "Power by Stratum"
 msgstr "계층별 정치력"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1382
+#: stellarisdashboard/dashboard_app/visualization_data.py:450
 msgid "Happiness by Stratum"
 msgstr "계층별 행복도"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1389
+#: stellarisdashboard/dashboard_app/visualization_data.py:457
 msgid "Job Demographics"
 msgstr "직업별 인구 구성"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1395
+#: stellarisdashboard/dashboard_app/visualization_data.py:463
 msgid "Crime by Job"
 msgstr "직업별 범죄"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1401
+#: stellarisdashboard/dashboard_app/visualization_data.py:469
 msgid "Power by Job"
 msgstr "직업별 정치력"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1407
+#: stellarisdashboard/dashboard_app/visualization_data.py:475
 msgid "Happiness by Job"
 msgstr "직업별 행복도"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1414
+#: stellarisdashboard/dashboard_app/visualization_data.py:482
 msgid "Energy Budget"
 msgstr "에너지 예산"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1420
+#: stellarisdashboard/dashboard_app/visualization_data.py:488
 msgid "Mineral Budget"
 msgstr "광물 예산"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1426
+#: stellarisdashboard/dashboard_app/visualization_data.py:494
 msgid "Consumer Goods Budget"
 msgstr "소비재 예산"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1432
+#: stellarisdashboard/dashboard_app/visualization_data.py:500
 msgid "Trade Budget"
 msgstr "교역 예산"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1438
+#: stellarisdashboard/dashboard_app/visualization_data.py:506
 msgid "Alloys Budget"
 msgstr "합금 예산"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1445
+#: stellarisdashboard/dashboard_app/visualization_data.py:513
 msgid "Food"
 msgstr "식량"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1452
+#: stellarisdashboard/dashboard_app/visualization_data.py:520
 msgid "Volatile Motes"
 msgstr "휘발성 입자"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1459
+#: stellarisdashboard/dashboard_app/visualization_data.py:527
 msgid "Exotic Gases"
 msgstr "이국적 가스"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1466
+#: stellarisdashboard/dashboard_app/visualization_data.py:534
 msgid "Rare Crystals"
 msgstr "희귀 수정"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1473
+#: stellarisdashboard/dashboard_app/visualization_data.py:541
 msgid "Living Metal"
 msgstr "살아있는 금속"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1480
+#: stellarisdashboard/dashboard_app/visualization_data.py:548
 msgid "Zro"
 msgstr "즈로"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1487
+#: stellarisdashboard/dashboard_app/visualization_data.py:555
 msgid "Dark Matter"
 msgstr "암흑 물질"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1494
+#: stellarisdashboard/dashboard_app/visualization_data.py:562
 msgid "Nanites"
 msgstr "나노봇"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1500
+#: stellarisdashboard/dashboard_app/visualization_data.py:568
 msgid "Minor Artifacts Budget"
 msgstr "소형 유물 예산"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1506
+#: stellarisdashboard/dashboard_app/visualization_data.py:574
 msgid "Astral Threads Budget"
 msgstr "아스트랄 실 예산"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1512
+#: stellarisdashboard/dashboard_app/visualization_data.py:580
 msgid "Biomass Budget"
 msgstr "바이오매스 예산"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1519
+#: stellarisdashboard/dashboard_app/visualization_data.py:587
 msgid "Influence"
 msgstr "영향력"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1526
+#: stellarisdashboard/dashboard_app/visualization_data.py:594
 msgid "Unity"
 msgstr "통합"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1532
+#: stellarisdashboard/dashboard_app/visualization_data.py:600
 msgid "Victory Rank"
 msgstr "승리 순위"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1539
+#: stellarisdashboard/dashboard_app/visualization_data.py:607
 msgid "Victory Score"
 msgstr "승리 점수"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1545
+#: stellarisdashboard/dashboard_app/visualization_data.py:613
 msgid "Victory Economic Score"
 msgstr "승리 경제 점수"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1553
+#: stellarisdashboard/dashboard_app/visualization_data.py:621
 msgid "Total Mineral Income"
 msgstr "총 광물 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1561
+#: stellarisdashboard/dashboard_app/visualization_data.py:627
 msgid "Total Energy Income"
 msgstr "총 에너지 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1569
+#: stellarisdashboard/dashboard_app/visualization_data.py:633
 msgid "Total Alloys Income"
 msgstr "총 합금 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1577
+#: stellarisdashboard/dashboard_app/visualization_data.py:639
 msgid "Total Consumer Goods Income"
 msgstr "총 소비재 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1585
+#: stellarisdashboard/dashboard_app/visualization_data.py:645
 msgid "Total Food Income"
 msgstr "총 식량 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1594
+#: stellarisdashboard/dashboard_app/visualization_data.py:652
 msgid "Total Mineral Expenses"
 msgstr "총 광물 지출"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1602
+#: stellarisdashboard/dashboard_app/visualization_data.py:658
 msgid "Total Energy Expenses"
 msgstr "총 에너지 지출"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1610
+#: stellarisdashboard/dashboard_app/visualization_data.py:664
 msgid "Total Alloys Expenses"
 msgstr "총 합금 지출"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1618
+#: stellarisdashboard/dashboard_app/visualization_data.py:670
 msgid "Total Consumer Goods Expenses"
 msgstr "총 소비재 지출"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1626
+#: stellarisdashboard/dashboard_app/visualization_data.py:676
 msgid "Total Food Expenses"
 msgstr "총 식량 지출"
 
 #. title of the price graph of a resource on the market, e.g. "Energy Credits market price"
-#: stellarisdashboard/dashboard_app/visualization_data.py:1734
+#: stellarisdashboard/dashboard_app/visualization_data.py:782
 #, python-format
 msgid "%(resource)s market price"
 msgstr "%(resource)s 시장 가격"
