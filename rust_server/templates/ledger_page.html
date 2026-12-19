@@ -1,0 +1,75 @@
+{% extends "layout.html" %}
+
+{% block body %}
+<div class="ledger">
+    <div class="page-head ledger-head">
+        <div>
+            {% if focus %}
+            <p class="ledger-kind">{{ focus.kind }}{% if focus.is_player %} · You{% endif %}</p>
+            <h1 class="page-title">{{ focus.name }}</h1>
+            {% else %}
+            <h1 class="page-title">Event Ledger</h1>
+            <p class="page-subtitle">The galaxy's history. Your own empire's events count one level higher.</p>
+            {% endif %}
+        </div>
+        {% if focus %}
+        <a class="chip-link" href="{{ back_to_galaxy_url }}">✕ <span>Back to the galaxy</span></a>
+        {% endif %}
+    </div>
+
+    {% if focus and focus.facts %}
+    <dl class="ledger-facts">
+        {% for f in focus.facts %}
+        {% if not f.is_long %}
+        <div class="ledger-fact"><dt>{{ f.label }}</dt><dd>{{ f.value | safe }}</dd></div>
+        {% endif %}
+        {% endfor %}
+    </dl>
+    {% if focus.long_facts %}
+    <div class="ledger-lists">
+        {% for f in focus.long_facts %}
+        <details class="ledger-list-fact"><summary>{{ f.label }} <span class="cat-count">{{ f.count }}</span></summary><p>{{ f.value | safe }}</p></details>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endif %}
+
+    <div class="ledger-toolbar" hx-boost="true">
+        <nav class="segmented" aria-label="Detail level">
+            {% for lvl in levels %}
+            <a class="segmented-option{% if lvl.active %} is-active{% endif %}" href="{{ lvl.url }}">{{ lvl.label }}</a>
+            {% endfor %}
+        </nav>
+        <nav class="ledger-cats" aria-label="Categories">
+            {% for cat in categories %}
+            <a class="cat-chip cat-{{ cat.slug }}{% if cat.active %} is-on{% endif %}"
+               href="{{ cat.url }}"
+               title="{% if cat.active %}Hide {{ cat.label }}{% else %}Show {{ cat.label }}{% endif %}">
+                <span class="cat-dot"></span>{{ cat.label }}<span class="cat-count">{{ cat.count }}</span>
+            </a>
+            {% endfor %}
+        </nav>
+        <a class="ledger-order" href="{{ toggle_order_url }}" title="Change the order">{% if newest_first %}Newest first{% else %}Oldest first{% endif %} ⇅</a>
+    </div>
+
+    <div class="ledger-body">
+        <div class="ledger-timeline">
+            {% if not year_sections %}
+            <p class="ledger-empty">No events match these filters.</p>
+            {% endif %}
+            {% include "_ledger_years.html" %}
+        </div>
+
+        {% if decades %}
+        <nav class="ledger-scrubber" aria-label="Jump to decade" hx-boost="true">
+            {% for d in decades %}
+            <a class="scrub{% if d.in_view %} is-in-view{% endif %}" data-decade="{{ d.decade }}" href="{{ d.url }}">
+                <span class="scrub-label">{{ d.decade }}s</span>
+                <span class="scrub-bar"><span style="width: {{ d.pct }}%"></span></span>
+            </a>
+            {% endfor %}
+        </nav>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

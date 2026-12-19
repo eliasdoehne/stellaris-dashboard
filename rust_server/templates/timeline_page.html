@@ -1,0 +1,51 @@
+{% extends "layout.html" %}
+
+{% block head_extra %}
+<link rel="stylesheet" type="text/css" href="/assets/timeline.css">
+{% endblock %}
+
+{% block body %}
+<div class="tl-app" id="tl-app"
+     data-game="{{ game_name }}"
+     data-default-tab="{{ graph_tab }}"
+     data-api-base="/api/timeline/{{ game_name }}">
+    <div class="tl-main">
+        <div class="page-head">
+            <h1 id="graph-tab-title" class="page-title">{{ graph_tab_label(graph_tab) }}</h1>
+            <div class="page-actions">
+                <div class="tl-control">
+                    <label class="tl-control-label" for="country-perspective-dropdown">Perspective</label>
+                    <select id="country-perspective-dropdown" class="tl-dropdown">
+                        <option value="">Galaxy default</option>
+                    </select>
+                </div>
+                <div id="dash-plot-checklist" class="tl-checklist">
+                    <label><input type="checkbox" id="normalize-stacked-toggle" value="normalize_stacked_plots"> Normalize stacked plots</label>
+                </div>
+            </div>
+        </div>
+        <div id="tab-content" class="tl-content">
+            <div class="tl-grid" id="tl-grid">
+                <p class="tl-hint">Loading graphs…</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="plot-modal" class="tl-modal tl-modal--hidden">
+        <div id="modal-backdrop" class="tl-modal__backdrop"></div>
+        <div class="tl-modal__dialog">
+            <div class="tl-modal__header">
+                <span id="modal-title" class="tl-modal__title"></span>
+                <button type="button" id="modal-close" class="tl-modal__close" title="Close">✕</button>
+            </div>
+            <div class="tl-modal__body" id="modal-body">
+                <canvas id="modal-canvas"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block body_end %}
+<script src="/assets/timeline_charts.js"></script>
+{% endblock %}

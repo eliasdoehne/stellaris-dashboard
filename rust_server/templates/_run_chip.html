@@ -1,0 +1,7 @@
+<a id="run-chip" class="run-chip run-chip--{{ chip.state }}{% if chip.fresh %} is-fresh{% endif %}" href="{{ chip.href }}"
+   title="{{ chip.title }}" aria-label="Activity: {{ chip.title }}"
+   hx-get="/activity/chip{% if chip.game_id %}?game={{ chip.game_id }}{% if chip.date %}&amp;date={{ chip.date }}{% endif %}{% endif %}"
+   hx-vals='{"seen": {{ chip.seq }}, "v": "{{ chip.version }}"}' hx-trigger="every 4s [document.visibilityState === 'visible']" hx-swap="outerHTML">
+    <span class="run-dot" aria-hidden="true"></span>
+    {% if chip.date %}<span class="stardate">{{ chip.date }}</span>{% else %}<span class="run-chip-label">{{ chip.label }}</span>{% endif %}
+</a>

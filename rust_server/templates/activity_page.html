@@ -1,0 +1,32 @@
+{% extends "layout.html" %}
+{% block body %}
+<div class="page page--narrow">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">Activity</h1>
+            <p class="page-subtitle">Read-only Rust serving layer status</p>
+        </div>
+    </div>
+    <section class="codex-section">
+        <h2 class="codex-heading">Runtime</h2>
+        <dl class="ledger-facts">
+            <div class="ledger-fact"><dt>Mode</dt><dd>Read-only HTTP serving layer (Rust / Axum / SQLite)</dd></div>
+            <div class="ledger-fact"><dt>Output directory</dt><dd>{{ output_dir }}</dd></div>
+            <div class="ledger-fact"><dt>Available games</dt><dd>{{ games_count }}</dd></div>
+            <div class="ledger-fact"><dt>Localisation keys loaded</dt><dd>{{ loc_keys }}</dd></div>
+        </dl>
+    </section>
+    {% if selected_game %}
+    <section class="codex-section">
+        <h2 class="codex-heading">Game: {{ selected_game.country_name }}</h2>
+        <dl class="ledger-facts">
+            <div class="ledger-fact"><dt>Game ID</dt><dd>{{ selected_game.game_id }}</dd></div>
+            <div class="ledger-fact"><dt>Latest date</dt><dd>{{ selected_game.game_date }}</dd></div>
+            <div class="ledger-fact"><dt>Saves</dt><dd>{{ selected_game.num_saves }}</dd></div>
+            <div class="ledger-fact"><dt>Galaxy</dt><dd>{{ selected_game.galaxy }}</dd></div>
+            <div class="ledger-fact"><dt>Difficulty</dt><dd>{{ selected_game.difficulty }}</dd></div>
+        </dl>
+    </section>
+    {% endif %}
+</div>
+{% endblock %}

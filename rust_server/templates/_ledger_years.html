@@ -1,0 +1,11 @@
+{% for ys in year_sections %}
+{% include "_ledger_year.html" %}
+{% endfor %}
+
+{% if is_single_year %}
+<a class="button ledger-pager" href="{{ back_all_years_url }}">Back to all years</a>
+{% elif remaining %}
+<a class="button ledger-pager" id="ledger-pager" href="{{ pager_href }}"
+   hx-get="{{ pager_hx_get }}" hx-target="this" hx-swap="outerHTML">
+    {% if newest_first %}Earlier years ({{ remaining }} more){% else %}Later years ({{ remaining }} more){% endif %}</a>
+{% endif %}

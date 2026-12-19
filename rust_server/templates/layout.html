@@ -1,0 +1,152 @@
+{% from "_icons.html" import icon %}
+{% set active = section or "games" %}
+<!doctype html>
+<html lang="{{ html_lang() }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% if country %}{{ country }} · {% endif %}{{ section_label(active) }}</title>
+    <link rel="stylesheet" type="text/css" href="/assets/theme.css">
+    <link rel="stylesheet" type="text/css" href="/assets/style.css">
+    <link rel="stylesheet" type="text/css" href="/assets/ledger.css">
+    <link rel="stylesheet" type="text/css" href="/assets/overview.css">
+    <link rel="stylesheet" type="text/css" href="/assets/preview.css">
+    <link rel="stylesheet" type="text/css" href="/assets/activity.css">
+    <script src="/assets/htmx.min.js" defer></script>
+    <script src="/assets/shell.js" defer></script>
+    <script src="/assets/search.js" defer></script>
+    <script src="/assets/ledger.js" defer></script>
+    <script src="/assets/overview.js" defer></script>
+    <script src="/assets/preview.js" defer></script>
+    <script src="/assets/settings.js" defer></script>
+    <script src="/assets/activity.js" defer></script>
+    {% block head_extra %}{% endblock %}
+</head>
+<body>
+<div id="toast-slot" aria-live="polite"></div>
+<div class="shell section-{{ active }}" id="shell">
+    <aside class="rail" id="rail" aria-label="Navigation">
+        <div class="rail-head">
+            <a class="brand" href="/" title="All games">
+                <span class="brand-title">STELLARIS</span>
+                <span class="brand-sub">DASHBOARD</span>
+            </a>
+            <button type="button" class="icon-button rail-collapse" data-shell-toggle="collapse" title="Collapse sidebar (\)" aria-label="Collapse sidebar">{{ icon("collapse") }}</button>
+        </div>
+
+        <nav class="rail-nav" {% if active not in ["graphs", "galaxy"] %}hx-boost="true"{% endif %}>
+            {% if game_name %}
+            <details class="game-switch">
+                <summary title="Switch game">
+                    <span class="game-switch-text">
+                        <span class="game-switch-name">{{ country or game_name }}</span>
+                        <span class="game-switch-meta">{{ current_date or "" }}</span>
+                    </span>
+                    {{ icon("chevron") }}
+                </summary>
+                <ul class="game-switch-menu">
+                    {% for g in shell_games %}
+                    <li><a hx-boost="false" class="{% if g.game_id == game_name %}is-active{% endif %}"
+                           href="{{ section_url(active if active in ['overview', 'graphs', 'galaxy', 'ledger', 'codex', 'activity'] else 'overview', g.game_id) }}">
+                        <span class="game-switch-name">{{ g.country_name }}</span>
+                        <span class="game-switch-meta">{{ g.game_date }} · {{ g.game_id }}</span>
+                    </a></li>
+                    {% endfor %}
+                    <li><a href="/" class="game-switch-all">All games &amp; details</a></li>
+                </ul>
+            </details>
+
+            <div class="rail-group">
+                {% for sec in game_sections %}
+                <a class="rail-link{% if active == sec.key %} is-active{% endif %}"
+                   href="{{ section_url(sec.key, game_name) }}" data-shortcut="{{ sec.shortcut }}"
+                   title="{{ sec.label }} ({{ sec.shortcut | upper }})"
+                   {% if sec.key in ["graphs", "galaxy"] %}hx-boost="false"{% endif %}>
+                    {{ icon(sec.icon) }}<span class="rail-label">{{ sec.label }}</span>
+                </a>
+                {% if sec.key == "graphs" %}
+                <div class="rail-sub" data-graph-tabs>
+                    {% for tab in graph_tabs %}
+                    <a class="rail-sublink{% if active == 'graphs' and tab == graph_tab %} is-active{% endif %}"
+                       href="{{ section_url('graphs', game_name, tab) }}" data-graph-tab="{{ tab }}" hx-boost="false">{{ graph_tab_label(tab) }}</a>
+                    {% endfor %}
+                </div>
+                {% elif sec.key == "ledger" %}
+                <div class="rail-sub">
+                    <a class="rail-sublink{% if active == 'ledger' and not is_filtered_page %} is-active{% endif %}" href="{{ section_url('ledger', game_name) }}">Galaxy</a>
+                    <a class="rail-sublink{% if active == 'ledger' and is_focus_player %} is-active{% endif %}" href="{{ section_url('ledger', game_name) }}?focus=player">Your empire</a>
+                </div>
+                {% endif %}
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <div class="rail-group rail-group--utility">
+                <a class="rail-link{% if active == 'games' %} is-active{% endif %}" href="/">{{ icon("games") }}<span class="rail-label">All Games</span></a>
+                <a class="rail-link{% if active == 'import' %} is-active{% endif %}" href="/import/">{{ icon("import") }}<span class="rail-label">Import Saves</span></a>
+                {% if not game_name %}
+                <a class="rail-link{% if active == 'activity' %} is-active{% endif %}" href="/activity/"
+                   data-shortcut="a" title="Activity (A)">{{ icon("activity") }}<span class="rail-label">Activity</span></a>
+                {% endif %}
+                <a class="rail-link{% if active == 'settings' %} is-active{% endif %}" href="/settings/">{{ icon("settings") }}<span class="rail-label">Settings</span></a>
+                <a class="rail-link rail-link--ext" href="https://stellaris.paradoxwikis.com/Stellaris_Wiki" target="_blank" rel="noopener">{{ icon("external") }}<span class="rail-label">Stellaris Wiki</span></a>
+            </div>
+        </nav>
+    </aside>
+    <div class="rail-scrim" data-shell-toggle="drawer"></div>
+
+    <div class="content-area">
+        <header class="topbar">
+            <button type="button" class="icon-button topbar-menu" data-shell-toggle="drawer" aria-label="Open navigation">{{ icon("menu") }}</button>
+            <div class="breadcrumb">
+                {% if game_name and country %}<span class="crumb crumb--game">{{ country }}</span><span class="crumb-sep crumb--game">›</span>{% endif %}
+                <span class="crumb{% if not graph_tab and not is_filtered_page %} crumb--current{% endif %}">{{ section_label(active) }}</span>
+                {% if active == "graphs" and graph_tab %}
+                <span class="crumb-sep">›</span><span class="crumb crumb--current" data-graph-crumb>{{ graph_tab_label(graph_tab) }}</span>
+                {% elif active == "ledger" and is_filtered_page %}
+                <span class="crumb-sep">›</span><span class="crumb crumb--current">Filtered</span>
+                {% endif %}
+            </div>
+            {% if game_name %}
+            <div class="topsearch" data-search-url="/history/{{ game_name }}/search"
+                 {% if active in ["graphs", "galaxy"] %}data-search-boost="false"{% endif %}>
+                <button type="button" class="icon-button topsearch-open" data-search-open aria-label="Search this game" title="Search (/)">{{ icon("search") }}</button>
+                <div class="topsearch-box">
+                    {{ icon("search") }}
+                    <input type="search" class="topsearch-input" placeholder="Find an empire, leader, war, system…"
+                           autocomplete="off" spellcheck="false" enterkeyhint="go"
+                           role="combobox" aria-label="Search this game" aria-autocomplete="list"
+                           aria-controls="topsearch-results" aria-expanded="false">
+                    <kbd class="topsearch-key" title="Press / to search">/</kbd>
+                    <button type="button" class="icon-button topsearch-close" data-search-close aria-label="Close search">{{ icon("close") }}</button>
+                </div>
+                <div class="topsearch-results" id="topsearch-results" role="listbox" aria-label="Search results" hidden></div>
+            </div>
+            {% endif %}
+            <div class="topbar-meta">
+                {% set chip = run_chip(game_name, current_date) %}
+                {% include "_run_chip.html" %}
+            </div>
+        </header>
+        {% if active == "graphs" and game_name %}
+        <nav class="subnav" aria-label="Graph categories">
+            {% for tab in graph_tabs %}
+            <a class="subnav-link{% if tab == graph_tab %} is-active{% endif %}" href="{{ section_url('graphs', game_name, tab) }}" data-graph-tab="{{ tab }}">{{ graph_tab_label(tab) }}</a>
+            {% endfor %}
+        </nav>
+        {% endif %}
+
+        <main class="main">
+            <a id="index"></a>
+            {% if show_old_version_notice %}
+            <div class="version-notice">
+                <p>You may be using an old version of the stellaris dashboard program. You are using version {{ version }}, and the requested version was {{ update_version_id }}.</p>
+            </div>
+            {% endif %}
+            {% block body %}{% endblock %}
+        </main>
+    </div>
+</div>
+{% block body_end %}{% endblock %}
+</body>
+</html>

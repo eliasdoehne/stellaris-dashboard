@@ -1,0 +1,53 @@
+<div class="preview preview--{{ kind }}">
+    <div class="preview-head">
+        <p class="preview-kind">{{ kind_label }}{% if is_player %} · You{% endif %}</p>
+        <a class="preview-name" href="{{ ledger_url }}">{{ name }}</a>
+    </div>
+
+    {% if facts %}
+    <dl class="preview-facts">
+        {% for f in facts %}
+        <div class="preview-fact"><dt>{{ f.label }}</dt><dd>{{ f.value | safe }}</dd></div>
+        {% endfor %}
+    </dl>
+    {% endif %}
+
+    {% if sparks %}
+    <div class="preview-sparks">
+        {% for spark in sparks %}
+        <figure class="spark" title="{{ spark.label }}, {{ spark.first_year }}–{{ spark.last_year }}">
+            <figcaption><span>{{ spark.label }}</span><b>{{ spark.value }}</b></figcaption>
+            <svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
+                <polyline points="{{ spark.path }}" vector-effect="non-scaling-stroke"></polyline>
+            </svg>
+            <span class="spark-range"><span>{{ spark.first_year }}</span><span>{{ spark.last_year }}</span></span>
+        </figure>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if exhaustion %}
+    <p class="preview-section-head">War exhaustion</p>
+    <div class="preview-meters">
+        {% for m in exhaustion %}
+        <div class="meter">
+            <span class="meter-label">{{ m.label }}</span><b>{{ m.percent }}%</b>
+            <span class="meter-bar"><span style="width: {{ m.percent }}%"></span></span>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if recent %}
+    <div class="preview-recent">
+        <p class="preview-section-head">Latest events</p>
+        <ol>
+            {% for r in recent %}
+            <li><time>{{ r.date }}</time><span>{{ r.html | safe }}</span></li>
+            {% endfor %}
+        </ol>
+    </div>
+    {% endif %}
+
+    <a class="preview-open" href="{{ ledger_url }}">Open the ledger →</a>
+</div>

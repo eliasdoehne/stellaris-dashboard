@@ -1,0 +1,45 @@
+<section class="ledger-year" id="y{{ ys.year }}">
+    <h2 class="ledger-year-head"><span class="ledger-year-num">{{ ys.year }}</span>
+        <span class="ledger-year-count">{{ ys.rows | length }} {% if ys.rows | length == 1 %}event{% else %}events{% endif %}</span></h2>
+    <ol class="ledger-list">
+        {% for row in ys.rows %}
+        <li class="ledger-item cat-{{ row.category }} tier-{{ row.tier }}{% if row.is_new %} is-new{% endif %}">
+            <time class="ledger-date">{% if row.date_year %}<span class="ledger-date-year">{{ row.date_year }}.</span>{% endif %}{{ row.date }}</time>
+            <span class="cat-dot" title="{{ row.category_label }}"></span>
+            {% if row.is_storyline %}
+            <details class="ledger-story">
+                <summary>
+                    <span class="ledger-text">{{ row.html | safe }}</span>
+                    <span class="ledger-meta">
+                        <span class="story-state state-{{ row.state }}">{{ row.state_label }}</span>
+                        {{ row.stage_count_label }}
+                    </span>
+                </summary>
+                <ol class="story-stages">
+                    {% for st in row.stages %}
+                    <li><time class="ledger-date">{{ st.start_date }}</time>
+                        <span>{{ st.html | safe }}</span></li>
+                    {% endfor %}
+                </ol>
+            </details>
+            {% else %}
+            <span class="ledger-text">{{ row.html | safe }}{% if row.end_date %}<span class="ledger-span" title="Ended {{ row.end_date }}">→ {{ row.end_date }}</span>{% endif %}</span>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ol>
+    {% if ys.more_url or ys.fewer_url %}
+    <div class="ledger-year-foot">
+        {% if ys.more_url %}
+        <a class="ledger-more" id="y{{ ys.year }}-more" href="{{ ys.more_href }}"
+           hx-get="{{ ys.more_url }}"
+           hx-target="closest .ledger-year" hx-swap="outerHTML">+ {{ ys.hidden }} more in {{ ys.year }}</a>
+        {% endif %}
+        {% if ys.fewer_url %}
+        <a class="ledger-fewer" id="y{{ ys.year }}-fewer" href="{{ ys.fewer_href }}"
+           hx-get="{{ ys.fewer_url }}"
+           hx-target="closest .ledger-year" hx-swap="outerHTML" data-keep-in-view>Show fewer</a>
+        {% endif %}
+    </div>
+    {% endif %}
+</section>

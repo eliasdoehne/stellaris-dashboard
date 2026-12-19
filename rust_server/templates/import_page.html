@@ -1,0 +1,12 @@
+{% extends "layout.html" %}
+{% block body %}
+<div class="page page--narrow">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">Import Saves</h1>
+            <p class="page-subtitle">Save ingestion runs in the Python/PyO3 importer; this Rust server is read-only.</p>
+        </div>
+    </div>
+    <p>Start the Python dashboard or CLI (<code>stellarisdashboardcli parse-saves</code>) to import new saves into <code>{{ output_dir }}</code>. The Rust server detects database changes automatically within 250 ms.</p>
+</div>
+{% endblock %}

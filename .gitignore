@@ -110,3 +110,6 @@ ENV/
 
 # project settings shared with Claude sessions
 !/.claude/settings.json
+
+# standalone Rust serving layer build artifacts
+/rust_server/target/

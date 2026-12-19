@@ -1,0 +1,24 @@
+{% if query_trimmed %}
+{% if not groups %}
+<p class="search-empty">Nothing named “{{ query }}”.</p>
+{% endif %}
+{% for group in groups %}
+<section class="search-group" role="group" aria-label="{{ group.label }}">
+    <h3 class="search-group-head">{{ group.label }}{% if group.total > group.hits | length or expanded %}<span class="search-group-count">{{ group.total }}</span>{% endif %}</h3>
+    {% for hit in group.hits %}
+    <a class="search-hit" role="option" href="{{ hit.url }}">
+        <span class="search-hit-name">{{ hit.before }}<mark>{{ hit.matched }}</mark>{{ hit.after }}</span>
+        <span class="search-hit-meta">{{ hit.meta }}</span>
+    </a>
+    {% endfor %}
+    {% if group.total > group.hits | length and not expanded %}
+    <button type="button" class="search-more" data-search-kind="{{ group.kind }}">{{ group.show_all }}</button>
+    {% elif expanded and group.total > group.hits | length %}
+    <p class="search-note">Showing the best {{ group.hits | length }}. Type more to narrow it down.</p>
+    {% endif %}
+</section>
+{% endfor %}
+{% if expanded %}
+<button type="button" class="search-more" data-search-kind="">← All kinds</button>
+{% endif %}
+{% endif %}

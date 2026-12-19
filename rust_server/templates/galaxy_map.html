@@ -1,0 +1,43 @@
+{% extends "layout.html" %}
+
+{% block head_extra %}
+<link rel="stylesheet" type="text/css" href="/assets/galaxy_map.css">
+{% endblock %}
+
+{% block body %}
+<div class="galaxy-page" data-galaxy-config='{{ galaxy_config_json }}'>
+
+    <div class="galaxy-stage">
+        <canvas id="galaxy-canvas" class="galaxy-canvas"></canvas>
+        <div id="galaxy-tooltip" class="galaxy-tooltip" role="tooltip"></div>
+        <div id="galaxy-loading" class="galaxy-loading">Loading galaxy…</div>
+        <div class="galaxy-date-readout">
+            Galaxy Map at <strong id="galaxy-date-label">{{ current_date }}</strong>
+        </div>
+    </div>
+
+    <aside class="galaxy-controls">
+        <section class="galaxy-control-group">
+            <h3 class="galaxy-control-title">Date</h3>
+            <input type="range" id="galaxy-date-slider" class="galaxy-slider"
+                   min="0" max="{{ max_date }}" step="1" value="{{ max_date }}">
+            <p id="galaxy-selection" class="galaxy-selection tl-hint">Click the map to select a system</p>
+        </section>
+
+        <section class="galaxy-control-group">
+            <details class="galaxy-timelapse">
+                <summary class="galaxy-control-title">Timelapse Export</summary>
+                <form class="galaxy-timelapse-form"
+                      action="/galaxy/{{ game_name }}/timelapse"
+                      method="POST" hx-post="/galaxy/{{ game_name }}/timelapse"
+                      hx-swap="none">
+                    <p class="galaxy-hint tl-hint">Timelapse export runs in the Python dashboard server.</p>
+                    <button type="submit" class="galaxy-button">Export Timelapse</button>
+                </form>
+            </details>
+        </section>
+    </aside>
+</div>
+
+<script src="/assets/galaxy_map.js"></script>
+{% endblock %}

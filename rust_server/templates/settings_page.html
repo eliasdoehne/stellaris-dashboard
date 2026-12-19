@@ -1,0 +1,16 @@
+{% extends "layout.html" %}
+{% block body %}
+<div class="page page--narrow">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">Settings</h1>
+            <p class="page-subtitle">Active configuration loaded from <code>config.yml</code> (read-only view).</p>
+        </div>
+    </div>
+    <dl class="ledger-facts">
+        {% for row in settings_rows %}
+        <div class="ledger-fact"><dt>{{ row.key }}</dt><dd><code>{{ row.value }}</code></dd></div>
+        {% endfor %}
+    </dl>
+</div>
+{% endblock %}

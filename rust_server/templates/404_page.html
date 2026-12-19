@@ -1,0 +1,14 @@
+{% extends "layout.html" %}
+{% block body %}
+<div class="page page--narrow">
+    <div class="page-head">
+        <h1 class="page-title">Game not found</h1>
+    </div>
+    {% if game_not_found %}
+    <p>No game matches “{{ missing_game }}”.</p>
+    {% else %}
+    <p>Page not found.</p>
+    {% endif %}
+    <p><a class="textlink" href="/">Back to game selection</a></p>
+</div>
+{% endblock %}
