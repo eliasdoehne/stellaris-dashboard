@@ -40,7 +40,7 @@ def section_url(section: str, game_id: str, tab: str = None) -> str:
         args = {"game_name": game_id}
         if tab:
             args["tab"] = tab
-        return flask.url_for("/timeline/", **args)
+        return flask.url_for("timeline_page", **args)
     endpoint = {
         "overview": "overview_page",
         "galaxy": "galaxy_page",

@@ -1,20 +1,63 @@
-{# The Dash graphs page: Dash's index parts (see graph_ledger.ShellDash) inside the shared shell. #}
+{# The graphs page: a grid that assets/graphs.js fills with charts. The page data is in #graphs-meta. #}
 {% extends "layout.html" %}
 
 {% block head_extra %}
-{{ dash.metas|safe }}
-{{ dash.favicon|safe }}
-{{ dash.css|safe }}
+<link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='vendor/uPlot.min.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='timeline.css') }}">
+<script src="{{ url_for('static', filename='vendor/uPlot.iife.min.js') }}" defer></script>
+<script src="{{ url_for('static', filename='graphs.js') }}" defer></script>
 {% endblock %}
 
 {% block body %}
-{{ dash.app_entry|safe }}
-{% endblock %}
+{% if game_not_found %}
+<div class="tl-content">
+    <h2>{{ _("Game not found") }}</h2>
+    <p>{{ _('No game matches "%(game)s".', game=missing_game) }}</p>
+    <a href="/">{{ _("Back to game selection") }}</a>
+</div>
+{% else %}
+<div class="tl-app">
+    <div class="tl-main">
+        <div class="page-head">
+            <h1 class="page-title" id="graph-tab-title">{{ graph_tab_label(graph_tab) }}</h1>
+            <div class="page-actions">
+                <div class="tl-control">
+                    {# Translators: label of the dropdown that selects the country from whose perspective the graphs are shown #}
+                    <label class="tl-control-label" for="graphs-perspective">{{ _("Perspective") }}</label>
+                    <select id="graphs-perspective" class="tl-select"></select>
+                </div>
+                <label class="tl-checklist">
+                    <input type="checkbox" id="graphs-normalize">
+                    <span>{{ _("Normalize stacked plots") }}</span>
+                </label>
+            </div>
+        </div>
+        <div class="tl-content">
+            <div class="tl-grid" id="graph-grid" aria-live="polite"></div>
+            <p class="tl-message" id="graph-message" hidden></p>
+        </div>
+    </div>
 
-{% block body_end %}
-<footer>
-{{ dash.config|safe }}
-{{ dash.scripts|safe }}
-{{ dash.renderer|safe }}
-</footer>
+    <div id="plot-modal" class="tl-modal tl-modal--hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="tl-modal__backdrop" id="modal-backdrop"></div>
+        <div class="tl-modal__dialog">
+            <div class="tl-modal__header">
+                <span class="tl-modal__title" id="modal-title"></span>
+                <span class="tl-modal__actions">
+                    <button type="button" class="tl-modal__button" id="modal-download" title="{{ _('Download PNG') }}">PNG</button>
+                    <button type="button" class="tl-modal__close" id="modal-close" title="{{ _('Close') }}" aria-label="{{ _('Close') }}">✕</button>
+                </span>
+            </div>
+            <div class="tl-modal__body">
+                <div class="tl-modal__chart" id="modal-chart"></div>
+                <div class="tl-legend" id="modal-legend-pane">
+                    <input type="search" class="tl-legend__filter" id="modal-legend-filter" autocomplete="off">
+                    <ul class="tl-legend__list" id="modal-legend"></ul>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script type="application/json" id="graphs-meta">{{ graph_meta | tojson }}</script>
+</div>
+{% endif %}
 {% endblock %}

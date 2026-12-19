@@ -10,7 +10,7 @@ from stellarisdashboard import activity, config, datamodel, game_info, i18n
 
 logger = logging.getLogger(__name__)
 
-# Initialize Flask, requests to /timeline/... are handled by the dash framework, all others via the flask routes defined below.
+# Every page and API is a flask route, defined in the modules imported below.
 flask_app = flask.Flask(__name__, static_folder="assets")
 flask_app.logger.setLevel(logging.DEBUG)
 i18n.install_jinja(flask_app.jinja_env)
@@ -18,6 +18,7 @@ i18n.install_jinja(flask_app.jinja_env)
 from stellarisdashboard.dashboard_app import (
     history_ledger,
     game_index,
+    graph_data,
     graph_ledger,
     galaxy_map,
     codex,
@@ -55,9 +56,19 @@ def warm_up():
         )
 
 
+def run_server(host: str, port: int) -> None:
+    """Serve the app, with waitress in production and flask's development server otherwise."""
+    if config.CONFIG.production:
+        from waitress import serve
+
+        serve(flask_app, host=host, port=port)
+    else:
+        flask_app.run(host=host, port=port)
+
+
 def start_server():
     threading.Thread(target=warm_up, name="warm-up", daemon=True).start()
-    graph_ledger.start_dash_app(host=config.CONFIG.host, port=config.CONFIG.port)
+    run_server(host=config.CONFIG.host, port=config.CONFIG.port)
 
 
 if __name__ == "__main__":

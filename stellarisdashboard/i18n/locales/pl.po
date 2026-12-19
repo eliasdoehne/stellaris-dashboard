@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-19 01:57+0100\n"
+"POT-Creation-Date: 2026-12-19 15:49+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: pl\n"
@@ -3337,60 +3337,136 @@ msgstr ""
 msgid "Timelapse export started in the background. Check your output folder when it finishes."
 msgstr "Eksport timelapse rozpoczęty w tle. Po jego zakończeniu sprawdź folder wyjściowy."
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:235
-msgid "Click to enlarge"
-msgstr "Kliknij, aby powiększyć"
+#: stellarisdashboard/dashboard_app/graph_data.py:56
+msgid "Physics"
+msgstr "Fizyka"
 
-#. entry of the country perspective dropdown that selects no country
-#: stellarisdashboard/dashboard_app/graph_ledger.py:272
-msgctxt "country perspective"
-msgid "None"
-msgstr "Brak"
+#: stellarisdashboard/dashboard_app/graph_data.py:57
+msgid "Society"
+msgstr "Socjologia"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:304
-#: stellarisdashboard/dashboard_app/templates/404_page.html:7
-msgid "Game not found"
-msgstr "Nie znaleziono gry"
+#: stellarisdashboard/dashboard_app/graph_data.py:58
+msgid "Engineering"
+msgstr "Inżynieria"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:305
+#: stellarisdashboard/dashboard_app/graph_data.py:61
+msgid "Frigates"
+msgstr "Fregaty"
+
+#: stellarisdashboard/dashboard_app/graph_data.py:62
+msgid "Corvettes"
+msgstr "Korwety"
+
+#: stellarisdashboard/dashboard_app/graph_data.py:63
+msgid "Destroyers"
+msgstr "Niszczyciele"
+
+#: stellarisdashboard/dashboard_app/graph_data.py:64
+msgid "Cruisers"
+msgstr "Krążowniki"
+
+#: stellarisdashboard/dashboard_app/graph_data.py:65
+msgid "Battleships"
+msgstr "Pancerniki"
+
+#: stellarisdashboard/dashboard_app/graph_data.py:66
+msgid "Titans"
+msgstr "Tytany"
+
+#: stellarisdashboard/dashboard_app/graph_data.py:67
+msgid "Colossi"
+msgstr "Kolosy"
+
+#. legend label of the market price graph, price without market fee
+#: stellarisdashboard/dashboard_app/graph_data.py:716
 #, python-format
-msgid "No game matches \"%(game)s\"."
-msgstr "Żadna gra nie pasuje do „%(game)s”."
+msgid "%(resource)s base price"
+msgstr "%(resource)s: cena bazowa"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:306
-msgid "Back to game selection"
-msgstr "Powrót do wyboru gry"
+#. legend label of the market price graph, price to buy the resource (includes the market fee)
+#: stellarisdashboard/dashboard_app/graph_data.py:719
+#, python-format
+msgid "%(resource)s buy price"
+msgstr "%(resource)s: cena kupna"
 
-#. legend label of the line showing the sum of all budget items
-#: stellarisdashboard/dashboard_app/graph_ledger.py:564
-msgid "Net result"
-msgstr "Wynik netto"
+#. legend label of the market price graph, price to sell the resource (after the market fee)
+#: stellarisdashboard/dashboard_app/graph_data.py:722
+#, python-format
+msgid "%(resource)s sell price"
+msgstr "%(resource)s: cena sprzedaży"
+
+#. legend label of the market price graph, marks the period in which the player could trade on the
+#. galactic market
+#: stellarisdashboard/dashboard_app/graph_data.py:725
+msgid "Traded on galactic market"
+msgstr "Handel na rynku galaktycznym"
+
+#. legend label of the market price graph, marks the period in which the player could only trade on
+#. their internal market
+#: stellarisdashboard/dashboard_app/graph_data.py:728
+msgid "Traded on internal market"
+msgstr "Handel na rynku wewnętrznym"
 
 #. hover text of a point in a graph. Placeholders: the in-game date, the value and the name of the
 #. plotted item
-#: stellarisdashboard/dashboard_app/graph_ledger.py:598
+#: stellarisdashboard/dashboard_app/graph_ledger.py:35
 #, python-format
 msgid "%(date)s: %(value)s - %(label)s"
 msgstr "%(date)s: %(value)s - %(label)s"
 
-#. label of the dropdown that selects the country from whose perspective the graphs are shown
-#: stellarisdashboard/dashboard_app/graph_ledger.py:673
-msgid "Perspective"
-msgstr "Perspektywa"
+#. legend label of the line showing the sum of all budget items
+#: stellarisdashboard/dashboard_app/graph_ledger.py:37
+msgid "Net result"
+msgstr "Wynik netto"
+
+#. label of the time axis of the graphs
+#: stellarisdashboard/dashboard_app/graph_ledger.py:38
+#: stellarisdashboard/dashboard_app/visualization_data.py:108
+msgid "Year"
+msgstr "Rok"
+
+#: stellarisdashboard/dashboard_app/graph_ledger.py:39
+msgid "Click to enlarge"
+msgstr "Kliknij, aby powiększyć"
+
+#: stellarisdashboard/dashboard_app/graph_ledger.py:40
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:48
+msgid "Close"
+msgstr "Zamknij"
 
 #. shown in the country perspective dropdown when no country is selected, the graphs then show the
 #. default view of the whole galaxy
-#: stellarisdashboard/dashboard_app/graph_ledger.py:682
+#: stellarisdashboard/dashboard_app/graph_ledger.py:42
 msgid "Galaxy default"
 msgstr "Domyślny widok galaktyki"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:693
+#: stellarisdashboard/dashboard_app/graph_ledger.py:43
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:31
 msgid "Normalize stacked plots"
 msgstr "Normalizuj wykresy skumulowane"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:734
-msgid "Close"
-msgstr "Zamknij"
+#. button of an enlarged graph that saves it as an image
+#: stellarisdashboard/dashboard_app/graph_ledger.py:45
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:47
+#, fuzzy
+msgid "Download PNG"
+msgstr "Pobierz .txt"
+
+#. placeholder of the box that filters the legend of an enlarged graph
+#: stellarisdashboard/dashboard_app/graph_ledger.py:47
+#, fuzzy
+msgid "Filter the legend"
+msgstr "Filtruj log"
+
+#. shown instead of the graphs of a tab that has no data
+#: stellarisdashboard/dashboard_app/graph_ledger.py:49
+msgid "There is no data for these graphs yet."
+msgstr ""
+
+#. shown when the data of the graphs could not be loaded
+#: stellarisdashboard/dashboard_app/graph_ledger.py:51
+msgid "The graphs could not be loaded."
+msgstr ""
 
 #. something and how many there are, e.g. "Mining Station: 3"
 #: stellarisdashboard/dashboard_app/history_ledger.py:307
@@ -4419,6 +4495,11 @@ msgctxt "graph tab"
 msgid "Victory"
 msgstr "Zwycięstwo"
 
+#: stellarisdashboard/dashboard_app/templates/404_page.html:7
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:14
+msgid "Game not found"
+msgstr "Nie znaleziono gry"
+
 #: stellarisdashboard/dashboard_app/templates/404_page.html:8
 #, python-format
 msgid "No game matches the prefix \"%(game_name)s\"."
@@ -4463,7 +4544,9 @@ msgstr "Czas trwania"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:61
 msgid "Reprocess on <a class=\"textlink\" href=\"/import/#failed-saves\">Import Saves</a>."
-msgstr "Przetwórz ponownie w sekcji <a class=\"textlink\" href=\"/import/#failed-saves\">Import zapisów</a>."
+msgstr ""
+"Przetwórz ponownie w sekcji <a class=\"textlink\" href=\"/import/#failed-saves\">Import "
+"zapisów</a>."
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:64
 #: stellarisdashboard/dashboard_app/templates/import_page.html:19
@@ -4586,7 +4669,9 @@ msgstr[2] "%(num)s ostrzeżeń"
 msgid ""
 "Failed copy kept — reprocess on <a class=\"textlink\" href=\"/import/#failed-saves\">Import "
 "Saves</a>."
-msgstr "Zachowano nieudaną kopię — przetwórz ją ponownie w sekcji <a class=\"textlink\" href=\"/import/#failed-saves\">Import zapisów</a>."
+msgstr ""
+"Zachowano nieudaną kopię — przetwórz ją ponownie w sekcji <a class=\"textlink\" href=\"/import"
+"/#failed-saves\">Import zapisów</a>."
 
 #. progress of the import: %(done)s saves processed out of %(num)s in total; the plural form follows
 #. the total
@@ -5549,397 +5634,336 @@ msgstr "Otwórz rejestr zdarzeń tego imperium"
 msgid "Changes are saved to the settings file when you select Save settings."
 msgstr "Zmiany są zapisywane w pliku ustawień po wybraniu opcji Zapisz ustawienia."
 
-#. label of the time axis of the graphs
-#: stellarisdashboard/dashboard_app/visualization_data.py:60
-msgid "Year"
-msgstr "Rok"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:567
-msgid "Physics"
-msgstr "Fizyka"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:568
-msgid "Society"
-msgstr "Socjologia"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:569
-msgid "Engineering"
-msgstr "Inżynieria"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:590
-msgid "Frigates"
-msgstr "Fregaty"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:591
-msgid "Corvettes"
-msgstr "Korwety"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:592
-msgid "Destroyers"
-msgstr "Niszczyciele"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:593
-msgid "Cruisers"
-msgstr "Krążowniki"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:594
-msgid "Battleships"
-msgstr "Pancerniki"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:595
-msgid "Titans"
-msgstr "Tytany"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:596
-msgid "Colossi"
-msgstr "Kolosy"
-
-#. legend label of the market price graph, price without market fee
-#: stellarisdashboard/dashboard_app/visualization_data.py:633
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:15
 #, python-format
-msgid "%(resource)s base price"
-msgstr "%(resource)s: cena bazowa"
+msgid "No game matches \"%(game)s\"."
+msgstr "Żadna gra nie pasuje do „%(game)s”."
 
-#. legend label of the market price graph, price to buy the resource (includes the market fee)
-#: stellarisdashboard/dashboard_app/visualization_data.py:636
-#, python-format
-msgid "%(resource)s buy price"
-msgstr "%(resource)s: cena kupna"
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:16
+msgid "Back to game selection"
+msgstr "Powrót do wyboru gry"
 
-#. legend label of the market price graph, price to sell the resource (after the market fee)
-#: stellarisdashboard/dashboard_app/visualization_data.py:639
-#, python-format
-msgid "%(resource)s sell price"
-msgstr "%(resource)s: cena sprzedaży"
+#. label of the dropdown that selects the country from whose perspective the graphs are shown
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:26
+msgid "Perspective"
+msgstr "Perspektywa"
 
-#. legend label of the market price graph, marks the period in which the player could trade on the
-#. galactic market
-#: stellarisdashboard/dashboard_app/visualization_data.py:642
-msgid "Traded on galactic market"
-msgstr "Handel na rynku galaktycznym"
-
-#. legend label of the market price graph, marks the period in which the player could only trade on
-#. their internal market
-#: stellarisdashboard/dashboard_app/visualization_data.py:645
-msgid "Traded on internal market"
-msgstr "Handel na rynku wewnętrznym"
-
-#: stellarisdashboard/dashboard_app/visualization_data.py:1140
+#: stellarisdashboard/dashboard_app/visualization_data.py:208
 msgid "Owned Planets"
 msgstr "Posiadane planety"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1146
+#: stellarisdashboard/dashboard_app/visualization_data.py:214
 msgid "Controlled Systems"
 msgstr "Kontrolowane systemy"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1152
+#: stellarisdashboard/dashboard_app/visualization_data.py:220
 msgid "Net Mineral Income"
 msgstr "Dochód netto z minerałów"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1158
+#: stellarisdashboard/dashboard_app/visualization_data.py:226
 msgid "Net Energy Income"
 msgstr "Dochód netto z energii"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1164
+#: stellarisdashboard/dashboard_app/visualization_data.py:232
 msgid "Net Alloys Income"
 msgstr "Dochód netto ze stopów"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1170
+#: stellarisdashboard/dashboard_app/visualization_data.py:238
 msgid "Net Trade Income"
 msgstr "Dochód netto z handlu"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1176
+#: stellarisdashboard/dashboard_app/visualization_data.py:244
 msgid "Net Consumer Goods Income"
 msgstr "Dochód netto z dóbr konsumpcyjnych"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1182
+#: stellarisdashboard/dashboard_app/visualization_data.py:250
 msgid "Net Food Income"
 msgstr "Dochód netto z żywności"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1188
+#: stellarisdashboard/dashboard_app/visualization_data.py:256
 msgid "Net Biomass Income"
 msgstr "Dochód netto z biomasy"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1194
+#: stellarisdashboard/dashboard_app/visualization_data.py:262
 msgid "Empire Size"
 msgstr "Wielkość imperium"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1200
+#: stellarisdashboard/dashboard_app/visualization_data.py:268
 msgid "Researched Technologies"
 msgstr "Zbadane technologie"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1206
+#: stellarisdashboard/dashboard_app/visualization_data.py:274
 msgid "Research Output"
 msgstr "Wydajność badań"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1212
+#: stellarisdashboard/dashboard_app/visualization_data.py:280
 msgid "Total Research Output"
 msgstr "Łączna wydajność badań"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1218
+#: stellarisdashboard/dashboard_app/visualization_data.py:286
 msgid "Military Strength"
 msgstr "Siła militarna"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1224
+#: stellarisdashboard/dashboard_app/visualization_data.py:292
 msgid "Fleet Size"
 msgstr "Wielkość floty"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1230
+#: stellarisdashboard/dashboard_app/visualization_data.py:298
 msgid "Fleet Composition"
 msgstr "Skład floty"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1236
+#: stellarisdashboard/dashboard_app/visualization_data.py:304
 msgid "Species Demographics"
 msgstr "Demografia gatunków"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1242
+#: stellarisdashboard/dashboard_app/visualization_data.py:310
 msgid "Happiness by Species"
 msgstr "Zadowolenie wg gatunków"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1248
+#: stellarisdashboard/dashboard_app/visualization_data.py:316
 msgid "Power by Species"
 msgstr "Siła wg gatunków"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1254
+#: stellarisdashboard/dashboard_app/visualization_data.py:322
 msgid "Crime by Species"
 msgstr "Przestępczość wg gatunków"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1260
+#: stellarisdashboard/dashboard_app/visualization_data.py:328
 msgid "Faction Demographics"
 msgstr "Demografia frakcji"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1266
+#: stellarisdashboard/dashboard_app/visualization_data.py:334
 msgid "Faction Support"
 msgstr "Poparcie frakcji"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1272
+#: stellarisdashboard/dashboard_app/visualization_data.py:340
 msgid "Faction Approval"
 msgstr "Aprobata frakcji"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1278
+#: stellarisdashboard/dashboard_app/visualization_data.py:346
 msgid "Crime by Faction"
 msgstr "Przestępczość wg frakcji"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1284
+#: stellarisdashboard/dashboard_app/visualization_data.py:352
 msgid "Power by Faction"
 msgstr "Siła wg frakcji"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1290
+#: stellarisdashboard/dashboard_app/visualization_data.py:358
 msgid "Happiness by Faction"
 msgstr "Zadowolenie wg frakcji"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1296
+#: stellarisdashboard/dashboard_app/visualization_data.py:364
 msgid "Population by Planet"
 msgstr "Populacja wg planet"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1302
+#: stellarisdashboard/dashboard_app/visualization_data.py:370
 msgid "Free Amenities by Planet"
 msgstr "Wolne udogodnienia wg planet"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1308
+#: stellarisdashboard/dashboard_app/visualization_data.py:376
 msgid "Stability by Planet"
 msgstr "Stabilność wg planet"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1314
+#: stellarisdashboard/dashboard_app/visualization_data.py:382
 msgid "Free Housing by Planet"
 msgstr "Wolne mieszkania wg planet"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1320
+#: stellarisdashboard/dashboard_app/visualization_data.py:388
 msgid "Crime by Planet"
 msgstr "Przestępczość wg planet"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1326
+#: stellarisdashboard/dashboard_app/visualization_data.py:394
 msgid "Power by Planet"
 msgstr "Siła wg planet"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1332
+#: stellarisdashboard/dashboard_app/visualization_data.py:400
 msgid "Happiness by Planet"
 msgstr "Zadowolenie wg planet"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1338
+#: stellarisdashboard/dashboard_app/visualization_data.py:406
 msgid "Ethos Demographics"
 msgstr "Demografia etosów"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1345
+#: stellarisdashboard/dashboard_app/visualization_data.py:413
 msgid "Crime by Ethos"
 msgstr "Przestępczość wg etosów"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1352
+#: stellarisdashboard/dashboard_app/visualization_data.py:420
 msgid "Power by Ethos"
 msgstr "Siła wg etosów"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1358
+#: stellarisdashboard/dashboard_app/visualization_data.py:426
 msgid "Happiness by Ethos"
 msgstr "Zadowolenie wg etosów"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1364
+#: stellarisdashboard/dashboard_app/visualization_data.py:432
 msgid "Stratum Demographics"
 msgstr "Demografia warstw"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1370
+#: stellarisdashboard/dashboard_app/visualization_data.py:438
 msgid "Crime by Stratum"
 msgstr "Przestępczość wg warstw"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1376
+#: stellarisdashboard/dashboard_app/visualization_data.py:444
 msgid "Power by Stratum"
 msgstr "Siła wg warstw"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1382
+#: stellarisdashboard/dashboard_app/visualization_data.py:450
 msgid "Happiness by Stratum"
 msgstr "Zadowolenie wg warstw"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1389
+#: stellarisdashboard/dashboard_app/visualization_data.py:457
 msgid "Job Demographics"
 msgstr "Demografia zawodów"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1395
+#: stellarisdashboard/dashboard_app/visualization_data.py:463
 msgid "Crime by Job"
 msgstr "Przestępczość wg zawodów"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1401
+#: stellarisdashboard/dashboard_app/visualization_data.py:469
 msgid "Power by Job"
 msgstr "Siła wg zawodów"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1407
+#: stellarisdashboard/dashboard_app/visualization_data.py:475
 msgid "Happiness by Job"
 msgstr "Zadowolenie wg zawodów"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1414
+#: stellarisdashboard/dashboard_app/visualization_data.py:482
 msgid "Energy Budget"
 msgstr "Budżet energii"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1420
+#: stellarisdashboard/dashboard_app/visualization_data.py:488
 msgid "Mineral Budget"
 msgstr "Budżet minerałów"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1426
+#: stellarisdashboard/dashboard_app/visualization_data.py:494
 msgid "Consumer Goods Budget"
 msgstr "Budżet dóbr konsumpcyjnych"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1432
+#: stellarisdashboard/dashboard_app/visualization_data.py:500
 msgid "Trade Budget"
 msgstr "Budżet handlu"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1438
+#: stellarisdashboard/dashboard_app/visualization_data.py:506
 msgid "Alloys Budget"
 msgstr "Budżet stopów"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1445
+#: stellarisdashboard/dashboard_app/visualization_data.py:513
 msgid "Food"
 msgstr "Żywność"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1452
+#: stellarisdashboard/dashboard_app/visualization_data.py:520
 msgid "Volatile Motes"
 msgstr "Lotne drobiny"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1459
+#: stellarisdashboard/dashboard_app/visualization_data.py:527
 msgid "Exotic Gases"
 msgstr "Gazy egzotyczne"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1466
+#: stellarisdashboard/dashboard_app/visualization_data.py:534
 msgid "Rare Crystals"
 msgstr "Rzadkie kryształy"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1473
+#: stellarisdashboard/dashboard_app/visualization_data.py:541
 msgid "Living Metal"
 msgstr "Żywy metal"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1480
+#: stellarisdashboard/dashboard_app/visualization_data.py:548
 msgid "Zro"
 msgstr "Zro"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1487
+#: stellarisdashboard/dashboard_app/visualization_data.py:555
 msgid "Dark Matter"
 msgstr "Ciemna materia"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1494
+#: stellarisdashboard/dashboard_app/visualization_data.py:562
 msgid "Nanites"
 msgstr "Nanity"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1500
+#: stellarisdashboard/dashboard_app/visualization_data.py:568
 msgid "Minor Artifacts Budget"
 msgstr "Budżet pomniejszych artefaktów"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1506
+#: stellarisdashboard/dashboard_app/visualization_data.py:574
 msgid "Astral Threads Budget"
 msgstr "Budżet astralnych nici"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1512
+#: stellarisdashboard/dashboard_app/visualization_data.py:580
 msgid "Biomass Budget"
 msgstr "Budżet biomasy"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1519
+#: stellarisdashboard/dashboard_app/visualization_data.py:587
 msgid "Influence"
 msgstr "Wpływy"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1526
+#: stellarisdashboard/dashboard_app/visualization_data.py:594
 msgid "Unity"
 msgstr "Jedność"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1532
+#: stellarisdashboard/dashboard_app/visualization_data.py:600
 msgid "Victory Rank"
 msgstr "Pozycja w rankingu zwycięstwa"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1539
+#: stellarisdashboard/dashboard_app/visualization_data.py:607
 msgid "Victory Score"
 msgstr "Wynik zwycięstwa"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1545
+#: stellarisdashboard/dashboard_app/visualization_data.py:613
 msgid "Victory Economic Score"
 msgstr "Ekonomiczny wynik zwycięstwa"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1553
+#: stellarisdashboard/dashboard_app/visualization_data.py:621
 msgid "Total Mineral Income"
 msgstr "Łączny dochód z minerałów"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1561
+#: stellarisdashboard/dashboard_app/visualization_data.py:627
 msgid "Total Energy Income"
 msgstr "Łączny dochód z energii"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1569
+#: stellarisdashboard/dashboard_app/visualization_data.py:633
 msgid "Total Alloys Income"
 msgstr "Łączny dochód ze stopów"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1577
+#: stellarisdashboard/dashboard_app/visualization_data.py:639
 msgid "Total Consumer Goods Income"
 msgstr "Łączny dochód z dóbr konsumpcyjnych"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1585
+#: stellarisdashboard/dashboard_app/visualization_data.py:645
 msgid "Total Food Income"
 msgstr "Łączny dochód z żywności"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1594
+#: stellarisdashboard/dashboard_app/visualization_data.py:652
 msgid "Total Mineral Expenses"
 msgstr "Łączne wydatki na minerały"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1602
+#: stellarisdashboard/dashboard_app/visualization_data.py:658
 msgid "Total Energy Expenses"
 msgstr "Łączne wydatki na energię"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1610
+#: stellarisdashboard/dashboard_app/visualization_data.py:664
 msgid "Total Alloys Expenses"
 msgstr "Łączne wydatki na stopy"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1618
+#: stellarisdashboard/dashboard_app/visualization_data.py:670
 msgid "Total Consumer Goods Expenses"
 msgstr "Łączne wydatki na dobra konsumpcyjne"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1626
+#: stellarisdashboard/dashboard_app/visualization_data.py:676
 msgid "Total Food Expenses"
 msgstr "Łączne wydatki na żywność"
 
 #. title of the price graph of a resource on the market, e.g. "Energy Credits market price"
-#: stellarisdashboard/dashboard_app/visualization_data.py:1734
+#: stellarisdashboard/dashboard_app/visualization_data.py:782
 #, python-format
 msgid "%(resource)s market price"
 msgstr "%(resource)s: cena rynkowa"
