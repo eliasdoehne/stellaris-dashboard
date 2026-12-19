@@ -53,21 +53,17 @@ def test_log_capture_filters_and_routine_detection():
     log.handle(make_record(msg="g1 step", game_id="g1", **activity.DETAIL))
     log.handle(make_record(level=logging.WARNING, msg="g1 warning", game_id="g1", **activity.DETAIL))
     log.handle(make_record(name="alembic.runtime.migration", msg="Context impl SQLiteImpl."))
-    log.handle(make_record(name="stellarisdashboard.parsing.timeline", msg="g1 2200.01.01   - Processing systems", game_id="g1"))
-    log.handle(make_record(name="stellarisdashboard.parsing.timeline", msg="g1 2200.01.01         done (0.012 s)", game_id="g1"))
-    log.handle(make_record(name="stellarisdashboard.parsing.timeline", level=logging.WARNING, msg="g1 2200.01.01   - Processing systems", game_id="g1"))
     messages = lambda **kw: [e.message for e in log.entries(**kw)]
-    # details are hidden unless they are problems; alembic and timeline step lines count as details
-    assert messages() == ["general", "about g1", "about g2", "g1 warning", "g1 2200.01.01   - Processing systems"]
+    # details are hidden unless they are problems; alembic lines count as details
+    assert messages() == ["general", "about g1", "about g2", "g1 warning"]
     assert "Context impl SQLiteImpl." in messages(include_details=True)
-    assert "g1 2200.01.01         done (0.012 s)" in messages(include_details=True)
-    assert messages(game_id="g1") == ["general", "about g1", "g1 warning", "g1 2200.01.01   - Processing systems"]
-    assert messages(game_id="g1", include_general=False) == ["about g1", "g1 warning", "g1 2200.01.01   - Processing systems"]
-    assert messages(min_level=logging.WARNING) == ["g1 warning", "g1 2200.01.01   - Processing systems"]
+    assert messages(game_id="g1") == ["general", "about g1", "g1 warning"]
+    assert messages(game_id="g1", include_general=False) == ["about g1", "g1 warning"]
+    assert messages(min_level=logging.WARNING) == ["g1 warning"]
     assert messages(query="G2") == ["about g2"]
-    assert messages(after=2) == ["about g2", "g1 warning", "g1 2200.01.01   - Processing systems"]
-    assert messages(limit=1) == ["g1 2200.01.01   - Processing systems"]
-    assert log.problem_counts() == (2, 0)
+    assert messages(after=2) == ["about g2", "g1 warning"]
+    assert messages(limit=1) == ["g1 warning"]
+    assert log.problem_counts() == (1, 0)
     assert log.problem_counts("g2") == (0, 0)
 
 

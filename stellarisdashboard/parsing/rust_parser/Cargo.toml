@@ -21,6 +21,8 @@ fast-float2 = "0.2"
 simdutf8 = "0.1"
 # Fast non-cryptographic hasher for per-save Python string interning.
 rustc-hash = "2"
+# Bundled SQLite for direct native save-to-SQLite campaign ingestion.
+rusqlite = { version = "0.37", features = ["bundled"] }
 
 [dev-dependencies]
 # Original nom parser kept strictly as a test oracle to guarantee 0-diff parity in `cargo test`.
@@ -34,4 +36,4 @@ opt-level = 0
 [profile.release]
 opt-level = 3
 lto = "thin"
-codegen-units = 1
+codegen-units = 4

@@ -5,6 +5,7 @@ mod file_io;
 #[cfg(test)]
 mod parser;
 
+mod importer;
 mod py_bridge;
 mod scalar;
 mod simd_scan;
@@ -14,6 +15,7 @@ mod zip_io;
 use pyo3::prelude::*;
 use pyo3::types::{PyAny, PyModule};
 
+use crate::importer::{import_campaign_to_sqlite, import_save_to_sqlite, CampaignImporter};
 use crate::py_bridge::{parse_file_to_py, parse_str_to_py};
 
 /// Parse a Clausewitz gamestate string and return a Python dictionary.
@@ -33,5 +35,8 @@ fn parse_save_file(py: Python, save_path: String) -> PyResult<Py<PyAny>> {
 fn rust_parser(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(parse_save_from_string, m)?)?;
     m.add_function(wrap_pyfunction!(parse_save_file, m)?)?;
+    m.add_function(wrap_pyfunction!(import_save_to_sqlite, m)?)?;
+    m.add_function(wrap_pyfunction!(import_campaign_to_sqlite, m)?)?;
+    m.add_class::<CampaignImporter>()?;
     Ok(())
 }

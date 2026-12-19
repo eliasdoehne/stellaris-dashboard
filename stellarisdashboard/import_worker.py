@@ -27,10 +27,23 @@ import threading
 import time
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
-from stellarisdashboard import activity, config, country_color_cache, datamodel
-from stellarisdashboard.parsing import save_copies, save_parser, timeline
+from stellarisdashboard import activity, config, country_color_cache, datamodel, game_info
+from stellarisdashboard.parsing import save_copies
 
 logger = logging.getLogger(__name__)
+
+# Per-worker cached native Rust CampaignImporter handles keyed by (db_path, game_id, mp_username),
+# keeping CampaignState warm in memory across live saves without re-hydrating from SQLite.
+_IMPORTERS: Dict[Tuple[pathlib.Path, str, Optional[str]], Any] = {}
+
+
+def _close_importers() -> None:
+    for imp in _IMPORTERS.values():
+        try:
+            imp.close()
+        except Exception:
+            pass
+    _IMPORTERS.clear()
 
 
 @dataclasses.dataclass
@@ -71,38 +84,6 @@ def settings_snapshot() -> Dict[str, Any]:
     snapshot = {key: getattr(config.CONFIG, key) for key in config.SETTINGS}
     snapshot["debug_mode"] = config.CONFIG.debug_mode
     return snapshot
-
-
-def import_gamestate(
-    game_name: str,
-    gamestate_dict,
-    save_file: pathlib.Path,
-    replace_existing: bool = False,
-    tle: Optional[timeline.TimelineExtractor] = None,
-) -> timeline.TimelineExtractor:
-    """
-    Import a parsed save into the database. A copy of the save is kept if the import
-    or any data processor failed, and a kept copy is removed once it imports cleanly.
-
-    :param tle: The extractor to use, if the caller wants its failures even if this raises.
-    """
-    tle = tle or timeline.TimelineExtractor()
-    try:
-        tle.process_gamestate(game_name, gamestate_dict, replace_existing=replace_existing)
-    except Exception as e:
-        # errors raised before the import started, e.g. a gamestate without a date
-        if not tle.failures:
-            tle.failures.append(
-                save_copies.failure(save_copies.STAGE_IMPORT, save_copies.format_exception(e))
-            )
-        raise
-    finally:
-        if tle.failures:
-            game_date = gamestate_dict.get("date") if isinstance(gamestate_dict, dict) else None
-            save_copies.keep_failed_save(save_file, game_name, tle.failures, game_date)
-        elif tle.number_of_parsed_saves and save_copies.is_kept_copy(save_file):
-            save_copies.remove_kept_copy(save_file)
-    return tle
 
 
 def after_import(result: ImportResult, source: str = activity.SOURCE_WATCHER) -> None:
@@ -163,52 +144,81 @@ def _exit_with_parent() -> None:
 
 def _apply_settings(settings: Dict[str, Any]) -> None:
     previous_output_path = config.CONFIG.base_output_path
+    previous_mp_username = config.CONFIG.mp_username
+    previous_install = config.CONFIG.stellaris_install_path
+    previous_user_data = config.CONFIG.stellaris_user_data_path
     for key, value in settings.items():
         setattr(config.CONFIG, key, value)
+    if (
+        config.CONFIG.base_output_path != previous_output_path
+        or config.CONFIG.mp_username != previous_mp_username
+        or config.CONFIG.stellaris_install_path != previous_install
+        or config.CONFIG.stellaris_user_data_path != previous_user_data
+    ):
+        _close_importers()
     if config.CONFIG.base_output_path != previous_output_path:
         datamodel.dispose_engines()  # the engines point into the previous output folder
     logging.getLogger().setLevel(config.LOG_LEVELS.get(config.CONFIG.log_level, logging.INFO))
 
 
 def _run_job(save_file: pathlib.Path, game_id: str, replace_existing: bool, settings) -> ImportResult:
+    import rust_parser
+
     global _job_game_id
     _job_game_id = game_id
     result = ImportResult(game_id=game_id, save_file=save_file, started_at=time.time())
-    gamestate = None
-    tle = None
+    key = None
     try:
         try:
             result.save_size = save_file.stat().st_size
         except OSError:
             pass
         _apply_settings(settings)
-        t_start = time.perf_counter()
-        try:
-            gamestate = save_parser.parse_save(save_file)
-            result.parsed = True
-            result.game_date = gamestate.get("date")
-        except Exception as e:
-            logger.exception(f"Error while reading save file {save_file}:")
-            result.failures.append(
-                save_copies.failure(save_copies.STAGE_PARSE, save_copies.format_exception(e))
-            )
-            save_copies.keep_failed_save(save_file, game_id, result.failures)
-        result.timings["parse"] = time.perf_counter() - t_start
         save_copies.back_up_save(save_file, game_id)
-        if gamestate is not None:
-            t_start = time.perf_counter()
-            tle = timeline.TimelineExtractor()
-            try:
-                import_gamestate(game_id, gamestate, save_file, replace_existing=replace_existing, tle=tle)
-            finally:
-                result.timings["import"] = time.perf_counter() - t_start
-            result.imported = tle.number_of_parsed_saves > 0
-    except Exception as e:
+        db_file = config.CONFIG.db_path / f"{game_id}.db"
+        mp_user = config.CONFIG.mp_username or None
+        key = (db_file, game_id, mp_user)
+        imp = _IMPORTERS.get(key)
+        if imp is None:
+            dig_stages, hidden_sits = game_info.importer_metadata()
+            imp = rust_parser.CampaignImporter(
+                str(db_file),
+                game_id,
+                dig_site_stages=dig_stages,
+                hidden_situations=hidden_sits,
+                mp_username=mp_user,
+            )
+            _IMPORTERS[key] = imp
+        out = imp.import_save(str(save_file.absolute()), replace_existing=replace_existing)
+        result.parsed = True
+        result.game_date = out.get("game_date")
+        result.imported = bool(out.get("imported", False))
+        result.timings = dict(out.get("timings") or {})
+        if result.imported and save_copies.is_kept_copy(save_file):
+            save_copies.remove_kept_copy(save_file)
+    except ValueError as e:
+        logger.exception(f"Error while reading save file {save_file}:")
+        result.failures.append(
+            save_copies.failure(save_copies.STAGE_PARSE, save_copies.format_exception(e))
+        )
+        save_copies.keep_failed_save(save_file, game_id, result.failures, result.game_date)
+    except BaseException as e:
+        if isinstance(e, (KeyboardInterrupt, SystemExit)):
+            raise
         logger.exception(f"Importing save file {save_file} failed:")
-        result.error = save_copies.format_exception(e)
+        if key is None:
+            key = (config.CONFIG.db_path / f"{game_id}.db", game_id, config.CONFIG.mp_username or None)
+        bad = _IMPORTERS.pop(key, None)
+        if bad is not None:
+            try:
+                bad.close()
+            except Exception:
+                pass
+        result.failures.append(
+            save_copies.failure(save_copies.STAGE_IMPORT, save_copies.format_exception(e))
+        )
+        save_copies.keep_failed_save(save_file, game_id, result.failures, result.game_date)
     finally:
-        if tle is not None:
-            result.failures.extend(tle.failures)
         result.finished_at = time.time()
         _job_game_id = None
     return result

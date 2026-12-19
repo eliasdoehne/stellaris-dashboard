@@ -10,7 +10,7 @@ import pytest
 
 from stellarisdashboard import activity, bulk_import, cli, config, datamodel, import_worker
 from stellarisdashboard.dashboard_app import visualization_data
-from stellarisdashboard.parsing import save_copies, save_parser, timeline
+from stellarisdashboard.parsing import save_copies, save_parser
 
 
 def _meta(date, name="Earth Custodianship"):
@@ -393,33 +393,6 @@ def test_save_written_during_import_is_imported_without_deferral(tmp_path, monke
     assert job.total == 4 and job.done == 4
 
 
-def test_process_gamestate_holds_process_wide_lock(monkeypatch):
-    held = []
-
-    class FakeSession:
-        def rollback(self):
-            pass
-
-    def fake_get_db_session(game_id, write=False):
-        @contextlib.contextmanager
-        def cm():
-            held.append(timeline._process_gamestate_lock.locked())
-            yield FakeSession()
-
-        return cm()
-
-    tle = timeline.TimelineExtractor()
-    monkeypatch.setattr(tle, "_read_basic_game_info", lambda game_id: None)
-    monkeypatch.setattr(tle, "basic_info", type("B", (), {"logger_str": ""})(), raising=False)
-    monkeypatch.setattr(tle, "_get_or_add_game_to_db", lambda game_id: None)
-    monkeypatch.setattr(tle, "_check_if_gamestate_exists", lambda db_game: True)
-    monkeypatch.setattr(datamodel, "get_db_session", fake_get_db_session)
-    monkeypatch.setattr(timeline.sqlalchemy.event, "listen", lambda *a, **kw: None)
-    tle.process_gamestate("gameA", {})
-    assert held == [True]
-    assert not timeline._process_gamestate_lock.locked()
-
-
 # --- BatchSavePathMonitor ---
 
 
@@ -578,7 +551,7 @@ def test_f_parse_saves_makes_and_stops_its_own_pool_of_threads_workers(tmp_path,
 
     monkeypatch.setattr(import_worker, "ImportWorkerPool", Pool)
     reported = []
-    cli.f_parse_saves(threads=3, save_path=tmp_path, on_save_processed=reported.append)
+    cli.f_parse_saves(threads=3, save_path=tmp_path, replace_existing=True, on_save_processed=reported.append)
     assert config.CONFIG.threads == 3
     (pool,) = made
     assert pool.size == 3 and pool.shut_down
@@ -692,13 +665,16 @@ def test_reprocess_does_not_defer_the_watcher(monkeypatch, dropped_caches):
     job._thread.join(timeout=10)
 
 
-def test_clean_import_of_kept_copy_removes_it(monkeypatch):
+def test_clean_import_of_kept_copy_removes_it(tmp_path):
     kept = _keep("gameA", "a.sav", "2200.01.01")
-    monkeypatch.setattr(timeline, "TimelineExtractor", _FakeExtractor)
-    _FakeExtractor.processed = []
-    import_worker.import_gamestate("gameA", {"date": "2200.01.01"}, kept, replace_existing=True)
+    with zipfile.ZipFile(kept, "w") as zf:
+        zf.writestr("meta", _meta("2200.01.01"))
+        zf.writestr("gamestate", 'date="2200.01.01"\ngalaxy={}\ncountry={}\n')
+    res = import_worker._run_job(kept, "gameA", True, import_worker.settings_snapshot())
+    assert res.imported and not res.failures
     assert not kept.exists() and not save_copies.record_path(kept).exists()
-    assert _FakeExtractor.processed == [("gameA", {"date": "2200.01.01"})]
+    import_worker._close_importers()
+    datamodel.dispose_engines()
 
 
 def test_failed_saves_page(monkeypatch, dropped_caches):

@@ -391,10 +391,6 @@ def _is_routine(record: logging.LogRecord) -> bool:
     # the database migration (alembic) logs a dozen lines each time a game's database is opened
     if record.name.startswith("alembic"):
         return True
-    # per-processor progress lines from the Python importer, hidden without touching timeline.py
-    if record.name == "stellarisdashboard.parsing.timeline":
-        msg = str(record.msg)
-        return "   - Processing " in msg or "         done (" in msg
     return False
 
 

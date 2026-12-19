@@ -17,6 +17,7 @@ Parsing runs in three stages, with the Python GIL released (`py.detach`) across 
 | `simd_scan.rs` | Character-class lookup tables and portable scalar scanners (used on non-AVX2 targets and rare non-ASCII UTF-8 tokens). |
 | `scalar.rs` | Lazy `nom`-compatible scalar classifier (`i64` / `fast-float2` `f64` / date / string). |
 | `py_bridge.rs` | 100% safe PyO3 converter from `Tape` to Python objects, with bounded string interning and pre-sized lists. |
+| `importer/` | Sole save-to-SQLite native importer (`CampaignImporter`, `import_save_to_sqlite`, `import_campaign_to_sqlite`): zero-copy streaming extractor + persistent in-memory `CampaignState` with SQLite startup hydration (`hydrate.rs`) + `replace_existing` support + all 45 timeline processors writing the exact 43-table schema via bundled `rusqlite`. |
 | `parser.rs`, `file_io.rs`, `convert.rs` | `#[cfg(test)]` only. The original `nom` parser is kept in `[dev-dependencies]` as the reference oracle for 0-diff parity tests. |
 
 ## Non-Obvious Design Details

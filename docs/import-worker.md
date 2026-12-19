@@ -56,8 +56,7 @@ an `ImportResult` back. The parsed gamestate never leaves the worker.
   page can show a game's log messages. Everything is kept in memory in the dashboard process
   (`activity.STORE`, `activity.LOG`) — workers never touch the database for Activity — and
   `ImportWorkerPool.snapshot()` tells the page which jobs are queued and running.
-- **Locks.** `datamodel._DB_LOCKS` and `timeline._process_gamestate_lock` are per process. Between
-  processes SQLite's locking applies: write sessions begin with `BEGIN IMMEDIATE`, so a second
+- **Locks.** `datamodel._DB_LOCKS` is per process. Between processes SQLite's locking applies: write sessions begin with `BEGIN IMMEDIATE`, so a second
   writer (e.g. a CLI import while the dashboard imports the same game) waits for the busy timeout
   instead of failing. Readers stay deferred. Opening a new database from two processes at once is
   safe: the migration and the switch to WAL take the write lock and check again
