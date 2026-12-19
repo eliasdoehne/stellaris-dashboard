@@ -27,7 +27,7 @@ import threading
 import time
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
-from stellarisdashboard import activity, config, country_color_cache, datamodel, galaxy_cache, game_info
+from stellarisdashboard import activity, config, country_color_cache, datamodel, galaxy_cache, game_info, ledger_cache
 from stellarisdashboard.parsing import save_copies
 
 logger = logging.getLogger(__name__)
@@ -96,6 +96,10 @@ def after_import(result: ImportResult, source: str = activity.SOURCE_WATCHER) ->
     country_color_cache.clear_cached_country_colors()
     datamodel.invalidate_game(result.game_id)
     galaxy_cache.clear_game(result.game_id)
+    if result.imported:
+        # drops the game's ledger index and rendered rows now and rebuilds them (and the search index) in a
+        # background thread, so the next visit finds them ready
+        ledger_cache.game_imported(result.game_id)
     activity.STORE.record_import(result, source)
 
 
