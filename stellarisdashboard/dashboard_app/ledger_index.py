@@ -23,6 +23,8 @@ from stellarisdashboard.dashboard_app.event_registry import Category, Tier
 
 logger = logging.getLogger(__name__)
 
+_SINGLE, _ENVOY, _MIRRORED = 0, 1, 2  # how a type's events form rows
+
 MAX_FOCUS_VIEWS = 96  # focus views (entity, level) kept per game
 
 _BUILD_LOCKS: Dict[str, threading.Lock] = {}
@@ -51,6 +53,8 @@ class _Ev(NamedTuple):
     planet_id: Optional[int]
     tier: int
     rank: int  # position in the order build_items meets events: (start, event type name, id)
+    category: Category
+    kind: int  # _SINGLE, _ENVOY or _MIRRORED
 
 
 class RowRef(NamedTuple):
@@ -114,12 +118,13 @@ def current_index(session, game_id: str) -> "LedgerIndex":
 
 
 def rank_type_info() -> Dict[str, tuple]:
-    """event type name -> (type, category, tier) for the types the ledger shows."""
+    """event type name -> (type, category, tier, kind) for the types the ledger shows."""
     info = {}
     for t in datamodel.HistoricalEventType:
         d = event_registry.REGISTRY.get(t.name)
         if d is not None:
-            info[t.name] = (t, d.category, int(d.tier))
+            kind = _ENVOY if t in datamodel.ENVOY_EVENT_TYPES else _MIRRORED if t in event_grouping.MIRRORED_CONTACT_TYPES else _SINGLE
+            info[t.name] = (t, d.category, int(d.tier), kind)
     return info
 
 
@@ -129,7 +134,6 @@ class LedgerIndex:
         self.evs: List[_Ev] = evs
         self.storylines: Dict[int, lt._Storyline] = storylines
         self.players = players
-        self._info = rank_type_info()
         self._views: "collections.OrderedDict[tuple, View]" = collections.OrderedDict()
         self._lock = threading.Lock()
         for level, _, tier in lt.LEVELS:
@@ -186,22 +190,18 @@ class LedgerIndex:
             leader = None
             if lid is not None:
                 leader = leaders.get(lid) or _Leader(None, None)
-            evs.append((start, et, hid, ti[0], country, target, did, end, leader, sid, lid, war, system, planet, ti[2]))
+            evs.append((start, et, hid, ti[0], country, target, did, end, leader, sid, lid, war, system, planet, ti))
         evs.sort(key=lambda e: (e[0], e[1], e[2]))
         ordered = [
-            _Ev(hid, t, country, target, did, start, end, leader, sid, lid, war, system, planet, tier, rank)
-            for rank, (start, _, hid, t, country, target, did, end, leader, sid, lid, war, system, planet, tier)
+            _Ev(hid, t, country, target, did, start, end, leader, sid, lid, war, system, planet, ti[2], rank, ti[1], ti[3])
+            for rank, (start, _, hid, t, country, target, did, end, leader, sid, lid, war, system, planet, ti)
             in enumerate(evs)
         ]
         return cls(key, ordered, storylines, players)
 
-    def _category(self, e: _Ev) -> Category:
-        return self._info[e.event_type.name][1]
-
     def _build_view(self, min_tier: int, focus) -> View:
         """The rows of a level of the galaxy (focus None) or of an entity (focus: (kind, id)), grouped as
         LedgerQuery._count_rows and build_items group them."""
-        info = self._info
         players = self.players
         if focus is None:
             others_tier = min(min_tier + 1, int(Tier.HEADLINE))
@@ -226,14 +226,12 @@ class LedgerIndex:
         singles = {}
         story_events = {}  # storyline id -> [first start, [event ids], first rank]
         envoys = []
-        mirrored_types = event_grouping.MIRRORED_CONTACT_TYPES
-        envoy_types = datamodel.ENVOY_EVENT_TYPES
         year_of = lt.year_of
         refs = []  # (year, ref) of single events, in rank order
         for e in self.evs:
             if not passes(e):
                 continue
-            category = info[e.event_type.name][1]
+            category = e.category
             if e.storyline_id is not None:
                 entry = story_events.get(e.storyline_id)
                 if entry is None:
@@ -244,10 +242,11 @@ class LedgerIndex:
                 continue
             year = year_of(e.start_date_days)
             keys_by_year[year][category].append("e%d" % e.historical_event_id)
-            if e.event_type in envoy_types:
+            kind = e.kind
+            if kind == _ENVOY:
                 envoys.append(e)
                 continue
-            if e.event_type in mirrored_types and e.country_id is not None and e.target_country_id is not None:
+            if kind == _MIRRORED and e.country_id is not None and e.target_country_id is not None:
                 k = (e.event_type, min(e.country_id, e.target_country_id), max(e.country_id, e.target_country_id),
                      e.start_date_days)
                 pair = singles.get(k)
@@ -281,7 +280,7 @@ class LedgerIndex:
         for group in event_grouping.group_envoy_assignments(envoys):
             first = group.events[0]
             year = year_of(first.start_date_days)
-            category = info[first.event_type.name][1]
+            category = first.category
             ids = tuple(x.historical_event_id for x in group.events)
             listing[year].append(RowRef("e%d" % first.historical_event_id, category, (), ids, first.start_date_days,
                                         first.rank, False))

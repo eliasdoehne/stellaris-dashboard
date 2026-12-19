@@ -277,7 +277,7 @@ def prewarm_game(game_id: str) -> None:
     for query in ("", "?focus=player"):
         url = f"/history/{game_id}{query}"
         response = client.get(url)
-        match = re.search(r'id="ledger-pager" href="[^"]*" *hx-get="([^"]+)"', response.get_data(as_text=True))
+        match = re.search(r'id="ledger-pager" href="[^"]*"\s*hx-get="([^"]+)"', response.get_data(as_text=True))
         if match:
             client.get(_html.unescape(match.group(1)))
 
