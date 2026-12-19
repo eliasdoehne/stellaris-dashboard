@@ -634,13 +634,20 @@ class GameIndex:
     Each request stats every game's .db and .db-wal file (about 10 us per game) and queries only the games
     whose stat key changed since they were last read, with a single combined query. That also notices
     imports by another process, because those change the WAL. after_import() marks a game stale at once
-    (invalidate), and dispose_engines() forgets everything (reset)."""
+    (invalidate), and dispose_engines() forgets everything (reset).
+
+    A page calls this several times per request, so the folder is scanned at most every
+    _MIN_SCAN_INTERVAL seconds; invalidated games are re-read at once regardless."""
+
+    _MIN_SCAN_INTERVAL = 0.25
 
     def __init__(self):
         self._lock = threading.RLock()
         self._entries: Dict[str, Tuple[Optional[tuple], Optional[Dict[str, str]]]] = {}
         self._order: List[str] = []
         self._dir: Optional[pathlib.Path] = None
+        self._last_scan = float("-inf")
+        self._has_invalidated = False
 
     @staticmethod
     def _stat_key(db_file: str, db_stat) -> tuple:
@@ -656,6 +663,7 @@ class GameIndex:
             self._entries = {}
             self._order = []
             self._dir = None
+            self._last_scan = float("-inf")
 
     def invalidate(self, game_id: Optional[str] = None) -> None:
         """Re-read the game (or all games) on the next access, whatever the files look like."""
@@ -663,6 +671,7 @@ class GameIndex:
             for gid in [game_id] if game_id is not None else list(self._entries):
                 if gid in self._entries:
                     self._entries[gid] = (None, self._entries[gid][1])
+            self._has_invalidated = True
 
     def _scan(self) -> List[Tuple[int, str, str, tuple]]:
         """(mtime_ns, game id, path, stat key) of the game databases that exist."""
@@ -685,9 +694,18 @@ class GameIndex:
     def refresh(self) -> None:
         with self._lock:
             db_dir = config.CONFIG.db_path
+            now = time.monotonic()
+            if (
+                self._dir == db_dir
+                and not self._has_invalidated
+                and now - self._last_scan < self._MIN_SCAN_INTERVAL
+            ):
+                return
             if self._dir != db_dir:
                 self._entries = {}
                 self._dir = db_dir
+            self._has_invalidated = False
+            self._last_scan = now
             found = self._scan()
             seen = set()
             for _mtime, game_id, _path, key in found:

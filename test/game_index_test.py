@@ -10,6 +10,8 @@ from stellarisdashboard import config, datamodel
 @pytest.fixture(autouse=True)
 def isolated_env(tmp_path, monkeypatch):
     monkeypatch.setattr(config.CONFIG, "base_output_path", tmp_path / "out")
+    # these tests change files between accesses: scan on every access
+    monkeypatch.setattr(datamodel.GameIndex, "_MIN_SCAN_INTERVAL", 0.0)
     datamodel.dispose_engines()
     yield
     datamodel.dispose_engines()
@@ -184,3 +186,20 @@ def test_concurrent_access_is_safe():
     for t in threads:
         t.join()
     assert errors == []
+
+
+def test_scans_are_throttled_but_invalidation_is_immediate(monkeypatch):
+    monkeypatch.setattr(datamodel.GameIndex, "_MIN_SCAN_INTERVAL", 60.0)
+    _make_game("g1", dates=(360,))
+    assert datamodel.get_available_games_dict()["g1"]["num_saves"] == 1
+    scans = []
+    original_scan = datamodel.GameIndex._scan
+    monkeypatch.setattr(datamodel.GameIndex, "_scan", lambda self: scans.append(1) or original_scan(self))
+    _add_gamestate("g1", 720)
+    # within the interval the folder is not scanned again
+    assert datamodel.get_available_games_dict()["g1"]["num_saves"] == 1
+    assert scans == []
+    # an import in this process invalidates the game, which is read again at once
+    datamodel.invalidate_game("g1")
+    assert datamodel.get_available_games_dict()["g1"]["num_saves"] == 2
+    assert scans == [1]
