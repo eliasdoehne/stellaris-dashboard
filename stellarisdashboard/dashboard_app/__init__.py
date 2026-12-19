@@ -26,6 +26,7 @@ from stellarisdashboard.dashboard_app import (
     activity_page,
     shell,
     ledger_search,
+    ledger_index,
     overview,
     entity_preview,
 )

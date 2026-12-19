@@ -19,7 +19,7 @@ from typing import NamedTuple, Optional
 import sqlalchemy
 from flask import request, url_for
 
-from stellarisdashboard import config, datamodel
+from stellarisdashboard import config, datamodel, ledger_cache
 from stellarisdashboard.dashboard_app import event_grouping, event_registry, utils
 from stellarisdashboard.dashboard_app.event_registry import Category, Tier
 from stellarisdashboard.i18n import N_
@@ -267,6 +267,15 @@ class LedgerQuery:
             self.focus = session.get(model, params.focus_id)
         self._rows = {}
         self._storylines = None
+        # the rows of the whole game come from the ledger index, built once per database state, unless the
+        # cache is off; _count_rows below computes the same from SQL
+        self.index = None
+        if ledger_cache.enabled():
+            from stellarisdashboard.dashboard_app import ledger_index
+            self.index = ledger_index.current_index(session, game_id)
+
+    def _focus_key(self):
+        return (self.params.focus_kind, self.params.focus_id) if self.params.focus_kind else None
 
     def _clause(self, categories, min_tier):
         """Which events pass the level and category filters, the focus and the visibility settings."""
@@ -298,6 +307,8 @@ class LedgerQuery:
     def rows(self, level: Optional[str] = None) -> Rows:
         """The rows a level shows in the whole game, in every category."""
         level = level or self.params.level
+        if self.index is not None:
+            return self.index.view(self._focus_key(), level).rows
         if level not in self._rows:
             self._rows[level] = self._count_rows(self._clause(frozenset(Category), _LEVEL_TIERS[level]))
         return self._rows[level]
@@ -402,6 +413,9 @@ class LedgerQuery:
         come with all their events, also those of other years."""
         if not years:
             return []
+        if self.index is not None:
+            ids = [i for refs in self.listing(years).values() for ref in refs for i in ref.ids]
+            return self.events_by_ids(ids)
         clause = self._clause(self.params.categories, self.params.tier)
         rows = self.rows()
         queries = [
@@ -417,6 +431,27 @@ class LedgerQuery:
             for start in range(0, len(ids), _MAX_IDS):
                 queries.append(self.session.query(HE).filter(clause, column.in_(ids[start:start + _MAX_IDS])))
         events = [event for query in queries for event in query]
+        events.sort(key=lambda e: (e.start_date_days, e.event_type.name, e.historical_event_id))
+        return events
+
+    def listing(self, years: list) -> dict:
+        """Index only: year -> the rows listed in that year in the selected categories, in page order."""
+        view = self.index.view(self._focus_key(), self.params.level)
+        newest = self.params.newest_first
+        result = {}
+        for year in years:
+            refs = [r for r in view.listing.get(year, ()) if r.category in self.params.categories]
+            if newest:
+                refs.sort(key=lambda r: (-r.start, r.pos))
+            result[year] = refs
+        return result
+
+    def events_by_ids(self, ids) -> list:
+        """The events with these ids, in the order build_items takes them."""
+        ids = sorted(set(ids))
+        events = []
+        for start in range(0, len(ids), _MAX_IDS):
+            events.extend(self.session.query(HE).filter(HE.historical_event_id.in_(ids[start:start + _MAX_IDS])))
         events.sort(key=lambda e: (e.start_date_days, e.event_type.name, e.historical_event_id))
         return events
 
@@ -437,6 +472,9 @@ class LedgerQuery:
 
     def row_keys(self, year: int, level: str) -> set:
         """The keys of the rows the given level shows in this year (see row_key), every side's of a first contact."""
+        if self.index is not None:
+            return self.index.row_keys(self._focus_key(), level, year, self.params.categories,
+                                       list(self.rows().storylines.get(year, {})))
         listed = sqlalchemy.and_(HE.storyline_id.is_(None), _in_years(year, year))
         storyline_ids = list(self.rows().storylines.get(year, {}))
         if storyline_ids:
