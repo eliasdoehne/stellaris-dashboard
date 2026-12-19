@@ -9,7 +9,10 @@ Usage (from the repository root):
 For every game database in <output-dir>/db/ a fresh worker subprocess is started (so all in-process
 caches are cold), a temporary config.yml pointing base_output_path at <output-dir> is generated (no
 save monitoring, no real user directories), and the Flask test client requests every endpoint of
-ENDPOINTS below (and the Dash callbacks, see DASH_*), first once (COLD) and then --repeats times
+ENDPOINTS below, the graphs API of every tab (cold, warm, 304 revalidation, perspective of the
+player; see measure_graphs_api) and, when the app still has them, the Dash callbacks (DASH_*, skipped
+silently when /timeline/_dash-dependencies answers 404, so the script can measure old commits too;
+--compare matches a Dash "tab-content" row of an old run with the graphs API row of the same tab), first once (COLD) and then --repeats times
 (WARM; p50 and p95).
 
 COLD means: the first request of that endpoint in the fresh process, after dashboard_app.warm_up()
@@ -47,6 +50,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 
 REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 
@@ -96,7 +100,13 @@ ENDPOINTS = [
     dict(group="activity", name="activity chip", path="/activity/chip?game={game}"),
 ]
 
-# Dash (graphs page). The callbacks are discovered from GET /timeline/_dash-dependencies and the
+# Graphs API (the Jinja graphs page): GET /api/graphs/<game>/<tab>[?perspective=<country id>], per tab
+# of the layout (+ market tab): cold, warm (the server-side fragment cache), the 304 revalidation
+# of the browser (If-None-Match with the ETag of the response) and the view of the player country.
+GRAPHS_API_URL = "/api/graphs/{game}/{tab}"
+GRAPHS_API_GROUP = "graphs"
+
+# Dash (graphs page of the code before the Jinja page; skipped when the app has no such endpoints). The callbacks are discovered from GET /timeline/_dash-dependencies and the
 # initial values from GET /timeline/_dash-layout; the payload is built like dash-renderer does.
 DASH_BASE = "/timeline"
 DASH_LAYOUT_URL = DASH_BASE + "/_dash-layout"
@@ -192,17 +202,19 @@ class Runner:
         self.timeout = timeout
         self.emit = emit
         self.results = []
+        self.last_etag = None  # ETag header of the latest response
 
-    def _request(self, method, path, body):
+    def _request(self, method, path, body, headers=None):
         t0 = time.perf_counter()
         signal.setitimer(signal.ITIMER_REAL, self.timeout)
         try:
             if method == "POST":
-                resp = self.client.post(path, json=body)
+                resp = self.client.post(path, json=body, headers=headers)
             else:
-                resp = self.client.get(path)
+                resp = self.client.get(path, headers=headers)
             data = resp.get_data()
             status = resp.status_code
+            self.last_etag = resp.headers.get("ETag")
         except RequestTimeout:
             return (time.perf_counter() - t0) * 1000, 0, 0, f"TIMEOUT after {self.timeout:.0f} s", b""
         except MemoryError:
@@ -217,16 +229,16 @@ class Runner:
             err = f"HTTP {status}: {data[:200].decode('utf-8', 'replace')!r}"
         return dt, status, len(data), err, data
 
-    def measure(self, group, name, game, method, path, body=None, check=None, warm=True):
+    def measure(self, group, name, game, method, path, body=None, check=None, warm=True, headers=None):
         if self.emit:
             self.emit("S", name)
-        cold, status, size, err, data = self._request(method, path, body)
+        cold, status, size, err, data = self._request(method, path, body, headers)
         if err is None and check is not None:
             err = check(data)
         warms = []
         if warm and err is None:
             for _ in range(self.repeats):
-                dt, st, sz, e, d = self._request(method, path, body)
+                dt, st, sz, e, d = self._request(method, path, body, headers)
                 if e is not None:
                     err = e
                     break
@@ -390,6 +402,44 @@ def check_dash(data):
     return None
 
 
+def measure_graphs_api(runner, client, game, tabs, player, wants):
+    """The rows of the graphs API, per tab: cold/warm, 304 revalidation, view of the player country."""
+    import urllib.parse
+
+    for tab in tabs:
+        path = GRAPHS_API_URL.format(game=game, tab=urllib.parse.quote(tab))
+        name = f"graphs api tab={tab}"
+        etag = None
+        if wants(name):
+            runner.measure(GRAPHS_API_GROUP, name, game, "GET", path, check=check_graphs_api)
+            etag = runner.last_etag
+        name304 = f"graphs api 304 tab={tab}"
+        if wants(name304):
+            if etag is None:  # the full row was not selected: fetch the tag (also warms the cache)
+                runner._request("GET", path, None)
+                etag = runner.last_etag
+            if etag:
+                runner.measure(GRAPHS_API_GROUP, name304, game, "GET", path, check=check_304,
+                               headers={"If-None-Match": etag})
+        if player is not None:
+            namep = f"graphs api tab={tab} perspective=player"
+            if wants(namep):
+                runner.measure(GRAPHS_API_GROUP, namep, game, "GET", f"{path}?perspective={player}",
+                               check=check_graphs_api)
+
+
+def check_graphs_api(data):
+    try:
+        j = json.loads(data)
+    except Exception:
+        return "response is not JSON"
+    return None if j else "empty graphs payload"
+
+
+def check_304(data):
+    return None if not data else "304 response has a body"
+
+
 def worker_main(args):
     cfg = write_config(pathlib.Path(args.workdir), pathlib.Path(args.output_dir))
     os.environ["STELLARIS_DASHBOARD_CONFIG"] = str(cfg)
@@ -434,22 +484,28 @@ def worker_main(args):
 
     tabs = [d["tab"] for d in dyn["tab"]]
     dash_plan = []
-    try:
-        built, skipped = dash_payloads(client, game, tabs, dyn["_player"])
-        for name, payload, cb in built:
-            dash_plan.append((DASH_GROUP, name, "POST", DASH_UPDATE_URL, payload, check_dash))
-    except Exception as e:
-        runner.results.append(dict(group=DASH_GROUP, name="dash discovery", game=game, method="GET", path=DASH_DEPS_URL,
-                                   status=0, bytes=0, cold_ms=0, warm_ms=[], p50_ms=None, p95_ms=None, error=repr(e)))
-    # the dash scaffolding itself, once (per tab: the shell page is in ENDPOINTS)
-    scaffolding = [(DASH_GROUP, "dash _dash-layout", "GET", DASH_LAYOUT_URL, None, None),
-                   (DASH_GROUP, "dash _dash-dependencies", "GET", DASH_DEPS_URL, None, None)]
+    scaffolding = []
+    # the Dash callbacks only exist in the old code: silently skipped when the endpoint answers 404
+    if client.get(DASH_DEPS_URL).status_code != 404:
+        try:
+            built, skipped = dash_payloads(client, game, tabs, dyn["_player"])
+            for name, payload, cb in built:
+                dash_plan.append((DASH_GROUP, name, "POST", DASH_UPDATE_URL, payload, check_dash))
+        except Exception as e:
+            runner.results.append(dict(group=DASH_GROUP, name="dash discovery", game=game, method="GET", path=DASH_DEPS_URL,
+                                       status=0, bytes=0, cold_ms=0, warm_ms=[], p50_ms=None, p95_ms=None, error=repr(e)))
+        # the dash scaffolding itself, once (per tab: the shell page is in ENDPOINTS)
+        scaffolding = [(DASH_GROUP, "dash _dash-layout", "GET", DASH_LAYOUT_URL, None, None),
+                       (DASH_GROUP, "dash _dash-dependencies", "GET", DASH_DEPS_URL, None, None)]
 
     # shell pages first (so their assets are discovered), then dash scaffolding + callbacks
     for group, name, method, path, body, check in plan[: len(plan)] + scaffolding + dash_plan:
         if not wants(name):
             continue
         runner.measure(group, name, game, method, path, body, check)
+
+    if client.get(GRAPHS_API_URL.format(game=game, tab=urllib.parse.quote(tabs[0]))).status_code != 404:
+        measure_graphs_api(runner, client, game, tabs, dyn["_player"], wants)
 
     if not args.no_assets and not args.select:
         seen = set()
@@ -568,10 +624,19 @@ def group_totals(results):
     return "\n".join(rows)
 
 
+def comparable_name(name):
+    """The row name the comparison matches on: the Dash tab-content callback of the old code and the
+    graphs API request of the new code deliver the same thing (all plots of a tab)."""
+    m = re.fullmatch(r"dash tab-content tab=(.*?)( perspective=player)?", name)
+    if m:
+        return f"graphs api tab={m.group(1)}{m.group(2) or ''}"
+    return name
+
+
 def compare(path_a, path_b, only):
     a = json.loads(pathlib.Path(path_a).read_text())
     b = json.loads(pathlib.Path(path_b).read_text())
-    index = {(r["name"], r["game"]): r for r in a["results"]}
+    index = {(comparable_name(r["name"]), r["game"]): r for r in a["results"]}
     rows = [f"Comparing A={a.get('label')} ({path_a}) with B={b.get('label')} ({path_b}); speedup = A / B (>1: B is faster)", "",
             "| endpoint | game | cold A | cold B | cold x | warm p50 A | warm p50 B | warm x | bytes A | bytes B | bytes x |",
             "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
@@ -582,7 +647,7 @@ def compare(path_a, path_b, only):
     sums = dict(ca=0, cb=0, pa=0, pb=0)
     missing = []
     for rb in b["results"]:
-        ra = index.get((rb["name"], rb["game"]))
+        ra = index.get((comparable_name(rb["name"]), rb["game"]))
         if only and only not in rb["name"]:
             continue
         if ra is None:
