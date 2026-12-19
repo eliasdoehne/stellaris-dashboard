@@ -62,6 +62,7 @@ def inits(monkeypatch):
     )
     monkeypatch.setattr(vd, "get_market_graphs", lambda resources: [])
     monkeypatch.setattr(datamodel, "get_db_session", lambda name: FakeSession())
+    monkeypatch.setattr(datamodel, "is_observer_game", lambda session: False)
     monkeypatch.setattr(vd, "_CURRENT_EXECUTION_PLOT_DATA", vd.LRUDict(3))
     calls = []
     original_init = vd.PlotDataManager.initialize

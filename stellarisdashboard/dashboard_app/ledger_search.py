@@ -147,7 +147,7 @@ def _index_key(session) -> tuple:
     count, latest = session.query(sqlalchemy.func.count(datamodel.GameState.gamestate_id),
                                   sqlalchemy.func.max(datamodel.GameState.date)).one()
     c = config.CONFIG
-    return (count, latest, c.show_everything, c.hide_other_players, c.show_all_country_types,
+    return (count, latest, datamodel.effective_show_everything(session), c.hide_other_players, c.show_all_country_types,
             c.stellaris_language, i18n.current_locale())
 
 

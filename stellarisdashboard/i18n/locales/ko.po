@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-19 00:07+0100\n"
+"POT-Creation-Date: 2026-12-19 01:57+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ko\n"
@@ -138,176 +138,161 @@ msgstr "모든 시장 수수료에는 date(예: 2200.01.01)와 fee(예: 0.3)가 
 #. how long ago something happened
 #: stellarisdashboard/dashboard_app/activity_page.py:110
 msgid "just now"
-msgstr ""
+msgstr "방금"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:112
-#, fuzzy, python-format
+#, python-format
 msgid "%(num)s second ago"
 msgid_plural "%(num)s seconds ago"
-msgstr[0] "설정 %(num)s개"
+msgstr[0] "%(num)s초 전"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:114
-#, fuzzy, python-format
+#, python-format
 msgid "%(num)s minute ago"
 msgid_plural "%(num)s minutes ago"
-msgstr[0] "%(num)s개 국면"
+msgstr[0] "%(num)s분 전"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:116
-#, fuzzy, python-format
+#, python-format
 msgid "%(num)s hour ago"
 msgid_plural "%(num)s hours ago"
-msgstr[0] "%(num)s개 국면"
+msgstr[0] "%(num)s시간 전"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:117
-#, fuzzy, python-format
+#, python-format
 msgid "%(num)s day ago"
 msgid_plural "%(num)s days ago"
-msgstr[0] "%(num)s개 국면"
+msgstr[0] "%(num)s일 전"
 
 #. how a save was imported, shown in the list of imports on the Activity page
 #: stellarisdashboard/dashboard_app/activity_page.py:123
-#, fuzzy
 msgctxt "import source"
 msgid "New save"
-msgstr "세이브"
+msgstr "새 세이브"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:124
-#, fuzzy
 msgctxt "import source"
 msgid "Import Saves"
 msgstr "세이브 가져오기"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:125
-#, fuzzy
 msgctxt "import source"
 msgid "Reprocessed"
-msgstr "%(name)s 다시 처리 중"
+msgstr "다시 처리됨"
 
 #. result of importing a save, shown in the list of imports on the Activity page
 #: stellarisdashboard/dashboard_app/activity_page.py:132
-#, fuzzy
 msgctxt "import result"
 msgid "Imported"
 msgstr "가져옴"
 
 #. result of importing a save: imported, but some of its data could not be read
 #: stellarisdashboard/dashboard_app/activity_page.py:134
-#, fuzzy
 msgctxt "import result"
 msgid "Partly imported"
-msgstr "가져옴"
+msgstr "일부만 가져옴"
 
 #. result of importing a save whose date was already imported
 #: stellarisdashboard/dashboard_app/activity_page.py:136
-#, fuzzy
 msgctxt "import result"
 msgid "Already imported"
-msgstr "가져옴"
+msgstr "이미 가져옴"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:137
-#, fuzzy
 msgctxt "import result"
 msgid "Failed"
-msgstr "실패함"
+msgstr "실패"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:179
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:11
-#, fuzzy, python-format
+#, python-format
 msgid "Importing %(save)s"
-msgstr "%(name)s 가져오는 중"
+msgstr "%(save)s 가져오는 중"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:181
-#, fuzzy, python-format
+#, python-format
 msgid "Importing %(done)s/%(total)s"
-msgstr "오류(전체 %(total)s개 중 처음 %(shown)s개)"
+msgstr "가져오는 중 %(done)s/%(total)s"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:183
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:15
-#, fuzzy, python-format
+#, python-format
 msgid "%(num)s queued"
 msgid_plural "%(num)s queued"
-msgstr[0] "사건 %(num)s개"
+msgstr[0] "%(num)s개 대기 중"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:185
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:23
-#, fuzzy
 msgid "Last import failed"
-msgstr "가져옴"
+msgstr "마지막 가져오기 실패"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:188
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:95
-#, fuzzy
 msgid "Save folder not found"
-msgstr "세이브 파일 폴더"
+msgstr "세이브 폴더를 찾을 수 없음"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:189
 #: stellarisdashboard/dashboard_app/activity_page.py:244
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:26
 msgid "Not watching"
-msgstr ""
+msgstr "감시 안 함"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:191
-#, fuzzy, python-format
+#, python-format
 msgid "Up to date (%(ago)s)"
-msgstr "연대로 이동"
+msgstr "최신 상태 (%(ago)s)"
 
 #. status in the topbar: the dashboard waits for new saves
 #: stellarisdashboard/dashboard_app/activity_page.py:192
 #: stellarisdashboard/dashboard_app/activity_page.py:243
 msgid "Watching"
-msgstr ""
+msgstr "감시 중"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:240
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:68
-#, fuzzy
 msgid "Importing"
-msgstr "가져옴"
+msgstr "가져오는 중"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:241
-#, fuzzy
 msgid "Import errors"
-msgstr "가져옴"
+msgstr "가져오기 오류"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:320
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:24
-#, fuzzy
 msgid "Parse"
-msgstr "일시 중지됨"
+msgstr "분석"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:321
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:25
-#, fuzzy
 msgid "Import"
-msgstr "가져옴"
+msgstr "가져오기"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:340
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:102
-#, fuzzy, python-format
+#, python-format
 msgid "%(num)s with errors"
 msgid_plural "%(num)s with errors"
-msgstr[0] "오류 %(num)s개"
+msgstr[0] "%(num)s개 오류 있음"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:342
-#, fuzzy, python-format
+#, python-format
 msgid "%(num)s already imported"
 msgid_plural "%(num)s already imported"
-msgstr[0] "%(game_id)s의 모든 세이브를 이미 가져왔습니다."
+msgstr[0] "%(num)s개 이미 가져옴"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:346
-#, fuzzy
 msgid "Gamestates"
-msgstr "게임"
+msgstr "게임 상태"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:354
-#, fuzzy, python-format
+#, python-format
 msgid "%(num)s save not imported"
 msgid_plural "%(num)s saves not imported"
-msgstr[0] "%(num)s단계"
+msgstr[0] "가져오지 않은 세이브 %(num)s개"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:358
-#, fuzzy
 msgid "Database"
-msgstr "게임 파일"
+msgstr "데이터베이스"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:368 stellarisdashboard/dashboard_app/shell.py:21
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:93
@@ -316,54 +301,49 @@ msgid "Games"
 msgstr "게임"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:370
-#, fuzzy, python-format
+#, python-format
 msgid "%(num)s active"
 msgid_plural "%(num)s active"
-msgstr[0] "%(num)s위"
+msgstr[0] "%(num)s개 활성"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:373
-#, fuzzy
 msgid "Session imports"
-msgstr "가져옴"
+msgstr "이번 세션 가져오기"
 
 #. the median time to import a save, a tile on the Activity page
 #: stellarisdashboard/dashboard_app/activity_page.py:380
-#, fuzzy
 msgid "Import time"
-msgstr "가져옴"
+msgstr "가져오기 소요 시간"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:382
 #, python-format
 msgid "last %(last)s · max %(slowest)s"
-msgstr ""
+msgstr "최근 %(last)s · 최대 %(slowest)s"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:416
 msgid "Load game text"
-msgstr ""
+msgstr "게임 텍스트 불러오기"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:417
-#, fuzzy
 msgid "Open databases"
-msgstr "게임 파일"
+msgstr "데이터베이스 열기"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:420
-#, fuzzy, python-format
+#, python-format
 msgid "failed (%(duration)s)"
-msgstr "연방"
+msgstr "실패 (%(duration)s)"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:425
-#, fuzzy
 msgid "Version"
-msgstr "확장"
+msgstr "버전"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:426
 msgid "Running since"
-msgstr ""
+msgstr "실행 시작"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:428
-#, fuzzy
 msgid "Import workers"
-msgstr "가져오기 프로세스 수"
+msgstr "가져오기 작업자 수"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:429
 #: stellarisdashboard/dashboard_app/settings.py:127
@@ -372,13 +352,12 @@ msgid "Log level"
 msgstr "로그 수준"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:430
-#, fuzzy
 msgid "Log file"
-msgstr "로그 수준"
+msgstr "로그 파일"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:430
 msgid "Off"
-msgstr ""
+msgstr "끔"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:431
 #: stellarisdashboard/dashboard_app/templates/_settings_content.html:160
@@ -393,69 +372,59 @@ msgstr "출력 폴더"
 #: stellarisdashboard/dashboard_app/activity_page.py:433
 #: stellarisdashboard/dashboard_app/activity_page.py:454
 #: stellarisdashboard/dashboard_app/activity_page.py:465
-#, fuzzy
 msgid "Save folder"
-msgstr "세이브 파일 폴더"
+msgstr "세이브 폴더"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:434
-#, fuzzy
 msgid "Stellaris install"
-msgstr "스텔라리스 설치 폴더"
+msgstr "Stellaris 설치 위치"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:435
-#, fuzzy
 msgid "Stellaris user data"
-msgstr "스텔라리스 사용자 데이터 폴더"
+msgstr "Stellaris 사용자 데이터"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:436
 msgid "Python"
-msgstr ""
+msgstr "Python"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:446
-#, fuzzy
 msgid "Game ID"
-msgstr "게임"
+msgstr "게임 ID"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:448
-#, fuzzy
 msgid "Galaxy"
 msgstr "은하"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:449
-#, fuzzy
 msgid "Last written"
-msgstr "최종 활동"
+msgstr "마지막 기록"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:450
-#, fuzzy
 msgid "Database file"
-msgstr "게임 파일"
+msgstr "데이터베이스 파일"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:457
-#, fuzzy
 msgid "Files in folder"
-msgstr "세이브 파일 폴더"
+msgstr "폴더 내 파일"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:459
-#, fuzzy, python-format
+#, python-format
 msgid "%(num)s not imported"
 msgid_plural "%(num)s not imported"
-msgstr[0] "%(num)s장"
+msgstr[0] "%(num)s개 가져오지 않음"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:465
-#, fuzzy
 msgid "Not found"
-msgstr "게임을 찾을 수 없음"
+msgstr "찾을 수 없음"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:468
-#, fuzzy
 msgid "Failed save copies"
-msgstr "실패한 세이브"
+msgstr "실패한 세이브 사본"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:680
 #, python-format
 msgid "%(save)s of %(game)s: %(result)s"
-msgstr ""
+msgstr "%(game)s의 %(save)s: %(result)s"
 
 #. label of a small chart in the hover preview of an empire
 #: stellarisdashboard/dashboard_app/entity_preview.py:33
@@ -473,19 +442,19 @@ msgid "System"
 msgstr "항성계"
 
 #: stellarisdashboard/dashboard_app/entity_preview.py:58
-#: stellarisdashboard/dashboard_app/history_ledger.py:763
+#: stellarisdashboard/dashboard_app/history_ledger.py:764
 msgctxt "ledger detail"
 msgid "Owner"
 msgstr "소유자"
 
 #: stellarisdashboard/dashboard_app/entity_preview.py:176
-#: stellarisdashboard/dashboard_app/history_ledger.py:927
+#: stellarisdashboard/dashboard_app/history_ledger.py:928
 msgctxt "ledger detail"
 msgid "Attackers"
 msgstr "공격측"
 
 #: stellarisdashboard/dashboard_app/entity_preview.py:177
-#: stellarisdashboard/dashboard_app/history_ledger.py:931
+#: stellarisdashboard/dashboard_app/history_ledger.py:932
 msgctxt "ledger detail"
 msgid "Defenders"
 msgstr "방어측"
@@ -3180,53 +3149,53 @@ msgid "Click to enlarge"
 msgstr "클릭하여 확대"
 
 #. entry of the country perspective dropdown that selects no country
-#: stellarisdashboard/dashboard_app/graph_ledger.py:270
+#: stellarisdashboard/dashboard_app/graph_ledger.py:272
 msgctxt "country perspective"
 msgid "None"
 msgstr "없음"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:302
+#: stellarisdashboard/dashboard_app/graph_ledger.py:304
 #: stellarisdashboard/dashboard_app/templates/404_page.html:7
 msgid "Game not found"
 msgstr "게임을 찾을 수 없음"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:303
+#: stellarisdashboard/dashboard_app/graph_ledger.py:305
 #, python-format
 msgid "No game matches \"%(game)s\"."
 msgstr "\"%(game)s\"에 해당하는 게임이 없습니다."
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:304
+#: stellarisdashboard/dashboard_app/graph_ledger.py:306
 msgid "Back to game selection"
 msgstr "게임 선택으로 돌아가기"
 
 #. legend label of the line showing the sum of all budget items
-#: stellarisdashboard/dashboard_app/graph_ledger.py:562
+#: stellarisdashboard/dashboard_app/graph_ledger.py:564
 msgid "Net result"
 msgstr "순 수지"
 
 #. hover text of a point in a graph. Placeholders: the in-game date, the value and the name of the
 #. plotted item
-#: stellarisdashboard/dashboard_app/graph_ledger.py:596
+#: stellarisdashboard/dashboard_app/graph_ledger.py:598
 #, python-format
 msgid "%(date)s: %(value)s - %(label)s"
 msgstr "%(date)s: %(value)s - %(label)s"
 
 #. label of the dropdown that selects the country from whose perspective the graphs are shown
-#: stellarisdashboard/dashboard_app/graph_ledger.py:671
+#: stellarisdashboard/dashboard_app/graph_ledger.py:673
 msgid "Perspective"
 msgstr "관점"
 
 #. shown in the country perspective dropdown when no country is selected, the graphs then show the
 #. default view of the whole galaxy
-#: stellarisdashboard/dashboard_app/graph_ledger.py:680
+#: stellarisdashboard/dashboard_app/graph_ledger.py:682
 msgid "Galaxy default"
 msgstr "은하 기본값"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:690
+#: stellarisdashboard/dashboard_app/graph_ledger.py:693
 msgid "Normalize stacked plots"
 msgstr "누적 그래프 정규화"
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:731
+#: stellarisdashboard/dashboard_app/graph_ledger.py:734
 msgid "Close"
 msgstr "닫기"
 
@@ -3317,260 +3286,260 @@ msgid "alliance"
 msgstr "동맹"
 
 #. title of the page of a star system; %(system)s is its name
-#: stellarisdashboard/dashboard_app/history_ledger.py:680
+#: stellarisdashboard/dashboard_app/history_ledger.py:681
 #, python-format
 msgid "%(system)s System"
 msgstr "%(system)s 항성계"
 
 #. title of the page of a planet; %(planet)s is its name
-#: stellarisdashboard/dashboard_app/history_ledger.py:687
+#: stellarisdashboard/dashboard_app/history_ledger.py:688
 #, python-format
 msgid "Planet %(planet)s"
 msgstr "행성 %(planet)s"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:735
+#: stellarisdashboard/dashboard_app/history_ledger.py:736
 msgctxt "ledger detail"
 msgid "Star Class"
 msgstr "항성 등급"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:740
+#: stellarisdashboard/dashboard_app/history_ledger.py:741
 msgctxt "ledger detail"
 msgid "Hyperlanes"
 msgstr "초공간 항로"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:760
+#: stellarisdashboard/dashboard_app/history_ledger.py:761
 msgctxt "ledger detail"
 msgid "Unknown Bypasses"
 msgstr "미확인 우회로"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:765
+#: stellarisdashboard/dashboard_app/history_ledger.py:766
 msgctxt "ledger detail"
 msgid "Planets"
 msgstr "행성"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:775
-#: stellarisdashboard/dashboard_app/history_ledger.py:897
+#: stellarisdashboard/dashboard_app/history_ledger.py:776
+#: stellarisdashboard/dashboard_app/history_ledger.py:898
 msgctxt "ledger detail"
 msgid "Resource Deposits"
 msgstr "자원 매장지"
 
 #. class of a leader and the empire they serve, e.g. "Scientist in the United Nations of Earth".
 #. %(leader_class)s is the leader class, %(country)s is the name of the empire (a link)
-#: stellarisdashboard/dashboard_app/history_ledger.py:787
+#: stellarisdashboard/dashboard_app/history_ledger.py:788
 #, python-format
 msgid "%(leader_class)s in the %(country)s"
 msgstr "%(country)s의 %(leader_class)s"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:792
+#: stellarisdashboard/dashboard_app/history_ledger.py:793
 msgctxt "ledger detail"
 msgid "Leader Name"
 msgstr "지도자 이름"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:793
+#: stellarisdashboard/dashboard_app/history_ledger.py:794
 msgctxt "ledger detail"
 msgid "Class"
 msgstr "직업"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:794
+#: stellarisdashboard/dashboard_app/history_ledger.py:795
 msgctxt "ledger detail"
 msgid "Subclass"
 msgstr "세부 직업"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:794
-#: stellarisdashboard/dashboard_app/history_ledger.py:800
+#: stellarisdashboard/dashboard_app/history_ledger.py:795
+#: stellarisdashboard/dashboard_app/history_ledger.py:801
 msgid "None"
 msgstr "없음"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:795
+#: stellarisdashboard/dashboard_app/history_ledger.py:796
 msgctxt "ledger detail"
 msgid "Traits"
 msgstr "특성"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:796
+#: stellarisdashboard/dashboard_app/history_ledger.py:797
 msgctxt "ledger detail"
 msgid "Species"
 msgstr "종족"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:797
+#: stellarisdashboard/dashboard_app/history_ledger.py:798
 msgctxt "ledger detail"
 msgid "Gender"
 msgstr "성별"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:798
+#: stellarisdashboard/dashboard_app/history_ledger.py:799
 msgctxt "ledger detail"
 msgid "Ethic"
 msgstr "성향"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:799
+#: stellarisdashboard/dashboard_app/history_ledger.py:800
 msgctxt "ledger detail"
 msgid "Previous Position"
 msgstr "이전 직위"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:801
+#: stellarisdashboard/dashboard_app/history_ledger.py:802
 msgctxt "ledger detail"
 msgid "Home Planet"
 msgstr "고향 행성"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:802
+#: stellarisdashboard/dashboard_app/history_ledger.py:803
 msgctxt "ledger detail"
 msgid "Country of Origin"
 msgstr "출신 국가"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:803
+#: stellarisdashboard/dashboard_app/history_ledger.py:804
 msgctxt "ledger detail"
 msgid "Born"
 msgstr "출생"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:804
+#: stellarisdashboard/dashboard_app/history_ledger.py:805
 msgctxt "ledger detail"
 msgid "Hired"
 msgstr "고용"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:805
+#: stellarisdashboard/dashboard_app/history_ledger.py:806
 msgctxt "ledger detail"
 msgid "Last active"
 msgstr "최종 활동"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:810
+#: stellarisdashboard/dashboard_app/history_ledger.py:811
 msgctxt "ledger detail"
 msgid "Status"
 msgstr "상태"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:810
+#: stellarisdashboard/dashboard_app/history_ledger.py:811
 msgid "Active"
 msgstr "활동 중"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:810
+#: stellarisdashboard/dashboard_app/history_ledger.py:811
 msgid "Dead or retired"
 msgstr "사망 또는 은퇴"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:816
+#: stellarisdashboard/dashboard_app/history_ledger.py:817
 msgctxt "ledger detail"
 msgid "Country Type"
 msgstr "국가 유형"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:822
+#: stellarisdashboard/dashboard_app/history_ledger.py:823
 msgctxt "ledger detail"
 msgid "Personality"
 msgstr "성격"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:823
+#: stellarisdashboard/dashboard_app/history_ledger.py:824
 msgctxt "ledger detail"
 msgid "Government Type"
 msgstr "정부 형태"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:824
+#: stellarisdashboard/dashboard_app/history_ledger.py:825
 msgctxt "ledger detail"
 msgid "Authority"
 msgstr "통치 체제"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:825
+#: stellarisdashboard/dashboard_app/history_ledger.py:826
 msgctxt "ledger detail"
 msgid "Ethics"
 msgstr "성향"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:828
+#: stellarisdashboard/dashboard_app/history_ledger.py:829
 msgctxt "ledger detail"
 msgid "Civics"
 msgstr "신조"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:831
+#: stellarisdashboard/dashboard_app/history_ledger.py:832
 msgctxt "ledger detail"
 msgid "Origin"
 msgstr "기원"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:832
+#: stellarisdashboard/dashboard_app/history_ledger.py:833
 msgctxt "ledger detail"
 msgid "Ruler"
 msgstr "통치자"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:839
+#: stellarisdashboard/dashboard_app/history_ledger.py:840
 msgctxt "ledger detail"
 msgid "Council"
 msgstr "평의회"
 
 #. a council position and the leader holding it, e.g. "Chancellor <leader name>".
 #. %(position)s is the position, %(leader)s is the name of the leader (a link)
-#: stellarisdashboard/dashboard_app/history_ledger.py:847
+#: stellarisdashboard/dashboard_app/history_ledger.py:848
 #, python-format
 msgid "%(position)s %(leader)s"
 msgstr "%(position)s %(leader)s"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:869
+#: stellarisdashboard/dashboard_app/history_ledger.py:870
 msgid "Destroyed (no trace remains)"
 msgstr "파괴됨(흔적 없음)"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:869
-#: stellarisdashboard/dashboard_app/history_ledger.py:871
+#: stellarisdashboard/dashboard_app/history_ledger.py:870
+#: stellarisdashboard/dashboard_app/history_ledger.py:872
 msgctxt "ledger detail"
 msgid "Planet Class"
 msgstr "행성 유형"
 
 #. a planet modifier that runs out; %(modifier)s is its name, %(date)s the date it expires
-#: stellarisdashboard/dashboard_app/history_ledger.py:879
+#: stellarisdashboard/dashboard_app/history_ledger.py:880
 #, python-format
 msgid "%(modifier)s (expires %(date)s)"
 msgstr "%(modifier)s (%(date)s 만료)"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:887
+#: stellarisdashboard/dashboard_app/history_ledger.py:888
 msgctxt "ledger detail"
 msgid "Modifiers"
 msgstr "수정치"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:899
+#: stellarisdashboard/dashboard_app/history_ledger.py:900
 msgctxt "ledger detail"
 msgid "Blockers and Features"
 msgstr "장애물 및 특징"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:905
+#: stellarisdashboard/dashboard_app/history_ledger.py:906
 msgctxt "ledger detail"
 msgid "Districts"
 msgstr "구역"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:913
+#: stellarisdashboard/dashboard_app/history_ledger.py:914
 msgctxt "ledger detail"
 msgid "Buildings"
 msgstr "건물"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:925
+#: stellarisdashboard/dashboard_app/history_ledger.py:926
 msgctxt "ledger detail"
 msgid "Start date"
 msgstr "시작일"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:926
-#: stellarisdashboard/dashboard_app/history_ledger.py:941
+#: stellarisdashboard/dashboard_app/history_ledger.py:927
+#: stellarisdashboard/dashboard_app/history_ledger.py:942
 msgctxt "ledger detail"
 msgid "End date"
 msgstr "종료일"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:930
+#: stellarisdashboard/dashboard_app/history_ledger.py:931
 msgctxt "ledger detail"
 msgid "Attacker War Goal"
 msgstr "공격측 전쟁 목표"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:934
+#: stellarisdashboard/dashboard_app/history_ledger.py:935
 msgctxt "ledger detail"
 msgid "Defender War Goal"
 msgstr "방어측 전쟁 목표"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:935
+#: stellarisdashboard/dashboard_app/history_ledger.py:936
 msgctxt "ledger detail"
 msgid "Outcome"
 msgstr "결과"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:938
+#: stellarisdashboard/dashboard_app/history_ledger.py:939
 msgctxt "ledger detail"
 msgid "Attacker exhaustion"
 msgstr "공격측 전쟁 피로도"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:939
+#: stellarisdashboard/dashboard_app/history_ledger.py:940
 msgctxt "ledger detail"
 msgid "Defender exhaustion"
 msgstr "방어측 전쟁 피로도"
 
 #. an empire in a war and how it joined, e.g. "United Nations of Earth (primary)".
 #. %(country)s is the name of the empire (a link), %(call_type)s how it entered the war
-#: stellarisdashboard/dashboard_app/history_ledger.py:949
+#: stellarisdashboard/dashboard_app/history_ledger.py:950
 #, python-format
 msgid "%(country)s (%(call_type)s)"
 msgstr "%(country)s (%(call_type)s)"
@@ -4166,9 +4135,8 @@ msgstr "도감"
 #: stellarisdashboard/dashboard_app/templates/_run_chip.html:4
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:25
 #: stellarisdashboard/dashboard_app/templates/layout.html:95
-#, fuzzy
 msgid "Activity"
-msgstr "활동 중"
+msgstr "활동"
 
 #: stellarisdashboard/dashboard_app/shell.py:23
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:96
@@ -4234,26 +4202,22 @@ msgid "Back to all games"
 msgstr "모든 게임으로 돌아가기"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:21
-#, fuzzy
 msgid "Recent imports"
-msgstr "가져옴"
+msgstr "최근 가져오기"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:23
-#, fuzzy
 msgid "Legend"
-msgstr "성별"
+msgstr "범례"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:33
-#, fuzzy
 msgid "Time"
-msgstr "활동 중"
+msgstr "시간"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:34
 msgid "Save and game"
-msgstr ""
+msgstr "세이브 및 게임"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:34
-#, fuzzy
 msgid "Save"
 msgstr "세이브"
 
@@ -4263,18 +4227,16 @@ msgid "Date"
 msgstr "날짜"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:36
-#, fuzzy
 msgid "Result"
-msgstr "순 수지"
+msgstr "결과"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:37
-#, fuzzy
 msgid "Duration"
-msgstr "연방"
+msgstr "소요 시간"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:61
 msgid "Reprocess on <a class=\"textlink\" href=\"/import/#failed-saves\">Import Saves</a>."
-msgstr ""
+msgstr "<a class=\"textlink\" href=\"/import/#failed-saves\">세이브 가져오기</a>에서 다시 처리하세요."
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:64
 #: stellarisdashboard/dashboard_app/templates/import_page.html:19
@@ -4282,13 +4244,12 @@ msgid "Game"
 msgstr "게임"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:65
-#, fuzzy
 msgid "Source"
-msgstr "사회학"
+msgstr "출처"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:66
 msgid "Size"
-msgstr ""
+msgstr "크기"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:68
 #: stellarisdashboard/dashboard_app/templates/import_failed_saves.html:32
@@ -4298,83 +4259,79 @@ msgstr "파일"
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:71
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:11
 msgid "Copy path"
-msgstr ""
+msgstr "경로 복사"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:79
-#, fuzzy, python-format
+#, python-format
 msgid "Showing latest %(shown)s of %(total)s"
-msgstr "오류(전체 %(total)s개 중 처음 %(shown)s개)"
+msgstr "전체 %(total)s개 중 최근 %(shown)s개 표시"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:82
-#, fuzzy
 msgid "No saves imported in this session."
-msgstr "세이브 가져오기"
+msgstr "이번 세션에서 가져온 세이브가 없습니다."
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:13
 #, python-format
 msgid "%(duration)s elapsed"
-msgstr ""
+msgstr "%(duration)s 경과"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:14
-#, fuzzy, python-format
+#, python-format
 msgid "%(num)s more running"
 msgid_plural "%(num)s more running"
-msgstr[0] "설정 %(num)s개"
+msgstr[0] "%(num)s개 더 실행 중"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:18
-#, fuzzy, python-format
+#, python-format
 msgid "Importing %(done)s / %(total)s"
-msgstr "오류(전체 %(total)s개 중 처음 %(shown)s개)"
+msgstr "가져오는 중 %(done)s / %(total)s"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:20
-#, fuzzy, python-format
+#, python-format
 msgid "%(num)s save queued"
 msgid_plural "%(num)s saves queued"
-msgstr[0] "%(num)s단계"
+msgstr[0] "세이브 %(num)s개 대기 중"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:23
-#, fuzzy
 msgid "Last import had errors"
-msgstr "가져옴"
+msgstr "마지막 가져오기에 오류 있음"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:31
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:44
-#, fuzzy, python-format
+#, python-format
 msgid "%(date)s · already imported · %(ago)s"
-msgstr "%(game_id)s의 모든 세이브를 이미 가져왔습니다."
+msgstr "%(date)s · 이미 가져옴 · %(ago)s"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:32
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:45
-#, fuzzy, python-format
+#, python-format
 msgid "%(game)s · %(date)s · already imported · %(ago)s"
-msgstr "%(game_id)s의 모든 세이브를 이미 가져왔습니다."
+msgstr "%(game)s · %(date)s · 이미 가져옴 · %(ago)s"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:34
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:47
-#, fuzzy, python-format
+#, python-format
 msgid "%(date)s · %(duration)s · %(ago)s"
-msgstr "%(date)s: %(value)s - %(label)s"
+msgstr "%(date)s · %(duration)s · %(ago)s"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:35
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:48
 #, python-format
 msgid "%(game)s · %(date)s · %(duration)s · %(ago)s"
-msgstr ""
+msgstr "%(game)s · %(date)s · %(duration)s · %(ago)s"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:41
-#, fuzzy
 msgid "Up to date"
-msgstr "연대로 이동"
+msgstr "최신 상태"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:52
 msgid "Waiting for new saves"
-msgstr ""
+msgstr "새 세이브 대기 중"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:58
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:61
-#, fuzzy
 msgid "Filter log to problems"
-msgstr "로그를 파일에 기록"
+msgstr "문제 있는 로그만 보기"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:58
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:85
@@ -4385,16 +4342,16 @@ msgid_plural "%(num)s errors"
 msgstr[0] "오류 %(num)s개"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:61
-#, fuzzy, python-format
+#, python-format
 msgid "%(num)s warning"
 msgid_plural "%(num)s warnings"
-msgstr[0] "설정 %(num)s개"
+msgstr[0] "경고 %(num)s개"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:75
 msgid ""
 "Failed copy kept — reprocess on <a class=\"textlink\" href=\"/import/#failed-saves\">Import "
 "Saves</a>."
-msgstr ""
+msgstr "실패한 사본을 보관함 — <a class=\"textlink\" href=\"/import/#failed-saves\">세이브 가져오기</a>에서 다시 처리하세요."
 
 #. progress of the import: %(done)s saves processed out of %(num)s in total; the plural form follows
 #. the total
@@ -4407,17 +4364,16 @@ msgstr[0] "세이브 %(done)s / %(num)s개"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:98
 msgid "Watcher stopped"
-msgstr ""
+msgstr "감시 중단됨"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:100
-#, fuzzy
 msgid "Watching save folder"
-msgstr "세이브 파일 폴더"
+msgstr "세이브 폴더 감시 중"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:101
-#, fuzzy, python-format
+#, python-format
 msgid "checked %(ago)s"
-msgstr "%(category)s 숨기기"
+msgstr "%(ago)s 확인"
 
 #. marks the event ledger page of the empire controlled by the player
 #: stellarisdashboard/dashboard_app/templates/_entity_preview.html:4
@@ -4596,23 +4552,19 @@ msgid "Reset all settings"
 msgstr "모든 설정 초기화"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:15
-#, fuzzy
 msgid "Copy"
-msgstr "도감"
+msgstr "복사"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:28
-#, fuzzy
 msgid "Scope"
-msgstr "도감"
+msgstr "범위"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:29
-#, fuzzy
 msgctxt "activity scope"
 msgid "This game"
-msgstr "이 게임 검색"
+msgstr "이 게임"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:30
-#, fuzzy
 msgctxt "activity scope"
 msgid "All games"
 msgstr "모든 게임"
@@ -4620,86 +4572,76 @@ msgstr "모든 게임"
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:44
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:65
 msgid "Log"
-msgstr ""
+msgstr "로그"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:47
-#, fuzzy
 msgctxt "log filter"
 msgid "All"
-msgstr "합금"
+msgstr "전체"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:48
 msgctxt "log filter"
 msgid "Warnings & errors"
-msgstr ""
+msgstr "경고 및 오류"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:50
 msgid "Show routine setup and import steps"
-msgstr ""
+msgstr "일상적인 설정 및 가져오기 단계 표시"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:51
-#, fuzzy
 msgid "Details"
 msgstr "상세"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:54
 msgid "Startup and dashboard-wide messages"
-msgstr ""
+msgstr "시작 및 대시보드 전체 메시지"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:55
-#, fuzzy
 msgctxt "log filter"
 msgid "General"
-msgstr "장군"
+msgstr "일반"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:58
-#, fuzzy
 msgid "Filter…"
-msgstr "필터 적용됨"
+msgstr "필터…"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:58
-#, fuzzy
 msgid "Filter log"
-msgstr "필터 적용됨"
+msgstr "로그 필터"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:60
-#, fuzzy
 msgid "Copy log"
-msgstr "도감"
+msgstr "로그 복사"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:61
 msgid "Download .txt"
-msgstr ""
+msgstr ".txt 다운로드"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:67
 msgid "No matching log entries."
-msgstr ""
+msgstr "일치하는 로그 항목이 없습니다."
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:70
-#, fuzzy
 msgid "Jump to latest"
-msgstr "연대로 이동"
+msgstr "최신으로 이동"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:77
-#, fuzzy
 msgid "Game & database"
-msgstr "게임 내 날짜"
+msgstr "게임 및 데이터베이스"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:81
-#, fuzzy
 msgid "Save files"
-msgstr "게임 파일"
+msgstr "세이브 파일"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:88
-#, fuzzy
 msgid "Dashboard"
-msgstr "대시보드 언어"
+msgstr "대시보드"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:102
-#, fuzzy, python-format
+#, python-format
 msgid "%(num)s save imported"
 msgid_plural "%(num)s saves imported"
-msgstr[0] "%(num)s단계"
+msgstr[0] "세이브 %(num)s개 가져옴"
 
 #: stellarisdashboard/dashboard_app/templates/codex_page.html:8
 msgid "A browsable index of this game's entities. Select one to open its event ledger."
@@ -5307,392 +5249,392 @@ msgstr "설정 저장을 선택하면 변경 사항이 설정 파일에 저장�
 msgid "Year"
 msgstr "연도"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:560
+#: stellarisdashboard/dashboard_app/visualization_data.py:567
 msgid "Physics"
 msgstr "물리학"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:561
+#: stellarisdashboard/dashboard_app/visualization_data.py:568
 msgid "Society"
 msgstr "사회학"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:562
+#: stellarisdashboard/dashboard_app/visualization_data.py:569
 msgid "Engineering"
 msgstr "공학"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:583
+#: stellarisdashboard/dashboard_app/visualization_data.py:590
 msgid "Frigates"
 msgstr "호위함"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:584
+#: stellarisdashboard/dashboard_app/visualization_data.py:591
 msgid "Corvettes"
 msgstr "초계함"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:585
+#: stellarisdashboard/dashboard_app/visualization_data.py:592
 msgid "Destroyers"
 msgstr "구축함"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:586
+#: stellarisdashboard/dashboard_app/visualization_data.py:593
 msgid "Cruisers"
 msgstr "순양함"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:587
+#: stellarisdashboard/dashboard_app/visualization_data.py:594
 msgid "Battleships"
 msgstr "전함"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:588
+#: stellarisdashboard/dashboard_app/visualization_data.py:595
 msgid "Titans"
 msgstr "타이탄"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:589
+#: stellarisdashboard/dashboard_app/visualization_data.py:596
 msgid "Colossi"
 msgstr "콜로서스"
 
 #. legend label of the market price graph, price without market fee
-#: stellarisdashboard/dashboard_app/visualization_data.py:626
+#: stellarisdashboard/dashboard_app/visualization_data.py:633
 #, python-format
 msgid "%(resource)s base price"
 msgstr "%(resource)s 기준 가격"
 
 #. legend label of the market price graph, price to buy the resource (includes the market fee)
-#: stellarisdashboard/dashboard_app/visualization_data.py:629
+#: stellarisdashboard/dashboard_app/visualization_data.py:636
 #, python-format
 msgid "%(resource)s buy price"
 msgstr "%(resource)s 구매 가격"
 
 #. legend label of the market price graph, price to sell the resource (after the market fee)
-#: stellarisdashboard/dashboard_app/visualization_data.py:632
+#: stellarisdashboard/dashboard_app/visualization_data.py:639
 #, python-format
 msgid "%(resource)s sell price"
 msgstr "%(resource)s 판매 가격"
 
 #. legend label of the market price graph, marks the period in which the player could trade on the
 #. galactic market
-#: stellarisdashboard/dashboard_app/visualization_data.py:635
+#: stellarisdashboard/dashboard_app/visualization_data.py:642
 msgid "Traded on galactic market"
 msgstr "은하 시장에서 거래됨"
 
 #. legend label of the market price graph, marks the period in which the player could only trade on
 #. their internal market
-#: stellarisdashboard/dashboard_app/visualization_data.py:638
+#: stellarisdashboard/dashboard_app/visualization_data.py:645
 msgid "Traded on internal market"
 msgstr "내부 시장에서 거래됨"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1133
+#: stellarisdashboard/dashboard_app/visualization_data.py:1140
 msgid "Owned Planets"
 msgstr "소유 행성"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1139
+#: stellarisdashboard/dashboard_app/visualization_data.py:1146
 msgid "Controlled Systems"
 msgstr "지배 항성계"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1145
+#: stellarisdashboard/dashboard_app/visualization_data.py:1152
 msgid "Net Mineral Income"
 msgstr "순 광물 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1151
+#: stellarisdashboard/dashboard_app/visualization_data.py:1158
 msgid "Net Energy Income"
 msgstr "순 에너지 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1157
+#: stellarisdashboard/dashboard_app/visualization_data.py:1164
 msgid "Net Alloys Income"
 msgstr "순 합금 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1163
+#: stellarisdashboard/dashboard_app/visualization_data.py:1170
 msgid "Net Trade Income"
 msgstr "순 교역 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1169
+#: stellarisdashboard/dashboard_app/visualization_data.py:1176
 msgid "Net Consumer Goods Income"
 msgstr "순 소비재 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1175
+#: stellarisdashboard/dashboard_app/visualization_data.py:1182
 msgid "Net Food Income"
 msgstr "순 식량 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1181
+#: stellarisdashboard/dashboard_app/visualization_data.py:1188
 msgid "Net Biomass Income"
 msgstr "순 바이오매스 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1187
+#: stellarisdashboard/dashboard_app/visualization_data.py:1194
 msgid "Empire Size"
 msgstr "제국 규모"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1193
+#: stellarisdashboard/dashboard_app/visualization_data.py:1200
 msgid "Researched Technologies"
 msgstr "연구한 기술"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1199
+#: stellarisdashboard/dashboard_app/visualization_data.py:1206
 msgid "Research Output"
 msgstr "연구 산출량"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1205
+#: stellarisdashboard/dashboard_app/visualization_data.py:1212
 msgid "Total Research Output"
 msgstr "총 연구 산출량"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1211
+#: stellarisdashboard/dashboard_app/visualization_data.py:1218
 msgid "Military Strength"
 msgstr "군사력"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1217
+#: stellarisdashboard/dashboard_app/visualization_data.py:1224
 msgid "Fleet Size"
 msgstr "함대 규모"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1223
+#: stellarisdashboard/dashboard_app/visualization_data.py:1230
 msgid "Fleet Composition"
 msgstr "함대 구성"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1229
+#: stellarisdashboard/dashboard_app/visualization_data.py:1236
 msgid "Species Demographics"
 msgstr "종족별 인구 구성"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1235
+#: stellarisdashboard/dashboard_app/visualization_data.py:1242
 msgid "Happiness by Species"
 msgstr "종족별 행복도"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1241
+#: stellarisdashboard/dashboard_app/visualization_data.py:1248
 msgid "Power by Species"
 msgstr "종족별 정치력"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1247
+#: stellarisdashboard/dashboard_app/visualization_data.py:1254
 msgid "Crime by Species"
 msgstr "종족별 범죄"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1253
+#: stellarisdashboard/dashboard_app/visualization_data.py:1260
 msgid "Faction Demographics"
 msgstr "파벌별 인구 구성"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1259
+#: stellarisdashboard/dashboard_app/visualization_data.py:1266
 msgid "Faction Support"
 msgstr "파벌 지지"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1265
+#: stellarisdashboard/dashboard_app/visualization_data.py:1272
 msgid "Faction Approval"
 msgstr "파벌 승인도"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1271
+#: stellarisdashboard/dashboard_app/visualization_data.py:1278
 msgid "Crime by Faction"
 msgstr "파벌별 범죄"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1277
+#: stellarisdashboard/dashboard_app/visualization_data.py:1284
 msgid "Power by Faction"
 msgstr "파벌별 정치력"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1283
+#: stellarisdashboard/dashboard_app/visualization_data.py:1290
 msgid "Happiness by Faction"
 msgstr "파벌별 행복도"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1289
+#: stellarisdashboard/dashboard_app/visualization_data.py:1296
 msgid "Population by Planet"
 msgstr "행성별 인구"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1295
+#: stellarisdashboard/dashboard_app/visualization_data.py:1302
 msgid "Free Amenities by Planet"
 msgstr "행성별 잉여 편의 시설"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1301
+#: stellarisdashboard/dashboard_app/visualization_data.py:1308
 msgid "Stability by Planet"
 msgstr "행성별 안정도"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1307
+#: stellarisdashboard/dashboard_app/visualization_data.py:1314
 msgid "Free Housing by Planet"
 msgstr "행성별 잉여 주거 공간"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1313
+#: stellarisdashboard/dashboard_app/visualization_data.py:1320
 msgid "Crime by Planet"
 msgstr "행성별 범죄"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1319
+#: stellarisdashboard/dashboard_app/visualization_data.py:1326
 msgid "Power by Planet"
 msgstr "행성별 정치력"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1325
+#: stellarisdashboard/dashboard_app/visualization_data.py:1332
 msgid "Happiness by Planet"
 msgstr "행성별 행복도"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1331
+#: stellarisdashboard/dashboard_app/visualization_data.py:1338
 msgid "Ethos Demographics"
 msgstr "성향별 인구 구성"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1338
+#: stellarisdashboard/dashboard_app/visualization_data.py:1345
 msgid "Crime by Ethos"
 msgstr "성향별 범죄"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1345
+#: stellarisdashboard/dashboard_app/visualization_data.py:1352
 msgid "Power by Ethos"
 msgstr "성향별 정치력"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1351
+#: stellarisdashboard/dashboard_app/visualization_data.py:1358
 msgid "Happiness by Ethos"
 msgstr "성향별 행복도"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1357
+#: stellarisdashboard/dashboard_app/visualization_data.py:1364
 msgid "Stratum Demographics"
 msgstr "계층별 인구 구성"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1363
+#: stellarisdashboard/dashboard_app/visualization_data.py:1370
 msgid "Crime by Stratum"
 msgstr "계층별 범죄"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1369
+#: stellarisdashboard/dashboard_app/visualization_data.py:1376
 msgid "Power by Stratum"
 msgstr "계층별 정치력"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1375
+#: stellarisdashboard/dashboard_app/visualization_data.py:1382
 msgid "Happiness by Stratum"
 msgstr "계층별 행복도"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1382
+#: stellarisdashboard/dashboard_app/visualization_data.py:1389
 msgid "Job Demographics"
 msgstr "직업별 인구 구성"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1388
+#: stellarisdashboard/dashboard_app/visualization_data.py:1395
 msgid "Crime by Job"
 msgstr "직업별 범죄"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1394
+#: stellarisdashboard/dashboard_app/visualization_data.py:1401
 msgid "Power by Job"
 msgstr "직업별 정치력"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1400
+#: stellarisdashboard/dashboard_app/visualization_data.py:1407
 msgid "Happiness by Job"
 msgstr "직업별 행복도"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1407
+#: stellarisdashboard/dashboard_app/visualization_data.py:1414
 msgid "Energy Budget"
 msgstr "에너지 예산"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1413
+#: stellarisdashboard/dashboard_app/visualization_data.py:1420
 msgid "Mineral Budget"
 msgstr "광물 예산"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1419
+#: stellarisdashboard/dashboard_app/visualization_data.py:1426
 msgid "Consumer Goods Budget"
 msgstr "소비재 예산"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1425
+#: stellarisdashboard/dashboard_app/visualization_data.py:1432
 msgid "Trade Budget"
 msgstr "교역 예산"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1431
+#: stellarisdashboard/dashboard_app/visualization_data.py:1438
 msgid "Alloys Budget"
 msgstr "합금 예산"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1438
+#: stellarisdashboard/dashboard_app/visualization_data.py:1445
 msgid "Food"
 msgstr "식량"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1445
+#: stellarisdashboard/dashboard_app/visualization_data.py:1452
 msgid "Volatile Motes"
 msgstr "휘발성 입자"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1452
+#: stellarisdashboard/dashboard_app/visualization_data.py:1459
 msgid "Exotic Gases"
 msgstr "이국적 가스"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1459
+#: stellarisdashboard/dashboard_app/visualization_data.py:1466
 msgid "Rare Crystals"
 msgstr "희귀 수정"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1466
+#: stellarisdashboard/dashboard_app/visualization_data.py:1473
 msgid "Living Metal"
 msgstr "살아있는 금속"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1473
+#: stellarisdashboard/dashboard_app/visualization_data.py:1480
 msgid "Zro"
 msgstr "즈로"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1480
+#: stellarisdashboard/dashboard_app/visualization_data.py:1487
 msgid "Dark Matter"
 msgstr "암흑 물질"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1487
+#: stellarisdashboard/dashboard_app/visualization_data.py:1494
 msgid "Nanites"
 msgstr "나노봇"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1493
+#: stellarisdashboard/dashboard_app/visualization_data.py:1500
 msgid "Minor Artifacts Budget"
 msgstr "소형 유물 예산"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1499
+#: stellarisdashboard/dashboard_app/visualization_data.py:1506
 msgid "Astral Threads Budget"
 msgstr "아스트랄 실 예산"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1505
+#: stellarisdashboard/dashboard_app/visualization_data.py:1512
 msgid "Biomass Budget"
 msgstr "바이오매스 예산"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1512
+#: stellarisdashboard/dashboard_app/visualization_data.py:1519
 msgid "Influence"
 msgstr "영향력"
 
 #. title of the budget graph of a resource, use the name of the resource in the game
-#: stellarisdashboard/dashboard_app/visualization_data.py:1519
+#: stellarisdashboard/dashboard_app/visualization_data.py:1526
 msgid "Unity"
 msgstr "통합"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1525
+#: stellarisdashboard/dashboard_app/visualization_data.py:1532
 msgid "Victory Rank"
 msgstr "승리 순위"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1532
+#: stellarisdashboard/dashboard_app/visualization_data.py:1539
 msgid "Victory Score"
 msgstr "승리 점수"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1538
+#: stellarisdashboard/dashboard_app/visualization_data.py:1545
 msgid "Victory Economic Score"
 msgstr "승리 경제 점수"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1546
+#: stellarisdashboard/dashboard_app/visualization_data.py:1553
 msgid "Total Mineral Income"
 msgstr "총 광물 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1554
+#: stellarisdashboard/dashboard_app/visualization_data.py:1561
 msgid "Total Energy Income"
 msgstr "총 에너지 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1562
+#: stellarisdashboard/dashboard_app/visualization_data.py:1569
 msgid "Total Alloys Income"
 msgstr "총 합금 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1570
+#: stellarisdashboard/dashboard_app/visualization_data.py:1577
 msgid "Total Consumer Goods Income"
 msgstr "총 소비재 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1578
+#: stellarisdashboard/dashboard_app/visualization_data.py:1585
 msgid "Total Food Income"
 msgstr "총 식량 수입"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1587
+#: stellarisdashboard/dashboard_app/visualization_data.py:1594
 msgid "Total Mineral Expenses"
 msgstr "총 광물 지출"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1595
+#: stellarisdashboard/dashboard_app/visualization_data.py:1602
 msgid "Total Energy Expenses"
 msgstr "총 에너지 지출"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1603
+#: stellarisdashboard/dashboard_app/visualization_data.py:1610
 msgid "Total Alloys Expenses"
 msgstr "총 합금 지출"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1611
+#: stellarisdashboard/dashboard_app/visualization_data.py:1618
 msgid "Total Consumer Goods Expenses"
 msgstr "총 소비재 지출"
 
-#: stellarisdashboard/dashboard_app/visualization_data.py:1619
+#: stellarisdashboard/dashboard_app/visualization_data.py:1626
 msgid "Total Food Expenses"
 msgstr "총 식량 지출"
 
 #. title of the price graph of a resource on the market, e.g. "Energy Credits market price"
-#: stellarisdashboard/dashboard_app/visualization_data.py:1727
+#: stellarisdashboard/dashboard_app/visualization_data.py:1734
 #, python-format
 msgid "%(resource)s market price"
 msgstr "%(resource)s 시장 가격"
@@ -5710,172 +5652,172 @@ msgstr ", "
 msgid "%(others)s and %(last)s"
 msgstr "%(others)s 및 %(last)s"
 
-#: stellarisdashboard/datamodel.py:278
+#: stellarisdashboard/datamodel.py:319
 msgctxt "war outcome"
 msgid "In Progress"
 msgstr "진행 중"
 
-#: stellarisdashboard/datamodel.py:279
+#: stellarisdashboard/datamodel.py:320
 msgctxt "war outcome"
 msgid "Truce"
 msgstr "휴전"
 
-#: stellarisdashboard/datamodel.py:280
+#: stellarisdashboard/datamodel.py:321
 msgctxt "war outcome"
 msgid "Resolution Unknown"
 msgstr "결과 불명"
 
-#: stellarisdashboard/datamodel.py:281
+#: stellarisdashboard/datamodel.py:322
 msgctxt "war outcome"
 msgid "Attacker Victory"
 msgstr "공격측 승리"
 
-#: stellarisdashboard/datamodel.py:282
+#: stellarisdashboard/datamodel.py:323
 msgctxt "war outcome"
 msgid "Defender Victory"
 msgstr "방어측 승리"
 
 #. a bypass (wormhole, gateway, ...) that is not working; %(bypass)s is its name
-#: stellarisdashboard/datamodel.py:877
+#: stellarisdashboard/datamodel.py:918
 #, python-format
 msgid "%(bypass)s (inactive)"
 msgstr "%(bypass)s (비활성)"
 
 #. the type of a regular country, as opposed to e.g. "Fallen Empire" or "Primitive"
-#: stellarisdashboard/datamodel.py:1008
+#: stellarisdashboard/datamodel.py:1049
 msgctxt "country type"
 msgid "Empire"
 msgstr "제국"
 
 #. %(old)s and %(new)s are government types
-#: stellarisdashboard/datamodel.py:1165
+#: stellarisdashboard/datamodel.py:1206
 #, python-format
 msgid "Type changed from \"%(old)s\" to \"%(new)s\"."
 msgstr "유형이 \"%(old)s\"에서 \"%(new)s\"(으)로 변경되었다."
 
 #. %(old)s and %(new)s are authorities, e.g. "Democratic"
-#: stellarisdashboard/datamodel.py:1175
+#: stellarisdashboard/datamodel.py:1216
 #, python-format
 msgid "Authority changed from %(old)s to %(new)s."
 msgstr "통치 체제가 %(old)s에서 %(new)s(으)로 변경되었다."
 
 #. %(civics)s is a comma-separated list of civics
-#: stellarisdashboard/datamodel.py:1189
+#: stellarisdashboard/datamodel.py:1230
 #, python-format
 msgid "Removed civics %(civics)s."
 msgstr "신조 %(civics)s을(를) 제거했다."
 
 #. %(civics)s is a comma-separated list of civics
-#: stellarisdashboard/datamodel.py:1193
+#: stellarisdashboard/datamodel.py:1234
 #, python-format
 msgid "Adopted civics %(civics)s."
 msgstr "신조 %(civics)s을(를) 채택했다."
 
 #. %(ethics)s is a comma-separated list of ethics
-#: stellarisdashboard/datamodel.py:1197
+#: stellarisdashboard/datamodel.py:1238
 #, python-format
 msgid "Abandoned ethics %(ethics)s."
 msgstr "성향 %(ethics)s을(를) 버렸다."
 
 #. %(ethics)s is a comma-separated list of ethics
-#: stellarisdashboard/datamodel.py:1201
+#: stellarisdashboard/datamodel.py:1242
 #, python-format
 msgid "Embraced ethics %(ethics)s."
 msgstr "성향 %(ethics)s을(를) 받아들였다."
 
 #. name of a war that several wars share, followed by the main
 #. empires of both sides, e.g. "War in Heaven (Empire A vs Empire B)".
-#: stellarisdashboard/datamodel.py:1662
+#: stellarisdashboard/datamodel.py:1703
 #, python-format
 msgid "%(name)s (%(attackers)s vs %(defenders)s)"
 msgstr "%(name)s (%(attackers)s 대 %(defenders)s)"
 
 #. name of a war without a name in the game: the empires on both sides,
 #. e.g. "Empire A, Empire B vs Empire C". %(attackers)s and %(defenders)s are lists of empires.
-#: stellarisdashboard/datamodel.py:1670
+#: stellarisdashboard/datamodel.py:1711
 #, python-format
 msgid "%(attackers)s vs %(defenders)s"
 msgstr "%(attackers)s 대 %(defenders)s"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:930
-#: stellarisdashboard/dashboard_app/history_ledger.py:934 stellarisdashboard/datamodel.py:1740
+#: stellarisdashboard/dashboard_app/history_ledger.py:931
+#: stellarisdashboard/dashboard_app/history_ledger.py:935 stellarisdashboard/datamodel.py:1781
 msgid "Unknown"
 msgstr "알 수 없음"
 
 #. a dig site and the chapter of its excavation, e.g. "Under the Ice (chapter 3)"
-#: stellarisdashboard/datamodel.py:2174
+#: stellarisdashboard/datamodel.py:2215
 #, python-format
 msgid "%(name)s (chapter %(chapter)s)"
 msgstr "%(name)s (%(chapter)s장)"
 
 #. an astral rift and the name of the event of its exploration, e.g. "The Corridors: Rift Anomaly"
-#: stellarisdashboard/datamodel.py:2203
+#: stellarisdashboard/datamodel.py:2244
 #, python-format
 msgid "%(name)s: %(title)s"
 msgstr "%(name)s: %(title)s"
 
-#: stellarisdashboard/datamodel.py:2235
+#: stellarisdashboard/datamodel.py:2276
 msgid "contact detected"
 msgstr "접촉 감지"
 
-#: stellarisdashboard/datamodel.py:2236
+#: stellarisdashboard/datamodel.py:2277
 msgid "investigation progressed"
 msgstr "조사 진전"
 
-#: stellarisdashboard/datamodel.py:2237
+#: stellarisdashboard/datamodel.py:2278
 msgid "complications arose"
 msgstr "문제 발생"
 
-#: stellarisdashboard/datamodel.py:2238
+#: stellarisdashboard/datamodel.py:2279
 msgid "communications established"
 msgstr "교신 수립"
 
-#: stellarisdashboard/datamodel.py:2239
+#: stellarisdashboard/datamodel.py:2280
 msgid "communications failed"
 msgstr "교신 실패"
 
-#: stellarisdashboard/datamodel.py:2242
+#: stellarisdashboard/datamodel.py:2283
 msgid "hostile"
 msgstr "적대적"
 
-#: stellarisdashboard/datamodel.py:2243
+#: stellarisdashboard/datamodel.py:2284
 msgid "proactive"
 msgstr "적극적"
 
-#: stellarisdashboard/datamodel.py:2244
+#: stellarisdashboard/datamodel.py:2285
 msgid "cautious"
 msgstr "신중한"
 
 #. a stage of a first contact and the approach taken, e.g. "communications established (cautious)"
-#: stellarisdashboard/datamodel.py:2258
+#: stellarisdashboard/datamodel.py:2299
 #, python-format
 msgid "%(stage)s (%(approach)s)"
 msgstr "%(stage)s (%(approach)s)"
 
 #. a country that is subject of another one, as in "The X became a subject of the Y."
-#: stellarisdashboard/datamodel.py:2276
+#: stellarisdashboard/datamodel.py:2317
 msgid "subject"
 msgstr "속국"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "..."-rank Defender of the Galaxy."
-#: stellarisdashboard/datamodel.py:2307
+#: stellarisdashboard/datamodel.py:2348
 #, python-format
 msgid "\"%(name)s\"-rank Defender of the Galaxy"
 msgstr "\"%(name)s\" 등급의 은하 수호자"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "Risk"-level threat to the galaxy."
-#: stellarisdashboard/datamodel.py:2309
+#: stellarisdashboard/datamodel.py:2350
 #, python-format
 msgid "\"%(name)s\"-level threat to the galaxy"
 msgstr "은하에 대한 \"%(name)s\" 등급 위협"
 
 #. %(name)s is the name of a federation
-#: stellarisdashboard/datamodel.py:2435
+#: stellarisdashboard/datamodel.py:2476
 #, python-format
 msgid "\"%(name)s\" federation"
 msgstr "\"%(name)s\" 연방"
 
-#: stellarisdashboard/datamodel.py:2623
+#: stellarisdashboard/datamodel.py:2664
 msgid "Unknown Event"
 msgstr "알 수 없는 사건"
 

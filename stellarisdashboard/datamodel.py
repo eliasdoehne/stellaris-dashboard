@@ -79,6 +79,7 @@ def _set_sqlite_pragmas(dbapi_connection, connection_record):
 
 
 _BEGIN_IMMEDIATE = "begin_immediate"  # key in Session.info, see _begin_immediate
+_IS_OBSERVER_GAME = "is_observer_game"  # cached per-session by is_observer_game
 
 
 def _begin_immediate(session, transaction, connection):
@@ -190,6 +191,46 @@ def get_db_session(game_id, write: bool = False) -> sqlalchemy.orm.Session:
         finally:
             s.close()
             s.info.pop(_BEGIN_IMMEDIATE, None)
+            s.info.pop(_IS_OBSERVER_GAME, None)
+
+
+def is_observer_game(session) -> bool:
+    """True for pure Observer Mode games (no player country and no other-player MP countries)."""
+    cached = session.info.get(_IS_OBSERVER_GAME)
+    if cached is not None:
+        return cached
+    game = session.query(Game).first()
+    if game is None or game.player_country_name != "Observer Mode":
+        if game is not None:
+            session.info[_IS_OBSERVER_GAME] = False
+        return False
+    has_any = session.query(Country.country_id).first() is not None
+    if not has_any:
+        return False
+    has_any_player = (
+        session.query(Country.country_id)
+        .filter(sqlalchemy.or_(Country.is_player.is_(True), Country.is_other_player.is_(True)))
+        .first()
+        is not None
+    )
+    result = not has_any_player
+    session.info[_IS_OBSERVER_GAME] = result
+    return result
+
+
+def effective_show_everything(session=None, country: Optional["Country"] = None) -> bool:
+    """True when global show_everything is enabled or the game is a pure Observer Mode game.
+
+    Never opens a nested DB session: uses the passed session or object_session(country),
+    falling back to config.CONFIG.show_everything if neither is available.
+    """
+    if config.CONFIG.show_everything:
+        return True
+    if session is None and country is not None:
+        session = sqlalchemy.orm.object_session(country)
+    if session is not None:
+        return is_observer_game(session)
+    return False
 
 
 @enum.unique
@@ -1040,7 +1081,7 @@ class Country(Base):
     def is_hidden_country(self):
         if self.is_other_player and config.CONFIG.hide_other_players:
             return True
-        if not self.has_met_player() and not config.CONFIG.show_everything:
+        if not self.has_met_player() and not effective_show_everything(country=self):
             return True
         return False
 

@@ -228,10 +228,16 @@ class PlotDataManager:
 
         self.data_containers_by_plot_id: Dict[str, AbstractPlotDataContainer] = None
 
+    def _effective_show_everything(self) -> bool:
+        if config.CONFIG.show_everything:
+            return True
+        with datamodel.get_db_session(self.game_name) as session:
+            return datamodel.is_observer_game(session)
+
     def initialize(self):
         self.last_date = -float("inf")
         self._loaded_gamestates = 0
-        self.show_everything = config.CONFIG.show_everything
+        self.show_everything = self._effective_show_everything()
         self.show_all_country_types = config.CONFIG.show_all_country_types
         self.plot_time_resolution = config.CONFIG.plot_time_resolution
 
@@ -257,15 +263,16 @@ class PlotDataManager:
             self.initialize()
 
     def update_with_new_gamestate(self):
+        effective_show = self._effective_show_everything()
         if (
-            self.show_everything != config.CONFIG.show_everything
+            self.show_everything != effective_show
             or self.show_all_country_types != config.CONFIG.show_all_country_types
             or self.plot_time_resolution != config.CONFIG.plot_time_resolution
         ):
             # reset everything due to changed setting: This forces the program to redraw all plots with the appropriate data:
             logger.info("Detected changed visibility settings: Reassembling plot data")
             self.initialize()
-            self.show_everything = config.CONFIG.show_everything
+            self.show_everything = effective_show
             self.show_all_country_types = config.CONFIG.show_all_country_types
 
         num_new_gs = datamodel.count_gamestates_since(self.game_name, self.last_date)
@@ -401,7 +408,7 @@ class AbstractPerCountryDataContainer(AbstractPlotDataContainer, abc.ABC):
 
 
 def _override_visibility(cd: datamodel.CountryData):
-    return not cd.country.is_hidden_country() and config.CONFIG.show_everything
+    return not cd.country.is_hidden_country() and datamodel.effective_show_everything(country=cd.country)
 
 
 class PlanetCountDataContainer(AbstractPerCountryDataContainer):
@@ -850,7 +857,7 @@ class BudgetSumDataContainer(AbstractPerCountryDataContainer, abc.ABC):
     def _get_value_from_countrydata(
         self, cd: datamodel.CountryData
     ) -> Union[None, float]:
-        if cd.show_economic_info() and cd.budget:  # no items for special countries
+        if (_override_visibility(cd) or cd.show_economic_info()) and cd.budget:  # no items for special countries
             return sum(self.function_from_budgetitem(bi) for bi in cd.budget)
 
 
@@ -1931,7 +1938,7 @@ class GalaxyMapData:
         the in-game ID, as names are not unique."""
         if country is None:
             return self._UNCLAIMED_TUPLE
-        if config.CONFIG.show_everything:
+        if datamodel.effective_show_everything(country=country):
             return (
                 country.country_id,
                 country.country_id_in_game,

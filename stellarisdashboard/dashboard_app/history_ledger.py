@@ -405,10 +405,11 @@ class EventTemplateDictBuilder:
         shown_events = []
         storyline_items = {}  # storyline_id -> item dict, per section
         contact_items = collections.defaultdict(list)  # contact_pair -> first contact items
+        show_all = datamodel.effective_show_everything(self._session)
         for event in event_list:
             if not self.event_filter.include_event(event):
                 continue
-            if not config.CONFIG.show_everything and not event.event_is_known_to_player:
+            if not show_all and not event.event_is_known_to_player:
                 continue
             if (
                 event.country
