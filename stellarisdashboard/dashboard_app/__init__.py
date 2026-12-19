@@ -28,6 +28,7 @@ from stellarisdashboard.dashboard_app import (
     ledger_search,
     overview,
     entity_preview,
+    static_assets,
 )
 
 
