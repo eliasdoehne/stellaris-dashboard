@@ -179,21 +179,28 @@ def _visible_keys(row, country) -> set:
 
 
 def _series(session, country, since: int) -> list:
-    """Up to SPARK_POINTS rows of the country's data since the given day, evenly spread."""
-    first, last = (
-        session.query(func.min(CD.date), func.max(CD.date))
+    """Up to SPARK_POINTS rows of the country's data since the given day, evenly spread.
+
+    Two steps: pick the sampled rows from the (country_id, date) index alone, then compute the
+    columns (including the per-row pop sum) for those few rows only."""
+    dates = (
+        session.query(CD.country_data_id, CD.date)
         .filter(CD.country_id == country.country_id, CD.date >= since)
-        .one()
+        .order_by(CD.date, CD.country_data_id)
+        .all()
     )
-    if last is None:
+    if not dates:
         return []
+    first, last = dates[0][1], dates[-1][1]
     bucket = max(1, math.ceil((last - first + 1) / SPARK_POINTS))
-    # SQLite takes the other columns of a max() aggregate from the row that has the maximum
+    # the last row of each bucket, as the max() of an aggregate query would pick
+    picked = {}
+    for country_data_id, date in dates:
+        picked[(date - first) // bucket] = country_data_id
     return (
-        session.query(func.max(CD.date).label("date"), *_row_columns())
-        .filter(CD.country_id == country.country_id, CD.date >= since)
-        .group_by((CD.date - first) // bucket)
-        .order_by(func.max(CD.date))
+        session.query(CD.date.label("date"), *_row_columns())
+        .filter(CD.country_data_id.in_(list(picked.values())))
+        .order_by(CD.date)
         .all()
     )
 

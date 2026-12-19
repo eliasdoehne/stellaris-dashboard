@@ -666,6 +666,7 @@ CREATE INDEX IF NOT EXISTS ix_combat_participant_war_participant_id ON combat_pa
 CREATE INDEX IF NOT EXISTS ix_council_agenda_country_id ON council_agenda (country_id);
 CREATE INDEX IF NOT EXISTS ix_council_agenda_name_id ON council_agenda (name_id);
 CREATE INDEX IF NOT EXISTS ix_country_data_country_id ON country_data (country_id);
+CREATE INDEX IF NOT EXISTS ix_country_data_country_id_date ON country_data (country_id, date);
 CREATE INDEX IF NOT EXISTS ix_country_data_date ON country_data (date);
 CREATE INDEX IF NOT EXISTS ix_country_data_game_state_id ON country_data (game_state_id);
 CREATE INDEX IF NOT EXISTS ix_diplomatic_relation_country_id ON diplomatic_relation (country_id);

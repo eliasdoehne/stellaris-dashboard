@@ -11,6 +11,7 @@ per-processor coupling, so it stays clean alongside the native Rust importer.
 """
 
 import dataclasses
+import hashlib
 import io
 import logging
 import os
@@ -243,7 +244,7 @@ def run_chip(game_id: Optional[str] = None, date: Optional[str] = None, seen: Op
         STATE_IDLE: _("Watching"),
         STATE_OFF: _("Not watching"),
     }
-    return dict(
+    chip = dict(
         game_id=game_id or "",
         date=date or "",
         state=status.state,
@@ -254,6 +255,15 @@ def run_chip(game_id: Optional[str] = None, date: Optional[str] = None, seen: Op
         problems=problems,
         href=flask.url_for("activity_page", game_id=game_id) if game_id else flask.url_for("activity_page"),
     )
+    chip["version"] = chip_version(chip)
+    return chip
+
+
+def chip_version(chip: Dict[str, Any]) -> str:
+    """A short fingerprint of what the chip shows. The chip sends the one it was rendered with, and a poll
+    that finds the same one has nothing to swap."""
+    shown = (chip["href"], chip["state"], chip["label"], chip["title"], chip["date"], chip["seq"], chip["fresh"])
+    return hashlib.blake2s(repr(shown).encode(), digest_size=6).hexdigest()
 
 
 # ----------------------------------------------------------------------------- page data
@@ -674,6 +684,8 @@ def activity_chip():
     else:
         scope = None
     chip = run_chip(scope, request.args.get("date") or None, request.args.get("seen", type=int))
+    if not chip["problems"] and request.args.get("v") == chip["version"]:
+        return "", 204  # the chip on the page already shows this; htmx does not swap on 204
     html = render_template("_run_chip.html", chip=chip)
     if chip["problems"]:
         r = chip["problems"][-1]

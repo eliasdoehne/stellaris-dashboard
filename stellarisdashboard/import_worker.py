@@ -94,7 +94,7 @@ def after_import(result: ImportResult, source: str = activity.SOURCE_WATCHER) ->
     :param source: What submitted the job, one of the activity.SOURCE_* values.
     """
     country_color_cache.clear_cached_country_colors()
-    datamodel.clear_available_games_cache()
+    datamodel.invalidate_game(result.game_id)
     activity.STORE.record_import(result, source)
 
 
