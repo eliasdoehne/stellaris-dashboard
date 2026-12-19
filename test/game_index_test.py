@@ -206,6 +206,7 @@ def test_scans_are_throttled_but_invalidation_is_immediate(monkeypatch):
 
 
 def test_transient_read_error_is_retried_and_not_cached(monkeypatch):
+    monkeypatch.setattr(datamodel.GameIndex, "_FAILURE_BACKOFF_SECONDS", 0.0)
     _make_game("alpha")
     original = datamodel.GameIndex._read_game
     attempts = []
@@ -220,6 +221,51 @@ def test_transient_read_error_is_retried_and_not_cached(monkeypatch):
     assert datamodel.get_available_games_dict() == {}
     assert "alpha" in datamodel.get_available_games_dict()
     assert attempts == ["alpha", "alpha"]
+
+
+def test_broken_database_backs_off_instead_of_retrying_every_call(monkeypatch):
+    monkeypatch.setattr(datamodel.GameIndex, "_FAILURE_BACKOFF_SECONDS", 60.0)
+    _make_game("alpha")
+    (config.CONFIG.db_path / "junk.db").write_text("not a database")
+    reads = _count_reads(monkeypatch)
+    for _ in range(20):
+        assert set(datamodel.get_available_games_dict()) == {"alpha"}
+    assert reads.count("junk") == 1
+    # Explicit invalidation clears the backoff immediately.
+    datamodel.invalidate_game("junk")
+    assert set(datamodel.get_available_games_dict()) == {"alpha"}
+    assert reads.count("junk") == 2
+
+
+def test_concurrent_reader_after_invalidate_waits_for_fresh_data(monkeypatch):
+    _make_game("alpha", dates=(360,))
+    assert datamodel.get_available_games_dict()["alpha"]["num_saves"] == 1
+    _add_gamestate("alpha", 720)
+    entered = threading.Event()
+    release = threading.Event()
+    original = datamodel.GameIndex._read_game
+
+    def slow_read(game_id):
+        if game_id == "alpha":
+            entered.set()
+            release.wait(timeout=5.0)
+        return original(game_id)
+
+    monkeypatch.setattr(datamodel.GameIndex, "_read_game", staticmethod(slow_read))
+    datamodel.invalidate_game("alpha")
+    results = []
+
+    t1 = threading.Thread(target=lambda: results.append(datamodel.get_available_games_dict()["alpha"]["num_saves"]))
+    t1.start()
+    assert entered.wait(timeout=5.0)
+    t2 = threading.Thread(target=lambda: results.append(datamodel.get_available_games_dict()["alpha"]["num_saves"]))
+    t2.start()
+    # Give t2 a moment to hit refresh() while t1 is mid-read; it must wait and see 2, not stale 1.
+    threading.Event().wait(0.05)
+    release.set()
+    t1.join(timeout=5.0)
+    t2.join(timeout=5.0)
+    assert results == [2, 2]
 
 
 def test_empty_zero_save_database_is_cached_as_omitted(monkeypatch):

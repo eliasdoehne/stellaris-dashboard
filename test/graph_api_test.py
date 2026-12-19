@@ -158,3 +158,65 @@ def test_fragment_cache_is_bounded_lru():
     assert cache.size <= 10 and cache.get(("g", 2)) is None and cache.get(("g", 1)) is not None
     cache.drop_game("g")
     assert len(cache) == 0 and cache.size == 0
+
+
+def test_etag_changes_when_localisation_renderer_changes(client, monkeypatch):
+    from stellarisdashboard import game_info
+
+    etag1 = client.get(f"/api/graphs/{GAME_ID}/{TAB}").headers["ETag"]
+    monkeypatch.setattr(game_info, "global_renderer", game_info.NameRenderer([]))
+    etag2 = client.get(f"/api/graphs/{GAME_ID}/{TAB}").headers["ETag"]
+    assert etag2 != etag1
+
+
+def test_colliding_rendered_faction_names_match_python_and_rust(monkeypatch):
+    from stellarisdashboard import game_info
+
+    collide_game = "collide_factions"
+    with datamodel.get_db_session(collide_game, write=True) as session:
+        game = datamodel.Game(game_name=collide_game, player_country_name="Player")
+        session.add(game)
+        session.flush()
+        player = datamodel.Country(
+            game_id=game.game_id,
+            country_name="Player",
+            country_id_in_game=0,
+            country_type="default",
+            is_player=True,
+        )
+        f_a = datamodel.PoliticalFaction(faction_name="Faction A", faction_id_in_game=1)
+        f_b = datamodel.PoliticalFaction(faction_name="Faction B", faction_id_in_game=2)
+        session.add_all([player, f_a, f_b])
+        session.flush()
+        gs0 = datamodel.GameState(game_id=game.game_id, date=0)
+        gs1 = datamodel.GameState(game_id=game.game_id, date=360)
+        session.add_all([gs0, gs1])
+        session.flush()
+        cd0 = datamodel.CountryData(country_id=player.country_id, game_state_id=gs0.gamestate_id, date=0)
+        cd1 = datamodel.CountryData(country_id=player.country_id, game_state_id=gs1.gamestate_id, date=360)
+        session.add_all([cd0, cd1])
+        session.flush()
+        # Date 0: B=5 creates the shared rendered trace first.
+        # Date 360: A=10 appears BEFORE B=20 in SQL row order, so first-row-wins must pick 10, not 20.
+        session.add_all([
+            datamodel.PopStatsByFaction(country_data_id=cd0.country_data_id, faction_id=f_b.faction_id, pop_count=5),
+            datamodel.PopStatsByFaction(country_data_id=cd1.country_data_id, faction_id=f_a.faction_id, pop_count=10),
+            datamodel.PopStatsByFaction(country_data_id=cd1.country_data_id, faction_id=f_b.faction_id, pop_count=20),
+        ])
+        session.commit()
+
+    monkeypatch.setattr(config.CONFIG, "tab_layout", {"Factions": ["faction_distribution_graph"], config.MARKET_TAB: []})
+    monkeypatch.setattr(game_info, "render_name_or_prettify", lambda name: "Shared" if name in ("Faction A", "Faction B") else name)
+    datamodel.dispose_engines()
+
+    monkeypatch.setattr(graph_data, "_USE_RUST_GRAPHS", False)
+    graph_data.clear_cache()
+    py_payload = json.loads(graph_data.get_tab(collide_game, "Factions").body)
+
+    datamodel.dispose_engines()
+    monkeypatch.setattr(graph_data, "_USE_RUST_GRAPHS", True)
+    graph_data.clear_cache()
+    rs_payload = json.loads(graph_data.get_tab(collide_game, "Factions").body)
+
+    assert rs_payload == py_payload
+    assert py_payload["plots"][0]["traces"][0]["y"] == [5, 10]

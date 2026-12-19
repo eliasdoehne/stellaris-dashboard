@@ -1,9 +1,8 @@
 //! Native Rust serving-layer acceleration (read-only SQLite -> compact JSON / Voronoi geometry).
 //!
-//! Pure-Rust submodules (`jw`, `voronoi`, `galaxy`, `graphs`) stay independent of PyO3 so
+//! Pure-Rust submodules (`jw`, `voronoi`, `graphs`) stay independent of PyO3 so
 //! `cargo test` runs without linking `libpython`. `py_api` exposes thin GIL-released PyO3 bindings.
 
-pub mod galaxy;
 pub mod graphs;
 pub mod jw;
 pub mod py_api;

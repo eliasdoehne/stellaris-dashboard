@@ -23,17 +23,24 @@ import json
 import logging
 import math
 import sqlite3
+import sys
 import threading
 import time
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from stellarisdashboard import config, datamodel, game_info, i18n
-from stellarisdashboard.country_color_cache import color_generation
+from stellarisdashboard.country_color_cache import PROCESS_CACHE_TOKEN, color_generation
 from stellarisdashboard.dashboard_app import visualization_data as vd
 from stellarisdashboard.i18n import N_, gettext as _
 from stellarisdashboard.parsing.save_parser import rust_parser
 
 logger = logging.getLogger(__name__)
+
+# POSIX fcntl advisory locks are process+inode scoped, so opening the same live WAL database via
+# rusqlite's bundled SQLite inside the same process as Python's sqlite3/SQLAlchemy would drop
+# Python's locks on close(). Windows LockFileEx is per-handle, so in-process Rust SQLite reads are
+# enabled on Windows only; Linux/macOS use the optimized Python sqlite3 path below.
+_USE_RUST_GRAPHS = sys.platform == "win32"
 
 PAYLOAD_VERSION = 1
 
@@ -203,7 +210,10 @@ class GraphSettings:
             repr(cfg.market_fee),
             i18n.current_locale(),
             cfg.stellaris_language,
+            str(cfg.stellaris_install_path),
+            id(game_info.get_global_renderer()),
             color_generation(),
+            PROCESS_CACHE_TOKEN,
             PAYLOAD_VERSION,
         )
         return hashlib.sha1(repr(parts).encode()).hexdigest()[:16]
@@ -299,17 +309,60 @@ class _Request:
         self.game_id = game_id
         self.conn = conn
         self.settings = settings
-        gamestates = conn.execute("SELECT gamestate_id, date FROM gamestate ORDER BY date, gamestate_id").fetchall()
-        self.total_gamestates = len(gamestates)
-        chosen = [gamestates[i] for i in sample_indices(len(gamestates), settings.time_resolution)]
-        self.ids = [gs_id for gs_id, _date in chosen]
-        self.dates = [date for _gs_id, date in chosen]
-        self.n = len(chosen)
-        self.index_of = {gs_id: i for i, gs_id in enumerate(self.ids)}
-        self.id_list = ",".join(map(str, self.ids))
+        self.rust_version: Optional[Tuple[Optional[int], int]] = None
+        self._gs_loaded = False
+        self._total_gamestates = 0
+        self._ids: List[int] = []
+        self._dates: List[int] = []
+        self._n = 0
+        self._index_of: Dict[int, int] = {}
+        self._id_list = ""
         self._countries: Optional[Dict[int, CountryInfo]] = None
         self._labels: Dict[Any, str] = {}
         self._colors: Dict[Any, str] = {}
+
+    def _ensure_gamestates(self) -> None:
+        if self._gs_loaded:
+            return
+        gamestates = self.conn.execute("SELECT gamestate_id, date FROM gamestate ORDER BY date, gamestate_id").fetchall()
+        self._total_gamestates = len(gamestates)
+        chosen = [gamestates[i] for i in sample_indices(len(gamestates), self.settings.time_resolution)]
+        self._ids = [gs_id for gs_id, _date in chosen]
+        self._dates = [date for _gs_id, date in chosen]
+        self._n = len(chosen)
+        self._index_of = {gs_id: i for i, gs_id in enumerate(self._ids)}
+        self._id_list = ",".join(map(str, self._ids))
+        self._gs_loaded = True
+
+    @property
+    def total_gamestates(self) -> int:
+        self._ensure_gamestates()
+        return self._total_gamestates
+
+    @property
+    def ids(self) -> List[int]:
+        self._ensure_gamestates()
+        return self._ids
+
+    @property
+    def dates(self) -> List[int]:
+        self._ensure_gamestates()
+        return self._dates
+
+    @property
+    def n(self) -> int:
+        self._ensure_gamestates()
+        return self._n
+
+    @property
+    def index_of(self) -> Dict[int, int]:
+        self._ensure_gamestates()
+        return self._index_of
+
+    @property
+    def id_list(self) -> str:
+        self._ensure_gamestates()
+        return self._id_list
 
     @property
     def countries(self) -> Dict[int, CountryInfo]:
@@ -866,13 +919,13 @@ def _compute_fragments_rust(
     settings: GraphSettings,
     perspective: Optional[int],
     specs: List[vd.PlotSpecification],
-) -> Dict[str, bytes]:
+) -> Tuple[Dict[str, bytes], Tuple[Optional[int], int]]:
     rust_specs = []
     market_sources: Dict[str, vd.MarketPrice] = {}
     for spec in specs:
         item = _spec_to_rust(spec)
         if item is None:
-            raise ValueError(f"Unsupported plot source for Rust engine: {type(spec.source)}")
+            raise NotImplementedError(f"Unsupported plot source for Rust engine: {type(spec.source)}")
         rust_specs.append(item)
         if isinstance(spec.source, vd.MarketPrice):
             market_sources[f"market:{spec.source.resource_name}"] = spec.source
@@ -948,7 +1001,7 @@ def _compute_fragments_rust(
         )
         for spec in specs
     }
-    return batch.encode_fragments(plot_meta, countries, species, planets, factions, strings)
+    return batch.encode_fragments(plot_meta, countries, species, planets, factions, strings), tuple(batch.data_version)
 
 
 def _compute_fragments(req: _Request, perspective: Optional[int], specs: List[vd.PlotSpecification]) -> Dict[str, bytes]:
@@ -956,14 +1009,14 @@ def _compute_fragments(req: _Request, perspective: Optional[int], specs: List[vd
     STATS["compute_calls"] += 1
     STATS["computed_plots"] += len(specs)
     started = time.perf_counter()
-    try:
-        result = _compute_fragments_rust(req.game_id, req.settings, perspective, specs)
-        logger.debug(f"Computed {len(specs)} plots of {req.game_id} (Rust) in {time.perf_counter() - started:.3f} seconds")
-        return result
-    except (RuntimeError, ValueError) as exc:
-        if "unsupported country metric SQL" not in str(exc) and "Unsupported plot source" not in str(exc):
-            raise
-        logger.debug(f"Falling back to Python graph computation for {req.game_id}: {exc}")
+    if _USE_RUST_GRAPHS:
+        try:
+            result, rust_version = _compute_fragments_rust(req.game_id, req.settings, perspective, specs)
+            req.rust_version = rust_version
+            logger.debug(f"Computed {len(specs)} plots of {req.game_id} (Rust) in {time.perf_counter() - started:.3f} seconds")
+            return result
+        except NotImplementedError as exc:
+            logger.debug(f"Falling back to Python graph computation for {req.game_id}: {exc}")
     country_items = [(spec, spec.source) for spec in specs if isinstance(spec.source, vd.CountryMetric)]
     perspective_items = [(spec, spec.source) for spec in specs if not isinstance(spec.source, vd.CountryMetric)]
     result: Dict[str, bytes] = {}
@@ -1050,7 +1103,12 @@ def _get_fragments(game_id, conn, settings, perspective, specs, keys) -> List[by
                 computed = _compute_fragments(req, perspective, [specs[i] for i in mine])
                 for i in mine:
                     fragments[i] = computed.get(specs[i].plot_id, b"")
-                    _CACHE.put(keys[i], fragments[i])
+                    cache_key = keys[i]
+                    if req.rust_version is not None and req.rust_version != cache_key[3]:
+                        # An import landed between reading `version` and opening Rust's snapshot:
+                        # cache under Rust's snapshot version instead of poisoning the old key.
+                        cache_key = (cache_key[0], cache_key[1], cache_key[2], req.rust_version, cache_key[4])
+                    _CACHE.put(cache_key, fragments[i])
         finally:
             with _IN_FLIGHT_LOCK:
                 for i in mine:

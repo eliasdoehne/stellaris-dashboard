@@ -25,17 +25,18 @@ import hashlib
 import json
 import logging
 import time
-from collections import defaultdict
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy import func
 
 from stellarisdashboard import config, datamodel, galaxy_cache, game_info, i18n
-from stellarisdashboard.country_color_cache import color_generation
+from stellarisdashboard.country_color_cache import PROCESS_CACHE_TOKEN, color_generation
 from stellarisdashboard.dashboard_app import visualization_data
 from stellarisdashboard.parsing.save_parser import rust_parser
 
 logger = logging.getLogger(__name__)
+
+PAYLOAD_VERSION = 1
 
 # the artificial outer ring around the galaxy, and "no owner", in ridge sides and owner lists
 OUTSIDE = -1
@@ -45,10 +46,14 @@ UNCLAIMED = None
 def visibility_hash() -> str:
     """Everything outside the database that changes the payload (visibility, names, and colors)."""
     parts = [
+        PAYLOAD_VERSION,
+        PROCESS_CACHE_TOKEN,
         config.CONFIG.show_everything,
         config.CONFIG.hide_other_players,
         config.CONFIG.mp_username,
         config.CONFIG.stellaris_language,
+        str(config.CONFIG.stellaris_install_path),
+        id(game_info.get_global_renderer()),
         i18n.current_locale(),
         color_generation(),
         str(config.CONFIG.base_output_path),
@@ -62,36 +67,111 @@ def is_country_shown(show_everything: bool, is_player, first_player_contact_date
     return bool(show_everything or is_player or first_player_contact_date is not None)
 
 
+def _round1(v: float) -> float:
+    r = round(float(v), 1)
+    return 0.0 if r == 0.0 else r
+
+
 def build_payload(game_id: str) -> Dict[str, Any]:
+    """Read galaxy rows via Python's single SQLite library (POSIX-safe locking) and compute
+    Voronoi polygons and border ridges in Rust with the GIL released."""
     start = time.perf_counter()
     with datamodel.get_db_session(game_id) as session:
-        show_everything = datamodel.effective_show_everything(session)
+        conn = session.connection()
+        systems = conn.exec_driver_sql(
+            "SELECT system_id, system_id_in_game, name, coordinate_x, coordinate_y, country_id "
+            "FROM system ORDER BY system_id_in_game ASC, system_id ASC"
+        ).fetchall()
+        hyperlanes = conn.exec_driver_sql(
+            "SELECT system_one_id, system_two_id FROM hyperlane"
+        ).fetchall()
+        ownership = conn.exec_driver_sql(
+            "SELECT system_id, start_date_days, end_date_days, owner_country_id "
+            "FROM system_ownership "
+            "ORDER BY system_id ASC, start_date_days ASC, system_ownership_id ASC"
+        ).fetchall()
+        countries = conn.exec_driver_sql(
+            "SELECT country_id, country_id_in_game, country_name, is_player, first_player_contact_date "
+            "FROM country ORDER BY country_id ASC"
+        ).fetchall()
+        show_everything = bool(datamodel.effective_show_everything(session))
 
-    db_path = str(config.CONFIG.db_path / f"{game_id}.db")
-    raw = rust_parser.load_galaxy_map_raw(db_path, bool(show_everything))
+    n = len(systems)
+    sys_idx_by_db_id: Dict[int, int] = {}
+    coords: List[Tuple[float, float]] = []
+    raw_names: List[str] = []
+    sysids: List[int] = []
+    xy: List[float] = []
+    for i, (sys_id, _ig, name, x, y, _cid) in enumerate(systems):
+        sys_idx_by_db_id[sys_id] = i
+        px = -float(x or 0.0)
+        py = -float(y or 0.0)
+        coords.append((px, py))
+        raw_names.append(name or "")
+        sysids.append(sys_id)
+        xy.append(_round1(px))
+        xy.append(_round1(py))
+
+    verts, terr, ridges = rust_parser.compute_galaxy_voronoi(coords)
+
+    # Undirected deduplicated hyperlanes (matches networkx.Graph edge set).
+    lane_set = set()
+    lanes: List[int] = []
+    for s1, s2 in hyperlanes:
+        i1 = sys_idx_by_db_id.get(s1)
+        i2 = sys_idx_by_db_id.get(s2)
+        if i1 is None or i2 is None:
+            continue
+        edge = (i1, i2) if i1 <= i2 else (i2, i1)
+        if edge not in lane_set:
+            lane_set.add(edge)
+            lanes.append(i1)
+            lanes.append(i2)
+
+    key_by_db_id = {db_id: (key if key is not None else 0) for db_id, key, _name, _ip, _fc in countries}
+    own: List[List[Optional[int]]] = [[] for _ in range(n)]
+    referenced = set()
+    for sys_id, start_d, end_d, owner_db_id in ownership:
+        i = sys_idx_by_db_id.get(sys_id)
+        if i is None:
+            continue
+        key = key_by_db_id.get(owner_db_id) if owner_db_id is not None else None
+        own[i].extend((start_d, end_d, key))
+        if key is not None:
+            referenced.add(key)
+
+    cur: List[Optional[int]] = [None] * n
+    for i, (_sys_id, _ig, _name, _x, _y, owner_db_id) in enumerate(systems):
+        key = key_by_db_id.get(owner_db_id) if owner_db_id is not None else None
+        cur[i] = key
+        if key is not None:
+            referenced.add(key)
 
     country_entries = {}
-    for db_id, key, name in raw["visible_countries"]:
+    for db_id, raw_key, name, is_player, first_contact in countries:
+        key = raw_key if raw_key is not None else 0
+        if key not in referenced or not is_country_shown(show_everything, is_player, first_contact):
+            continue
         r, g, b = visualization_data.get_color_vals(game_id, key)
         country_entries[key] = [
-            f"{game_info.render_name_or_prettify(name)} ({key})",
+            f"{game_info.render_name_or_prettify(name or '')} ({key})",
             [int(r), int(g), int(b)],
             db_id,
         ]
 
     payload = dict(
-        names=[game_info.render_name(name) for name in raw["raw_names"]],
-        sysids=raw["sysids"],
-        xy=raw["xy"],
-        verts=raw["verts"],
-        terr=raw["terr"],
-        ridges=raw["ridges"],
-        lanes=raw["lanes"],
-        own=raw["own"],
-        cur=raw["cur"],
+        names=[game_info.render_name(name) for name in raw_names],
+        sysids=sysids,
+        xy=xy,
+        verts=verts,
+        terr=terr,
+        ridges=ridges,
+        lanes=lanes,
+        own=own,
+        cur=cur,
         countries=country_entries,
     )
-    logger.debug(f"Built the galaxy map payload (Rust) in {time.perf_counter() - start:.3f} seconds.")
+    logger.debug(f"Built the galaxy map payload in {time.perf_counter() - start:.3f} seconds.")
     return payload
 
 

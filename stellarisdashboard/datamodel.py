@@ -640,15 +640,21 @@ class GameIndex:
     _MIN_SCAN_INTERVAL seconds; invalidated games are re-read at once regardless."""
 
     _MIN_SCAN_INTERVAL = 0.25
+    _FAILURE_BACKOFF_SECONDS = 10.0
 
     def __init__(self):
         self._lock = threading.RLock()
+        # Serializes actual DB refreshes so callers wait behind one reader instead of seeing stale
+        # data or piling onto a cold start. Lock order is always `_refresh_lock` -> `_lock`.
+        self._refresh_lock = threading.Lock()
         self._entries: Dict[str, Tuple[Optional[tuple], Optional[Dict[str, str]]]] = {}
+        self._failed: Dict[str, Tuple[tuple, float]] = {}  # game_id -> (stat_key, retry_after)
         self._order: List[str] = []
         self._dir: Optional[pathlib.Path] = None
         self._last_scan = float("-inf")
         self._has_invalidated = False
         self._generation = 0
+        self._invalidation_gen = 0
         self._game_gen: Dict[str, int] = {}
 
     @staticmethod
@@ -663,6 +669,7 @@ class GameIndex:
     def reset(self) -> None:
         with self._lock:
             self._entries = {}
+            self._failed = {}
             self._order = []
             self._dir = None
             self._last_scan = float("-inf")
@@ -673,12 +680,15 @@ class GameIndex:
     def invalidate(self, game_id: Optional[str] = None) -> None:
         """Re-read the game (or all games) on the next access, whatever the files look like."""
         with self._lock:
+            self._invalidation_gen += 1
             if game_id is not None:
                 self._game_gen[game_id] = self._game_gen.get(game_id, 0) + 1
+                self._failed.pop(game_id, None)
                 if game_id in self._entries:
                     self._entries[game_id] = (None, self._entries[game_id][1])
             else:
                 self._generation += 1
+                self._failed.clear()
                 for gid in list(self._entries):
                     self._entries[gid] = (None, self._entries[gid][1])
             self._has_invalidated = True
@@ -702,59 +712,74 @@ class GameIndex:
         return found
 
     def refresh(self) -> None:
+        db_dir = config.CONFIG.db_path
+        now = time.monotonic()
         with self._lock:
-            db_dir = config.CONFIG.db_path
-            now = time.monotonic()
             if (
                 self._dir == db_dir
                 and not self._has_invalidated
                 and now - self._last_scan < self._MIN_SCAN_INTERVAL
             ):
                 return
-            if self._dir != db_dir:
-                self._entries = {}
-                self._order = []
-                self._dir = db_dir
-                self._generation += 1
-                self._game_gen = {}
-            self._has_invalidated = False
-            self._last_scan = now
-            gen = self._generation
-            found = self._scan()
-            seen = set()
-            to_read = []
-            for _mtime, game_id, _path, key in found:
-                seen.add(game_id)
-                entry = self._entries.get(game_id)
-                if entry is None or entry[0] != key:
+
+        # Serialize refreshes so concurrent callers after a cold start or invalidate() wait for the
+        # single in-flight reader rather than reading stale cached entries or duplicating DB work.
+        with self._refresh_lock:
+            db_dir = config.CONFIG.db_path
+            now = time.monotonic()
+            with self._lock:
+                if (
+                    self._dir == db_dir
+                    and not self._has_invalidated
+                    and now - self._last_scan < self._MIN_SCAN_INTERVAL
+                ):
+                    return
+                if self._dir != db_dir:
+                    self._entries = {}
+                    self._failed = {}
+                    self._order = []
+                    self._dir = db_dir
+                    self._generation += 1
+                    self._game_gen = {}
+                gen = self._generation
+                inv_gen = self._invalidation_gen
+                found = self._scan()
+                seen = set()
+                to_read = []
+                for _mtime, game_id, _path, key in found:
+                    seen.add(game_id)
+                    entry = self._entries.get(game_id)
+                    if entry is not None and entry[0] == key:
+                        continue
+                    failed = self._failed.get(game_id)
+                    if failed is not None and failed[0] == key and now < failed[1]:
+                        continue
                     to_read.append((game_id, key, self._game_gen.get(game_id, 0)))
-            if any(game_id not in self._entries for game_id, _key, _g in to_read):
-                # Do not publish a throttled timestamp before brand-new games finish loading.
-                self._last_scan = float("-inf")
-            for game_id in [g for g in self._entries if g not in seen]:
-                del self._entries[game_id]
-                self._game_gen.pop(game_id, None)
-            self._order = [game_id for _mtime, game_id, _path, _key in found]
 
-        if not to_read:
-            return
-
-        # Perform SQLite I/O outside self._lock so readers using cached entries do not block.
-        results = [(game_id, key, item_gen, self._read_game(game_id)) for game_id, key, item_gen in to_read]
-        with self._lock:
-            if self._dir != db_dir or self._generation != gen:
-                return
-            for game_id, key, item_gen, outcome in results:
-                if self._game_gen.get(game_id, 0) != item_gen:
-                    continue
-                if game_id not in self._order:
-                    continue
-                ok, info = outcome
-                if ok:
-                    self._entries[game_id] = (key, info)
-                # Transient read failures are not cached against `key`, so a later scan retries.
-            if all(game_id in self._entries for game_id in self._order):
-                self._last_scan = time.monotonic()
+            # Perform SQLite I/O outside self._lock so readers using cached entries do not block.
+            results = [(game_id, key, item_gen, self._read_game(game_id)) for game_id, key, item_gen in to_read]
+            done_at = time.monotonic()
+            with self._lock:
+                if self._dir != db_dir or self._generation != gen:
+                    return
+                for game_id in [g for g in self._entries if g not in seen]:
+                    del self._entries[game_id]
+                    self._game_gen.pop(game_id, None)
+                for game_id in [g for g in self._failed if g not in seen]:
+                    del self._failed[game_id]
+                self._order = [game_id for _mtime, game_id, _path, _key in found]
+                for game_id, key, item_gen, outcome in results:
+                    if self._game_gen.get(game_id, 0) != item_gen:
+                        continue
+                    ok, info = outcome
+                    if ok:
+                        self._entries[game_id] = (key, info)
+                        self._failed.pop(game_id, None)
+                    else:
+                        self._failed[game_id] = (key, done_at + self._FAILURE_BACKOFF_SECONDS)
+                self._last_scan = done_at
+                if self._invalidation_gen == inv_gen:
+                    self._has_invalidated = False
 
     @staticmethod
     def _read_game(game_id: str) -> Tuple[bool, Optional[Dict[str, str]]]:

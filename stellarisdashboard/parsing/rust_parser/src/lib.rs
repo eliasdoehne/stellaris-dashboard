@@ -18,9 +18,7 @@ use pyo3::types::{PyAny, PyModule};
 
 use crate::importer::{import_campaign_to_sqlite, import_save_to_sqlite, CampaignImporter};
 use crate::py_bridge::{parse_file_to_py, parse_str_to_py};
-use crate::serving::py_api::{
-    compute_galaxy_voronoi, compute_graph_batch, load_galaxy_map_raw, GraphPlotBatch,
-};
+use crate::serving::py_api::{compute_galaxy_voronoi, compute_graph_batch, GraphPlotBatch};
 
 /// Parse a Clausewitz gamestate string and return a Python dictionary.
 #[pyfunction]
@@ -42,7 +40,6 @@ fn rust_parser(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(import_save_to_sqlite, m)?)?;
     m.add_function(wrap_pyfunction!(import_campaign_to_sqlite, m)?)?;
     m.add_function(wrap_pyfunction!(compute_galaxy_voronoi, m)?)?;
-    m.add_function(wrap_pyfunction!(load_galaxy_map_raw, m)?)?;
     m.add_function(wrap_pyfunction!(compute_graph_batch, m)?)?;
     m.add_class::<CampaignImporter>()?;
     m.add_class::<GraphPlotBatch>()?;

@@ -292,15 +292,17 @@ class TimelapseExporter:
             systems_by_country[country]["color"] = nodecolor
             systems_by_country[country]["name"] = nx_graph.nodes[node]["country_name"]
 
-            polygon_patches.append(
-                matplotlib.patches.Polygon(
-                    list(zip(*nx_graph.nodes[node]["shape"])),
-                    fill=True,
-                    facecolor=nodecolor,
-                    alpha=0.2,
-                    linewidth=0,
+            shape = nx_graph.nodes[node]["shape"]
+            if len(shape[0]) >= 3:
+                polygon_patches.append(
+                    matplotlib.patches.Polygon(
+                        list(zip(*shape)),
+                        fill=True,
+                        facecolor=nodecolor,
+                        alpha=0.2,
+                        linewidth=0,
+                    )
                 )
-            )
             country_border_ridges[country] |= nx_graph.graph["system_borders"].get(
                 node, set()
             )

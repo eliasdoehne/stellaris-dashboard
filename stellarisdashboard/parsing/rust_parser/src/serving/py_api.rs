@@ -1,14 +1,13 @@
 //! Thin PyO3 bindings for the native Rust serving-layer acceleration routines.
 
-use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::exceptions::{PyNotImplementedError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyList};
 use rustc_hash::FxHashMap;
 
-use crate::serving::galaxy::load_galaxy_map_raw as load_galaxy_raw_rs;
 use crate::serving::graphs::{
-    compute_graph_batch as compute_batch_rs, GraphSettings, PlotBatch, PlotMeta, PlotSourceSpec,
-    PlotSpecInput, TraceMetadata,
+    compute_graph_batch as compute_batch_rs, GraphError, GraphSettings, PlotBatch, PlotMeta,
+    PlotSourceSpec, PlotSpecInput, TraceMetadata,
 };
 use crate::serving::voronoi::build_voronoi;
 
@@ -24,31 +23,6 @@ pub fn compute_galaxy_voronoi(
     Ok((result.verts, result.terr, result.ridges))
 }
 
-/// Load galaxy geometry, Voronoi polygons/ridges, deduplicated hyperlanes, ownership intervals,
-/// and visible country rows straight from SQLite with the GIL released.
-#[pyfunction]
-pub fn load_galaxy_map_raw<'py>(
-    py: Python<'py>,
-    db_path: String,
-    show_everything: bool,
-) -> PyResult<Bound<'py, PyDict>> {
-    let raw = py
-        .detach(move || load_galaxy_raw_rs(&db_path, show_everything))
-        .map_err(PyRuntimeError::new_err)?;
-    let d = PyDict::new(py);
-    d.set_item("raw_names", raw.raw_names)?;
-    d.set_item("sysids", raw.sysids)?;
-    d.set_item("xy", raw.xy)?;
-    d.set_item("verts", raw.verts)?;
-    d.set_item("terr", raw.terr)?;
-    d.set_item("ridges", raw.ridges)?;
-    d.set_item("lanes", raw.lanes)?;
-    d.set_item("own", raw.own)?;
-    d.set_item("cur", raw.cur)?;
-    d.set_item("visible_countries", raw.visible_countries)?;
-    Ok(d)
-}
-
 /// Handle to a computed batch of graph plot series held in Rust memory.
 #[pyclass]
 pub struct GraphPlotBatch {
@@ -57,6 +31,12 @@ pub struct GraphPlotBatch {
 
 #[pymethods]
 impl GraphPlotBatch {
+    /// `(max(gamestate_id), count(*))` read from the same SQLite snapshot as the plot series.
+    #[getter]
+    fn data_version(&self) -> (Option<i64>, i64) {
+        self.inner.data_version
+    }
+
     /// Return unique trace keys requiring Python-side name, i18n, and color resolution.
     fn needed_keys<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         let keys = self.inner.needed_keys();
@@ -124,12 +104,7 @@ impl GraphPlotBatch {
 
 /// Compute a batch of graph plots from SQLite in Rust with the GIL released.
 ///
-/// Each item of `specs` is a dict with keys:
-/// - `plot_id`: str
-/// - `style`: "line" | "stacked" | "budget"
-/// - `kind`: "country" | "budget" | "pop" | "science" | "fleet" | "market"
-/// plus kind-specific fields (`sql`/`category`, `column`, `table`/`column`/`zero_default`,
-/// or `resource_name`/`base_price`/`resource_index`).
+/// Raises `NotImplementedError` for any unsupported plot source, SQL expression, column, or table.
 #[pyfunction]
 #[pyo3(signature = (
     db_path,
@@ -223,7 +198,7 @@ pub fn compute_graph_batch(
                     .extract()?,
             },
             other => {
-                return Err(PyValueError::new_err(format!(
+                return Err(PyNotImplementedError::new_err(format!(
                     "unknown plot source kind: {other}"
                 )));
             }
@@ -250,6 +225,9 @@ pub fn compute_graph_batch(
 
     let inner = py
         .detach(move || compute_batch_rs(&db_path, &settings, perspective, &parsed_specs))
-        .map_err(PyRuntimeError::new_err)?;
+        .map_err(|e| match e {
+            GraphError::Unsupported(msg) => PyNotImplementedError::new_err(msg),
+            GraphError::Runtime(msg) => PyRuntimeError::new_err(msg),
+        })?;
     Ok(GraphPlotBatch { inner })
 }

@@ -460,6 +460,7 @@ def test_the_etag_follows_the_database_and_the_settings(game):
         with datamodel.get_db_session(GAME, write=True) as s:
             s.query(datamodel.GameState).filter(datamodel.GameState.date == 72 * 360).delete()
             s.commit()
+        datamodel.invalidate_game(GAME)
 
 
 def test_no_etag_without_the_cache(game):

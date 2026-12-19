@@ -42,7 +42,6 @@ def isolated_env(tmp_path, monkeypatch):
     yield
     for fn in name_caches:
         fn.cache_clear()
-    game_info.global_renderer = None
     datamodel.dispose_engines()
     graph_data.clear_cache()
 
@@ -69,11 +68,16 @@ def _assert_same_values(new, old, where):
             assert a == pytest.approx(b, abs=0.0051), where
 
 
+@pytest.mark.parametrize("engine", ["python", "rust"])
 @pytest.mark.parametrize("scenario", sorted(GOLDEN))
-def test_plots_equal_those_of_the_former_dash_graphs(scenario, monkeypatch):
+def test_plots_equal_those_of_the_former_dash_graphs(engine, scenario, monkeypatch):
+    monkeypatch.setattr(graph_data, "_USE_RUST_GRAPHS", engine == "rust")
     expected = GOLDEN[scenario]
     for setting, value in expected["settings"].items():
         monkeypatch.setattr(config.CONFIG, setting, value)
+    if engine == "rust":
+        # Avoid holding a SQLAlchemy connection open simultaneously with rusqlite on POSIX.
+        datamodel.dispose_engines()
 
     plots = _plots(expected["game"], expected["perspective"])
 
@@ -93,3 +97,14 @@ def test_plots_equal_those_of_the_former_dash_graphs(scenario, monkeypatch):
             assert new["x"] == old_trace["x"], where
             _assert_same_values(trace["y"], old_trace["y"], where)
     assert set(plots) <= set(expected["plots"])
+
+
+def test_rust_engine_accepts_all_plot_specifications():
+    all_specs = list(visualization_data.PLOT_SPECIFICATIONS.values()) + visualization_data.get_market_graphs(
+        config.CONFIG.market_resources
+    )
+    settings = graph_data.GraphSettings.current(is_observer=False)
+    datamodel.dispose_engines()
+    frags, version = graph_data._compute_fragments_rust(GAME_ID, settings, None, all_specs)
+    assert set(frags) == {s.plot_id for s in all_specs}
+    assert version[1] > 0

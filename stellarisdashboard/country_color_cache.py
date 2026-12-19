@@ -2,13 +2,17 @@
 
 Lives in its own dependency-free module so the save-parsing pipeline
 (`parsing.timeline`) can invalidate the cache when a country's color may have
-changed, without importing the heavy visualization stack (scipy /
+changed, without importing the heavy visualization stack (matplotlib /
 networkx) that `dashboard_app.visualization_data` pulls in.
 
 `visualization_data.get_color_vals` owns the cache's contents; this module only
 holds the shared dict and the invalidation hook.
 """
 from collections import OrderedDict
+import secrets
+
+# Fresh per-process token so ETags never survive a restart that changed localisation or defaults.
+PROCESS_CACHE_TOKEN = secrets.token_hex(6)
 
 
 class LRUDict(OrderedDict):

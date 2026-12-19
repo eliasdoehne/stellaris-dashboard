@@ -302,7 +302,9 @@ def main() -> None:
 
     proc = None
     pid_path = None
+    stderr_file = None
     try:
+        stderr_file = tempfile.TemporaryFile()
         if args.mode in ("master", "flask_api"):
             fd, pid_path = tempfile.mkstemp(prefix="sd_bench_pid_", suffix=".txt")
             os.close(fd)
@@ -329,7 +331,7 @@ def main() -> None:
                 env=env,
                 cwd=work_cwd,
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
+                stderr=stderr_file,
                 text=True,
             )
         else:
@@ -345,7 +347,7 @@ def main() -> None:
                 ],
                 cwd=work_cwd,
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
+                stderr=stderr_file,
                 text=True,
             )
 
@@ -475,6 +477,11 @@ def main() -> None:
                 proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 proc.kill()
+        if stderr_file is not None:
+            try:
+                stderr_file.close()
+            except Exception:
+                pass
         for p in ([tmp_cfg] + ([pathlib.Path(pid_path)] if pid_path else [])):
             try:
                 p.unlink(missing_ok=True)

@@ -125,6 +125,36 @@ pub enum TraceKey {
     Str(String),
 }
 
+#[derive(Debug)]
+pub enum GraphError {
+    Unsupported(String),
+    Runtime(String),
+}
+
+impl From<String> for GraphError {
+    fn from(msg: String) -> Self {
+        Self::Runtime(msg)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Cell {
+    pub val: f64,
+    pub seq: u32, // 0 = UNSET; >= 1 = 1-based SQL row sequence
+}
+
+impl Cell {
+    pub const UNSET: Self = Self {
+        val: f64::NAN,
+        seq: 0,
+    };
+
+    #[inline]
+    pub fn is_unset(self) -> bool {
+        self.seq == 0
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct ComputedPlot {
     pub plot_id: String,
@@ -133,12 +163,13 @@ pub struct ComputedPlot {
     pub default: f64,
     pub dates: Vec<i64>, // only rows where present[i] == true
     pub keys: Vec<TraceKey>,
-    pub values: Vec<Vec<Option<f64>>>, // parallel to keys, each len == dates.len()
+    pub values: Vec<Vec<Cell>>, // parallel to keys, each len == dates.len()
 }
 
 pub struct PlotBatch {
     pub plots: Vec<ComputedPlot>,
     pub country_names: FxHashMap<i64, String>, // id_in_game -> raw country_name (last by country_id)
+    pub data_version: (Option<i64>, i64),      // (max(gamestate_id), count(*)) from same snapshot
 }
 
 #[derive(Clone, Debug)]
@@ -245,7 +276,7 @@ struct Series {
     present: Vec<bool>,
     keys: Vec<TraceKey>,
     index: FxHashMap<TraceKey, usize>,
-    values: Vec<Vec<Option<f64>>>,
+    values: Vec<Vec<Cell>>,
 }
 
 impl Series {
@@ -264,7 +295,7 @@ impl Series {
     }
 
     #[inline]
-    fn add(&mut self, i: usize, key: TraceKey, value: f64) {
+    fn add(&mut self, i: usize, key: TraceKey, value: f64, seq: u32) {
         let slot = match self.index.get(&key) {
             Some(&s) => s,
             None => {
@@ -275,12 +306,12 @@ impl Series {
                 let s = self.values.len();
                 self.index.insert(key.clone(), s);
                 self.keys.push(key);
-                self.values.push(vec![None; self.count]);
+                self.values.push(vec![Cell::UNSET; self.count]);
                 s
             }
         };
-        if self.values[slot][i].is_none() {
-            self.values[slot][i] = Some(value);
+        if self.values[slot][i].is_unset() {
+            self.values[slot][i] = Cell { val: value, seq };
         }
     }
 
@@ -298,7 +329,7 @@ impl Series {
             };
         }
         let dates: Vec<i64> = keep_idx.iter().map(|&i| all_dates[i]).collect();
-        let values: Vec<Vec<Option<f64>>> = self
+        let values: Vec<Vec<Cell>> = self
             .values
             .into_iter()
             .map(|row| keep_idx.iter().map(|&i| row[i]).collect())
@@ -393,7 +424,7 @@ fn compute_country_plots(
     index_of: &FxHashMap<i64, usize>,
     countries: &FxHashMap<i64, &CountryInfo>,
     items: &[(&PlotSpecInput, &str, u8)],
-) -> Result<Vec<ComputedPlot>, String> {
+) -> Result<Vec<ComputedPlot>, GraphError> {
     if gs_ids.is_empty() || items.is_empty() {
         return Ok(items
             .iter()
@@ -413,7 +444,9 @@ fn compute_country_plots(
     let mut expr_idx: FxHashMap<&str, usize> = FxHashMap::default();
     for &(_, sql, _) in items {
         if !ALLOWED_COUNTRY_SQL.contains(&sql) {
-            return Err(format!("unsupported country metric SQL: {sql}"));
+            return Err(GraphError::Unsupported(format!(
+                "unsupported country metric SQL: {sql}"
+            )));
         }
         if !expr_idx.contains_key(sql) {
             expr_idx.insert(sql, exprs.len());
@@ -503,7 +536,8 @@ fn compute_country_plots(
         })
         .collect();
 
-    for row in rows {
+    for (seq, row) in rows.into_iter().enumerate() {
+        let seq = (seq as u32).saturating_add(1);
         let info = countries[&row.country_id];
         let visible = if info.override_vis || info.is_player {
             [true, true, true, true]
@@ -525,7 +559,7 @@ fn compute_country_plots(
             }
             if let Some(val) = row.vals[*col_idx] {
                 series.present[i] = true;
-                series.add(i, key.clone(), val);
+                series.add(i, key.clone(), val, seq);
             }
         }
     }
@@ -612,11 +646,13 @@ fn compute_budget_plots(
     index_of_cd: &FxHashMap<i64, usize>,
     dates: &[i64],
     items: &[(&PlotSpecInput, &str)],
-) -> Result<Vec<ComputedPlot>, String> {
+) -> Result<Vec<ComputedPlot>, GraphError> {
     let mut columns: Vec<&str> = Vec::new();
     for &(_, col) in items {
         if !ALLOWED_BUDGET_COLS.contains(&col) {
-            return Err(format!("unsupported budget column: {col}"));
+            return Err(GraphError::Unsupported(format!(
+                "unsupported budget column: {col}"
+            )));
         }
         if !columns.contains(&col) {
             columns.push(col);
@@ -671,13 +707,14 @@ fn compute_budget_plots(
         })
         .collect();
     let mut has_items: Vec<bool> = vec![false; n];
-    for row in rows {
+    for (seq, row) in rows.into_iter().enumerate() {
+        let seq = (seq as u32).saturating_add(1);
         let i = row.gs_idx;
         has_items[i] = true;
         let key = TraceKey::Str(row.key);
         for (series, col_idx) in &mut plots {
             match row.vals[*col_idx] {
-                Some(v) if v != 0.0 => series.add(i, key.clone(), v),
+                Some(v) if v != 0.0 => series.add(i, key.clone(), v, seq),
                 _ => continue,
             }
         }
@@ -699,11 +736,13 @@ fn compute_pop_plots(
     dates: &[i64],
     table: &str,
     items: &[(&PlotSpecInput, &str, bool)],
-) -> Result<Vec<ComputedPlot>, String> {
+) -> Result<Vec<ComputedPlot>, GraphError> {
     let mut columns: Vec<&str> = Vec::new();
     for &(_, col, _) in items {
         if !ALLOWED_POP_COLS.contains(&col) {
-            return Err(format!("unsupported pop column: {col}"));
+            return Err(GraphError::Unsupported(format!(
+                "unsupported pop column: {col}"
+            )));
         }
         if !columns.contains(&col) {
             columns.push(col);
@@ -765,7 +804,11 @@ fn compute_pop_plots(
             ),
             2usize,
         ),
-        other => return Err(format!("unsupported pop table: {other}")),
+        other => {
+            return Err(GraphError::Unsupported(format!(
+                "unsupported pop table: {other}"
+            )));
+        }
     };
 
     let c_count = columns.len();
@@ -822,12 +865,13 @@ fn compute_pop_plots(
         })
         .collect();
     let mut has_rows = vec![false; n];
-    for row in rows {
+    for (seq, row) in rows.into_iter().enumerate() {
+        let seq = (seq as u32).saturating_add(1);
         let i = row.gs_idx;
         has_rows[i] = true;
         for (series, col_idx) in &mut plots {
             if let Some(v) = row.vals[*col_idx] {
-                series.add(i, row.key.clone(), v);
+                series.add(i, row.key.clone(), v, seq);
             }
         }
     }
@@ -851,15 +895,17 @@ fn compute_research_plots(
         .iter()
         .map(|&spec| {
             let mut series = Series::new(spec, "science".to_string(), n, 0.0);
-            for row in persp_rows {
+            for (seq, row) in persp_rows.iter().enumerate() {
+                let seq = (seq as u32).saturating_add(1);
                 let i = row.gs_idx;
                 series.present[i] = true;
-                series.add(i, TraceKey::Str("Physics".to_string()), row.net_physics);
-                series.add(i, TraceKey::Str("Society".to_string()), row.net_society);
+                series.add(i, TraceKey::Str("Physics".to_string()), row.net_physics, seq);
+                series.add(i, TraceKey::Str("Society".to_string()), row.net_society, seq);
                 series.add(
                     i,
                     TraceKey::Str("Engineering".to_string()),
                     row.net_engineering,
+                    seq,
                 );
             }
             series.finish(dates)
@@ -877,20 +923,22 @@ fn compute_fleet_plots(
         .iter()
         .map(|&spec| {
             let mut series = Series::new(spec, "fleet".to_string(), n, 0.0);
-            for row in persp_rows {
+            for (seq, row) in persp_rows.iter().enumerate() {
+                let seq = (seq as u32).saturating_add(1);
                 let i = row.gs_idx;
                 series.present[i] = true;
-                series.add(i, TraceKey::Str("frigates".to_string()), row.frigates);
-                series.add(i, TraceKey::Str("corvettes".to_string()), row.corvettes);
-                series.add(i, TraceKey::Str("destroyers".to_string()), row.destroyers * 2.0);
-                series.add(i, TraceKey::Str("cruisers".to_string()), row.cruisers * 4.0);
+                series.add(i, TraceKey::Str("frigates".to_string()), row.frigates, seq);
+                series.add(i, TraceKey::Str("corvettes".to_string()), row.corvettes, seq);
+                series.add(i, TraceKey::Str("destroyers".to_string()), row.destroyers * 2.0, seq);
+                series.add(i, TraceKey::Str("cruisers".to_string()), row.cruisers * 4.0, seq);
                 series.add(
                     i,
                     TraceKey::Str("battleships".to_string()),
                     row.battleships * 8.0,
+                    seq,
                 );
-                series.add(i, TraceKey::Str("titans".to_string()), row.titans * 16.0);
-                series.add(i, TraceKey::Str("colossi".to_string()), row.colossi * 32.0);
+                series.add(i, TraceKey::Str("titans".to_string()), row.titans * 16.0, seq);
+                series.add(i, TraceKey::Str("colossi".to_string()), row.colossi * 32.0, seq);
             }
             series.finish(dates)
         })
@@ -908,7 +956,7 @@ fn compute_market_plots(
     items: &[(&PlotSpecInput, &str, f64, i64)],
 ) -> Result<Vec<ComputedPlot>, String> {
     let any_galactic = persp_rows.iter().any(|r| r.has_galactic_market_access);
-    let mut galactic: FxHashMap<(usize, i64), (i64, Option<f64>)> = FxHashMap::default();
+    let mut galactic: FxHashMap<(usize, i64), (Option<i64>, Option<f64>)> = FxHashMap::default();
     if any_galactic && !gs_id_list.is_empty() {
         let sql = format!(
             "SELECT game_state_id, resource_index, availability, fluctuation \
@@ -927,7 +975,7 @@ fn compute_market_plots(
                 continue;
             };
             let res_idx: i64 = r.get::<_, Option<i64>>(1).map_err(|e| e.to_string())?.unwrap_or(-1);
-            let avail: i64 = r.get::<_, Option<i64>>(2).map_err(|e| e.to_string())?.unwrap_or(0);
+            let avail: Option<i64> = r.get(2).map_err(|e| e.to_string())?;
             let fluct: Option<f64> = r.get(3).map_err(|e| e.to_string())?;
             galactic.entry((gs_idx, res_idx)).or_insert((avail, fluct));
         }
@@ -973,7 +1021,8 @@ fn compute_market_plots(
         let gal_key = TraceKey::Str(GALACTIC_MARKET_KEY.to_string());
         let int_key = TraceKey::Str(INTERNAL_MARKET_KEY.to_string());
 
-        for row in persp_rows {
+        for (seq, row) in persp_rows.iter().enumerate() {
+            let seq = (seq as u32).saturating_add(1);
             let i = row.gs_idx;
             series.present[i] = true;
             let fee = fee_at(&settings.market_fee_schedule, dates[i]);
@@ -981,7 +1030,7 @@ fn compute_market_plots(
                 let Some(&(avail, Some(fluct))) = galactic.get(&(i, res_idx)) else {
                     continue;
                 };
-                if avail == 0 {
+                if avail == Some(0) {
                     continue;
                 }
                 (source_base_price, fluct, MARKET_INDICATOR_VALUE, f64::NAN)
@@ -1007,13 +1056,13 @@ fn compute_market_plots(
             let price = base_price * (1.0 + fluctuation / 100.0);
             let buy = price * (1.0 + fee);
             let sell = price * (1.0 - fee);
-            series.add(i, base_key.clone(), price);
+            series.add(i, base_key.clone(), price, seq);
             if buy != sell {
-                series.add(i, buy_key.clone(), buy);
-                series.add(i, sell_key.clone(), sell);
+                series.add(i, buy_key.clone(), buy, seq);
+                series.add(i, sell_key.clone(), sell, seq);
             }
-            series.add(i, gal_key.clone(), gal_ind);
-            series.add(i, int_key.clone(), int_ind);
+            series.add(i, gal_key.clone(), gal_ind, seq);
+            series.add(i, int_key.clone(), int_ind, seq);
         }
         out.push(series.finish(dates));
     }
@@ -1026,7 +1075,7 @@ pub fn compute_graph_batch(
     settings: &GraphSettings,
     perspective: Option<i64>,
     specs: &[PlotSpecInput],
-) -> Result<PlotBatch, String> {
+) -> Result<PlotBatch, GraphError> {
     let conn = open_readonly(db_path).map_err(|e| format!("open graph db: {e}"))?;
     let tx = conn
         .unchecked_transaction()
@@ -1045,6 +1094,7 @@ pub fn compute_graph_batch(
             all_gs.push(r.map_err(|e| format!("read gamestate: {e}"))?);
         }
     }
+    let data_version = (all_gs.iter().map(|g| g.0).max(), all_gs.len() as i64);
 
     let picked = sample_indices(all_gs.len(), settings.time_resolution);
     let mut gs_ids = Vec::with_capacity(picked.len());
@@ -1193,6 +1243,7 @@ pub fn compute_graph_batch(
     Ok(PlotBatch {
         plots,
         country_names,
+        data_version,
     })
 }
 
@@ -1266,7 +1317,8 @@ impl PlotBatch {
                 continue;
             };
 
-            // Resolve trace keys and merge rare collisions when two raw names render identically.
+            // Resolve trace keys and merge collisions when two raw names render identically,
+            // keeping the value with the smallest SQL row sequence number per date (first-row-wins).
             enum OutKey<'a> {
                 Int(i64),
                 Str(&'a str),
@@ -1275,117 +1327,78 @@ impl PlotBatch {
                 key: OutKey<'a>,
                 name: &'a str,
                 color: &'a str,
-                vals: Vec<Option<f64>>,
+                vals: Vec<Cell>,
             }
+            #[inline]
+            fn merge_cells(dst: &mut [Cell], src: &[Cell]) {
+                for (d, &s) in dst.iter_mut().zip(src.iter()) {
+                    if !s.is_unset() && (d.is_unset() || s.seq < d.seq) {
+                        *d = s;
+                    }
+                }
+            }
+
             let mut merged: Vec<MergedTrace<'_>> = Vec::with_capacity(plot.keys.len());
             let mut seen_str_key: FxHashMap<&str, usize> = FxHashMap::default();
             let mut seen_int_key: FxHashMap<i64, usize> = FxHashMap::default();
 
             for (t_idx, raw_key) in plot.keys.iter().enumerate() {
                 let row = &plot.values[t_idx];
-                match raw_key {
-                    TraceKey::Country(ig) => {
-                        let Some((label, color)) = trace_meta.countries.get(ig) else {
-                            continue;
-                        };
-                        if let Some(&pos) = seen_int_key.get(ig) {
-                            for (dst, &src) in merged[pos].vals.iter_mut().zip(row.iter()) {
-                                if dst.is_none() {
-                                    *dst = src;
-                                }
-                            }
+                let resolved: Option<(OutKey<'_>, &str, &str)> = match raw_key {
+                    TraceKey::Country(ig) => trace_meta
+                        .countries
+                        .get(ig)
+                        .map(|(label, color)| (OutKey::Int(*ig), label.as_str(), color.as_str())),
+                    TraceKey::Species(raw, ig) => trace_meta
+                        .species
+                        .get(&(raw.clone(), *ig))
+                        .map(|(rkey, label, color)| {
+                            (OutKey::Str(rkey.as_str()), label.as_str(), color.as_str())
+                        }),
+                    TraceKey::Planet(raw, ig) => trace_meta
+                        .planets
+                        .get(&(raw.clone(), *ig))
+                        .map(|(rkey, label, color)| {
+                            (OutKey::Str(rkey.as_str()), label.as_str(), color.as_str())
+                        }),
+                    TraceKey::Faction(raw) => trace_meta.factions.get(raw).map(
+                        |(rkey, label, color)| {
+                            (OutKey::Str(rkey.as_str()), label.as_str(), color.as_str())
+                        },
+                    ),
+                    TraceKey::Str(s) => trace_meta
+                        .strings
+                        .get(&(plot.plot_kind.clone(), s.clone()))
+                        .map(|(label, color)| {
+                            (OutKey::Str(s.as_str()), label.as_str(), color.as_str())
+                        }),
+                };
+                let Some((out_key, name, color)) = resolved else {
+                    continue;
+                };
+                match out_key {
+                    OutKey::Int(ig) => {
+                        if let Some(&pos) = seen_int_key.get(&ig) {
+                            merge_cells(&mut merged[pos].vals, row);
                         } else {
-                            seen_int_key.insert(*ig, merged.len());
+                            seen_int_key.insert(ig, merged.len());
                             merged.push(MergedTrace {
-                                key: OutKey::Int(*ig),
-                                name: label.as_str(),
-                                color: color.as_str(),
+                                key: OutKey::Int(ig),
+                                name,
+                                color,
                                 vals: row.clone(),
                             });
                         }
                     }
-                    TraceKey::Species(raw, ig) => {
-                        let Some((rkey, label, color)) =
-                            trace_meta.species.get(&(raw.clone(), *ig))
-                        else {
-                            continue;
-                        };
-                        if let Some(&pos) = seen_str_key.get(rkey.as_str()) {
-                            for (dst, &src) in merged[pos].vals.iter_mut().zip(row.iter()) {
-                                if dst.is_none() {
-                                    *dst = src;
-                                }
-                            }
+                    OutKey::Str(sk) => {
+                        if let Some(&pos) = seen_str_key.get(sk) {
+                            merge_cells(&mut merged[pos].vals, row);
                         } else {
-                            seen_str_key.insert(rkey.as_str(), merged.len());
+                            seen_str_key.insert(sk, merged.len());
                             merged.push(MergedTrace {
-                                key: OutKey::Str(rkey.as_str()),
-                                name: label.as_str(),
-                                color: color.as_str(),
-                                vals: row.clone(),
-                            });
-                        }
-                    }
-                    TraceKey::Planet(raw, ig) => {
-                        let Some((rkey, label, color)) =
-                            trace_meta.planets.get(&(raw.clone(), *ig))
-                        else {
-                            continue;
-                        };
-                        if let Some(&pos) = seen_str_key.get(rkey.as_str()) {
-                            for (dst, &src) in merged[pos].vals.iter_mut().zip(row.iter()) {
-                                if dst.is_none() {
-                                    *dst = src;
-                                }
-                            }
-                        } else {
-                            seen_str_key.insert(rkey.as_str(), merged.len());
-                            merged.push(MergedTrace {
-                                key: OutKey::Str(rkey.as_str()),
-                                name: label.as_str(),
-                                color: color.as_str(),
-                                vals: row.clone(),
-                            });
-                        }
-                    }
-                    TraceKey::Faction(raw) => {
-                        let Some((rkey, label, color)) = trace_meta.factions.get(raw) else {
-                            continue;
-                        };
-                        if let Some(&pos) = seen_str_key.get(rkey.as_str()) {
-                            for (dst, &src) in merged[pos].vals.iter_mut().zip(row.iter()) {
-                                if dst.is_none() {
-                                    *dst = src;
-                                }
-                            }
-                        } else {
-                            seen_str_key.insert(rkey.as_str(), merged.len());
-                            merged.push(MergedTrace {
-                                key: OutKey::Str(rkey.as_str()),
-                                name: label.as_str(),
-                                color: color.as_str(),
-                                vals: row.clone(),
-                            });
-                        }
-                    }
-                    TraceKey::Str(s) => {
-                        let Some((label, color)) =
-                            trace_meta.strings.get(&(plot.plot_kind.clone(), s.clone()))
-                        else {
-                            continue;
-                        };
-                        if let Some(&pos) = seen_str_key.get(s.as_str()) {
-                            for (dst, &src) in merged[pos].vals.iter_mut().zip(row.iter()) {
-                                if dst.is_none() {
-                                    *dst = src;
-                                }
-                            }
-                        } else {
-                            seen_str_key.insert(s.as_str(), merged.len());
-                            merged.push(MergedTrace {
-                                key: OutKey::Str(s.as_str()),
-                                name: label.as_str(),
-                                color: color.as_str(),
+                                key: OutKey::Str(sk),
+                                name,
+                                color,
                                 vals: row.clone(),
                             });
                         }
@@ -1396,10 +1409,12 @@ impl PlotBatch {
             let mut kept: Vec<&MergedTrace<'_>> = Vec::with_capacity(merged.len());
             for tr in &merged {
                 let keep = if plot.is_line {
-                    tr.vals.iter().any(|v| !v.unwrap_or(plot.default).is_nan())
+                    tr.vals
+                        .iter()
+                        .any(|c| !(if c.is_unset() { plot.default } else { c.val }).is_nan())
                 } else {
-                    tr.vals.iter().any(|v| {
-                        let x = v.unwrap_or(plot.default);
+                    tr.vals.iter().any(|c| {
+                        let x = if c.is_unset() { plot.default } else { c.val };
                         x != 0.0 && !x.is_nan()
                     })
                 };
@@ -1448,11 +1463,11 @@ impl PlotBatch {
                 out.push_str(",\"color\":");
                 jw::string(&mut out, tr.color);
                 out.push_str(",\"y\":[");
-                for (i, v) in tr.vals.iter().enumerate() {
+                for (i, c) in tr.vals.iter().enumerate() {
                     if i > 0 {
                         out.push(',');
                     }
-                    jw::plot_num(&mut out, v.unwrap_or(plot.default));
+                    jw::plot_num(&mut out, if c.is_unset() { plot.default } else { c.val });
                 }
                 out.push_str("]}");
             }
@@ -1625,7 +1640,9 @@ mod tests {
             planet.keys,
             vec![TraceKey::Country(0), TraceKey::Country(2), TraceKey::Country(1)]
         );
-        assert_eq!(planet.values[2], vec![None, Some(4.0)]);
+        assert!(planet.values[2][0].is_unset());
+        assert_eq!(planet.values[2][1].val, 4.0);
+        assert_eq!(batch.data_version, (Some(2), 2));
 
         // Encode JSON and verify integer keys for CountryMetric and string keys otherwise.
         let mut pmeta = FxHashMap::default();
@@ -1689,6 +1706,9 @@ mod tests {
         }];
         let err = compute_graph_batch(&path, &settings, None, &specs).err().unwrap();
         let _ = std::fs::remove_file(&path);
-        assert!(err.contains("unsupported country metric SQL"));
+        match err {
+            GraphError::Unsupported(msg) => assert!(msg.contains("unsupported country metric SQL")),
+            other => panic!("expected Unsupported error, got {other:?}"),
+        }
     }
 }

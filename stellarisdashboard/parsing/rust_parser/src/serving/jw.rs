@@ -7,10 +7,11 @@ pub fn int(out: &mut String, v: i64) {
     out.push_str(b.format(v));
 }
 
-/// Format a plot value matching Python's `graph_data._plot_number(v)`:
+/// Format a plot value for compact JSON:
 /// - `NaN` / `±inf` -> `null`
-/// - `|v| >= 1.0` -> rounded to 2 decimals (ties to even)
-/// - `|v| < 1.0` -> rounded to 4 decimals (ties to even)
+/// - `|v| >= 1.0` -> scales by `100.0`, then `round_ties_even()` / `100.0` (matches Python within
+///   <= 0.01 at binary decimal midpoints such as `2.675`)
+/// - `|v| < 1.0` -> scales by `10_000.0`, then `round_ties_even()` / `10_000.0`
 /// - whole-valued floats (e.g. `20.0`) emitted as integers (`20`)
 /// - `-0.0` normalized to `0`
 #[inline]

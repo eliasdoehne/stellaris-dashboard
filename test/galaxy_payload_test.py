@@ -289,7 +289,7 @@ def test_no_dead_outer_outer_ridges_and_empty_galaxy():
 
 
 def test_visibility_hash_tracks_language_and_colors(monkeypatch):
-    from stellarisdashboard import country_color_cache
+    from stellarisdashboard import country_color_cache, game_info
 
     _seed()
     base = galaxy_payload.visibility_hash()
@@ -299,3 +299,41 @@ def test_visibility_hash_tracks_language_and_colors(monkeypatch):
     before = galaxy_payload.visibility_hash()
     country_color_cache.clear_cached_country_colors()
     assert galaxy_payload.visibility_hash() != before
+    client = flask_app.test_client()
+    etag1 = client.get(f"/galaxy/{GAME}/map.json").headers["ETag"]
+    monkeypatch.setattr(game_info, "global_renderer", game_info.NameRenderer([]))
+    etag2 = client.get(f"/galaxy/{GAME}/map.json").headers["ETag"]
+    assert etag2 != etag1
+
+
+def test_duplicate_system_coordinates_do_not_crash_payload_or_timelapse():
+    from stellarisdashboard.dashboard_app import timelapse_exporter
+
+    with datamodel.get_db_session("dup_galaxy", write=True) as session:
+        game = datamodel.Game(game_name="dup_galaxy", player_country_name="Alpha")
+        session.add(game)
+        session.flush()
+        systems = [
+            datamodel.System(game_id=game.game_id, name="S0", system_id_in_game=0, coordinate_x=10.0, coordinate_y=20.0),
+            datamodel.System(game_id=game.game_id, name="S1", system_id_in_game=1, coordinate_x=10.0, coordinate_y=20.0),
+            datamodel.System(game_id=game.game_id, name="S2", system_id_in_game=2, coordinate_x=-30.0, coordinate_y=15.0),
+            datamodel.System(game_id=game.game_id, name="S3", system_id_in_game=3, coordinate_x=0.0, coordinate_y=-40.0),
+        ]
+        session.add_all(systems)
+        session.commit()
+
+    payload = galaxy_payload.build_payload("dup_galaxy")
+    assert len(payload["names"]) == 4
+
+    # Ensure timelapse drawing skips degenerate <3-vertex polygons without raising ValueError.
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    gmap = visualization_data.GalaxyMapData("dup_galaxy")
+    gmap.initialize_galaxy_graph()
+    exporter = timelapse_exporter.TimelapseExporter("dup_galaxy", width=4, height=4, dpi=50)
+    fig = plt.figure()
+    ax = fig.add_subplot(111)
+    exporter._draw_systems(ax)
+    plt.close(fig)
