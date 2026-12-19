@@ -109,15 +109,16 @@ def test_import_of_a_tiny_save(worker, output, tmp_path):
     assert result.error is None
     assert result.parsed and result.imported
     assert result.game_date == "2200.01.05"
-    # defined outcome: the tiny gamestate lacks the data of one processor, which is isolated
-    assert [(f["stage"], f.get("processor")) for f in result.failures] == [("processor", "systems")]
-    assert result.error_messages()[0].startswith("systems failed: ")
+    assert not result.failures
     assert set(result.timings) == {"parse", "import"}
     assert (output / "db" / "game1.db").exists()
-    assert (output / "failed_saves" / "game1" / "tiny.sav").exists()
+    assert not (output / "failed_saves" / "game1" / "tiny.sav").exists()
     # the same date again is skipped without a new gamestate
     again = worker.submit(save, "game1").result(60)
     assert again.parsed and not again.imported
+    # replace_existing=True re-imports the same date cleanly
+    replaced = worker.submit(save, "game1", replace_existing=True).result(60)
+    assert replaced.parsed and replaced.imported and not replaced.failures
 
 
 def test_settings_of_each_job_reach_the_worker(worker, output, tmp_path, monkeypatch):
@@ -332,3 +333,97 @@ def test_opening_a_new_database_in_two_processes_at_once(tmp_path):
     for p in procs:
         _, err = p.communicate(timeout=120)
         assert p.returncode == 0, err[-3000:]
+
+
+def test_the_result_has_timings_and_metadata(worker, output, tmp_path):
+    save = make_save(tmp_path / "saves", "timed.sav", date="2200.02.01")
+    result = worker.submit(save, "game1").result(60)
+    assert result.imported
+    assert result.timings["parse"] >= 0 and result.timings["import"] >= 0
+    assert result.save_size == save.stat().st_size
+    assert result.started_at <= result.finished_at
+
+
+def test_log_records_of_a_job_name_its_game(output, tmp_path, caplog):
+    from stellarisdashboard import activity
+
+    caplog.set_level(logging.INFO)
+    pool = import_worker.ImportWorkerPool(1, "spawn")
+    bad = tmp_path / "saves" / "game7" / "bad.sav"
+    bad.parent.mkdir(parents=True)
+    bad.write_bytes(b"not a save")
+    try:
+        pool.submit(bad, "game7").result(60)
+        deadline = time.time() + 10
+        while not (records := [r for r in caplog.records if "Error while reading save file" in r.getMessage()]):
+            assert time.time() < deadline, "no record arrived"
+            time.sleep(0.01)
+    finally:
+        pool.shutdown()
+    assert getattr(records[0], activity.GAME_ATTR) == "game7"
+    assert [e for e in activity.LOG.entries(game_id="game7", include_general=False) if "Error while reading" in e.message]
+
+
+def test_pool_failed_tags_log_record_with_game(output, tmp_path):
+    from stellarisdashboard import activity
+
+    activity.STORE.reset()
+    bad = tmp_path / "saves" / "game9" / "crash.sav"
+    bad.parent.mkdir(parents=True)
+    bad.write_bytes(b"x")
+    result = import_worker.ImportWorkerPool._failed("game9", bad, "worker crashed")
+    assert result.error == "worker crashed"
+    entries = activity.LOG.entries(game_id="game9", include_general=False)
+    assert any("worker crashed" in e.message for e in entries)
+
+
+@needs_fifo
+def test_snapshot_of_the_queued_and_running_jobs(output, tmp_path, monkeypatch):
+    monkeypatch.setattr(config.CONFIG, "keep_failed_saves", False)  # copying the pipe would block
+    pool = import_worker.ImportWorkerPool(1)
+    try:
+        assert pool.snapshot() == []
+        hanging = make_hanging_save(tmp_path / "saves")
+        first = pool.submit(hanging, "game1")
+        second = pool.submit(make_save(tmp_path / "saves", "s1.sav"), "game1")
+        deadline = time.time() + 30
+        while (jobs := pool.snapshot())[0].state != import_worker.QueuedJob.RUNNING:
+            assert time.time() < deadline, jobs
+            time.sleep(0.05)
+        assert [(j.save_file.name, j.state) for j in jobs] == [("hang.sav", "running"), ("s1.sav", "queued")]
+        assert jobs[0].since is not None and jobs[1].since is None
+        release(hanging)
+        first.result(60)
+        # finish before the shutdown: terminating a worker that is sending log records can leave
+        # the log queue locked
+        second.result(60)
+        assert pool.snapshot() == []
+    finally:
+        pool.shutdown(timeout=2)
+
+
+@needs_posix_signals
+def test_the_dashboard_exits_when_a_terminated_worker_left_the_log_queue_locked(tmp_path):
+    # A worker terminated while it sends a log record keeps the queue's write lock forever. The
+    # dashboard's shutdown then cannot send the queue its end marker, and Python's exit used to wait
+    # for that send without end. Here the lock is held by the dashboard process itself instead.
+    code = (
+        "from stellarisdashboard import import_worker\n"
+        "pool = import_worker.ImportWorkerPool(1)\n"
+        "pool.start()\n"
+        "assert pool._log_queue._wlock.acquire(timeout=5)\n"
+        "pool.shutdown(timeout=5)\n"
+        "print('shut down')\n"
+    )
+    root = str(pathlib.Path(stellarisdashboard.__file__).parent.parent)
+    env = dict(
+        os.environ,
+        PYTHONPATH=os.pathsep.join(filter(None, [root, os.environ.get("PYTHONPATH")])),
+        STELLARIS_DASHBOARD_CONFIG=str(tmp_path / "config.yml"),
+    )
+    try:
+        done = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        pytest.fail("the process did not exit")
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert "shut down" in done.stdout

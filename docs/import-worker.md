@@ -34,7 +34,10 @@ an `ImportResult` back. The parsed gamestate never leaves the worker.
   import page can reprocess. The game's later saves go to a new executor.
 - Workers exit when the dashboard process is gone, also if it was killed. `shutdown()` lets
   running jobs finish for up to a timeout, then terminates the workers; jobs that did not finish
-  fail with `ImportWorkerError`.
+  fail with `ImportWorkerError`. A worker terminated while it sends a log record leaves the log
+  queue's write lock taken for good, so nothing can be sent through the queue after that. Both
+  sides therefore call `cancel_join_thread()` on it: neither the dashboard nor a worker waits at its
+  exit for records that can no longer be sent.
 - After each result the submitting process calls `import_worker.after_import(result)`, which clears
   the country color and available games caches. The plot data is updated by the next request.
 
@@ -47,8 +50,13 @@ an `ImportResult` back. The parsed gamestate never leaves the worker.
   handlers. Workers never write `log.txt`.
 - **The import page's error list** is built from the `ImportResult`s of its saves
   (`ImportResult.error_messages()`), not from log records.
-- **Locks.** `datamodel._DB_LOCKS` and `timeline._process_gamestate_lock` are per process. Between
-  processes SQLite's locking applies: write sessions begin with `BEGIN IMMEDIATE`, so a second
+- **The Activity page** (`stellarisdashboard/activity.py`, `dashboard_app/activity_page.py`) records
+  every `ImportResult` in `after_import(result, source)` with its `parse` and `import` timings. The
+  worker's `QueueHandler` adds the game of the running job to each record (`record.game_id`), so the
+  page can show a game's log messages. Everything is kept in memory in the dashboard process
+  (`activity.STORE`, `activity.LOG`) — workers never touch the database for Activity — and
+  `ImportWorkerPool.snapshot()` tells the page which jobs are queued and running.
+- **Locks.** `datamodel._DB_LOCKS` is per process. Between processes SQLite's locking applies: write sessions begin with `BEGIN IMMEDIATE`, so a second
   writer (e.g. a CLI import while the dashboard imports the same game) waits for the busy timeout
   instead of failing. Readers stay deferred. Opening a new database from two processes at once is
   safe: the migration and the switch to WAL take the write lock and check again

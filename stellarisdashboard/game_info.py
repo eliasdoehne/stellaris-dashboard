@@ -573,6 +573,19 @@ def situation_type(key: str) -> Optional[SituationType]:
     return _situation_types().get(key)
 
 
+def importer_metadata() -> tuple[dict[str, int], set[str]]:
+    """Game-install metadata needed by the native Rust importer: (dig_site_stages, hidden_situations)."""
+    dig_stages = {
+        site_type: int(stages)
+        for site_type, stages in _common_block_fields("archaeological_site_types", "stages").items()
+        if stages is not None and stages.isdigit()
+    }
+    hidden_situations = {
+        key for key, definition in _situation_types().items() if not definition.show_in_outliner
+    }
+    return dig_stages, hidden_situations
+
+
 def situation_name(key: str) -> str:
     """The name of a situation type, e.g. "Planetary Revolt": its own name if that needs no target, else its type name."""
     definition = situation_type(key)
@@ -784,7 +797,7 @@ DESTROYED_BY_WEAPONS_PLANET_CLASSES = {
 }
 DESTROYED_BY_EVENTS_AND_CRISES_PLANET_CLASSES = {
     "pc_egg_cracked",
-    "pc_shrouded",
+    # not pc_shrouded: phase-shifting worlds cycle in and out of it
     "pc_ai",
     "pc_infested",
     "pc_gray_goo",

@@ -247,3 +247,9 @@
     --Dash-Shading-Strong: hsl(200 30% 3% / 0.55) !important;     /* menu drop shadow */
     --Dash-Shading-Weak: hsl(200 30% 3% / 0.40) !important;
 }
+
+.dash-dropdown-content,
+.dash-dropdown-options {
+    scrollbar-width: thin;
+    scrollbar-color: var(--tl-border) transparent;
+}

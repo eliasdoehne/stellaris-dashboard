@@ -1,0 +1,106 @@
+{# The live status card of the Activity page; re-rendered every few seconds. #}
+<section id="activity-status" class="act-status act-status--{{ status.state }}"
+         hx-get="{{ url_for('activity_status', game=scope) }}" hx-trigger="every 2s [document.visibilityState === 'visible']" hx-swap="outerHTML">
+    <span class="act-status-dot run-dot" aria-hidden="true"></span>
+    <div class="act-status-body">
+        {% set job = status.job %}
+        <div class="act-status-head">
+            <div class="act-status-heading">
+                {% if status.running %}
+                    {% set r = status.running[0] %}
+                    <p class="act-status-title">{{ _("Importing %(save)s", save=r.save_file.name) }}{% if not scope %} <span class="act-status-game">{{ r.game_id }}</span>{% endif %}</p>
+                    <p class="act-status-meta">
+                        {% if r.since %}{{ _("%(duration)s elapsed", duration=format_duration(now() - r.since, whole=True)) }}{% endif %}
+                        {% if status.running|length > 1 %} · {{ ngettext("%(num)s more running", "%(num)s more running", status.running|length - 1) }}{% endif %}
+                        {% if status.waiting %} · {{ ngettext("%(num)s queued", "%(num)s queued", status.waiting|length) }}{% endif %}
+                    </p>
+                {% elif job and job.is_active %}
+                    <p class="act-status-title">{{ _("Importing %(done)s / %(total)s", done=job.done, total=job.total) }}</p>
+                {% elif status.waiting %}
+                    <p class="act-status-title">{{ ngettext("%(num)s save queued", "%(num)s saves queued", status.waiting|length) }}</p>
+                {% elif status.state == "problem" %}
+                    {% set last = status.last %}
+                    <p class="act-status-title">{{ _("Last import failed") if last.outcome == "failed" else _("Last import had errors") }}</p>
+                    <p class="act-status-meta">{{ last.save_name }}{% if last.game_date %} · {{ last.game_date }}{% endif %} · {{ outcome_label(last.outcome) }} · {{ format_ago(last.finished_at) }}</p>
+                {% elif status.state == "off" %}
+                    <p class="act-status-title">{{ _("Not watching") }}</p>
+                    {% if status.last %}
+                        {% set last = status.last %}
+                        <p class="act-status-meta">
+                            {% if last.outcome == "skipped" %}
+                                {% if scope %}{{ _("%(date)s · already imported · %(ago)s", date=last.game_date or "?", ago=format_ago(last.finished_at)) }}
+                                {% else %}{{ _("%(game)s · %(date)s · already imported · %(ago)s", game=last.game_id, date=last.game_date or "?", ago=format_ago(last.finished_at)) }}{% endif %}
+                            {% else %}
+                                {% if scope %}{{ _("%(date)s · %(duration)s · %(ago)s", date=last.game_date or "?", duration=format_duration(last.total_seconds), ago=format_ago(last.finished_at)) }}
+                                {% else %}{{ _("%(game)s · %(date)s · %(duration)s · %(ago)s", game=last.game_id, date=last.game_date or "?", duration=format_duration(last.total_seconds), ago=format_ago(last.finished_at)) }}{% endif %}
+                            {% endif %}
+                        </p>
+                    {% endif %}
+                {% elif status.last %}
+                    {% set last = status.last %}
+                    <p class="act-status-title">{{ _("Up to date") }}</p>
+                    <p class="act-status-meta">
+                        {% if last.outcome == "skipped" %}
+                            {% if scope %}{{ _("%(date)s · already imported · %(ago)s", date=last.game_date or "?", ago=format_ago(last.finished_at)) }}
+                            {% else %}{{ _("%(game)s · %(date)s · already imported · %(ago)s", game=last.game_id, date=last.game_date or "?", ago=format_ago(last.finished_at)) }}{% endif %}
+                        {% else %}
+                            {% if scope %}{{ _("%(date)s · %(duration)s · %(ago)s", date=last.game_date or "?", duration=format_duration(last.total_seconds), ago=format_ago(last.finished_at)) }}
+                            {% else %}{{ _("%(game)s · %(date)s · %(duration)s · %(ago)s", game=last.game_id, date=last.game_date or "?", duration=format_duration(last.total_seconds), ago=format_ago(last.finished_at)) }}{% endif %}
+                        {% endif %}
+                    </p>
+                {% else %}
+                    <p class="act-status-title">{{ _("Waiting for new saves") }}</p>
+                {% endif %}
+            </div>
+            {% if status.errors or status.warnings %}
+            <div class="act-status-flags">
+                {% if status.errors %}
+                <a class="act-flag act-flag--neg" href="#activity-log" data-log-show-problems title="{{ _('Filter log to problems') }}">{{ ngettext("%(num)s error", "%(num)s errors", status.errors) }}</a>
+                {% endif %}
+                {% if status.warnings %}
+                <a class="act-flag act-flag--warn" href="#activity-log" data-log-show-problems title="{{ _('Filter log to problems') }}">{{ ngettext("%(num)s warning", "%(num)s warnings", status.warnings) }}</a>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+
+        {% if status.running %}
+            <div class="act-progress act-progress--busy" role="progressbar" aria-label="{{ _('Importing') }}"><span></span></div>
+        {% endif %}
+
+        {% if status.state == "problem" and not status.running and not status.waiting and not (job and job.is_active) %}
+            {% set last = status.last %}
+            <ul class="act-errors">{% for e in last.errors[:3] %}<li><code>{{ e }}</code></li>{% endfor %}</ul>
+            {% if status.keep_failed_saves %}
+            <p class="act-status-meta">{% trans trimmed %}Failed copy kept — reprocess on <a class="textlink" href="/import/#failed-saves">Import Saves</a>.{% endtrans %}</p>
+            {% endif %}
+        {% endif %}
+
+        {% if job and job.is_active %}
+            <div class="act-job">
+                <progress max="{{ job.total or 1 }}" value="{{ job.done }}"></progress>
+                <p class="act-status-meta">
+                    {{ ngettext("%(done)s / %(num)s save", "%(done)s / %(num)s saves", job.total, done=job.done) }}
+                    {% if job.current_date %}· {{ job.current_date }}{% endif %}
+                    {% if job.num_errors %}· {{ ngettext("%(num)s error", "%(num)s errors", job.num_errors) }}{% endif %}
+                    · <a class="textlink" href="/import/">{{ _("Import Saves") }}</a>
+                </p>
+            </div>
+        {% endif %}
+
+        {% set w = status.watcher %}
+        {% if w.started_at %}
+        <p class="act-watcher">
+            {% if not w.path_exists %}
+                <span class="act-flag act-flag--warn">{{ _("Save folder not found") }}</span>
+                <code>{{ w.save_path }}</code> · <a class="textlink" href="/settings/#setting-save_file_path">{{ _("Settings") }}</a>
+            {% elif w.stopped %}
+                {{ _("Watcher stopped") }}
+            {% else %}
+                <span title="{{ w.save_path }}">{{ _("Watching save folder") }}</span>
+                {% if w.last_scan_at %}<span class="act-dim">· {{ _("checked %(ago)s", ago=format_ago(w.last_scan_at)) }}</span>{% endif %}
+            {% endif %}
+        </p>
+        {% endif %}
+    </div>
+</section>

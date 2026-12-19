@@ -1,6 +1,17 @@
 import pytest
 
-from stellarisdashboard.parsing import timeline
+from stellarisdashboard import datamodel
+from importer_helpers import import_gamestate_dict, open_session
+
+HULL_COLS = {
+    "frigate": "ship_count_frigate",
+    "corvette": "ship_count_corvette",
+    "destroyer": "ship_count_destroyer",
+    "cruiser": "ship_count_cruiser",
+    "battleship": "ship_count_battleship",
+    "titan": "ship_count_titan",
+    "colossus": "ship_count_colossus",
+}
 
 
 @pytest.mark.parametrize(
@@ -52,5 +63,26 @@ from stellarisdashboard.parsing import timeline
         (None, None),
     ],
 )
-def test_fleet_composition_hull(ship_size, expected):
-    assert timeline._fleet_composition_hull(ship_size) == expected
+def test_fleet_composition_hull(tmp_path, ship_size, expected):
+    design = {"growth_stages": [{"ship_size": ship_size}]} if ship_size is not None else {}
+    gs = {
+        "date": "2200.01.01",
+        "ship_design": {1: design},
+        "ships": {10: {"fleet": 20, "ship_design_implementation": {"design": 1, "growth_stage": 0}}},
+        "fleet": {20: {"name": {"key": "Fleet"}, "ships": [10]}},
+        "country": {
+            0: {
+                "type": "default",
+                "name": {"key": "Empire"},
+                "fleets_manager": {"owned_fleets": [{"fleet": 20}]},
+            }
+        },
+        "player": [{"name": "p", "country": 0}],
+    }
+    db = tmp_path / "fleet.db"
+    import_gamestate_dict(db, gs)
+    with open_session(db) as session:
+        cd = session.query(datamodel.CountryData).one()
+        counts = {hull: getattr(cd, col) for hull, col in HULL_COLS.items()}
+        expected_counts = {hull: (1 if hull == expected else 0) for hull in HULL_COLS}
+        assert counts == expected_counts

@@ -2,10 +2,11 @@
 
 import logging
 import threading
+import time
 
 import flask
 
-from stellarisdashboard import config, datamodel, game_info, i18n
+from stellarisdashboard import activity, config, datamodel, game_info, i18n
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,7 @@ from stellarisdashboard.dashboard_app import (
     codex,
     settings,
     import_page,
+    activity_page,
     shell,
     ledger_search,
     overview,
@@ -35,13 +37,19 @@ def warm_up():
     Requests arriving earlier still work: they use the same lazy, lock-guarded
     initialisers and simply wait for the loading that is already in progress.
     """
+    t_start = time.perf_counter()
     try:
         game_info.get_global_renderer()
+        activity.STORE.record_startup_step(activity.STEP_GAME_TEXT, time.perf_counter() - t_start)
     except Exception:
+        activity.STORE.record_startup_step(activity.STEP_GAME_TEXT, time.perf_counter() - t_start, ok=False)
         logger.exception("Failed to warm up game text, it will be loaded on first use")
+    t_start = time.perf_counter()
     try:
         datamodel.warm_up_databases()
+        activity.STORE.record_startup_step(activity.STEP_DATABASES, time.perf_counter() - t_start)
     except Exception:
+        activity.STORE.record_startup_step(activity.STEP_DATABASES, time.perf_counter() - t_start, ok=False)
         logger.exception(
             "Failed to warm up databases, they will be opened on first use"
         )

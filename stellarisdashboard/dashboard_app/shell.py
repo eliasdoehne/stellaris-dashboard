@@ -12,6 +12,7 @@ GAME_SECTIONS = [
     ("galaxy", N_("Galaxy Map"), "galaxy", "m"),
     ("ledger", N_("Event Ledger"), "ledger", "l"),
     ("codex", N_("Codex"), "codex", "c"),
+    ("activity", N_("Activity"), "activity", "a"),
 ]
 
 # section key -> name of the section, in the page title and the breadcrumb
@@ -29,6 +30,7 @@ _ENDPOINT_SECTIONS = {
     "codex_page": "codex",
     "index_page": "games",
     "import_page": "import",
+    "activity_page": "activity",
     "settings_page": "settings",
 }
 
@@ -39,7 +41,13 @@ def section_url(section: str, game_id: str, tab: str = None) -> str:
         if tab:
             args["tab"] = tab
         return flask.url_for("/timeline/", **args)
-    endpoint = {"overview": "overview_page", "galaxy": "galaxy_page", "ledger": "history_page", "codex": "codex_page"}[section]
+    endpoint = {
+        "overview": "overview_page",
+        "galaxy": "galaxy_page",
+        "ledger": "history_page",
+        "codex": "codex_page",
+        "activity": "activity_page",
+    }[section]
     return flask.url_for(endpoint, game_id=game_id)
 
 
