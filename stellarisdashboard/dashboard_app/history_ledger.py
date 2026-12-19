@@ -1,11 +1,14 @@
 """This file contains the code for the flask server hosting the visualizations and the event ledger."""
 import collections
+import hashlib
+import html as html_lib
 import logging
 from typing import Dict
 
-from flask import render_template, request
+import markupsafe
+from flask import make_response, render_template, request
 
-from stellarisdashboard import config, datamodel, game_info
+from stellarisdashboard import config, datamodel, game_info, ledger_cache
 from stellarisdashboard.dashboard_app import flask_app, utils, event_registry, event_grouping, ledger_timeline
 from stellarisdashboard.datamodel import join_and, join_comma
 from stellarisdashboard.i18n import gettext as _, pgettext
@@ -38,24 +41,22 @@ def history_page(game_id="", version=None):
 
     params = ledger_timeline.LedgerParams.from_request(game_id)
     with datamodel.get_db_session(game_id) as session:
+        etag = None
+        if ledger_cache.enabled():
+            # the page changes only with the database, the settings, the url and the shell around the ledger
+            from stellarisdashboard.dashboard_app import ledger_index
+            etag = _etag(ledger_index.cache_key(session), params, games_dict, game_id, version)
+            if etag in request.if_none_match:
+                return _not_modified(etag)
         query = ledger_timeline.LedgerQuery(session, game_id, params)
         # the timeline query does the level filtering, so let every scope through
         event_filter = EventFilter()
         event_filter.scope_threshold = datamodel.HistoricalEventScope.all
         builder = EventTemplateDictBuilder(session, game_id, event_filter)
+        builder._formatted_urls = {}  # the entity links of the rows built on this page
         year_counts = query.year_counts()
         years = query.window(year_counts)
-        items = builder.build_items(query.events(years))
-        by_year = collections.OrderedDict((y, []) for y in years)
-        # every row is listed in the year it started (query.events loads storylines and envoy assignments whole)
-        items.sort(key=lambda i: i["start_date_days"], reverse=params.newest_first)
-        for item in items:
-            year = ledger_timeline.year_of(item["start_date_days"])
-            if year not in by_year:
-                # only if build_items merged a first contact differently than the counts did
-                logger.warning(f"Ledger row {item.get('key')} of {year} loaded for the years {years}")
-                year = min(by_year, key=lambda y: abs(y - year))
-            by_year[year].append(_ledger_row(item, year))
+        by_year = _rows_by_year(query, builder, years)
         last_year = years[-1] if years else None
         remaining = [y for y in year_counts if (y < last_year if params.newest_first else y > last_year)] if last_year else []
         timeline = dict(
@@ -75,21 +76,13 @@ def history_page(game_id="", version=None):
                 # highlight what this level added to the one before it
                 seen = query.row_keys(params.year, previous_level)
                 new_keys = {row["key"] for row in by_year[params.year] if not row["keys"] & seen}
-            return render_template(
+            return _respond(render_template(
                 "_ledger_year.html", year=params.year, rows=by_year[params.year], new_keys=new_keys, **timeline
-            )
+            ), etag)
         if params.part == "page":
-            return render_template("_ledger_years.html", **timeline)
+            return _respond(render_template("_ledger_years.html", **timeline), etag)
 
-        focus = None
-        if query.focus is not None:
-            builder._formatted_urls[query.focus] = builder._get_url_for(query.focus)
-            focus = dict(
-                kind=_(ledger_timeline.FOCUS_KINDS[params.focus_kind][1]),
-                name=query.focus.rendered_name,
-                is_player=getattr(query.focus, "is_player", False),
-                details=builder._get_details(query.focus),
-            )
+        focus = _focus_header(query, builder, game_id)
         current_date = datamodel.days_to_date(utils.get_most_recent_date(session))
         page = render_template(
             "ledger_page.html",
@@ -106,7 +99,187 @@ def history_page(game_id="", version=None):
             update_version_id=version,
             **timeline,
         )
-    return page
+    return _respond(page, etag)
+
+
+# ---- caching: ETags and the focus header
+
+def _etag(cache_key, params, games_dict, game_id, version) -> str:
+    """Identifies a response: the page and its fragments are a function of the database state, the settings
+    and locale (cache_key), the url and, for the full page, what the layout shows around the ledger."""
+    parts = [cache_key, request.full_path, game_id, version, utils.VERSION]
+    if params.part is None:
+        from stellarisdashboard.dashboard_app import activity_page
+
+        parts.append(sorted(repr(g) for g in games_dict.values()))
+        # the date of the topbar chip is the one the page shows; the chip itself changes with the imports
+        parts.append(sorted(activity_page.run_chip(game_id, None).items(), key=lambda kv: kv[0]))
+        parts.append(utils.is_old_version(version) if version is not None else None)
+    return hashlib.sha1(repr(parts).encode()).hexdigest()[:24]
+
+
+def _not_modified(etag):
+    response = make_response("", 304)
+    response.set_etag(etag)
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+def _respond(body, etag):
+    if etag is None:
+        return body
+    response = make_response(body)
+    response.set_etag(etag)
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+def _focus_header(query, builder, game_id):
+    """The header data of an entity's ledger page, cached with the rows."""
+    if query.focus is None:
+        return None
+    params = query.params
+    key = None
+    if query.index is not None:
+        key = (game_id, query.index.key, "focus", params.focus_kind, params.focus_id)
+        cached = ledger_cache.get_small(key)
+        if cached is not None:
+            return cached
+    builder._formatted_urls[query.focus] = builder._get_url_for(query.focus)
+    focus = dict(
+        kind=_(ledger_timeline.FOCUS_KINDS[params.focus_kind][1]),
+        name=query.focus.rendered_name,
+        is_player=getattr(query.focus, "is_player", False),
+        details=builder._get_details(query.focus),
+    )
+    if key is not None:
+        ledger_cache.put_small(key, focus)
+    return focus
+
+
+# ---- the rows of a page
+
+def _rows_by_year(query, builder, years) -> "collections.OrderedDict":
+    """year -> the rows listed in it, in page order, each as the dict _ledger_year.html reads.
+
+    Every row is listed in the year it started (the ledger events are loaded with the whole storylines and
+    envoy assignments). With the ledger cache the rows come from the ledger index and the rendered HTML of
+    a row is reused as long as the database, the settings and the language stay as they were; only rows
+    never rendered are loaded and built. Without it all rows of the page are built, as before."""
+    params = query.params
+    by_year = collections.OrderedDict((y, []) for y in years)
+    if query.index is None:
+        items = builder.build_items(query.events(years))
+        items.sort(key=lambda i: i["start_date_days"], reverse=params.newest_first)
+        for item in items:
+            year = ledger_timeline.year_of(item["start_date_days"])
+            if year not in by_year:
+                # only if build_items merged a first contact differently than the counts did
+                logger.warning(f"Ledger row {item.get('key')} of {year} loaded for the years {years}")
+                year = min(by_year, key=lambda y: abs(y - year))
+            by_year[year].append(_render_row(item, year, builder._formatted_urls).as_row())
+        return by_year
+
+    game_id, state = query.game_id, query.index.key
+    listing = query.listing(years)
+    slots = {}  # (year, i) -> CachedRow, or None for a row the page drops
+    missing = {}  # ref -> (year, i)
+    for year in years:
+        for i, ref in enumerate(listing[year]):
+            found, row = ledger_cache.get_row((game_id, state, ref.key, ref.ids))
+            if found:
+                slots[(year, i)] = row
+            else:
+                missing[ref] = (year, i)
+    if missing:
+        by_key = {}
+        for ref in missing:
+            for key in (ref.key, *ref.side_keys, *(f"e{i}" for i in ref.ids if ref.mirrored)):
+                by_key.setdefault(key, ref)
+        items = builder.build_items(query.events_by_ids(i for ref in missing for i in ref.ids))
+        for item in items:
+            ref = by_key.get(item.get("key")) or next(
+                (by_key[k] for k in item.get("side_keys", ()) if k in by_key), None)
+            if ref is None or ref not in missing:
+                # only if build_items grouped events differently than the index did
+                logger.warning(f"Ledger row {item.get('key')} is not one of the rows of the years {years}")
+                continue
+            year, i = missing.pop(ref)
+            rendered = _render_row(item, year, builder._formatted_urls)
+            slots[(year, i)] = rendered.cached
+            if not rendered.fallback:
+                ledger_cache.put_row((game_id, state, ref.key, ref.ids), rendered.cached)
+        for ref, slot in missing.items():  # build_items drops the row, e.g. its empire is hidden
+            slots[slot] = None
+            ledger_cache.put_row((game_id, state, ref.key, ref.ids), None)
+    for year in years:
+        for i in range(len(listing[year])):
+            row = slots[(year, i)]
+            if row is not None:
+                by_year[year].append(dict(html=markupsafe.Markup(row.html), category=row.category, tier=row.tier,
+                                          key=row.key, keys=row.keys))
+    return by_year
+
+
+class _Rendered:
+    def __init__(self, cached: ledger_cache.CachedRow, fallback: bool):
+        self.cached = cached
+        self.fallback = fallback
+
+    def as_row(self) -> dict:
+        c = self.cached
+        return dict(html=markupsafe.Markup(c.html), category=c.category, tier=c.tier, key=c.key, keys=c.keys)
+
+
+def _render_row(item, year: int, links) -> _Rendered:
+    """The row's inner HTML and the values of its <li>; a row that cannot be rendered becomes a plain line."""
+    fallback = bool(item.get("fallback"))
+    row = None
+    if not fallback:
+        try:
+            row = _ledger_row(item, year)
+            html = flask_app.jinja_env.get_template("_ledger_row.html").render(row=row, item=item, links=links)
+        except Exception:
+            logger.exception(f"Failed to render the ledger row {item.get('key')}")
+            fallback = True
+    if fallback:
+        category, tier = event_registry.describe(item)
+        row = dict(
+            key=item.get("key"),
+            keys={item.get("key"), *item.get("side_keys", ())},
+            category=category.name.lower() if category else "other",
+            tier=int(tier) if tier else 2,
+        )
+        html = _fallback_html(item)
+    return _Rendered(
+        ledger_cache.CachedRow(html, row["category"], row["tier"], row["key"], frozenset(row["keys"])), fallback)
+
+
+def _fallback_html(item) -> str:
+    """A minimal row: the date and the kind of event, for a row whose details cannot be shown."""
+    kind = str(item.get("storyline_type") or item.get("event_type", "")).replace("_", " ").strip().capitalize()
+    date = html_lib.escape(str(item.get("start_date", "")).partition(".")[2])
+    return (
+        f'\n            <time class="ledger-date">{date}</time>'
+        f'\n            <span class="cat-dot" title=""></span>'
+        f'\n            <span class="ledger-text">{html_lib.escape(kind)}</span>'
+        "\n        "
+    )
+
+
+def prewarm_game(game_id: str) -> None:
+    """Render what the first visit after an import opens: the first two pages of the default view and of
+    the player's empire. Runs in a background thread, see ledger_cache.game_imported."""
+    import html as _html
+    import re
+
+    client = flask_app.test_client()
+    for query in ("", "?focus=player"):
+        url = f"/history/{game_id}{query}"
+        response = client.get(url)
+        match = re.search(r'id="ledger-pager" href="[^"]*" *hx-get="([^"]+)"', response.get_data(as_text=True))
+        if match:
+            client.get(_html.unescape(match.group(1)))
 
 
 def _ledger_row(item, year: int) -> dict:
@@ -404,6 +577,7 @@ class EventTemplateDictBuilder:
         items = []
         shown_events = []
         storyline_items = {}  # storyline_id -> item dict, per section
+        failed_storylines = set()  # storylines whose row could not be built, see below
         contact_items = collections.defaultdict(list)  # contact_pair -> first contact items
         show_all = datamodel.effective_show_everything(self._session)
         for event in event_list:
@@ -441,97 +615,123 @@ class EventTemplateDictBuilder:
 
         for group in event_grouping.group_envoy_assignments(shown_events):
             event = group.events[0]
-            start = datamodel.days_to_date(event.start_date_days)
-            end_date = None
-            is_active = True
-            if group.end_date_days is not None:
-                end_date = datamodel.days_to_date(group.end_date_days)
-                is_active = group.end_date_days >= self._most_recent_date
-            description = event.description
-            if type(description) is str:
-                if description.startswith("{"):
-                    description = game_info.render_name(description)
-                else:
-                    description = game_info.lookup_key(description)
-            event_dict = dict(
-                country=event.country,
-                start_date=start,
-                is_active=is_active,
-                end_date=end_date,
-                event_type=str(event.event_type),
-                war=event.war,
-                leader=event.leader,
-                system=event.system,
-                planet=event.planet,
-                faction=event.faction,
-                target_country=event.target_country,
-                description=description,
-                fleet=event.fleet,
-            )
-            event_dict = {k: v for (k, v) in event_dict.items() if v is not None}
-            # the parts of the description, for sentences that depend on them
-            event_dict.update(event.description_fields)
-
-            if "planet" in event_dict and "system" not in event_dict:
-                # planets carried by ships (nomad arkships) have no system
-                if event_dict["planet"].system is not None:
-                    event_dict["system"] = event_dict["planet"].system
-            if "faction" in event_dict:
-                event_dict["faction_type"] = event.faction.rendered_type
-            if event.combat:
-                event_dict.update(self._combat_dict(event.combat))
-            if event.federation is not None:
-                event_dict.update(self._federation_dict(event))
-            if len(group.events) > 1:
-                leaders = list(
-                    dict.fromkeys(e.leader for e in group.events if e.leader is not None)
-                )
-                if leaders:
-                    event_dict["leaders"] = leaders[:MAX_NAMED_ENVOYS]
-                    event_dict["other_envoy_count"] = len(leaders) - MAX_NAMED_ENVOYS
-                event_dict["assignment_count"] = len(group.events)
-
-            if event.storyline_id is not None:
-                # members fold into one card per storyline, dated by its start;
-                # both sides of a first contact share one card
-                item = storyline_items.get(event.storyline_id)
-                if item is None:
-                    storyline = event.storyline
-                    item = event_grouping.find_contact_partner(contact_items, storyline)
-                    if item is None:
-                        item = self._storyline_dict(storyline)
-                        items.append(item)
-                        if "sides" in item:
-                            contact_items[event_grouping.contact_pair(storyline)].append(item)
-                    else:
-                        item["sides"].append(storyline)
-                    storyline_items[event.storyline_id] = item
-                    self._preformat_storyline_urls(storyline)
-                if event.stage_index is not None:
-                    sort_key = (event.start_date_days, event.stage_index)
-                    item["stages"].append((sort_key, self._stage_dict(event, start), event.country))
-                self._preformat_urls(event)
+            if event.storyline_id in failed_storylines:
                 continue
-            event_dict["start_date_days"] = event.start_date_days
-            event_dict["key"] = ledger_timeline.row_key(event.historical_event_id, None)
-            items.append(event_dict)
-            for grouped_event in group.events:
-                self._preformat_urls(grouped_event)
+            try:
+                start = datamodel.days_to_date(event.start_date_days)
+                end_date = None
+                is_active = True
+                if group.end_date_days is not None:
+                    end_date = datamodel.days_to_date(group.end_date_days)
+                    is_active = group.end_date_days >= self._most_recent_date
+                description = event.description
+                if type(description) is str:
+                    if description.startswith("{"):
+                        description = game_info.render_name(description)
+                    else:
+                        description = game_info.lookup_key(description)
+                event_dict = dict(
+                    country=event.country,
+                    start_date=start,
+                    is_active=is_active,
+                    end_date=end_date,
+                    event_type=str(event.event_type),
+                    war=event.war,
+                    leader=event.leader,
+                    system=event.system,
+                    planet=event.planet,
+                    faction=event.faction,
+                    target_country=event.target_country,
+                    description=description,
+                    fleet=event.fleet,
+                )
+                event_dict = {k: v for (k, v) in event_dict.items() if v is not None}
+                # the parts of the description, for sentences that depend on them
+                event_dict.update(event.description_fields)
+
+                if "planet" in event_dict and "system" not in event_dict:
+                    # planets carried by ships (nomad arkships) have no system
+                    if event_dict["planet"].system is not None:
+                        event_dict["system"] = event_dict["planet"].system
+                if "faction" in event_dict:
+                    event_dict["faction_type"] = event.faction.rendered_type
+                if event.combat:
+                    event_dict.update(self._combat_dict(event.combat))
+                if event.federation is not None:
+                    event_dict.update(self._federation_dict(event))
+                if len(group.events) > 1:
+                    leaders = list(
+                        dict.fromkeys(e.leader for e in group.events if e.leader is not None)
+                    )
+                    if leaders:
+                        event_dict["leaders"] = leaders[:MAX_NAMED_ENVOYS]
+                        event_dict["other_envoy_count"] = len(leaders) - MAX_NAMED_ENVOYS
+                    event_dict["assignment_count"] = len(group.events)
+
+                if event.storyline_id is not None:
+                    # members fold into one card per storyline, dated by its start;
+                    # both sides of a first contact share one card
+                    item = storyline_items.get(event.storyline_id)
+                    if item is None:
+                        storyline = event.storyline
+                        item = event_grouping.find_contact_partner(contact_items, storyline)
+                        if item is None:
+                            item = self._storyline_dict(storyline)
+                            items.append(item)
+                            if "sides" in item:
+                                contact_items[event_grouping.contact_pair(storyline)].append(item)
+                        else:
+                            item["sides"].append(storyline)
+                        storyline_items[event.storyline_id] = item
+                        self._preformat_storyline_urls(storyline)
+                    if event.stage_index is not None:
+                        sort_key = (event.start_date_days, event.stage_index)
+                        item["stages"].append((sort_key, self._stage_dict(event, start), event.country))
+                    self._preformat_urls(event)
+                    continue
+                event_dict["start_date_days"] = event.start_date_days
+                event_dict["key"] = ledger_timeline.row_key(event.historical_event_id, None)
+                items.append(event_dict)
+                for grouped_event in group.events:
+                    self._preformat_urls(grouped_event)
+            except Exception:
+                # one row that cannot be built must not take the page down: log it, show a plain line instead
+                logger.exception(f"Failed to build the ledger row of event {event.historical_event_id} ({event.event_type})")
+                key = ledger_timeline.row_key(event.historical_event_id, event.storyline_id if event.storyline_id is not None else None)
+                if event.storyline_id is not None:
+                    failed_storylines.add(event.storyline_id)
+                    built = event.storyline_id in storyline_items
+                else:
+                    built = any(i.get("key") == key for i in items)
+                if not built:
+                    items.append(dict(
+                        event_type=str(event.event_type), start_date=datamodel.days_to_date(event.start_date_days),
+                        start_date_days=event.start_date_days, key=key, fallback=True,
+                    ))
         contacts = [i for i in items if "sides" in i]
         all_sides = self._all_contact_sides(contacts)
         for item in {id(i): i for i in storyline_items.values()}.values():
-            stages = sorted(item["stages"], key=lambda s: s[0])
-            sides = item.pop("sides", None)
-            if sides:
-                item["side_keys"] = [ledger_timeline.row_key(None, s.storyline_id) for s in sides]
-                pair = event_grouping.contact_pair(sides[0])
-                partners = [s for s in all_sides.get(pair, []) if event_grouping.spans_overlap(s, sides[0])]
-                self._combine_contact_sides(item, sides, partners)
-                if len(sides) > 1:
-                    stages = event_grouping.label_contact_stages(stages)
-            item["stages"] = [s for _, s, _ in stages]
-            # first contacts count their lines; others the furthest stage reached, including stages hidden from the player
-            item["stage_count"] = len(stages) if sides else max((s["index"] for s in item["stages"]), default=0)
+            try:
+                stages = sorted(item["stages"], key=lambda s: s[0])
+                sides = item.pop("sides", None)
+                if sides:
+                    item["side_keys"] = [ledger_timeline.row_key(None, s.storyline_id) for s in sides]
+                    pair = event_grouping.contact_pair(sides[0])
+                    partners = [s for s in all_sides.get(pair, []) if event_grouping.spans_overlap(s, sides[0])]
+                    self._combine_contact_sides(item, sides, partners)
+                    if len(sides) > 1:
+                        stages = event_grouping.label_contact_stages(stages)
+                item["stages"] = [s for _, s, _ in stages]
+                # first contacts count their lines; others the furthest stage reached, including stages hidden from the player
+                item["stage_count"] = len(stages) if sides else max((s["index"] for s in item["stages"]), default=0)
+            except Exception:
+                logger.exception(f"Failed to build the ledger storyline row {item.get('key')}")
+                sides = item.pop("sides", None) or ()
+                fallback = dict(event_type=item.get("event_type"), storyline_type=item.get("storyline_type"),
+                                start_date=item.get("start_date"), start_date_days=item.get("start_date_days"),
+                                key=item.get("key"), fallback=True,
+                                side_keys=[ledger_timeline.row_key(None, x.storyline_id) for x in sides])
+                items[next(n for n, i in enumerate(items) if i is item)] = fallback
         return items
 
     def _all_contact_sides(self, contact_items) -> dict:
