@@ -96,18 +96,18 @@ impl CountryState {
     }
 
     #[inline]
-    pub fn is_real(&self) -> bool {
+    pub fn is_real(&self, meta: &GameInfoMetadata) -> bool {
         self.country_type
             .as_deref()
-            .map(crate::importer::clausewitz_json::is_real_country)
+            .map(|ct| meta.is_real_country(ct))
             .unwrap_or(false)
     }
 
     #[inline]
-    pub fn is_crisis(&self) -> bool {
+    pub fn is_crisis(&self, meta: &GameInfoMetadata) -> bool {
         self.country_type
             .as_deref()
-            .map(crate::importer::clausewitz_json::is_crisis_country)
+            .map(|ct| meta.is_crisis_country(ct))
             .unwrap_or(false)
     }
 }
@@ -267,8 +267,95 @@ pub struct GameInfoMetadata {
     pub dig_site_stages: FxHashMap<String, i64>,
     /// Situation types with `show_in_outliner = no` (from Stellaris common/situations).
     pub hidden_situations: FxHashSet<String>,
+    /// Planet classes with `colonizable = yes` (from Stellaris common/planet_classes).
+    pub colonizable_planet_classes: FxHashSet<String>,
+    /// Country types with `counts_for_victory = yes` (from Stellaris common/country_types).
+    pub real_country_types: FxHashSet<String>,
+    /// Crisis country types (from `is_crisis_faction` scripted trigger + `end_game_crisis = yes`).
+    pub crisis_country_types: FxHashSet<String>,
+    /// Endgame crisis country types (`end_game_crisis = yes` from Stellaris common/country_types).
+    pub end_game_crisis_types: FxHashSet<String>,
+    /// Major megastructure stage -> (canonical_final_stage, is_finished) (from common/megastructures).
+    pub megastructure_stages: FxHashMap<String, (String, bool)>,
+    /// Fallback hull index (0..6) for designable military ship sizes (from common/ship_sizes).
+    pub ship_size_hulls: FxHashMap<String, usize>,
+    /// Ship sizes with `class = shipclass_science_ship` (from common/ship_sizes).
+    pub science_ship_sizes: FxHashSet<String>,
     /// Optional multiplayer username (`config.CONFIG.mp_username`) to select the player's country.
     pub mp_username: Option<String>,
+}
+
+impl GameInfoMetadata {
+    #[inline]
+    pub fn is_hidden_situation(&self, s: &str) -> bool {
+        if !self.hidden_situations.is_empty() {
+            self.hidden_situations.contains(s)
+        } else {
+            crate::importer::clausewitz_json::is_hidden_situation(s)
+        }
+    }
+
+    #[inline]
+    pub fn is_colonizable_planet(&self, pc: &str) -> bool {
+        if !self.colonizable_planet_classes.is_empty() {
+            self.colonizable_planet_classes.contains(pc)
+        } else {
+            crate::importer::clausewitz_json::is_colonizable_planet(pc)
+        }
+    }
+
+    #[inline]
+    pub fn is_real_country(&self, ct: &str) -> bool {
+        if !self.real_country_types.is_empty() {
+            self.real_country_types.contains(ct)
+        } else {
+            crate::importer::clausewitz_json::is_real_country(ct)
+        }
+    }
+
+    #[inline]
+    pub fn is_crisis_country(&self, ct: &str) -> bool {
+        if !self.crisis_country_types.is_empty() {
+            self.crisis_country_types.contains(ct)
+        } else {
+            crate::importer::clausewitz_json::is_crisis_country(ct)
+        }
+    }
+
+    #[inline]
+    pub fn is_end_game_crisis(&self, ct: &str) -> bool {
+        if !self.end_game_crisis_types.is_empty() {
+            self.end_game_crisis_types.contains(ct)
+        } else {
+            crate::importer::clausewitz_json::is_end_game_crisis_country(ct)
+        }
+    }
+
+    #[inline]
+    pub fn megastructure_stage<'a>(&'a self, ms_type: &str) -> Option<(&'a str, bool)> {
+        if !self.megastructure_stages.is_empty() {
+            self.megastructure_stages
+                .get(ms_type)
+                .map(|(final_k, finished)| (final_k.as_str(), *finished))
+        } else {
+            crate::importer::clausewitz_json::megastructure_stage(ms_type)
+        }
+    }
+
+    #[inline]
+    pub fn fleet_composition_hull_idx(&self, ship_size: &str) -> Option<usize> {
+        crate::importer::clausewitz_json::fleet_composition_hull_idx(ship_size)
+            .or_else(|| self.ship_size_hulls.get(ship_size).copied())
+    }
+
+    #[inline]
+    pub fn is_science_ship(&self, ship_size: &str) -> bool {
+        if !self.science_ship_sizes.is_empty() {
+            self.science_ship_sizes.contains(ship_size)
+        } else {
+            ship_size == "science"
+        }
+    }
 }
 
 /// Complete persistent state for a campaign across any number of saves.
@@ -454,5 +541,83 @@ impl CampaignState {
         x ^= x << 17;
         self.rng_state = x;
         (x % 31) as i64 - 15
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_game_meta_empty_falls_back_to_vanilla() {
+        let meta = GameInfoMetadata::default();
+        assert!(meta.is_colonizable_planet("pc_continental"));
+        assert!(meta.is_colonizable_planet("pc_volcanic"));
+        assert!(!meta.is_colonizable_planet("pc_barren"));
+        assert!(meta.is_real_country("default"));
+        assert!(!meta.is_real_country("primitive"));
+        assert!(meta.is_crisis_country("swarm"));
+        assert!(meta.is_crisis_country("gray_goo"));
+        assert!(meta.is_end_game_crisis("swarm"));
+        assert!(!meta.is_end_game_crisis("gray_goo"));
+        assert!(meta.is_hidden_situation("pre_ftl_tech_progress_situation"));
+        assert_eq!(
+            meta.megastructure_stage("dyson_sphere_0"),
+            Some(("dyson_sphere_5", false))
+        );
+        assert_eq!(
+            meta.megastructure_stage("dyson_sphere_5"),
+            Some(("dyson_sphere_5", true))
+        );
+        assert_eq!(meta.fleet_composition_hull_idx("frigate"), Some(0));
+        assert_eq!(meta.fleet_composition_hull_idx("corvette"), Some(1));
+        assert!(meta.is_science_ship("science"));
+        assert!(!meta.is_science_ship("explorer_vessel"));
+    }
+
+    #[test]
+    fn test_game_meta_dynamic_overrides_and_fallbacks() {
+        let mut meta = GameInfoMetadata::default();
+        meta.colonizable_planet_classes
+            .insert("pc_mod_paradise".to_string());
+        meta.real_country_types.insert("mod_empire".to_string());
+        meta.crisis_country_types.insert("mod_crisis".to_string());
+        meta.end_game_crisis_types
+            .insert("mod_endgame_crisis".to_string());
+        meta.hidden_situations.insert("mod_hidden_sit".to_string());
+        meta.megastructure_stages.insert(
+            "giga_birch_0".to_string(),
+            ("giga_birch_3".to_string(), false),
+        );
+        meta.megastructure_stages.insert(
+            "giga_birch_3".to_string(),
+            ("giga_birch_3".to_string(), true),
+        );
+        // Frigate is 1 in slot-size fallback, but canonical hull mapping must still return 0.
+        meta.ship_size_hulls.insert("frigate".to_string(), 1);
+        meta.ship_size_hulls
+            .insert("nsc_dreadnought".to_string(), 5);
+        meta.science_ship_sizes.insert("explorer_vessel".to_string());
+
+        assert!(meta.is_colonizable_planet("pc_mod_paradise"));
+        assert!(!meta.is_colonizable_planet("pc_continental"));
+        assert!(meta.is_real_country("mod_empire"));
+        assert!(!meta.is_real_country("default"));
+        assert!(meta.is_crisis_country("mod_crisis"));
+        assert!(meta.is_end_game_crisis("mod_endgame_crisis"));
+        assert!(meta.is_hidden_situation("mod_hidden_sit"));
+        assert!(!meta.is_hidden_situation("pre_ftl_tech_progress_situation"));
+        assert_eq!(
+            meta.megastructure_stage("giga_birch_0"),
+            Some(("giga_birch_3", false))
+        );
+        assert_eq!(
+            meta.megastructure_stage("giga_birch_3"),
+            Some(("giga_birch_3", true))
+        );
+        assert_eq!(meta.fleet_composition_hull_idx("frigate"), Some(0));
+        assert_eq!(meta.fleet_composition_hull_idx("nsc_dreadnought"), Some(5));
+        assert!(meta.is_science_ship("explorer_vessel"));
+        assert!(!meta.is_science_ship("science"));
     }
 }

@@ -586,7 +586,7 @@ fn proc_system_ownership(
     // Crisis fleets by system_id
     let mut crisis_fleet_systems: FxHashMap<i64, i64> = FxHashMap::default();
     for (&fid, &cid) in &ctx.fleet_owner {
-        let is_crisis = state.countries.get(&cid).map(|c| c.is_crisis()).unwrap_or(false);
+        let is_crisis = state.countries.get(&cid).map(|c| c.is_crisis(&state.game_meta)).unwrap_or(false);
         if !is_crisis {
             continue;
         }
@@ -664,7 +664,7 @@ fn update_system_owner(
 
     let new_owner_db = new_owner_cid.map(|c| state.countries[&c].db_id);
     let new_owner_is_crisis = new_owner_cid
-        .map(|c| state.countries[&c].is_crisis())
+        .map(|c| state.countries[&c].is_crisis(&state.game_meta))
         .unwrap_or(false);
     let new_owner_is_founded = new_owner_cid
         .map(|c| ctx.founded_countries.contains(&c))
@@ -705,7 +705,7 @@ fn update_system_owner(
                 .unwrap_or(false);
             let prev_real = prev_owner_ingame
                 .and_then(|c| state.countries.get(&c))
-                .map(|c| c.is_real());
+                .map(|c| c.is_real(&state.game_meta));
             target_has_met = prev_met;
 
             let taken_by_cid = new_owner_cid.or(destroyed_by_cid);
@@ -776,7 +776,7 @@ fn update_system_owner(
             Some((own_id, ndb, ctx.today, ctx.today + 1));
 
         let new_met = state.countries[&ncid].has_met_player();
-        let new_real = state.countries[&ncid].is_real();
+        let new_real = state.countries[&ncid].is_real(&state.game_meta);
         if let Some(et) = event_type {
             emit_event(
                 state,
@@ -843,7 +843,7 @@ fn proc_diplomatic_relations(
         let Some(cs1) = state.countries.get(&c1) else {
             continue;
         };
-        if !cs1.is_real() {
+        if !cs1.is_real(&state.game_meta) {
             continue;
         }
         let c1_db = cs1.db_id;
@@ -857,7 +857,7 @@ fn proc_diplomatic_relations(
             let Some(cs2) = state.countries.get(&c2) else {
                 continue;
             };
-            if !cs2.is_real() {
+            if !cs2.is_real(&state.game_meta) {
                 continue;
             }
             let c2_db = cs2.db_id;
@@ -903,7 +903,7 @@ fn proc_country_data(
         let crec = ctx.country_rec_map[&cid];
         let cs_db_id = state.countries[&cid].db_id;
         let is_player = state.countries[&cid].is_player;
-        let is_real = state.countries[&cid].is_real();
+        let is_real = state.countries[&cid].is_real(&state.game_meta);
 
         let has_sensor = is_player || player_links.map(|s| s.contains(&cid)).unwrap_or(false);
         let attitude: &'static str = if is_player {
@@ -1145,7 +1145,7 @@ fn proc_internal_market(
         let Some(cs) = state.countries.get(&cid) else {
             continue;
         };
-        if !cs.is_real() {
+        if !cs.is_real(&state.game_meta) {
             continue;
         }
         let c_db_id = cs.db_id;
@@ -1668,7 +1668,7 @@ fn proc_leaders(
             sink.update_leader_inactive(l_db_id, ctx.today)?;
             let (c_real, known) = c_cid
                 .and_then(|c| state.countries.get(&c))
-                .map(|cs| (Some(cs.is_real()), attitude_reveals_economy(cs.last_attitude)))
+                .map(|cs| (Some(cs.is_real(&state.game_meta)), attitude_reveals_economy(cs.last_attitude)))
                 .unwrap_or((None, false));
             emit_event(
                 state,
@@ -1703,7 +1703,7 @@ fn proc_leaders(
         let crec = ctx.country_rec_map[&cid];
         let c_db_id = state.countries[&cid].db_id;
         let c_is_player = state.countries[&cid].is_player;
-        let c_is_real = state.countries[&cid].is_real();
+        let c_is_real = state.countries[&cid].is_real(&state.game_meta);
         let c_att = state.countries[&cid].last_attitude;
         for &lid in &crec.owned_leaders {
             let Some(lrec) = save.leaders.get(&lid) else {
@@ -1868,7 +1868,7 @@ fn update_leader_attrs(
     let (new_is_player, new_is_real, new_att) = country_cid
         .map(|c| {
             let cs = &state.countries[&c];
-            (cs.is_player, Some(cs.is_real()), cs.last_attitude)
+            (cs.is_player, Some(cs.is_real(&state.game_meta)), cs.last_attitude)
         })
         .unwrap_or((false, None, "unknown"));
 
@@ -1967,7 +1967,7 @@ fn update_leader_attrs(
                 .and_then(|c| state.countries.get(&c))
                 .map(|cs| {
                     (
-                        Some(cs.is_real()),
+                        Some(cs.is_real(&state.game_meta)),
                         cs.is_player || attitude_reveals_economy(cs.last_attitude),
                     )
                 })
@@ -2158,7 +2158,7 @@ fn process_sector_system(
     };
     let c_db = state.countries[&cid].db_id;
     let c_met = state.countries[&cid].has_met_player();
-    let c_real = state.countries[&cid].is_real();
+    let c_real = state.countries[&cid].is_real(&state.game_meta);
     let c_att = state.countries[&cid].last_attitude;
 
     for &pid in &srec.planets {
@@ -2175,7 +2175,7 @@ fn process_sector_system(
         let col_date = prec.colonize_date.or_else(|| col.and_then(|c| c.colonize_date));
         let is_under_col =
             prec.is_under_colonization || col.map(|c| c.is_under_colonization).unwrap_or(false);
-        let is_colonizable = is_colonizable_planet(pclass) || col_date.is_some();
+        let is_colonizable = state.game_meta.is_colonizable_planet(pclass) || col_date.is_some();
         let is_destroyed = is_destroyed_planet(pclass);
         let is_terraformable = is_colonizable
             || prec
@@ -2468,7 +2468,7 @@ fn proc_ruler(
         let crec = ctx.country_rec_map[&cid];
         let c_db = state.countries[&cid].db_id;
         let c_met = state.countries[&cid].has_met_player();
-        let c_real = state.countries[&cid].is_real();
+        let c_real = state.countries[&cid].is_real(&state.game_meta);
         let c_att = state.countries[&cid].last_attitude;
 
         let ruler_db = crec
@@ -2712,7 +2712,7 @@ fn proc_council(
             };
             let c_db = cs.db_id;
             let c_met = cs.has_met_player();
-            let c_real = cs.is_real();
+            let c_real = cs.is_real(&state.game_meta);
             let l_db = ls.db_id;
             let desc = get_or_add_desc(state, sink, cp.ptype)?;
             active.insert((c_db, l_db, desc));
@@ -2775,7 +2775,7 @@ fn proc_council(
         let crec = ctx.country_rec_map[&cid];
         let c_db = state.countries[&cid].db_id;
         let c_met = state.countries[&cid].has_met_player();
-        let c_real = state.countries[&cid].is_real();
+        let c_real = state.countries[&cid].is_real(&state.game_meta);
         let ruler_db = ctx.rulers.get(&cid).copied();
         let in_prog = crec.council_agenda;
 
@@ -2904,7 +2904,7 @@ fn proc_government(
         let crec = ctx.country_rec_map[&cid];
         let c_db = state.countries[&cid].db_id;
         let c_met = state.countries[&cid].has_met_player();
-        let c_real = state.countries[&cid].is_real();
+        let c_real = state.countries[&cid].is_real(&state.game_meta);
         let c_type = state.countries[&cid].country_type.clone();
         let ruler_db = ctx.rulers.get(&cid).copied();
 
@@ -3080,7 +3080,7 @@ fn proc_policy(
 ) -> SqlResult<()> {
     for &cid in &ctx.country_ids_sorted {
         let cs = &state.countries[&cid];
-        if !cs.is_real() {
+        if !cs.is_real(&state.game_meta) {
             continue;
         }
         let c_db = cs.db_id;
@@ -3185,7 +3185,7 @@ fn proc_faction(
         };
         let c_db = cs.db_id;
         let c_met = cs.has_met_player();
-        let c_real = cs.is_real();
+        let c_real = cs.is_real(&state.game_meta);
 
         let f_db = if let Some(&existing) = state.factions.get(&(f.id, c_db)) {
             existing
@@ -3308,8 +3308,8 @@ fn proc_diplomacy_updates(
         .filter_map(|(&(c1, c2), &(row_id, prev_flags))| {
             let cs1 = state.countries.get(&c1)?;
             let cs2 = state.countries.get(&c2)?;
-            if !cs1.is_real()
-                || !cs2.is_real()
+            if !cs1.is_real(&state.game_meta)
+                || !cs2.is_real(&state.game_meta)
                 || !ctx.country_rec_map.contains_key(&c1)
                 || !ctx.country_rec_map.contains_key(&c2)
             {

@@ -180,13 +180,12 @@ def _run_job(save_file: pathlib.Path, game_id: str, replace_existing: bool, sett
         key = (db_file, game_id, mp_user)
         imp = _IMPORTERS.get(key)
         if imp is None:
-            dig_stages, hidden_sits = game_info.importer_metadata()
+            meta_kwargs = game_info.importer_metadata().as_kwargs()
             imp = rust_parser.CampaignImporter(
                 str(db_file),
                 game_id,
-                dig_site_stages=dig_stages,
-                hidden_situations=hidden_sits,
                 mp_username=mp_user,
+                **meta_kwargs,
             )
             _IMPORTERS[key] = imp
         out = imp.import_save(str(save_file.absolute()), replace_existing=replace_existing)

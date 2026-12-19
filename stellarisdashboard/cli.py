@@ -172,7 +172,7 @@ def f_parse_saves(
     if not replace_existing and worker is None:
         import rust_parser
 
-        dig_stages, hidden_sits = game_info.importer_metadata()
+        meta_kwargs = game_info.importer_metadata().as_kwargs()
         games: dict = {}
         for sf in new_files:
             games.setdefault(sf.parent.stem, []).append(sf)
@@ -188,9 +188,8 @@ def f_parse_saves(
                     [str(sf.absolute()) for sf in gfiles],
                     workers=extract_workers,
                     continue_on_error=True,
-                    dig_site_stages=dig_stages,
-                    hidden_situations=hidden_sits,
                     mp_username=config.CONFIG.mp_username or None,
+                    **meta_kwargs,
                 )
             except BaseException as e:
                 if isinstance(e, (KeyboardInterrupt, SystemExit)):
