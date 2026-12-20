@@ -1,8 +1,8 @@
 //! Native Rust save-to-SQLite importer exposed to Python via PyO3.
 //!
-//! Provides drop-in schema-compatible campaign ingestion (`CompatSqliteSink`, 43 tables / 45
-//! processors) with one-time DB state hydration (`hydrate_from_db`) so existing SQLAlchemy
-//! databases can be seamlessly resumed for incremental live saves or pipelined bulk imports.
+//! `extract_full` reads a save into typed records, the processors (`proc_core`, `proc_events`) compare
+//! them with the in-memory `CampaignState` and `sink` writes the changes. `hydrate` rebuilds the state
+//! from an existing database, so live saves and bulk imports can resume it.
 
 pub mod clausewitz_json;
 pub mod extract_full;
@@ -12,7 +12,6 @@ pub mod proc_events;
 pub mod schema;
 pub mod sink;
 pub mod state;
-pub mod writer_compat;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -30,9 +29,9 @@ use crate::importer::extract_full::{
 };
 use crate::importer::hydrate::hydrate_from_db;
 use crate::importer::proc_core::run_all_processors;
-use crate::importer::schema::{COMPAT_INDEXES_SQL, COMPAT_TABLES_SQL};
+use crate::importer::schema::{INDEXES_SQL, TABLES_SQL};
 use crate::importer::state::{CampaignState, GameInfoMetadata};
-use crate::importer::writer_compat::CompatSqliteSink;
+use crate::importer::sink::SqliteSink;
 
 fn configure_live_conn(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(
@@ -45,10 +44,10 @@ fn configure_live_conn(conn: &Connection) -> rusqlite::Result<()> {
     )
 }
 
-fn ensure_compat_schema(conn: &Connection, include_indexes: bool) -> rusqlite::Result<()> {
-    conn.execute_batch(COMPAT_TABLES_SQL)?;
+fn ensure_schema(conn: &Connection, include_indexes: bool) -> rusqlite::Result<()> {
+    conn.execute_batch(TABLES_SQL)?;
     if include_indexes {
-        conn.execute_batch(COMPAT_INDEXES_SQL)?;
+        conn.execute_batch(INDEXES_SQL)?;
     }
     Ok(())
 }
@@ -311,7 +310,7 @@ fn import_owned_save_tx(
         }
     }
     let proc_res = {
-        let mut sink = CompatSqliteSink::new(&inner.conn);
+        let mut sink = SqliteSink::new(&inner.conn);
         run_all_processors(&mut inner.state, owned.data(), &mut sink)
     };
     let imported = match proc_res {
@@ -409,7 +408,7 @@ impl CampaignImporter {
                 let conn =
                     Connection::open(path).map_err(|e| format!("open {:?}: {}", path, e))?;
                 configure_live_conn(&conn).map_err(|e| format!("pragma: {}", e))?;
-                ensure_compat_schema(&conn, true).map_err(|e| format!("schema: {}", e))?;
+                ensure_schema(&conn, true).map_err(|e| format!("schema: {}", e))?;
                 let dv = query_data_version(&conn);
                 let state = rehydrate_preserving_meta(&conn, &game_name, &meta)
                     .map_err(|e| format!("hydrate {:?}: {}", path, e))?;
@@ -706,7 +705,7 @@ fn run_bulk_into(
                             }
                         }
                         let proc_res = {
-                            let mut sink = CompatSqliteSink::new(&inner.conn);
+                            let mut sink = SqliteSink::new(&inner.conn);
                             run_all_processors(&mut inner.state, owned.data(), &mut sink)
                         };
                         let import_s = t1.elapsed().as_secs_f64();
@@ -802,7 +801,7 @@ fn run_bulk_into(
     if is_fresh_bulk {
         inner
             .conn
-            .execute_batch(COMPAT_INDEXES_SQL)
+            .execute_batch(INDEXES_SQL)
             .map_err(|e| format!("create deferred indexes: {}", e))?;
         inner
             .conn
@@ -812,64 +811,6 @@ fn run_bulk_into(
     }
 
     Ok(outcomes)
-}
-
-/// One-shot convenience function: import a single `.sav` file into `db_path` (creating or resuming it).
-#[pyfunction]
-#[pyo3(signature = (
-    db_path,
-    game_name,
-    save_path,
-    overlapped_workers=2,
-    replace_existing=false,
-    dig_site_stages=None,
-    hidden_situations=None,
-    mp_username=None,
-    colonizable_planet_classes=None,
-    real_country_types=None,
-    crisis_country_types=None,
-    end_game_crisis_types=None,
-    megastructure_stages=None,
-    ship_size_hulls=None,
-    science_ship_sizes=None,
-))]
-#[allow(clippy::too_many_arguments)]
-pub fn import_save_to_sqlite<'py>(
-    py: Python<'py>,
-    db_path: String,
-    game_name: String,
-    save_path: String,
-    overlapped_workers: usize,
-    replace_existing: bool,
-    dig_site_stages: Option<HashMap<String, i64>>,
-    hidden_situations: Option<HashSet<String>>,
-    mp_username: Option<String>,
-    colonizable_planet_classes: Option<HashSet<String>>,
-    real_country_types: Option<HashSet<String>>,
-    crisis_country_types: Option<HashSet<String>>,
-    end_game_crisis_types: Option<HashSet<String>>,
-    megastructure_stages: Option<HashMap<String, (String, bool)>>,
-    ship_size_hulls: Option<HashMap<String, usize>>,
-    science_ship_sizes: Option<HashSet<String>>,
-) -> PyResult<Bound<'py, PyDict>> {
-    let imp = CampaignImporter::new(
-        py,
-        db_path,
-        game_name,
-        dig_site_stages,
-        hidden_situations,
-        mp_username,
-        colonizable_planet_classes,
-        real_country_types,
-        crisis_country_types,
-        end_game_crisis_types,
-        megastructure_stages,
-        ship_size_hulls,
-        science_ship_sizes,
-    )?;
-    let res = imp.import_save(py, save_path, overlapped_workers, replace_existing);
-    imp.close();
-    res
 }
 
 /// One-shot pipelined bulk campaign import.
@@ -954,7 +895,7 @@ pub fn import_campaign_to_sqlite<'py>(
             } else {
                 configure_live_conn(&conn).map_err(|e| format!("pragma: {}", e))?;
             }
-            ensure_compat_schema(&conn, !defer_idx).map_err(|e| format!("schema: {}", e))?;
+            ensure_schema(&conn, !defer_idx).map_err(|e| format!("schema: {}", e))?;
             let dv = query_data_version(&conn);
             let state = rehydrate_preserving_meta(&conn, &game_name, &meta)
                 .map_err(|e| format!("hydrate {:?}: {}", path, e))?;

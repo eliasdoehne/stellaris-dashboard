@@ -1,6 +1,6 @@
 /* ============================================================================
    style.css — presentation for every page, including the app shell that the
-   Dash graphs page shares. Consumes the design tokens declared in theme.css
+   graphs page shares. Consumes the design tokens declared in theme.css
    (loaded first).
    ============================================================================ */
 
@@ -14,7 +14,7 @@ body {
 }
 
 /* ---- App shell (rail + topbar) -------------------------------------------
-   One shell for every page, the Dash graphs page included (see
+   One shell for every page, the graphs page included (see
    templates/layout.html). Inside a game the rail lists all of that game's
    pages, so any page is one click away; \ collapses it to icons, and below
    860px it becomes a drawer. */
@@ -607,11 +607,6 @@ hr {
     width: 92%;
 }
 
-div.Select-menu-outer {
-    /* Dropdown menu (Dash controls share this stylesheet) */
-    background-color: var(--inset);
-}
-
 /* ---- Form controls ------------------------------------------------------- */
 input, select, textarea {
     font-family: var(--font-body);
@@ -1070,11 +1065,6 @@ button.button--danger:hover { color: var(--text); background-color: var(--neg); 
 a.textlink {
     color: var(--amber);
     font-size: 14px;
-}
-
-a.titlelink {
-    color: var(--amber-bright);
-    font-size: 1.05rem;
 }
 
 /* ---- Notifications (game index warnings/info) ---------------------------- */

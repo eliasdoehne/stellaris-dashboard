@@ -7,23 +7,25 @@ import threading
 from collections import defaultdict
 from typing import Tuple, Optional
 
-import matplotlib
-import matplotlib.pyplot as plt
-import matplotlib.patheffects as path_effects
-import networkx as nx
-import numpy as np
 import tqdm
 from PIL import Image
-from matplotlib.collections import PatchCollection
 
 from stellarisdashboard import config, datamodel
-from stellarisdashboard.dashboard_app.visualization_data import (
-    GalaxyMapData,
-    get_color_vals,
-)
+from stellarisdashboard.dashboard_app import galaxy_payload
 
-matplotlib.use("Agg")
 logger = logging.getLogger(__name__)
+
+_UNCLAIMED_COLOR = (1.0, 1.0, 1.0)
+
+
+def _pyplot():
+    """matplotlib is only needed while exporting, so it is imported on first use instead of at startup."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    return plt
 
 
 @dataclasses.dataclass(frozen=True)
@@ -111,8 +113,7 @@ export_queue = TimelapseExportQueue()
 class TimelapseExporter:
     def __init__(self, game_id, width=16, height=16, dpi=100):
         self.game_id = game_id
-        self.galaxy_map_data = GalaxyMapData(game_id=game_id)
-        self.galaxy_map_data.initialize_galaxy_graph()
+        self._map = galaxy_payload.build_payload(game_id)
         self._ts = datetime.datetime.now()
 
         self.width = width
@@ -205,45 +206,21 @@ class TimelapseExporter:
         ts = self._ts.strftime("%Y-%m-%d-%H%M%S")
         return f"{self.game_id}-{ts}"
 
-    def rgb(self, country_key):
-        r, g, b = get_color_vals(self.game_id, country_key)
-        return r / 255.0, g / 255.0, b / 255.0
-
     def draw_frame(
         self,
         day: int,
         x_range: Optional[Tuple[float, float]],
         y_range: Optional[Tuple[float, float]],
     ) -> Image:
-        self.galaxy_map_data.update_graph_for_date(day)
-        nx_galaxy = self.galaxy_map_data.galaxy_graph
-
-        fig = plt.figure(figsize=(self.width, self.height))
+        plt = _pyplot()
+        fig = plt.figure(figsize=(self.width, self.height), facecolor="k")
         ax = fig.add_subplot(111)
+        ax.set_axis_off()
+        self._draw_galaxy(ax, day)
         if x_range:
             ax.set_xlim(*x_range)
         if y_range:
             ax.set_ylim(*y_range)
-
-        nx.draw(
-            nx_galaxy,
-            ax=ax,
-            pos={node: nx_galaxy.nodes[node]["pos"] for node in nx_galaxy.nodes},
-            node_color=[
-                self.rgb(nx_galaxy.nodes[node]["country"]) for node in nx_galaxy.nodes
-            ],
-            edge_color=[
-                self.rgb(nx_galaxy.edges[e]["country"]) for e in nx_galaxy.edges
-            ],
-            with_labels=False,
-            font_weight="bold",
-            node_size=10,
-            width=0.5,
-        )
-        fig.set_facecolor("k")
-
-        self._draw_systems(ax)
-
         ax.text(
             0.05,
             0.05,
@@ -259,63 +236,64 @@ class TimelapseExporter:
         buf.seek(0)
         return Image.open(buf)
 
-    def _draw_systems(self, ax):
-        nx_graph = self.galaxy_map_data.galaxy_graph
-        systems_by_country = defaultdict(lambda: defaultdict(int))
-        country_border_ridges = defaultdict(set)
-        country_border_ridges[GalaxyMapData.UNCLAIMED] |= nx_graph.graph[
-            "system_borders"
-        ].get(GalaxyMapData.ARTIFICIAL_NODE, set())
+    def _draw_galaxy(self, ax, day: int):
+        """The map at a date, like assets/galaxy_map.js draws it from the same payload."""
+        import matplotlib.patheffects as path_effects
+        from matplotlib.collections import LineCollection, PolyCollection
 
-        polygon_patches = []
-        for node in nx_graph:
-            country = nx_graph.nodes[node]["country"]
-            nodecolor = (
-                self.rgb(country) if country != GalaxyMapData.UNCLAIMED else (0, 0, 0)
+        galaxy = self._map
+        systems = _pairs(galaxy["xy"])
+        vertices = _pairs(galaxy["verts"])
+        owners = galaxy_payload.owners_at(galaxy, day)
+        colors = {
+            key: (r / 255, g / 255, b / 255) for key, (_name, (r, g, b), _id) in galaxy["countries"].items()
+        }
+        system_colors = [colors.get(owner, _UNCLAIMED_COLOR) for owner in owners]
+
+        territories = [
+            (polygon, owner) for polygon, owner in zip(galaxy["terr"], owners) if owner is not None and len(polygon) >= 3
+        ]
+        ax.add_collection(
+            PolyCollection(
+                [[vertices[v] for v in polygon] for polygon, _owner in territories],
+                facecolors=[colors[owner] for _polygon, owner in territories],
+                alpha=0.2,
+                linewidths=0,
+            )
+        )
+        lanes = _pairs(galaxy["lanes"])
+        ax.add_collection(
+            LineCollection(
+                [(systems[a], systems[b]) for a, b in lanes],
+                colors=[system_colors[a] if owners[a] == owners[b] else _UNCLAIMED_COLOR for a, b in lanes],
+                linewidths=0.5,
+            )
+        )
+        ax.add_collection(
+            LineCollection(
+                [(vertices[a], vertices[b]) for a, b in galaxy_payload.border_ridges(galaxy, owners)],
+                colors="w",
+                linewidths=0.75,
+            )
+        )
+        if systems:
+            ax.scatter(*zip(*systems), c=system_colors, s=10, zorder=2)
+
+        positions = defaultdict(list)
+        for owner, position in zip(owners, systems):
+            if owner is not None:
+                positions[owner].append(position)
+        for owner, points in positions.items():
+            ax.text(
+                sum(x for x, _y in points) / len(points),
+                sum(y for _x, y in points) / len(points),
+                galaxy["countries"][owner][0],
+                color="white",
+                size="medium",
+                ha="center",
+                path_effects=[path_effects.withStroke(linewidth=2, foreground="black")],
             )
 
-            systems_by_country[country]["x"] += nx_graph.nodes[node]["pos"][0]
-            systems_by_country[country]["y"] += nx_graph.nodes[node]["pos"][1]
-            systems_by_country[country]["count"] += 1
-            systems_by_country[country]["color"] = nodecolor
-            systems_by_country[country]["name"] = nx_graph.nodes[node]["country_name"]
 
-            polygon_patches.append(
-                matplotlib.patches.Polygon(
-                    np.array(list(nx_graph.nodes[node]["shape"])).T,
-                    fill=True,
-                    facecolor=nodecolor,
-                    alpha=0.2,
-                    linewidth=0,
-                )
-            )
-            country_border_ridges[country] |= nx_graph.graph["system_borders"].get(
-                node, set()
-            )
-
-        ax.add_collection(PatchCollection(polygon_patches, match_original=True))
-
-        for country, avg_pos in systems_by_country.items():
-            if country != GalaxyMapData.UNCLAIMED:
-                x = avg_pos["x"] / avg_pos["count"]
-                position = avg_pos["y"] / avg_pos["count"]
-                ax.text(
-                    x,
-                    position,
-                    avg_pos["name"],
-                    color="white",
-                    size="medium",
-                    ha="center",
-                    path_effects=[path_effects.withStroke(linewidth=2, foreground="black")],
-                )
-
-        for x_values, y_values in self.galaxy_map_data.get_country_border_ridges(
-            country_border_ridges
-        ):
-            ax.plot(
-                x_values,
-                y_values,
-                linewidth=0.75,
-                color="w",
-                alpha=1,
-            )
+def _pairs(flat: list) -> list:
+    return list(zip(flat[::2], flat[1::2]))

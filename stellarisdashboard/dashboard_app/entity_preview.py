@@ -8,8 +8,9 @@ from typing import Optional
 
 from flask import abort, render_template, url_for
 
-from stellarisdashboard import config, datamodel
+from stellarisdashboard import datamodel, serving_cache
 from stellarisdashboard.dashboard_app import flask_app, history_ledger, ledger_timeline
+from stellarisdashboard.dashboard_app.ledger_index import year_of
 from stellarisdashboard.i18n import N_, gettext as _, pgettext
 
 logger = logging.getLogger(__name__)
@@ -35,6 +36,8 @@ SPARKS = [
     ("military_power", N_("Military power"), datamodel.CountryData.show_military_info),
 ]
 
+_PREVIEWS = serving_cache.GameCache(512)
+
 
 @flask_app.route("/history/<game_id>/preview/<kind>/<int:entity_id>")
 def entity_preview(game_id, kind, entity_id):
@@ -44,47 +47,48 @@ def entity_preview(game_id, kind, entity_id):
     if not matches:
         abort(404)
     game_id = matches[0]
-    model, kind_label = ledger_timeline.FOCUS_KINDS[kind]
     with datamodel.get_db_session(game_id) as session:
-        entity = session.get(model, entity_id)
-        if entity is None or _is_hidden(entity):
-            abort(404)
-        builder = history_ledger.EventTemplateDictBuilder(session, game_id, _all_scopes())
-        builder._formatted_urls = {}
-        details = builder._get_details(entity)
-        if kind == "planet" and entity.system is not None:
-            details[pgettext("ledger detail", "System")] = builder._get_url_for(entity.system)
-            if entity.system.country is not None and not entity.system.country.is_hidden_country():
-                details[pgettext("ledger detail", "Owner")] = builder._get_url_for(entity.system.country)
-        keys = (["Owner", "System"] if kind == "planet" else []) + FACTS[kind]
-        if kind == "war" and entity.outcome == datamodel.WarOutcome.in_progress:
-            keys.remove("End date")  # the date it was last seen
-        facts = []
-        for key in keys:
-            label = pgettext("ledger detail", key)
-            value = details.get(label)
-            if value is not None and str(value).strip() not in ("", "-"):
-                facts.append((label, value))
-        response = render_template(
-            "_entity_preview.html",
-            kind=kind,
-            kind_label=_(kind_label),
-            name=entity.rendered_name,
-            is_player=getattr(entity, "is_player", False),
-            facts=facts,
-            sparks=_sparks(session, entity) if kind == "country" else [],
-            exhaustion=_exhaustion(entity) if kind == "war" else None,
-            recent=_recent(session, game_id, builder, kind, entity_id),
-            links=builder._formatted_urls,
-            ledger_url=url_for("history_page", game_id=game_id, **{kind: entity_id}),
-        )
-    return response, 200, {"Cache-Control": "private, max-age=60"}
+        state = serving_cache.game_state(session, game_id)
+        key = (game_id, state, kind, entity_id)
+        preview = _PREVIEWS.get(key)
+        if preview is None:
+            entity = session.get(ledger_timeline.FOCUS_KINDS[kind][0], entity_id)
+            if entity is None or _is_hidden(entity):
+                abort(404)
+            preview = _render_preview(session, game_id, state, kind, entity_id, entity)
+            _PREVIEWS.put(key, preview)
+    return preview, 200, {"Cache-Control": "private, max-age=60"}
 
 
-def _all_scopes() -> history_ledger.EventFilter:
-    event_filter = history_ledger.EventFilter()
-    event_filter.scope_threshold = datamodel.HistoricalEventScope.all
-    return event_filter
+def _render_preview(session, game_id: str, state, kind: str, entity_id: int, entity) -> str:
+    builder = history_ledger.EventTemplateDictBuilder(session, game_id)
+    details = builder.get_details(entity)
+    if kind == "planet" and entity.system is not None:
+        details[pgettext("ledger detail", "System")] = builder.get_link(entity.system)
+        if entity.system.country is not None and not entity.system.country.is_hidden_country():
+            details[pgettext("ledger detail", "Owner")] = builder.get_link(entity.system.country)
+    keys = (["Owner", "System"] if kind == "planet" else []) + FACTS[kind]
+    if kind == "war" and entity.outcome == datamodel.WarOutcome.in_progress:
+        keys.remove("End date")  # the date it was last seen
+    facts = []
+    for key in keys:
+        label = pgettext("ledger detail", key)
+        value = details.get(label)
+        if value is not None and str(value).strip() not in ("", "-"):
+            facts.append((label, value))
+    return render_template(
+        "_entity_preview.html",
+        kind=kind,
+        kind_label=_(ledger_timeline.FOCUS_KINDS[kind][1]),
+        name=entity.rendered_name,
+        is_player=getattr(entity, "is_player", False),
+        facts=facts,
+        sparks=_sparks(session, entity) if kind == "country" else [],
+        exhaustion=_exhaustion(entity) if kind == "war" else None,
+        recent=_recent(session, game_id, state, builder, kind, entity_id),
+        links=builder.links,
+        ledger_url=url_for("history_page", game_id=game_id, **{kind: entity_id}),
+    )
 
 
 def _is_hidden(entity) -> bool:
@@ -99,11 +103,11 @@ def _is_hidden(entity) -> bool:
     return False
 
 
-def _recent(session, game_id, builder, kind, entity_id) -> list:
+def _recent(session, game_id, state, builder, kind, entity_id) -> list:
     """The entity's latest ledger rows, newest first, as (date, item) pairs."""
     for level in RECENT_LEVELS:
         params = ledger_timeline.LedgerParams(game_id=game_id, level=level, focus_kind=kind, focus_id=entity_id)
-        query = ledger_timeline.LedgerQuery(session, game_id, params)
+        query = ledger_timeline.LedgerQuery(session, game_id, params, state)
         year_counts = query.year_counts()
         years, total = [], 0
         for year in sorted(year_counts, reverse=True):
@@ -138,8 +142,8 @@ def _sparks(session, country) -> list:
             label=_(label),
             value=_compact(points[-1][1]),
             path=_spark_path(points),
-            first_year=ledger_timeline.year_of(points[0][0]),
-            last_year=ledger_timeline.year_of(points[-1][0]),
+            first_year=year_of(points[0][0]),
+            last_year=year_of(points[-1][0]),
         ))
     return sparks
 

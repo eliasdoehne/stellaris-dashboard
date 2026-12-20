@@ -7,8 +7,8 @@ in a process pool. The parsed gamestate never leaves the worker: it reads the sa
 it and sends back a small ImportResult. Log records of the workers are handled by the logging of
 the submitting process (stdout, log.txt). See docs/import-worker.md.
 
-This module is imported by the worker processes, so it must not import the dashboard app (dash,
-plotly, flask), ``cli`` or ``bulk_import``, not even indirectly. test/import_worker_test.py checks that.
+This module is imported by the worker processes, so it must not import the dashboard app (flask,
+waitress), ``cli`` or ``bulk_import``, not even indirectly. test/import_worker_test.py checks that.
 """
 
 import atexit
@@ -27,7 +27,7 @@ import threading
 import time
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
-from stellarisdashboard import activity, config, country_color_cache, datamodel, game_info
+from stellarisdashboard import activity, config, datamodel, game_info, serving_cache
 from stellarisdashboard.parsing import save_copies
 
 logger = logging.getLogger(__name__)
@@ -89,12 +89,12 @@ def settings_snapshot() -> Dict[str, Any]:
 def after_import(result: ImportResult, source: str = activity.SOURCE_WATCHER) -> None:
     """
     What the UI process does after each result, whoever submitted the job. Light work only.
-    The plot data is not updated here: the next request updates it incrementally.
 
     :param source: What submitted the job, one of the activity.SOURCE_* values.
     """
-    country_color_cache.clear_cached_country_colors()
-    datamodel.clear_available_games_cache()
+    if result.imported:
+        datamodel.invalidate_game(result.game_id)
+        serving_cache.game_imported(result.game_id)
     activity.STORE.record_import(result, source)
 
 
@@ -156,6 +156,11 @@ def _apply_settings(settings: Dict[str, Any]) -> None:
         or config.CONFIG.stellaris_user_data_path != previous_user_data
     ):
         _close_importers()
+    if (
+        config.CONFIG.stellaris_install_path != previous_install
+        or config.CONFIG.stellaris_user_data_path != previous_user_data
+    ):
+        game_info.clear_game_info_caches()
     if config.CONFIG.base_output_path != previous_output_path:
         datamodel.dispose_engines()  # the engines point into the previous output folder
     logging.getLogger().setLevel(config.LOG_LEVELS.get(config.CONFIG.log_level, logging.INFO))

@@ -21,6 +21,14 @@ def initialize_config():
     dashboard_config.CONFIG.base_output_path = _TEST_DIR / "output"
 
 
+@pytest.fixture(autouse=True)
+def no_prewarm(monkeypatch):
+    """Simulated imports must not start a background thread that reads other tests' databases."""
+    from stellarisdashboard import serving_cache
+
+    monkeypatch.setattr(serving_cache.PREWARMER, "hooks", [])
+
+
 def pytest_configure(config):
     config.addinivalue_line(
         "markers", "skip_github_actions: mark tests to only run locally"

@@ -1,23 +1,20 @@
 """Find a game's empires, leaders, wars, systems and planets by name.
 
 Names are stored as localisation JSON, so they can't be matched in SQL: each
-game gets an in-memory index of rendered names, built on the first search and
-rebuilt once a new save was processed (or a setting that changes names or
-visibility was edited). The topbar search box (assets/search.js) fetches the
+game gets an in-memory index of rendered names, built on the first search for
+each state of the game (see serving_cache). The topbar search box (assets/search.js) fetches the
 results as an HTML fragment while the user types.
 """
 import dataclasses
 import logging
-import threading
 import time
 import unicodedata
 from typing import Dict, List, Optional, Tuple
 
-import sqlalchemy
 from flask import render_template, request, url_for
 from sqlalchemy.orm import load_only, selectinload
 
-from stellarisdashboard import config, datamodel, game_info, i18n
+from stellarisdashboard import config, datamodel, game_info, serving_cache
 from stellarisdashboard.dashboard_app import event_registry, flask_app
 from stellarisdashboard.i18n import N_, gettext as _, ngettext, pgettext
 
@@ -137,37 +134,19 @@ def highlight(name: str, query: str) -> Tuple[str, str, str]:
 
 # ---- Index ------------------------------------------------------------------
 
-_INDEXES: Dict[str, Tuple[tuple, List[Entry]]] = {}
-_INDEX_LOCKS: Dict[str, threading.Lock] = {}
-_LOCKS_LOCK = threading.Lock()
-
-
-def _index_key(session) -> tuple:
-    """Changes whenever the index would: a new save, or a setting that alters names or visibility."""
-    count, latest = session.query(sqlalchemy.func.count(datamodel.GameState.gamestate_id),
-                                  sqlalchemy.func.max(datamodel.GameState.date)).one()
-    c = config.CONFIG
-    return (count, latest, datamodel.effective_show_everything(session), c.hide_other_players, c.show_all_country_types,
-            c.stellaris_language, i18n.current_locale())
+_INDEXES = serving_cache.GameCache(3)  # (game ID, state) -> entries
 
 
 def get_index(game_id: str) -> List[Entry]:
     with datamodel.get_db_session(game_id) as session:
-        key = _index_key(session)
-        cached = _INDEXES.get(game_id)
-        if cached and cached[0] == key:
-            return cached[1]
-        with _LOCKS_LOCK:
-            lock = _INDEX_LOCKS.setdefault(game_id, threading.Lock())
-        with lock:
-            cached = _INDEXES.get(game_id)
-            if cached and cached[0] == key:  # built by a concurrent request
-                return cached[1]
+
+        def build():
             start = time.perf_counter()
             entries = _build_index(session)
-            _INDEXES[game_id] = (key, entries)
             logger.info(f"Built the search index for {game_id}: {len(entries)} names in {time.perf_counter() - start:.2f}s")
             return entries
+
+        return _INDEXES.get_or_build((game_id, serving_cache.game_state(session, game_id)), build)
 
 
 def _country_label(country: datamodel.Country) -> str:

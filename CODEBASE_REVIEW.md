@@ -3,6 +3,8 @@
 *Scope: full sweep of `stellarisdashboard/` (~12.5k lines of Python) as of `master` @ `795afa3` (2026-07-01).*
 *Method: manual read-through of every module; each "confirmed bug" was traced through the surrounding code paths. The original sweep was drafted in a cloud environment without the test suite available, so those findings are from static inspection. Fixes landed since are validated locally against the full `pytest` suite (Python 3.14 + the compiled `rust_parser`).*
 
+> **Note (graphs rework):** this review predates the replacement of the Dash/plotly graphs page by a Jinja page, a JSON API (`graph_data.py`) and a uPlot client (`assets/graphs.js`), and of the deck.gl galaxy map by a Canvas2D one. Mentions below of Dash callbacks, Dash layouts, `PlotDataManager` (now `visualization_data` + `graph_data`) and plotly describe the code at the time of the review; the findings are kept as written.
+
 ---
 
 ## Executive summary

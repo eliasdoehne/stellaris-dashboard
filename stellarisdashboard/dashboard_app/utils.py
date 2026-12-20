@@ -1,8 +1,11 @@
 """This file contains the code for the flask server hosting the visualizations and the event ledger."""
 import functools
+import hashlib
 import logging
 import flask
 import itertools as it
+from typing import Optional
+
 from stellarisdashboard import datamodel
 from stellarisdashboard.version import VERSION
 
@@ -48,7 +51,24 @@ def get_most_recent_date(session):
     return most_recent_date
 
 
+def make_etag(*parts) -> str:
+    return hashlib.sha1(repr(parts).encode()).hexdigest()[:24]
+
+
+def not_modified(etag: str) -> Optional[flask.Response]:
+    """The response for a browser that has this version already, None for others."""
+    return with_etag("", etag, status=304) if etag in flask.request.if_none_match else None
+
+
+def with_etag(body, etag: str, **kwargs) -> flask.Response:
+    """A response that the browser may keep, but has to ask about before each use."""
+    response = flask.Response(body, **kwargs)
+    response.set_etag(etag)
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 @functools.lru_cache(maxsize=8192)
-def preformat_history_url(text, game_id, a_class="textlink", **kwargs):
+def preformat_history_url(text, game_id, **kwargs):
     href = flask.url_for("history_page", game_id=game_id, **kwargs)
-    return f'<a class="{a_class}" href={href}>{text}</a>'
+    return f'<a class="textlink" href={href}>{text}</a>'

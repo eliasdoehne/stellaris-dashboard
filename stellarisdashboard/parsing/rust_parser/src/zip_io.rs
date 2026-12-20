@@ -8,7 +8,6 @@
 //! 4. Inflating via pure-Rust `zlib-rs` with SIMD `crc32fast` integrity verification.
 
 use std::io::{Cursor, Read};
-use std::path::Path;
 
 use zlib_rs::{Inflate, InflateFlush, Status};
 
@@ -270,14 +269,6 @@ fn inflate_entry_fallback(zip_bytes: &[u8], entry_name: &str) -> Result<PaddedBy
     file.read_to_end(&mut buf)
         .map_err(|e| format!("zip fallback read error: {e}"))?;
     Ok(PaddedBytes::from_vec(buf))
-}
-
-/// Read a `.sav` file from disk and inflate both `meta` and `gamestate` with CRC32 checks.
-pub fn load_save_fast(path: &Path) -> Result<(PaddedBytes, PaddedBytes), String> {
-    let zip_bytes = std::fs::read(path).map_err(|e| format!("Failed to read {:?}: {e}", path))?;
-    let meta = inflate_entry_zlib_rs(&zip_bytes, "meta")?;
-    let gamestate = inflate_entry_zlib_rs(&zip_bytes, "gamestate")?;
-    Ok((meta, gamestate))
 }
 
 #[cfg(test)]

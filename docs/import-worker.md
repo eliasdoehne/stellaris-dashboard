@@ -70,4 +70,4 @@ an `ImportResult` back. The parsed gamestate never leaves the worker.
 The pool uses the platform's default start method (forkserver on Linux, spawn on Windows and macOS);
 the tests also run it with spawn. `__main__.py` calls `multiprocessing.freeze_support()` before its
 heavy imports, so in a frozen build a worker starts without loading the web server. The worker
-module must not import dash, plotly, `cli` or `bulk_import`; a test checks that.
+module must not import the dashboard app (flask, waitress), `cli` or `bulk_import`; a test checks that.

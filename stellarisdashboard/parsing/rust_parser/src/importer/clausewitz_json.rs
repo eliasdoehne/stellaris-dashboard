@@ -307,7 +307,7 @@ fn parse_cw_val<'a>(b: &'a [u8], pos: &mut usize) -> CwVal<'a> {
         if *pos < b.len() {
             *pos += 1;
         }
-        return CwVal::List(Vec::new()); // empty {} -> [] (matches nom/direct)
+        return CwVal::List(Vec::new()); // empty {} -> []
     }
 
     // Peek whether map (`key = val`) or list
@@ -338,7 +338,7 @@ fn parse_cw_val<'a>(b: &'a [u8], pos: &mut usize) -> CwVal<'a> {
             if *pos < b.len() && b[*pos] == b'=' {
                 *pos += 1;
                 let v = parse_cw_val(b, pos);
-                // Handle repeated keys -> list (nom semantics!)
+                // Repeated keys become a list
                 let key_s = k.to_string();
                 if let Some(existing) = map.get_mut(&key_s) {
                     match existing {
@@ -485,40 +485,6 @@ pub fn is_skipped_special_country_event(event_type: &str) -> bool {
             | "agenda_launch"
             | "leader_left_country"
     )
-}
-
-#[allow(dead_code)]
-#[inline]
-pub fn attitude_id(att: &str) -> i64 {
-    match att {
-        "is_player" => 0,
-        "unknown" => 1,
-        "neutral" => 2,
-        "wary" => 3,
-        "receptive" => 4,
-        "cordial" => 5,
-        "friendly" => 6,
-        "protective" => 7,
-        "unfriendly" => 8,
-        "rival" => 9,
-        "hostile" => 10,
-        "domineering" => 11,
-        "threatened" => 12,
-        "overlord" => 13,
-        "loyal" => 14,
-        "disloyal" => 15,
-        "dismissive" => 16,
-        "patronizing" => 17,
-        "angry" => 18,
-        "arrogant" => 19,
-        "imperious" => 20,
-        "belligerent" => 21,
-        "custodial" => 22,
-        "enigmatic" => 23,
-        "berserk" => 24,
-        "other" => 25,
-        _ => 1,
-    }
 }
 
 #[inline]
@@ -813,98 +779,6 @@ pub fn megastructure_stage(ms_type: &str) -> Option<(&'static str, bool)> {
     })
 }
 
-/// Compact numeric event type IDs for Evolved Schema v2.
-#[allow(dead_code)]
-#[inline]
-pub fn event_type_to_id(et: &str) -> i64 {
-    match et {
-        "ruled_empire" => 1,
-        "governed_sector" => 2,
-        "governed_planet" => 3,
-        "councilor" => 4,
-        "leader_recruited" => 5,
-        "leader_died" => 6,
-        "leader_left_country" => 7,
-        "level_up" => 8,
-        "gained_trait" => 9,
-        "lost_trait" => 10,
-        "leader_changed_ethic" => 11,
-        "fleet_command" => 12,
-        "researched_technology" => 13,
-        "tradition" => 14,
-        "ascension_perk" => 15,
-        "edict" => 16,
-        "agenda_preparation" => 17,
-        "agenda_launch" => 18,
-        "new_policy" => 19,
-        "changed_policy" => 20,
-        "government_reform" => 21,
-        "empire_renamed" => 22,
-        "pre_ftl_age_change" => 23,
-        "capital_relocation" => 24,
-        "new_faction" => 25,
-        "faction_leader" => 26,
-        "expanded_to_system" => 27,
-        "founded_with_system" => 28,
-        "conquered_system" => 29,
-        "lost_system" => 30,
-        "colonization" => 31,
-        "terraforming" => 32,
-        "planet_destroyed" => 33,
-        "first_contact" => 34,
-        "first_contact_process" => 35,
-        "first_contact_stage" => 36,
-        "sent_rivalry" => 37,
-        "received_rivalry" => 38,
-        "closed_borders" => 39,
-        "received_closed_borders" => 40,
-        "defensive_pact" => 41,
-        "formed_federation" => 42,
-        "non_aggression_pact" => 43,
-        "commercial_pact" => 44,
-        "research_agreement" => 45,
-        "migration_treaty" => 46,
-        "embassy" => 47,
-        "founded_federation" => 48,
-        "joined_federation" => 49,
-        "left_federation" => 50,
-        "dissolved_federation" => 51,
-        "federation_renamed" => 52,
-        "federation_president" => 53,
-        "federation_level_up" => 54,
-        "joined_galactic_community" => 55,
-        "left_galactic_community" => 56,
-        "joined_galactic_council" => 57,
-        "left_galactic_council" => 58,
-        "galactic_resolution_passed" => 59,
-        "galactic_custodian" => 60,
-        "crisis_level_up" => 61,
-        "envoy_improving_relations" => 62,
-        "envoy_harming_relations" => 63,
-        "envoy_community" => 64,
-        "envoy_federation" => 65,
-        "discovered_anomaly" => 66,
-        "researched_anomaly" => 67,
-        "excavated_dig_site" => 68,
-        "explored_astral_rift" => 69,
-        "situation" => 70,
-        "situation_stage" => 71,
-        "special_project" => 72,
-        "espionage_operation" => 73,
-        "completed_espionage_operation" => 74,
-        "acquired_relic" => 75,
-        "megastructure_construction" => 76,
-        "destroyed_leviathan" => 77,
-        "galactic_crisis" => 78,
-        "country_destroyed" => 79,
-        "became_subject" => 80,
-        "war" => 81,
-        "peace" => 82,
-        "fleet_combat" => 83,
-        "army_combat" => 84,
-        _ => 0,
-    }
-}
 
 #[cfg(test)]
 mod tests {

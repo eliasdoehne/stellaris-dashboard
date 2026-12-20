@@ -1,12 +1,7 @@
-//! SQLite DDL for both:
-//! 1. **Compat schema (v1)**: Exact 43 tables and 70 secondary indexes matching SQLAlchemy's
-//!    `datamodel.py`, split into `COMPAT_TABLES_SQL` and `COMPAT_INDEXES_SQL` so bulk imports
-//!    can defer secondary index creation until the end.
-//! 2. **Evolved schema (v2)**: Modernized SQLite schema using `STRICT`, `WITHOUT ROWID`,
-//!    integer-coded enum/string lookups, sparse `budget_entry` rows, and lean composite
-//!    covering indexes tuned for dashboard time-series & timeline queries.
+//! Tables and indexes of a game database, the same as `datamodel.py` (test/native_importer_test.py compares
+//! them). Bulk imports create the indexes at the end.
 
-pub const COMPAT_TABLES_SQL: &str = r#"
+pub const TABLES_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS game (
 	game_id INTEGER NOT NULL,
 	game_name VARCHAR(50),
@@ -655,7 +650,7 @@ CREATE TABLE IF NOT EXISTS popstats_stratum (
 );
 "#;
 
-pub const COMPAT_INDEXES_SQL: &str = r#"
+pub const INDEXES_SQL: &str = r#"
 CREATE INDEX IF NOT EXISTS ix_ascension_perk_country_id ON ascension_perk (country_id);
 CREATE INDEX IF NOT EXISTS ix_budget_item_country_data_id ON budget_item (country_data_id);
 CREATE INDEX IF NOT EXISTS ix_bypass_network_id ON bypass (network_id);
@@ -666,6 +661,7 @@ CREATE INDEX IF NOT EXISTS ix_combat_participant_war_participant_id ON combat_pa
 CREATE INDEX IF NOT EXISTS ix_council_agenda_country_id ON council_agenda (country_id);
 CREATE INDEX IF NOT EXISTS ix_council_agenda_name_id ON council_agenda (name_id);
 CREATE INDEX IF NOT EXISTS ix_country_data_country_id ON country_data (country_id);
+CREATE INDEX IF NOT EXISTS ix_country_data_country_id_date ON country_data (country_id, date);
 CREATE INDEX IF NOT EXISTS ix_country_data_date ON country_data (date);
 CREATE INDEX IF NOT EXISTS ix_country_data_game_state_id ON country_data (game_state_id);
 CREATE INDEX IF NOT EXISTS ix_diplomatic_relation_country_id ON diplomatic_relation (country_id);

@@ -3,17 +3,18 @@ import enum
 import itertools
 import json
 import logging
+import os
 import pathlib
 import re
 import sqlite3
 import threading
 import time
-from typing import Dict, List, Union, Optional, Iterable, Collection, Tuple
+from typing import Dict, List, Union, Optional, Iterable, Tuple
 
 import sqlalchemy
 from sqlalchemy import Column, Integer, String, ForeignKey, Float, Boolean, Enum
 from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker, relationship, scoped_session, selectinload
+from sqlalchemy.orm import sessionmaker, relationship, scoped_session
 
 from alembic.autogenerate import produce_migrations
 from alembic.migration import MigrationContext
@@ -21,7 +22,7 @@ from alembic.operations import Operations
 from alembic.operations.ops import ModifyTableOps, CreateForeignKeyOp
 
 from stellarisdashboard import config, game_info
-from stellarisdashboard.i18n import N_, gettext as _, ngettext, pgettext
+from stellarisdashboard.i18n import N_, gettext as _, pgettext
 
 logger = logging.getLogger(__name__)
 
@@ -164,6 +165,7 @@ def dispose_engines():
         _ENGINES.clear()
         _SESSIONMAKERS.clear()
         _DB_LOCKS.clear()
+    GAME_INDEX.reset()
 
 
 def warm_up_databases():
@@ -567,32 +569,6 @@ ENVOY_EVENT_TYPES = frozenset(
     }
 )
 
-# Routine events that are not stored for special (non-"real") countries, see drop_special_country_events.
-SPECIAL_COUNTRY_SKIPPED_EVENT_TYPES = frozenset(
-    {
-        HistoricalEventType.new_policy,
-        HistoricalEventType.changed_policy,
-        HistoricalEventType.leader_recruited,
-        HistoricalEventType.leader_died,
-        HistoricalEventType.level_up,
-        HistoricalEventType.gained_trait,
-        HistoricalEventType.lost_trait,
-        HistoricalEventType.ruled_empire,
-        HistoricalEventType.governed_sector,
-        HistoricalEventType.councilor,
-        HistoricalEventType.faction_leader,
-        HistoricalEventType.fleet_command,
-        HistoricalEventType.researched_technology,
-        HistoricalEventType.tradition,
-        HistoricalEventType.ascension_perk,
-        HistoricalEventType.edict,
-        HistoricalEventType.agenda_preparation,
-        HistoricalEventType.agenda_launch,
-        HistoricalEventType.leader_left_country,
-    }
-)
-
-
 def date_to_days(date_str: str) -> int:
     """Converts a date given in-game ("2200.03.01") to an integer counting the days passed since
     2200.01.01.
@@ -621,83 +597,124 @@ def days_to_date(days: float) -> str:
     return f"{year:04}.{month:02}.{day:02}"
 
 
-def get_last_modified_time(path: pathlib.Path) -> int:
-    return path.stat().st_mtime
+class GameIndex:
+    """The games in the database folder, the most recently written first, with some basic info about each.
 
+    A game is read again once its .db or .db-wal file changed, which also notices imports by other processes.
+    The files are checked at most every _SCAN_INTERVAL seconds, because a page asks several times, and right
+    after invalidate()."""
 
-def get_known_games(game_name_prefix: str = "") -> List[str]:
-    files = sorted(
-        config.CONFIG.db_path.glob(f"{game_name_prefix}*.db"),
-        key=get_last_modified_time,
-        reverse=True,
-    )
-    return [fname.stem for fname in files]
+    _SCAN_INTERVAL = 0.25
+    _RETRY_INTERVAL = 10.0  # for databases that cannot be read
 
+    def __init__(self):
+        # held while databases are read, so that simultaneous requests read them once
+        self._lock = threading.Lock()
+        self.reset()
 
-# get_available_games_dict opens and queries every game database, and is called
-# from several request handlers and Dash callbacks. Cache the result briefly so
-# one page interaction doesn't re-scan all databases multiple times.
-_AVAILABLE_GAMES_CACHE_TTL_SECONDS = 5.0
-_available_games_cache = (float("-inf"), {})  # (timestamp, result)
+    def reset(self) -> None:
+        with self._lock:
+            self._folder: Optional[pathlib.Path] = None
+            self._next_scan = float("-inf")
+            self._games: Dict[str, Optional[Dict[str, str]]] = {}  # game ID -> info, None if there is none
+            self._versions: Dict[str, tuple] = {}  # game ID -> the file stats that its info belongs to
+            self._retry_at: Dict[str, float] = {}
 
+    def invalidate(self, game_id: Optional[str] = None) -> None:
+        """Read the game (or all games) again on the next access, whatever the files look like."""
+        with self._lock:
+            for stale in [game_id] if game_id is not None else list(self._versions):
+                self._versions.pop(stale, None)
+            self._next_scan = float("-inf")
 
-def clear_available_games_cache():
-    """Make the next get_available_games_dict() call read the databases, e.g. after a save was imported."""
-    global _available_games_cache
-    _available_games_cache = (float("-inf"), {})
+    def known_games(self, prefix: str = "") -> List[str]:
+        with self._lock:
+            self._refresh()
+            return [game_id for game_id in self._games if game_id.startswith(prefix)]
 
+    def available_games(self) -> Dict[str, Dict[str, str]]:
+        with self._lock:
+            self._refresh()
+            return {game_id: info for game_id, info in self._games.items() if info is not None}
 
-def get_available_games_dict() -> Dict[str, Dict[str, str]]:
-    """Returns a dictionary mapping game id to some basic info about the game.
-
-    Results may be up to _AVAILABLE_GAMES_CACHE_TTL_SECONDS stale.
-    """
-    global _available_games_cache
-    cached_time, cached_games = _available_games_cache
-    now = time.time()
-    if now - cached_time < _AVAILABLE_GAMES_CACHE_TTL_SECONDS:
-        return cached_games
-    games = {}
-    for game_id in get_known_games():
-        with get_db_session(game_id) as session:
-            game = session.query(Game).one_or_none()
-            if game is None:
+    def _refresh(self) -> None:
+        now = time.monotonic()
+        folder = config.CONFIG.db_path
+        if folder != self._folder:
+            self._folder, self._games, self._versions, self._retry_at = folder, {}, {}, {}
+        elif now < self._next_scan:
+            return
+        versions = self._scan(folder)
+        games = {}
+        for game_id, version in versions.items():
+            games[game_id] = self._games.get(game_id)
+            if self._versions.get(game_id) == version and now < self._retry_at.get(game_id, float("inf")):
                 continue
-            most_recent_gamestate = (
-                session.query(GameState).order_by(GameState.date.desc()).first()
-            )
-            games[game_id] = dict(
+            self._retry_at.pop(game_id, None)
+            try:
+                games[game_id] = self._read_game(game_id)
+            except Exception:
+                logger.exception(f"Could not read the database of game {game_id}")
+                self._retry_at[game_id] = now + self._RETRY_INTERVAL
+        self._games, self._versions = games, versions
+        self._next_scan = time.monotonic() + self._SCAN_INTERVAL
+
+    @staticmethod
+    def _scan(folder: pathlib.Path) -> Dict[str, tuple]:
+        """game ID -> the stats of its database files, the most recently written first."""
+        versions = {}
+        for db_file in folder.glob("*.db"):
+            try:
+                db = db_file.stat()
+            except OSError:
+                continue  # deleted meanwhile
+            try:
+                wal = os.stat(f"{db_file}-wal")
+                wal_version = (wal.st_mtime_ns, wal.st_size)
+            except OSError:
+                wal_version = None
+            versions[db_file.stem] = (db.st_mtime_ns, db.st_size, wal_version)
+        return dict(sorted(versions.items(), key=lambda v: v[1][0], reverse=True))
+
+    @staticmethod
+    def _read_game(game_id: str) -> Optional[Dict[str, str]]:
+        """The info about a game, None if nothing was imported yet."""
+        with get_db_session(game_id) as session:
+            row = session.query(
+                Game,
+                sqlalchemy.select(sqlalchemy.func.max(GameState.date)).scalar_subquery(),
+                sqlalchemy.select(sqlalchemy.func.count(GameState.gamestate_id)).scalar_subquery(),
+            ).first()
+            if row is None or row[1] is None:
+                return None
+            game, latest_date, num_saves = row
+            return dict(
                 game_id=game_id,
-                game_date=days_to_date(most_recent_gamestate.date),
-                num_saves=session.query(GameState.gamestate_id).count(),
+                game_date=days_to_date(latest_date),
+                num_saves=num_saves,
                 country_name=game_info.render_name(game.player_country_name),
                 difficulty=game.difficulty,
                 galaxy=game.galaxy,
                 last_updated=game.last_updated,
             )
-    _available_games_cache = (now, games)
-    return games
 
 
-def count_gamestates_since(game_name: str, date: float) -> int:
-    with get_db_session(game_name) as session:
-        return session.query(GameState).filter(GameState.date > date).count()
+GAME_INDEX = GameIndex()
 
 
-def get_gamestates_since(game_name: str, date: float):
-    with get_db_session(game_name) as session:
-        game = session.query(Game).one()
-        for gs in (
-            session.query(GameState)
-            .filter(GameState.game == game, GameState.date > date)
-            .order_by(GameState.date)
-            # eager-load to avoid an N+1 lazy SELECT per country per gamestate
-            .options(
-                selectinload(GameState.country_data).selectinload(CountryData.country)
-            )
-            .all()
-        ):
-            yield gs
+def get_known_games(game_name_prefix: str = "") -> List[str]:
+    """Ids of the games that have a database, the most recently written first."""
+    return GAME_INDEX.known_games(game_name_prefix)
+
+
+def invalidate_game(game_id: str) -> None:
+    """Make the next access read this game's database again, e.g. after a save was imported."""
+    GAME_INDEX.invalidate(game_id)
+
+
+def get_available_games_dict() -> Dict[str, Dict[str, str]]:
+    """Returns a dictionary mapping game id to some basic info about the game, newest database first."""
+    return GAME_INDEX.available_games()
 
 
 class Game(Base):
@@ -807,27 +824,6 @@ class System(Base):
             yield hl.system_two
         for hl in self.hyperlanes_two:
             yield hl.system_one
-
-    def get_owner_country_at(self, time_in_days: int) -> Optional["Country"]:
-        """
-        Get the (database) country ID of the empire that owned this system.
-
-        :param time_in_days:
-        :return: Database country ID
-        """
-        if not self.ownership_history and self.country is None:
-            return None
-        # could be slow, but fine for now
-        for ownership in sorted(
-            self.ownership_history, key=lambda oh: oh.start_date_days
-        ):
-            start = ownership.start_date_days or float("-inf")
-            end = ownership.end_date_days or float("inf")
-            if start <= time_in_days <= end:
-                return ownership.country
-            elif ownership.start_date_days > time_in_days:
-                return None
-        return self.country
 
     @property
     def rendered_name(self):
@@ -940,11 +936,6 @@ class GameState(Base):
         return f"Gamestate of {self.game.game_name} @ {days_to_date(self.date)}"
 
 
-# Countries of the galaxy-wide crises: special countries without routine data whose events and
-# conquests are still shown in the ledger. Kept as a fallback alias; prefer game_info.crisis_country_types().
-CRISIS_COUNTRY_TYPES = game_info.DEFAULT_CRISIS_COUNTRY_TYPES
-
-
 class Country(Base):
     __tablename__ = "country"
     country_id = Column(Integer, primary_key=True)
@@ -1045,11 +1036,6 @@ class Country(Base):
         if not self.governments:
             return None
         return max(self.governments, key=lambda gov: gov.end_date_days)
-
-    def get_most_recent_data(self) -> Union["CountryData", None]:
-        if not self.country_data:
-            return None
-        return self.country_data[-1]
 
     def has_met_player(self) -> bool:
         return self.is_player or self.first_player_contact_date is not None
@@ -1328,13 +1314,6 @@ class DiplomaticRelation(Base):
             logger.warning(f"Queried unknown diplo relation key {key}")
             return False
 
-    def toggle(self, key: str):
-        if key in self._dict_key_attr_mapping:
-            current_state = self.is_active(key)
-            setattr(self, self._dict_key_attr_mapping[key], not current_state)
-        else:
-            logger.warning(f"Attempted toggling unknown diplo relation key {key}")
-
     def active_relations(self) -> Iterable[str]:
         for key in self._dict_key_attr_mapping:
             if self.is_active(key):
@@ -1345,6 +1324,9 @@ class CountryData(Base):
     """Representation of the state of a single country at a specific time."""
 
     __tablename__ = "country_data"
+    # (country_id, date) serves the Overview's latest-date and sparkline queries; the single-column
+    # ix_country_data_country_id stays for the other queries. Mirrored in the Rust importer's schema.
+    __table_args__ = (sqlalchemy.Index("ix_country_data_country_id_date", "country_id", "date"),)
     country_data_id = Column(Integer, primary_key=True)
     country_id = Column(ForeignKey(Country.country_id), index=True)
     game_state_id = Column(ForeignKey(GameState.gamestate_id), index=True)
@@ -1763,10 +1745,6 @@ class WarParticipant(Base):
             return _("Unknown")
         return game_info.lookup_id_name(self.war_goal, remove_prefix="wg", loc_prefix="war_goal_")
 
-    @property
-    def rendered_call_type(self) -> str:
-        return (self.call_type or "unknown").replace("_", " ")
-
 
 class Combat(Base):
     __tablename__ = "combat"
@@ -1801,9 +1779,6 @@ class Combat(Base):
     def involved_countries(self) -> Iterable[Country]:
         for cp in itertools.chain(self.attackers, self.defenders):
             yield cp.country
-
-    def involved_country_ids(self) -> Collection[int]:
-        return {cp.country_id for cp in itertools.chain(self.attackers, self.defenders)}
 
 
 class CombatParticipant(Base):
@@ -2100,10 +2075,6 @@ class PopStatsByJob(Base):
 
     db_job_description = relationship(SharedDescription)
     country_data = relationship("CountryData", back_populates="pop_stats_job")
-
-    @property
-    def job_description(self) -> str:
-        return self.db_job_description.text
 
 
 class PopStatsByStratum(Base):
@@ -2721,33 +2692,3 @@ class HistoricalEvent(Base):
             yield self.target_country
         if self.combat_id is not None:
             yield from self.combat.involved_countries()
-
-
-def is_dropped_special_country_event(session, obj) -> bool:
-    """True for a pending object that drop_special_country_events discards at the next flush:
-    a routine event (SPECIAL_COUNTRY_SKIPPED_EVENT_TYPES) of a special country.
-
-    Lookups that do not flush first (parsing/stored_rows.py) use it to not find such an event,
-    as a query after the flush would not."""
-    if (
-        not isinstance(obj, HistoricalEvent)
-        or obj.event_type not in SPECIAL_COUNTRY_SKIPPED_EVENT_TYPES
-    ):
-        return False
-    country = obj.country
-    if country is None and obj.country_id is not None:
-        country = session.get(Country, obj.country_id)
-    return country is not None and not country.is_real_country()
-
-
-def drop_special_country_events(session, flush_context, instances):
-    """before_flush hook: discard pending routine events of special countries."""
-    for obj in list(session.new):
-        if not is_dropped_special_country_event(session, obj):
-            continue
-        # detach from the back-populated collections so the flush doesn't see them
-        for rel in ("country", "leader", "system", "planet", "faction"):
-            if rel in obj.__dict__:
-                setattr(obj, rel, None)
-        if obj in session:  # detaching may already have expunged it
-            session.expunge(obj)

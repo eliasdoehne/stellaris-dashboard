@@ -12,7 +12,6 @@ with `tools/perf/compare_db.py`, and per-save timings are written to `<output_di
 
 import argparse
 import json
-import os
 import pathlib
 import shutil
 import time
@@ -51,7 +50,7 @@ def main():
     db_dir = out / "db"
     db_dir.mkdir(parents=True)
 
-    dig_stages, hidden_sits = game_info.importer_metadata()
+    metadata = game_info.importer_metadata().as_kwargs()
 
     game_dirs = sorted(p for p in corpus.iterdir() if p.is_dir())
     if args.games:
@@ -75,16 +74,14 @@ def main():
                 gdir.name,
                 [str(s) for s in saves],
                 workers=args.workers,
-                dig_site_stages=dig_stages,
-                hidden_situations=hidden_sits,
+                **metadata,
             )
         else:
             outcomes = []
             with rust_parser.CampaignImporter(
                 str(db_file),
                 gdir.name,
-                dig_site_stages=dig_stages,
-                hidden_situations=hidden_sits,
+                **metadata,
             ) as imp:
                 for s in saves:
                     outcomes.append(imp.import_save(str(s)))

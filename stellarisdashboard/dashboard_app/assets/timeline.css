@@ -1,6 +1,7 @@
 /* =========================================================================
-   Graphs page (Dash, /timeline/): plot grid, cards, modal and Dash controls.
-   Loaded only there, on top of theme.css + style.css (the shared shell).
+   Graphs page (/timeline/): plot grid, cards, modal and controls, for the
+   charts drawn by graphs.js with uPlot. Loaded only there, on top of
+   theme.css + style.css (the shared shell).
    ========================================================================= */
 
 :root {
@@ -51,7 +52,21 @@
     color: var(--tl-text-faint);
 }
 
-.tl-dropdown { width: 15rem; max-width: 60vw; font-size: 0.9rem; }
+.tl-select {
+    width: 15rem;
+    max-width: 60vw;
+    padding: 0.35rem 0.5rem;
+    font: inherit;
+    font-size: 0.9rem;
+    color: var(--tl-text);
+    background: var(--tl-surface-2);
+    border: 1px solid var(--tl-border);
+    border-radius: var(--tl-radius-sm);
+}
+
+.tl-select:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: 1px; }
+
+.tl-message { color: var(--tl-text-dim); padding: 1rem 0.25rem; }
 
 .tl-content { width: 100%; }
 
@@ -123,7 +138,7 @@
 
 .tl-plot-card__header:hover .tl-expand-icon { color: var(--tl-accent); }
 
-.tl-graph--compact { padding: 0.35rem 0.35rem 0.1rem; }
+.tl-graph--compact { padding: 0.35rem 0.35rem 0.1rem; position: relative; min-height: 1px; }
 
 /* ------------------------------ Modal ---------------------------------- */
 .tl-modal {
@@ -151,8 +166,8 @@
     z-index: 1;
     display: flex;
     flex-direction: column;
-    width: min(1100px, 92vw);
-    height: min(760px, 88vh);
+    width: min(1200px, 94vw);
+    max-height: 94vh;
     background: var(--tl-surface-1);
     border: 1px solid var(--tl-border);
     border-radius: var(--tl-radius-lg);
@@ -196,19 +211,123 @@
     color: var(--tl-text);
 }
 
+.tl-modal__actions { display: flex; align-items: center; gap: 0.5rem; }
+
+.tl-modal__button {
+    appearance: none;
+    height: 2rem;
+    padding: 0 0.7rem;
+    background: var(--tl-surface-2);
+    color: var(--tl-text-dim);
+    border: 1px solid var(--tl-border);
+    border-radius: var(--tl-radius-sm);
+    font: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.tl-modal__button:hover { background: var(--tl-surface-3); color: var(--tl-text); }
+
 .tl-modal__body {
     flex: 1;
     min-height: 0;
     padding: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    overflow: auto;
 }
 
-.tl-modal__body .tl-graph,
-.tl-modal__body .js-plotly-plot { height: 100%; }
+.tl-modal__chart { flex: 0 0 auto; min-width: 0; }
+
+/* ----------------------------- Legend ---------------------------------- */
+.tl-legend { flex: 1 1 auto; min-height: 4rem; display: flex; flex-direction: column; gap: 0.35rem; }
+
+.tl-legend__filter {
+    align-self: flex-start;
+    width: 16rem;
+    max-width: 100%;
+    padding: 0.25rem 0.5rem;
+    font: inherit;
+    font-size: 0.8rem;
+    color: var(--tl-text);
+    background: var(--tl-surface-2);
+    border: 1px solid var(--tl-border);
+    border-radius: var(--tl-radius-sm);
+}
+
+.tl-legend__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.15rem 1rem;
+    overflow: auto;
+    font-size: 0.78rem;
+    color: var(--tl-text-dim);
+}
+
+.tl-legend__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    max-width: 22rem;
+    padding: 0.1rem 0.3rem;
+    border-radius: 4px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.tl-legend__item:hover { background: var(--tl-surface-2); color: var(--tl-text); }
+.tl-legend__item.is-off { opacity: 0.4; text-decoration: line-through; }
+.tl-legend__item[hidden] { display: none; }
+
+.tl-legend__swatch { flex: 0 0 auto; width: 0.9rem; height: 0.55rem; border-radius: 2px; }
+.tl-legend__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------------------------- Charts ----------------------------------- */
+.tl-skeleton {
+    height: 450px;
+    margin: 0.35rem;
+    border-radius: var(--tl-radius-sm);
+    background: linear-gradient(90deg, var(--tl-surface-2), var(--tl-surface-1), var(--tl-surface-2));
+    background-size: 200% 100%;
+    animation: tl-shimmer 1.4s linear infinite;
+    opacity: 0.5;
+}
+
+@keyframes tl-shimmer { to { background-position: -200% 0; } }
+
+@media (prefers-reduced-motion: reduce) { .tl-skeleton { animation: none; } }
+
+/* uPlot: the theme's colors, and the tooltip that graphs.js adds */
+.uplot, .uplot * { font-family: var(--tl-font); }
+.u-select { background: rgba(229, 165, 61, 0.15); }
+.u-cursor-x, .u-cursor-y { border-color: rgba(217, 217, 217, 0.4) !important; }
+
+.tl-tooltip {
+    position: absolute;
+    z-index: 10;
+    pointer-events: none;
+    max-width: 22rem;
+    padding: 0.35rem 0.55rem;
+    font-size: 0.78rem;
+    line-height: 1.35;
+    color: var(--tl-text);
+    background: var(--tl-surface-2);
+    border: 1px solid var(--tl-border);
+    border-radius: var(--tl-radius-sm);
+    box-shadow: var(--tl-shadow-sm);
+    white-space: nowrap;
+}
+
+.tl-tooltip__row { display: flex; align-items: center; gap: 0.4rem; }
+.tl-tooltip__row--head { color: var(--tl-text-dim); }
+.tl-tooltip__swatch { flex: 0 0 auto; width: 0.7rem; height: 0.45rem; border-radius: 2px; }
 
 /* ------------------------- Form controls ------------------------------- */
-/* Checklists (dcc.Checklist) */
-.tl-checklist label,
-.tl-checklist .dash-label {
+.tl-checklist {
     display: flex;
     align-items: center;
     gap: 0.45rem;
@@ -225,31 +344,3 @@
     flex: 0 0 auto;
 }
 
-/* Dropdown (dcc.Dropdown). Dash 4.x renders a Radix-based control (the old
-   react-select `.Select-*` markup is gone) whose styles are injected as :root
-   rules built on --Dash-* design tokens that default to a light palette — hence
-   the white box / purple focus. The menu is portaled to <body>, so the robust
-   fix is to re-point those tokens to ours on :root. !important beats Dash's
-   injected :root defaults regardless of stylesheet order. This themes the
-   trigger, menu, search and options at once, and keeps the checklist/other dcc
-   components on the same accent. */
-:root {
-    --Dash-Fill-Inverse-Strong: var(--tl-surface-2) !important;   /* trigger / menu / search bg (was #fff) */
-    --Dash-Fill-Interactive-Strong: var(--tl-accent) !important;  /* focus + hover accent (was #7f4bc4) */
-    --Dash-Fill-Interactive-Weak: var(--tl-accent-soft) !important;
-    --Dash-Fill-Disabled: var(--tl-border-soft) !important;       /* option separators / action borders */
-    --Dash-Stroke-Strong: var(--tl-border) !important;
-    --Dash-Stroke-Weak: var(--tl-border-soft) !important;
-    --Dash-Text-Primary: var(--tl-text) !important;
-    --Dash-Text-Strong: var(--tl-text) !important;                /* value text + caret icon */
-    --Dash-Text-Weak: var(--tl-text-dim) !important;
-    --Dash-Text-Disabled: var(--tl-text-dim) !important;          /* placeholder — keep legible */
-    --Dash-Shading-Strong: hsl(200 30% 3% / 0.55) !important;     /* menu drop shadow */
-    --Dash-Shading-Weak: hsl(200 30% 3% / 0.40) !important;
-}
-
-.dash-dropdown-content,
-.dash-dropdown-options {
-    scrollbar-width: thin;
-    scrollbar-color: var(--tl-border) transparent;
-}

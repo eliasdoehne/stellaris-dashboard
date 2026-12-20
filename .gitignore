@@ -110,3 +110,7 @@ ENV/
 
 # project settings shared with Claude sessions
 !/.claude/settings.json
+
+# scaled-up benchmark databases (tools/perf/scale_db.py) and agent worktrees
+/output-*/
+/.claude/worktrees/

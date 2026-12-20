@@ -307,7 +307,6 @@ class ImportJob:
 
     def _run(self) -> None:
         from stellarisdashboard import cli  # cli imports this module
-        from stellarisdashboard.dashboard_app import visualization_data
 
         game_ids = self.reprocess_game_ids if self.is_reprocess else [self.game_id]
         status = ImportJob.FINISHED
@@ -342,9 +341,6 @@ class ImportJob:
             self._record_error(f"{type(e).__name__}: {e}")
             status = ImportJob.FAILED
         finally:
-            # older saves are not picked up by the incremental plot data update
-            for game_id in game_ids:
-                visualization_data.drop_cached_plot_data(game_id)
             if status == ImportJob.FINISHED and self._stop_event.is_set():
                 status = ImportJob.CANCELLED
             with _jobs_lock:

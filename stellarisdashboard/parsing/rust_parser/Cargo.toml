@@ -19,16 +19,12 @@ crc32fast = "1.5"
 fast-float2 = "0.2"
 # Pure-Rust SIMD UTF-8 validator.
 simdutf8 = "0.1"
-# Fast non-cryptographic hasher for per-save Python string interning.
+# Fast non-cryptographic hasher.
 rustc-hash = "2"
 # Bundled SQLite for direct native save-to-SQLite campaign ingestion.
 rusqlite = { version = "0.37", features = ["bundled"] }
-
-[dev-dependencies]
-# Original nom parser kept strictly as a test oracle to guarantee 0-diff parity in `cargo test`.
-nom = "7.1.1"
-serde = { version = "1.0.143", features = ["derive"] }
-serde_json = "1.0"
+# Pure-Rust Delaunay triangulation for galaxy Voronoi territory polygons and borders.
+delaunator = "1"
 
 [profile.dev]
 opt-level = 0

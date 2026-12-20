@@ -12,8 +12,6 @@ def module_path(module_name):
 block_cipher = None
 added_files = [
     (str(module_path("sqlalchemy")), "sqlalchemy/"),
-    (str(module_path("plotly")), "plotly/"),
-    (str(module_path("dash")), "dash/"),
     (str(Path("README.md")), "./"),
     (str(Path("stellarisdashboard/dashboard_app/assets")), "stellarisdashboard/dashboard_app/assets/"),
     (str(Path("stellarisdashboard/dashboard_app/templates")), "stellarisdashboard/dashboard_app/templates/"),

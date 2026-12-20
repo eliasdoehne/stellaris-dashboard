@@ -535,12 +535,6 @@ def ruler_title(gov_type: Optional[str]) -> Optional[str]:
     return lookup_key(title) if title else None
 
 
-def dig_site_stage_count(site_type: str) -> Optional[int]:
-    """The number of chapters of an archaeological site type, None if the game files are unavailable."""
-    stages = _common_block_fields("archaeological_site_types", "stages").get(site_type)
-    return int(stages) if stages is not None and stages.isdigit() else None
-
-
 @dataclasses.dataclass(frozen=True)
 class SituationType:
     title: Optional[str]  # loc key of the name, if it differs from the situation key
@@ -1112,35 +1106,9 @@ COLONIZABLE_PLANET_CLASSES = (
     | COLONIZABLE_PLANET_CLASSES_PD_PLANETS
 )
 
-DESTROYED_BY_WEAPONS_PLANET_CLASSES = {
-    "pc_shattered",
-    "pc_shielded",
-    "pc_ringworld_shielded",
-    "pc_habitat_shielded",
-    "pc_ringworld_habitable_damaged",
-}
-DESTROYED_BY_EVENTS_AND_CRISES_PLANET_CLASSES = {
-    "pc_egg_cracked",
-    # not pc_shrouded: phase-shifting worlds cycle in and out of it
-    "pc_ai",
-    "pc_infested",
-    "pc_gray_goo",
-}
-DESTROYED_PLANET_CLASSES = (
-    DESTROYED_BY_WEAPONS_PLANET_CLASSES | DESTROYED_BY_EVENTS_AND_CRISES_PLANET_CLASSES
-)
-
-
-def is_destroyed_planet(planet_class):
-    return planet_class in DESTROYED_PLANET_CLASSES
-
 
 def is_colonizable_planet(planet_class):
     return planet_class in colonizable_planet_classes()
-
-
-def is_colonizable_megastructure(planet_class):
-    return planet_class in COLONIZABLE_PLANET_CLASSES_MEGA_STRUCTURES
 
 
 LOWERCASE_WORDS = {"the", "in", "of", "for", "is", "over", "under"}

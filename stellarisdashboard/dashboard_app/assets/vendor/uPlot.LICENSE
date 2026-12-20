@@ -1,12 +1,6 @@
-deck.gl (https://deck.gl/) — vendored as deck.gl.min.js (v9.1.12).
-The minified bundle ships without its license banner, so the upstream MIT
-license is retained here for attribution.
+The MIT License (MIT)
 
----
-
-MIT License
-
-Copyright Vis.gl contributors.
+Copyright (c) 2022 Leon Sorokin
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -25,10 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-
----
-
-The standalone bundle also embeds permissively-licensed transitive
-dependencies (MIT, Apache-2.0, and BSD-style, e.g. long.js and a
-Google Closure-derived component). Their notices are preserved within the
-minified source itself.
