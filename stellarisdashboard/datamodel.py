@@ -936,28 +936,6 @@ class GameState(Base):
         return f"Gamestate of {self.game.game_name} @ {days_to_date(self.date)}"
 
 
-# Empires: countries with routine data that are shown everywhere.
-REAL_COUNTRY_TYPES = frozenset({"default", "fallen_empire", "awakened_fallen_empire"})
-
-# Countries of the galaxy-wide crises: special countries without routine data whose events and
-# conquests are still shown in the ledger.
-CRISIS_COUNTRY_TYPES = frozenset(
-    {
-        "extradimensional",
-        "extradimensional_2",
-        "extradimensional_3",
-        "swarm",
-        "ai_empire",
-        "synth_queen_storm",
-        "synth_queen",
-        "awakened_synth_queen",
-        "gray_goo",
-        "voidworms_crisis",
-        "awakened_marauders",
-    }
-)
-
-
 class Country(Base):
     __tablename__ = "country"
     country_id = Column(Integer, primary_key=True)
@@ -1063,10 +1041,10 @@ class Country(Base):
         return self.is_player or self.first_player_contact_date is not None
 
     def is_real_country(self):
-        return self.country_type in REAL_COUNTRY_TYPES
+        return self.country_type in game_info.real_country_types()
 
     def is_crisis_country(self):
-        return self.country_type in CRISIS_COUNTRY_TYPES
+        return self.country_type in game_info.crisis_country_types()
 
     def is_hidden_country(self):
         if self.is_other_player and config.CONFIG.hide_other_players:

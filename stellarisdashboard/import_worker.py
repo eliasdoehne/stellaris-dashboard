@@ -156,6 +156,11 @@ def _apply_settings(settings: Dict[str, Any]) -> None:
         or config.CONFIG.stellaris_user_data_path != previous_user_data
     ):
         _close_importers()
+    if (
+        config.CONFIG.stellaris_install_path != previous_install
+        or config.CONFIG.stellaris_user_data_path != previous_user_data
+    ):
+        game_info.clear_game_info_caches()
     if config.CONFIG.base_output_path != previous_output_path:
         datamodel.dispose_engines()  # the engines point into the previous output folder
     logging.getLogger().setLevel(config.LOG_LEVELS.get(config.CONFIG.log_level, logging.INFO))
@@ -180,13 +185,12 @@ def _run_job(save_file: pathlib.Path, game_id: str, replace_existing: bool, sett
         key = (db_file, game_id, mp_user)
         imp = _IMPORTERS.get(key)
         if imp is None:
-            dig_stages, hidden_sits = game_info.importer_metadata()
+            meta_kwargs = game_info.importer_metadata().as_kwargs()
             imp = rust_parser.CampaignImporter(
                 str(db_file),
                 game_id,
-                dig_site_stages=dig_stages,
-                hidden_situations=hidden_sits,
                 mp_username=mp_user,
+                **meta_kwargs,
             )
             _IMPORTERS[key] = imp
         out = imp.import_save(str(save_file.absolute()), replace_existing=replace_existing)

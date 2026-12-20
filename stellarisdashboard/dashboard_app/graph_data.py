@@ -174,7 +174,7 @@ class CountryInfo:
 
     @property
     def is_real_country(self) -> bool:
-        return self.country_type in datamodel.REAL_COUNTRY_TYPES
+        return self.country_type in game_info.real_country_types()
 
 
 def _country_infos(conn: sqlite3.Connection, settings: GraphSettings) -> Dict[int, CountryInfo]:

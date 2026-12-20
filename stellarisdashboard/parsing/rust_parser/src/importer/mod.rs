@@ -92,11 +92,37 @@ struct InnerImporter {
 fn build_game_meta(
     dig_site_stages: Option<HashMap<String, i64>>,
     hidden_situations: Option<HashSet<String>>,
+    colonizable_planet_classes: Option<HashSet<String>>,
+    real_country_types: Option<HashSet<String>>,
+    crisis_country_types: Option<HashSet<String>>,
+    end_game_crisis_types: Option<HashSet<String>>,
+    megastructure_stages: Option<HashMap<String, (String, bool)>>,
+    ship_size_hulls: Option<HashMap<String, usize>>,
+    science_ship_sizes: Option<HashSet<String>>,
     mp_username: Option<String>,
 ) -> GameInfoMetadata {
     GameInfoMetadata {
         dig_site_stages: dig_site_stages.unwrap_or_default().into_iter().collect(),
         hidden_situations: hidden_situations.unwrap_or_default().into_iter().collect(),
+        colonizable_planet_classes: colonizable_planet_classes
+            .unwrap_or_default()
+            .into_iter()
+            .collect(),
+        real_country_types: real_country_types.unwrap_or_default().into_iter().collect(),
+        crisis_country_types: crisis_country_types
+            .unwrap_or_default()
+            .into_iter()
+            .collect(),
+        end_game_crisis_types: end_game_crisis_types
+            .unwrap_or_default()
+            .into_iter()
+            .collect(),
+        megastructure_stages: megastructure_stages
+            .unwrap_or_default()
+            .into_iter()
+            .collect(),
+        ship_size_hulls: ship_size_hulls.unwrap_or_default().into_iter().collect(),
+        science_ship_sizes: science_ship_sizes.unwrap_or_default().into_iter().collect(),
         mp_username,
     }
 }
@@ -328,7 +354,21 @@ pub struct CampaignImporter {
 #[pymethods]
 impl CampaignImporter {
     #[new]
-    #[pyo3(signature = (db_path, game_name, dig_site_stages=None, hidden_situations=None, mp_username=None))]
+    #[pyo3(signature = (
+        db_path,
+        game_name,
+        dig_site_stages=None,
+        hidden_situations=None,
+        mp_username=None,
+        colonizable_planet_classes=None,
+        real_country_types=None,
+        crisis_country_types=None,
+        end_game_crisis_types=None,
+        megastructure_stages=None,
+        ship_size_hulls=None,
+        science_ship_sizes=None,
+    ))]
+    #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
         db_path: String,
@@ -336,8 +376,26 @@ impl CampaignImporter {
         dig_site_stages: Option<HashMap<String, i64>>,
         hidden_situations: Option<HashSet<String>>,
         mp_username: Option<String>,
+        colonizable_planet_classes: Option<HashSet<String>>,
+        real_country_types: Option<HashSet<String>>,
+        crisis_country_types: Option<HashSet<String>>,
+        end_game_crisis_types: Option<HashSet<String>>,
+        megastructure_stages: Option<HashMap<String, (String, bool)>>,
+        ship_size_hulls: Option<HashMap<String, usize>>,
+        science_ship_sizes: Option<HashSet<String>>,
     ) -> PyResult<Self> {
-        let meta = build_game_meta(dig_site_stages, hidden_situations, mp_username);
+        let meta = build_game_meta(
+            dig_site_stages,
+            hidden_situations,
+            colonizable_planet_classes,
+            real_country_types,
+            crisis_country_types,
+            end_game_crisis_types,
+            megastructure_stages,
+            ship_size_hulls,
+            science_ship_sizes,
+            mp_username,
+        );
         let inner = py
             .detach(|| -> Result<InnerImporter, String> {
                 let path = Path::new(&db_path);
@@ -759,7 +817,24 @@ fn run_bulk_into(
 /// When `db_path` does not yet exist (or has no `game` row) and `save_paths.len() >= 4`,
 /// defers the 70 secondary indexes until after the bulk transaction for maximum throughput.
 #[pyfunction]
-#[pyo3(signature = (db_path, game_name, save_paths, workers=4, continue_on_error=false, dig_site_stages=None, hidden_situations=None, mp_username=None))]
+#[pyo3(signature = (
+    db_path,
+    game_name,
+    save_paths,
+    workers=4,
+    continue_on_error=false,
+    dig_site_stages=None,
+    hidden_situations=None,
+    mp_username=None,
+    colonizable_planet_classes=None,
+    real_country_types=None,
+    crisis_country_types=None,
+    end_game_crisis_types=None,
+    megastructure_stages=None,
+    ship_size_hulls=None,
+    science_ship_sizes=None,
+))]
+#[allow(clippy::too_many_arguments)]
 pub fn import_campaign_to_sqlite<'py>(
     py: Python<'py>,
     db_path: String,
@@ -770,8 +845,26 @@ pub fn import_campaign_to_sqlite<'py>(
     dig_site_stages: Option<HashMap<String, i64>>,
     hidden_situations: Option<HashSet<String>>,
     mp_username: Option<String>,
+    colonizable_planet_classes: Option<HashSet<String>>,
+    real_country_types: Option<HashSet<String>>,
+    crisis_country_types: Option<HashSet<String>>,
+    end_game_crisis_types: Option<HashSet<String>>,
+    megastructure_stages: Option<HashMap<String, (String, bool)>>,
+    ship_size_hulls: Option<HashMap<String, usize>>,
+    science_ship_sizes: Option<HashSet<String>>,
 ) -> PyResult<Bound<'py, PyList>> {
-    let meta = build_game_meta(dig_site_stages, hidden_situations, mp_username);
+    let meta = build_game_meta(
+        dig_site_stages,
+        hidden_situations,
+        colonizable_planet_classes,
+        real_country_types,
+        crisis_country_types,
+        end_game_crisis_types,
+        megastructure_stages,
+        ship_size_hulls,
+        science_ship_sizes,
+        mp_username,
+    );
     let outcomes = py
         .detach(|| -> Result<Vec<SaveImportOutcome>, String> {
             let path = Path::new(&db_path);

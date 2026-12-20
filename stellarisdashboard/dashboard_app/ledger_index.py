@@ -12,7 +12,7 @@ import threading
 import time
 from typing import Dict, List, NamedTuple, Optional
 
-from stellarisdashboard import config, datamodel, serving_cache
+from stellarisdashboard import config, datamodel, game_info, serving_cache
 from stellarisdashboard.dashboard_app import event_grouping, event_registry
 from stellarisdashboard.dashboard_app.event_registry import Category, Tier
 
@@ -168,7 +168,7 @@ class LedgerIndex:
                      for cid, ct, p, op in run("SELECT country_id, country_type, is_player, is_other_player FROM country")}
         players = frozenset(cid for cid, v in countries.items() if v[1])
         others = {cid for cid, v in countries.items() if v[2]}
-        shown_types = datamodel.REAL_COUNTRY_TYPES | datamodel.CRISIS_COUNTRY_TYPES
+        shown_types = game_info.real_country_types() | game_info.crisis_country_types()
         special = {cid for cid, v in countries.items() if v[0] not in shown_types}
         other_combats = set()
         if show_everything and c.hide_other_players and others:
