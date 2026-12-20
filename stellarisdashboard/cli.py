@@ -9,7 +9,6 @@ corresponding function defined immediately below. This allows reusing the code i
 import concurrent.futures
 import logging
 import multiprocessing as mp
-import pathlib
 import threading
 import time
 

@@ -52,6 +52,6 @@ costs a 304. Scripts and styles have content-hashed URLs that the browser keeps 
 - `tools/perf/scale_db.py` makes a database with one gamestate per month out of a sparse one, for example
   the test corpus ([test-corpus.md](test-corpus.md)).
 
-For a game with 1,968 saves (a 310 MB database), a graph tab takes 30–65 ms for the first request and 2 ms after
+For a game with 1,968 saves (a 310 MB database), a graph tab takes 30–75 ms for the first request and 3 ms after
 that, the galaxy map 20 ms, and a ledger page 6 ms once its index exists. The index takes about 300 ms, which
 the prewarm hides.

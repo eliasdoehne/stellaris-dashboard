@@ -13,7 +13,7 @@ import hashlib
 import mimetypes
 import pathlib
 import threading
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 import flask
 

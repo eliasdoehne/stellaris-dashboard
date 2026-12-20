@@ -23,9 +23,10 @@ import logging
 import time
 from typing import Any, Dict, Hashable, List, Optional, Tuple
 
+import rust_parser
+
 from stellarisdashboard import datamodel, game_info, serving_cache
 from stellarisdashboard.dashboard_app import visualization_data
-from stellarisdashboard.parsing.save_parser import rust_parser
 
 logger = logging.getLogger(__name__)
 

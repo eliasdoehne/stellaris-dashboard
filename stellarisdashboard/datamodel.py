@@ -9,12 +9,12 @@ import re
 import sqlite3
 import threading
 import time
-from typing import Dict, List, Union, Optional, Iterable, Collection, Tuple
+from typing import Dict, List, Union, Optional, Iterable, Tuple
 
 import sqlalchemy
 from sqlalchemy import Column, Integer, String, ForeignKey, Float, Boolean, Enum
 from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker, relationship, scoped_session, selectinload
+from sqlalchemy.orm import sessionmaker, relationship, scoped_session
 
 from alembic.autogenerate import produce_migrations
 from alembic.migration import MigrationContext
@@ -22,7 +22,7 @@ from alembic.operations import Operations
 from alembic.operations.ops import ModifyTableOps, CreateForeignKeyOp
 
 from stellarisdashboard import config, game_info
-from stellarisdashboard.i18n import N_, gettext as _, ngettext, pgettext
+from stellarisdashboard.i18n import N_, gettext as _, pgettext
 
 logger = logging.getLogger(__name__)
 
@@ -569,32 +569,6 @@ ENVOY_EVENT_TYPES = frozenset(
     }
 )
 
-# Routine events that are not stored for special (non-"real") countries, see drop_special_country_events.
-SPECIAL_COUNTRY_SKIPPED_EVENT_TYPES = frozenset(
-    {
-        HistoricalEventType.new_policy,
-        HistoricalEventType.changed_policy,
-        HistoricalEventType.leader_recruited,
-        HistoricalEventType.leader_died,
-        HistoricalEventType.level_up,
-        HistoricalEventType.gained_trait,
-        HistoricalEventType.lost_trait,
-        HistoricalEventType.ruled_empire,
-        HistoricalEventType.governed_sector,
-        HistoricalEventType.councilor,
-        HistoricalEventType.faction_leader,
-        HistoricalEventType.fleet_command,
-        HistoricalEventType.researched_technology,
-        HistoricalEventType.tradition,
-        HistoricalEventType.ascension_perk,
-        HistoricalEventType.edict,
-        HistoricalEventType.agenda_preparation,
-        HistoricalEventType.agenda_launch,
-        HistoricalEventType.leader_left_country,
-    }
-)
-
-
 def date_to_days(date_str: str) -> int:
     """Converts a date given in-game ("2200.03.01") to an integer counting the days passed since
     2200.01.01.
@@ -741,27 +715,6 @@ def invalidate_game(game_id: str) -> None:
 def get_available_games_dict() -> Dict[str, Dict[str, str]]:
     """Returns a dictionary mapping game id to some basic info about the game, newest database first."""
     return GAME_INDEX.available_games()
-
-
-def count_gamestates_since(game_name: str, date: float) -> int:
-    with get_db_session(game_name) as session:
-        return session.query(GameState).filter(GameState.date > date).count()
-
-
-def get_gamestates_since(game_name: str, date: float):
-    with get_db_session(game_name) as session:
-        game = session.query(Game).one()
-        for gs in (
-            session.query(GameState)
-            .filter(GameState.game == game, GameState.date > date)
-            .order_by(GameState.date)
-            # eager-load to avoid an N+1 lazy SELECT per country per gamestate
-            .options(
-                selectinload(GameState.country_data).selectinload(CountryData.country)
-            )
-            .all()
-        ):
-            yield gs
 
 
 class Game(Base):
@@ -1106,11 +1059,6 @@ class Country(Base):
             return None
         return max(self.governments, key=lambda gov: gov.end_date_days)
 
-    def get_most_recent_data(self) -> Union["CountryData", None]:
-        if not self.country_data:
-            return None
-        return self.country_data[-1]
-
     def has_met_player(self) -> bool:
         return self.is_player or self.first_player_contact_date is not None
 
@@ -1387,13 +1335,6 @@ class DiplomaticRelation(Base):
         else:
             logger.warning(f"Queried unknown diplo relation key {key}")
             return False
-
-    def toggle(self, key: str):
-        if key in self._dict_key_attr_mapping:
-            current_state = self.is_active(key)
-            setattr(self, self._dict_key_attr_mapping[key], not current_state)
-        else:
-            logger.warning(f"Attempted toggling unknown diplo relation key {key}")
 
     def active_relations(self) -> Iterable[str]:
         for key in self._dict_key_attr_mapping:
@@ -1826,10 +1767,6 @@ class WarParticipant(Base):
             return _("Unknown")
         return game_info.lookup_id_name(self.war_goal, remove_prefix="wg", loc_prefix="war_goal_")
 
-    @property
-    def rendered_call_type(self) -> str:
-        return (self.call_type or "unknown").replace("_", " ")
-
 
 class Combat(Base):
     __tablename__ = "combat"
@@ -1864,9 +1801,6 @@ class Combat(Base):
     def involved_countries(self) -> Iterable[Country]:
         for cp in itertools.chain(self.attackers, self.defenders):
             yield cp.country
-
-    def involved_country_ids(self) -> Collection[int]:
-        return {cp.country_id for cp in itertools.chain(self.attackers, self.defenders)}
 
 
 class CombatParticipant(Base):
@@ -2163,10 +2097,6 @@ class PopStatsByJob(Base):
 
     db_job_description = relationship(SharedDescription)
     country_data = relationship("CountryData", back_populates="pop_stats_job")
-
-    @property
-    def job_description(self) -> str:
-        return self.db_job_description.text
 
 
 class PopStatsByStratum(Base):
@@ -2784,33 +2714,3 @@ class HistoricalEvent(Base):
             yield self.target_country
         if self.combat_id is not None:
             yield from self.combat.involved_countries()
-
-
-def is_dropped_special_country_event(session, obj) -> bool:
-    """True for a pending object that drop_special_country_events discards at the next flush:
-    a routine event (SPECIAL_COUNTRY_SKIPPED_EVENT_TYPES) of a special country.
-
-    Lookups that do not flush first (parsing/stored_rows.py) use it to not find such an event,
-    as a query after the flush would not."""
-    if (
-        not isinstance(obj, HistoricalEvent)
-        or obj.event_type not in SPECIAL_COUNTRY_SKIPPED_EVENT_TYPES
-    ):
-        return False
-    country = obj.country
-    if country is None and obj.country_id is not None:
-        country = session.get(Country, obj.country_id)
-    return country is not None and not country.is_real_country()
-
-
-def drop_special_country_events(session, flush_context, instances):
-    """before_flush hook: discard pending routine events of special countries."""
-    for obj in list(session.new):
-        if not is_dropped_special_country_event(session, obj):
-            continue
-        # detach from the back-populated collections so the flush doesn't see them
-        for rel in ("country", "leader", "system", "planet", "faction"):
-            if rel in obj.__dict__:
-                setattr(obj, rel, None)
-        if obj in session:  # detaching may already have expunged it
-            session.expunge(obj)

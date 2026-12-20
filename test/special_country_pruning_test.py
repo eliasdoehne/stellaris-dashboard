@@ -1,45 +1,40 @@
-import sqlalchemy
+from importer_helpers import import_gamestates, open_session
 
 from stellarisdashboard import datamodel
 
 
-def _session():
-    engine = sqlalchemy.create_engine("sqlite://")
-    datamodel.Base.metadata.create_all(engine)
-    session = sqlalchemy.orm.sessionmaker(bind=engine)()
-    sqlalchemy.event.listen(session, "before_flush", datamodel.drop_special_country_events)
-    return session
+def test_routine_events_are_dropped_only_for_special_countries(tmp_path):
+    def gamestate(date, names):
+        return {
+            "date": date,
+            "player": [{"name": "p", "country": 0}],
+            "country": {
+                i: {
+                    "type": country_type,
+                    "name": {"key": name},
+                    "active_policies": [{"policy": "diplomatic_stance", "selected": "stance_a", "date": date}],
+                }
+                for i, (country_type, name) in enumerate(names)
+            },
+        }
 
-
-def _country(session, country_type, name):
-    game = datamodel.Game(game_name="g")
-    country = datamodel.Country(
-        game=game, country_id_in_game=len(name), country_type=country_type,
-        country_name=name, is_player=False,
+    db = tmp_path / "g.db"
+    import_gamestates(
+        db,
+        [
+            gamestate("2200.01.01", [("default", "empire"), ("pirate", "pirates")]),
+            gamestate("2201.01.01", [("default", "empire 2"), ("pirate", "pirates 2")]),
+        ],
     )
-    session.add(country)
-    return country
-
-
-def test_routine_events_are_dropped_only_for_special_countries():
-    session = _session()
-    special = _country(session, "pirate", "pirates")
-    real = _country(session, "default", "empire")
     ET = datamodel.HistoricalEventType
-    for country in (special, real):
-        for event_type in (ET.new_policy, ET.empire_renamed):
-            session.add(
-                datamodel.HistoricalEvent(
-                    event_type=event_type, country=country, start_date_days=1
-                )
-            )
-    session.flush()
-    stored = {
-        (e.country_id, e.event_type)
-        for e in session.query(datamodel.HistoricalEvent)
-    }
+    with open_session(db) as session:
+        stored = {
+            (e.country.country_type, e.event_type)
+            for e in session.query(datamodel.HistoricalEvent)
+            if e.event_type in (ET.new_policy, ET.empire_renamed)
+        }
     assert stored == {
-        (special.country_id, ET.empire_renamed),
-        (real.country_id, ET.new_policy),
-        (real.country_id, ET.empire_renamed),
+        ("default", ET.new_policy),
+        ("default", ET.empire_renamed),
+        ("pirate", ET.empire_renamed),
     }

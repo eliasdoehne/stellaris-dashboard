@@ -12,7 +12,7 @@ import flask
 
 from stellarisdashboard import config, datamodel, serving_cache
 from stellarisdashboard.dashboard_app import flask_app, graph_data, shell, utils
-from stellarisdashboard.i18n import gettext as _, pgettext
+from stellarisdashboard.i18n import gettext as _
 
 logger = logging.getLogger(__name__)
 

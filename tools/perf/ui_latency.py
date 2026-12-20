@@ -6,7 +6,7 @@ checkout of another version):
     PYTHONHASHSEED=0 PYTHONPATH=$PWD python tools/perf/ui_latency.py <workdir> --corpus DIR
         --game PREFIX --saves 37:40 [--seed-db FILE] [--one-at-a-time | --at-once K | --batches N,N,...]
         [--threads N] [--cpus 2,3] [--controller-cpu 2] [--probe light|heavy]
-        [--start-method spawn|forkserver|fork] [--parse-cache DIR]
+        [--start-method spawn|forkserver|fork]
         [--import-page [--live-saves GAME:INDEX,... --live-after N]]
 
 The script starts the dashboard (the same thing ``python -m stellarisdashboard`` does: web server
@@ -85,8 +85,6 @@ import time
 import tomllib
 import urllib.parse
 import zipfile
-
-import parse_cache_hook
 
 REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 TICK = 0.010  # sleep of the tick probe in the dashboard process
@@ -372,12 +370,6 @@ def parse_args():
     mode.add_argument("--one-at-a-time", action="store_true", help="the default")
     mode.add_argument("--at-once", type=int, metavar="K", help="copy K saves at once")
     mode.add_argument("--batches", metavar="N,N,...", help="consecutive batch sizes, each copied at once")
-    p.add_argument(
-        "--parse-cache", type=pathlib.Path, default=None, metavar="DIR",
-        help="use parsed saves from DIR/<game id>/<save name>.pickle (as written by bench.py --cache) "
-        "instead of parsing, in the dashboard and its workers; for database identity checks only, "
-        "as unpickling costs time of its own",
-    )
     p.add_argument("--import-page", action="store_true", help="import the selected saves through the import page")
     p.add_argument("--live-saves", default="", metavar="GAME:INDEX,...", help="with --import-page, see above")
     p.add_argument("--live-after", type=int, default=2, help="with --live-saves: copy them after this many saves")
@@ -440,8 +432,6 @@ def start_dashboard(args, port):
         cmd = ["taskset", "-c", args.cpus] + cmd
     log = open(args.workdir / "dashboard.log", "wb")
     env = dict(os.environ)
-    if args.parse_cache is not None:
-        parse_cache_hook.install(args.workdir / "hook", args.parse_cache, env)
     return subprocess.Popen(
         cmd, env=env, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True
     )

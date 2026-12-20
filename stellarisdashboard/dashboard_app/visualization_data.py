@@ -10,7 +10,6 @@ from typing import Any, Dict, Iterable, List, Set, Tuple, Union
 
 from stellarisdashboard import config, datamodel, game_info, serving_cache
 from stellarisdashboard.i18n import gettext as _, N_
-from stellarisdashboard.parsing.save_parser import rust_parser
 
 logger = logging.getLogger(__name__)
 
@@ -782,6 +781,11 @@ _V_SHIFTS = [
 _GRAYSCALE_S = 0.2
 
 
+# flags/colors.txt: colors = { red = { flag = rgb { 1 2 3 } map = hsv { 0.1 0.2 0.3 } ... } ... }
+_COLOR_SWATCH = re.compile(r"(\w+)\s*=\s*\{((?:[^{}]|\{[^{}]*\})*)\}")
+_MAP_COLOR = re.compile(r"\bmap\s*=\s*(?P<space>rgb|hsv)\s*\{(?P<values>[^}]*)\}")
+
+
 class CountryColors:
     def __init__(self):
         self.map_colors: Dict[str, tuple] = {}
@@ -850,19 +854,14 @@ class CountryColors:
 
     @staticmethod
     def _parse_map_colors(path: pathlib.Path):
-        with open(path, "r") as f:
-            prepared_str = re.sub(r"#[^\n]*", "", f.read())  # strip out comments
-            data = rust_parser.parse_save_from_string(prepared_str)
-
-            colors = data.get("colors", {})
-            map_colors = {}
-            for key in colors:
-                space, v1, v2, v3 = colors[key]["map"]
-                if space == "rgb":
-                    map_colors[key] = (int(v1), int(v2), int(v3))
-                elif space == "hsv":
-                    rgb = tuple(int(v * 255) for v in colorsys.hsv_to_rgb(v1, v2, v3))
-                    map_colors[key] = rgb
-                else:
-                    raise RuntimeError(f"Unexpected color space: {space}")
-            return map_colors
+        text = re.sub(r"#[^\n]*", "", path.read_text())
+        map_colors = {}
+        for key, swatch in _COLOR_SWATCH.findall(text.partition("{")[2]):
+            color = _MAP_COLOR.search(swatch)
+            if color is None:
+                continue
+            values = [float(v) for v in color["values"].split()]
+            if color["space"] == "hsv":
+                values = [v * 255 for v in colorsys.hsv_to_rgb(*values)]
+            map_colors[key] = tuple(int(v) for v in values)
+        return map_colors

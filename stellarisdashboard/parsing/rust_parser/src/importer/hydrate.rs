@@ -1,4 +1,4 @@
-//! Hydrates `CampaignState` from an existing Compat-v1 SQLite database (created either by
+//! Hydrates `CampaignState` from an existing SQLite database (created either by
 //! Python SQLAlchemy ORM or by this native Rust importer) so incremental live saves and
 //! resumed bulk imports produce identical results with zero per-save SELECT queries.
 
@@ -190,7 +190,7 @@ pub fn hydrate_from_db(conn: &Connection, game_name: &str) -> SqlResult<Campaign
     let mut country_db_to_ingame: FxHashMap<i64, i64> = FxHashMap::default();
     {
         let mut st = conn.prepare(
-            "SELECT country_id, country_id_in_game, is_player, is_other_player, country_name, \
+            "SELECT country_id, country_id_in_game, is_player, country_name, \
                     country_type, primary_color, secondary_color, origin, pre_ftl_age, \
                     crisis_level, first_player_contact_date, capital_planet_id, ruler_id \
              FROM country",
@@ -200,17 +200,16 @@ pub fn hydrate_from_db(conn: &Connection, game_name: &str) -> SqlResult<Campaign
             let db_id: i64 = r.get(0)?;
             let ingame_id: i64 = r.get(1)?;
             let is_player: bool = r.get::<_, Option<bool>>(2)?.unwrap_or(false);
-            let is_other_player: bool = r.get::<_, Option<bool>>(3)?.unwrap_or(false);
-            let country_name: String = r.get::<_, Option<String>>(4)?.unwrap_or_default();
-            let country_type: Option<String> = r.get(5)?;
-            let primary_color: String = r.get::<_, Option<String>>(6)?.unwrap_or_else(|| "black".into());
-            let secondary_color: String = r.get::<_, Option<String>>(7)?.unwrap_or_else(|| "black".into());
-            let origin: Option<String> = r.get(8)?;
-            let pre_ftl_age: Option<String> = r.get(9)?;
-            let crisis_level: Option<i64> = r.get(10)?;
-            let first_player_contact_date: Option<i64> = r.get(11)?;
-            let capital_planet_db_id: Option<i64> = r.get(12)?;
-            let ruler_db_id: Option<i64> = r.get(13)?;
+            let country_name: String = r.get::<_, Option<String>>(3)?.unwrap_or_default();
+            let country_type: Option<String> = r.get(4)?;
+            let primary_color: String = r.get::<_, Option<String>>(5)?.unwrap_or_else(|| "black".into());
+            let secondary_color: String = r.get::<_, Option<String>>(6)?.unwrap_or_else(|| "black".into());
+            let origin: Option<String> = r.get(7)?;
+            let pre_ftl_age: Option<String> = r.get(8)?;
+            let crisis_level: Option<i64> = r.get(9)?;
+            let first_player_contact_date: Option<i64> = r.get(10)?;
+            let capital_planet_db_id: Option<i64> = r.get(11)?;
+            let ruler_db_id: Option<i64> = r.get(12)?;
 
             country_db_to_ingame.insert(db_id, ingame_id);
             state.countries.insert(
@@ -219,7 +218,6 @@ pub fn hydrate_from_db(conn: &Connection, game_name: &str) -> SqlResult<Campaign
                     db_id,
                     ingame_id,
                     is_player,
-                    is_other_player,
                     name_raw_hash: 0,
                     country_name,
                     country_type,
@@ -547,7 +545,7 @@ pub fn hydrate_from_db(conn: &Connection, game_name: &str) -> SqlResult<Campaign
     // 12. Governments, Policies, Council Agendas, Factions
     {
         let mut st = conn.prepare(
-            "SELECT gov_id, country_id, start_date_days, gov_name, gov_type, authority, \
+            "SELECT gov_id, country_id, gov_name, gov_type, authority, \
                     ethics_1, ethics_2, ethics_3, ethics_4, ethics_5, \
                     civic_1, civic_2, civic_3, civic_4, civic_5, civic_6, civic_7, civic_8 \
              FROM government ORDER BY start_date_days ASC, gov_id ASC",
@@ -556,12 +554,11 @@ pub fn hydrate_from_db(conn: &Connection, game_name: &str) -> SqlResult<Campaign
         while let Some(r) = rows.next()? {
             let db_id: i64 = r.get(0)?;
             let c_db: i64 = r.get(1)?;
-            let sday: i64 = r.get::<_, Option<i64>>(2)?.unwrap_or(0);
-            let gov_name: String = r.get::<_, Option<String>>(3)?.unwrap_or_default();
-            let gov_type: String = r.get::<_, Option<String>>(4)?.unwrap_or_default();
-            let authority: String = r.get::<_, Option<String>>(5)?.unwrap_or_default();
+            let gov_name: String = r.get::<_, Option<String>>(2)?.unwrap_or_default();
+            let gov_type: String = r.get::<_, Option<String>>(3)?.unwrap_or_default();
+            let authority: String = r.get::<_, Option<String>>(4)?.unwrap_or_default();
             let mut ethics = Vec::new();
-            for col in 6..11 {
+            for col in 5..10 {
                 if let Some(e) = r.get::<_, Option<String>>(col)? {
                     if !e.is_empty() {
                         ethics.push(e);
@@ -571,7 +568,7 @@ pub fn hydrate_from_db(conn: &Connection, game_name: &str) -> SqlResult<Campaign
             ethics.sort_unstable();
             ethics.dedup();
             let mut civics = Vec::new();
-            for col in 11..19 {
+            for col in 10..18 {
                 if let Some(c) = r.get::<_, Option<String>>(col)? {
                     if !c.is_empty() {
                         civics.push(c);
@@ -584,7 +581,6 @@ pub fn hydrate_from_db(conn: &Connection, game_name: &str) -> SqlResult<Campaign
                 c_db,
                 GovState {
                     db_id,
-                    start_date_days: sday,
                     gov_name,
                     gov_type,
                     authority,
@@ -677,7 +673,6 @@ pub fn hydrate_from_db(conn: &Connection, game_name: &str) -> SqlResult<Campaign
                 ingame_id,
                 FederationState {
                     db_id,
-                    ingame_id,
                     name,
                     start_date_days: sday,
                     end_date_days: eday,
@@ -715,7 +710,7 @@ pub fn hydrate_from_db(conn: &Connection, game_name: &str) -> SqlResult<Campaign
     let mut sit_db_to_ingame: FxHashMap<i64, i64> = FxHashMap::default();
     {
         let mut st = conn.prepare(
-            "SELECT storyline_id, storyline_type, storyline_id_in_game, title, state, outcome, \
+            "SELECT storyline_id, storyline_type, storyline_id_in_game, state, outcome, \
                     start_date_days, end_date_days, progress, progress_per_month, \
                     country_id, target_country_id, leader_id, system_id, planet_id \
              FROM storyline ORDER BY storyline_id ASC",
@@ -725,22 +720,20 @@ pub fn hydrate_from_db(conn: &Connection, game_name: &str) -> SqlResult<Campaign
             let db_id: i64 = r.get(0)?;
             let stype: String = r.get(1)?;
             let ingame_id: i64 = r.get(2)?;
-            let title: Option<String> = r.get(3)?;
-            let sstate_s: String = r.get(4)?;
-            let outcome: Option<String> = r.get(5)?;
-            let sday: i64 = r.get(6)?;
-            let eday: Option<i64> = r.get(7)?;
-            let progress: Option<f64> = r.get(8)?;
-            let ppm: Option<f64> = r.get(9)?;
-            let c_db: Option<i64> = r.get(10)?;
-            let tc_db: Option<i64> = r.get(11)?;
-            let l_db: Option<i64> = r.get(12)?;
-            let s_db: Option<i64> = r.get(13)?;
-            let p_db: Option<i64> = r.get(14)?;
+            let sstate_s: String = r.get(3)?;
+            let outcome: Option<String> = r.get(4)?;
+            let sday: i64 = r.get(5)?;
+            let eday: Option<i64> = r.get(6)?;
+            let progress: Option<f64> = r.get(7)?;
+            let ppm: Option<f64> = r.get(8)?;
+            let c_db: Option<i64> = r.get(9)?;
+            let tc_db: Option<i64> = r.get(10)?;
+            let l_db: Option<i64> = r.get(11)?;
+            let s_db: Option<i64> = r.get(12)?;
+            let p_db: Option<i64> = r.get(13)?;
 
             let rec = StorylineStateRec {
                 db_id,
-                title,
                 state: static_storyline_state(&sstate_s),
                 outcome,
                 start_date_days: sday,
@@ -779,7 +772,7 @@ pub fn hydrate_from_db(conn: &Connection, game_name: &str) -> SqlResult<Campaign
     let mut war_db_to_ingame: FxHashMap<i64, i64> = FxHashMap::default();
     {
         let mut st = conn.prepare(
-            "SELECT war_id, war_id_in_game, start_date_days, end_date_days, \
+            "SELECT war_id, war_id_in_game, end_date_days, \
                     attacker_war_exhaustion, defender_war_exhaustion, outcome \
              FROM war ORDER BY war_id ASC",
         )?;
@@ -787,18 +780,15 @@ pub fn hydrate_from_db(conn: &Connection, game_name: &str) -> SqlResult<Campaign
         while let Some(r) = rows.next()? {
             let db_id: i64 = r.get(0)?;
             let wid: i64 = r.get(1)?;
-            let sday: i64 = r.get(2)?;
-            let eday: i64 = r.get(3)?;
-            let awe: f64 = r.get(4)?;
-            let dwe: f64 = r.get(5)?;
-            let outcome_s: String = r.get(6)?;
+            let eday: i64 = r.get(2)?;
+            let awe: f64 = r.get(3)?;
+            let dwe: f64 = r.get(4)?;
+            let outcome_s: String = r.get(5)?;
             war_db_to_ingame.insert(db_id, wid);
             state.wars.insert(
                 wid,
                 WarState {
                     db_id,
-                    ingame_id: wid,
-                    start_date_days: sday,
                     end_date_days: eday,
                     awe,
                     dwe,

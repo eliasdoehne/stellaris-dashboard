@@ -67,13 +67,11 @@ pub struct SystemState {
     pub last_uncredited_lost_event: Option<(i64, i64, i64)>,
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Debug)]
 pub struct CountryState {
     pub db_id: i64,
     pub ingame_id: i64,
     pub is_player: bool,
-    pub is_other_player: bool,
     pub name_raw_hash: u64,
     pub country_name: String,
     pub country_type: Option<String>,
@@ -150,11 +148,9 @@ pub struct LeaderState {
     pub is_active: bool,
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Debug)]
 pub struct GovState {
     pub db_id: i64,
-    pub start_date_days: i64,
     pub gov_name: String,
     pub gov_type: String,
     pub authority: String,
@@ -175,11 +171,9 @@ pub struct UnresolvedAgendaState {
     pub prep_event_id: Option<i64>,
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Debug)]
 pub struct FederationState {
     pub db_id: i64,
-    pub ingame_id: i64,
     pub name: String,
     pub start_date_days: i64,
     pub end_date_days: Option<i64>,
@@ -196,11 +190,9 @@ pub struct OpenFedPresident {
     pub start_date_days: i64,
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Debug)]
 pub struct StorylineStateRec {
     pub db_id: i64,
-    pub title: Option<String>,
     pub state: &'static str,
     pub outcome: Option<String>,
     pub start_date_days: i64,
@@ -225,12 +217,9 @@ pub struct WarParticipantState {
     pub war_goal: Option<String>,
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Debug)]
 pub struct WarState {
     pub db_id: i64,
-    pub ingame_id: i64,
-    pub start_date_days: i64,
     pub end_date_days: i64,
     pub awe: f64,
     pub dwe: f64,

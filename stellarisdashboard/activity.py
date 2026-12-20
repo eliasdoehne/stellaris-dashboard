@@ -426,9 +426,3 @@ def install_log_capture(logger: Optional[logging.Logger] = None) -> None:
     werkzeug_logger = logging.getLogger("werkzeug")
     if _drop_polling_requests not in werkzeug_logger.filters:
         werkzeug_logger.addFilter(_drop_polling_requests)
-
-
-def remove_log_capture(logger: Optional[logging.Logger] = None) -> None:
-    logger = logger or logging.getLogger()
-    if LOG in logger.handlers:
-        logger.removeHandler(LOG)

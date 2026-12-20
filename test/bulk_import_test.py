@@ -1,5 +1,4 @@
 import concurrent.futures
-import contextlib
 import json
 import os
 import threading
@@ -9,7 +8,6 @@ import zipfile
 import pytest
 
 from stellarisdashboard import activity, bulk_import, cli, config, datamodel, import_worker
-from stellarisdashboard.dashboard_app import visualization_data
 from stellarisdashboard.parsing import save_copies, save_parser
 
 
