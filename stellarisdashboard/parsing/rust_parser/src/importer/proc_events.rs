@@ -9,7 +9,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::importer::clausewitz_json::*;
 use crate::importer::extract_full::*;
 use crate::importer::proc_core::{as_game_id, emit_event, get_or_add_desc, resolve_colony_to_planet_id, SaveContext};
-use crate::importer::sink::{DbSink, HistoricalEventRow};
+use crate::importer::sink::{HistoricalEventRow, SqliteSink};
 use crate::importer::state::*;
 
 // ===========================================================================
@@ -19,7 +19,7 @@ pub fn proc_first_contact(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let mut fcs: Vec<&FirstContactRec<'_>> = save.first_contacts.iter().collect();
     fcs.sort_unstable_by_key(|f| f.id);
@@ -176,7 +176,6 @@ pub fn proc_first_contact(
                 fc.id,
                 StorylineStateRec {
                     db_id: sid,
-                    title: None,
                     state: sl_state,
                     outcome: outcome.map(str::to_string),
                     start_date_days: start_day,
@@ -280,7 +279,7 @@ pub fn proc_federations(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &mut SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let today = ctx.today;
     let yesterday = today - 1;
@@ -421,7 +420,6 @@ pub fn proc_federations(
                 fid,
                 FederationState {
                     db_id: fdb,
-                    ingame_id: fid,
                     name,
                     start_date_days: start,
                     end_date_days: None,
@@ -578,7 +576,7 @@ pub fn proc_federation_progress(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let today = ctx.today;
     let prev_date = state.prev_date;
@@ -743,7 +741,7 @@ pub fn proc_crisis_progress(
     state: &mut CampaignState,
     _save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     for &cid in &ctx.country_ids_sorted {
         let crec = ctx.country_rec_map[&cid];
@@ -806,7 +804,7 @@ pub fn proc_galactic_community(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let gc = &save.galactic_community;
     if !gc.present {
@@ -988,7 +986,7 @@ pub fn proc_galactic_community(
 fn update_galcom_group(
     state: &mut CampaignState,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
     is_council: bool,
     members: &[i64],
     join_date: i64,
@@ -1014,7 +1012,7 @@ fn update_galcom_group(
 fn apply_galcom_member(
     state: &mut CampaignState,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
     is_council: bool,
     cid: i64,
     is_join: bool,
@@ -1078,7 +1076,7 @@ pub fn proc_scientist(
     state: &mut CampaignState,
     _save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     for &cid in &ctx.country_ids_sorted {
         let crec = ctx.country_rec_map[&cid];
@@ -1167,7 +1165,7 @@ pub fn proc_envoy(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let mut lids: Vec<i64> = save.leaders.keys().copied().collect();
     lids.sort_unstable();
@@ -1309,7 +1307,7 @@ pub fn proc_fleet_info(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let mut new_cmd: FxHashMap<i64, (i64, bool)> = FxHashMap::default();
     let mut compos: FxHashMap<i64, [i64; 7]> = FxHashMap::default();
@@ -1440,7 +1438,7 @@ pub fn proc_anomalies(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let mut active: FxHashMap<i64, (&str, Option<i64>)> = FxHashMap::default();
     for (&pid, prec) in &save.planets {
@@ -1598,7 +1596,7 @@ pub fn proc_archaeology(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let mut sites: Vec<&ArchSiteRec<'_>> = save.arch_sites.iter().collect();
     sites.sort_unstable_by_key(|s| s.id);
@@ -1698,7 +1696,6 @@ pub fn proc_archaeology(
                 site.id,
                 StorylineStateRec {
                     db_id: sid,
-                    title: Some(site.stype.to_string()),
                     state: sl_state,
                     outcome: None,
                     start_date_days: min_day,
@@ -1793,7 +1790,7 @@ pub fn proc_astral_rifts(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let mut rifts: Vec<&AstralRiftRec<'_>> = save.astral_rifts.iter().collect();
     rifts.sort_unstable_by_key(|r| r.id);
@@ -1870,7 +1867,6 @@ pub fn proc_astral_rifts(
                 rift.id,
                 StorylineStateRec {
                     db_id: stid,
-                    title: Some(rift.rtype.to_string()),
                     state: sl_state,
                     outcome: None,
                     start_date_days: start_day,
@@ -1965,7 +1961,7 @@ pub fn proc_situations(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let today = ctx.today;
     let mut sits: Vec<&SituationRec<'_>> = save.situations.iter().collect();
@@ -2087,7 +2083,6 @@ pub fn proc_situations(
                 sit.id,
                 StorylineStateRec {
                     db_id: sid,
-                    title: Some(sit.stype.to_string()),
                     state: "active",
                     outcome: None,
                     start_date_days: today,
@@ -2190,7 +2185,7 @@ pub fn proc_special_projects(
     state: &mut CampaignState,
     _save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let mut active: FxHashMap<(i64, String), usize> = FxHashMap::default();
     let mut last_done: FxHashMap<i64, &str> = FxHashMap::default();
@@ -2285,7 +2280,7 @@ pub fn proc_relics(
     state: &mut CampaignState,
     _save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     for &cid in &ctx.country_ids_sorted {
         let crec = ctx.country_rec_map[&cid];
@@ -2336,7 +2331,7 @@ pub fn proc_leviathans(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     _ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let mut kills: Vec<(i64, Option<i64>, i64)> = Vec::new();
     for c in &save.countries {
@@ -2397,7 +2392,7 @@ pub fn proc_megastructures(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     if save.megastructures.is_empty() {
         return Ok(());
@@ -2505,7 +2500,7 @@ pub fn proc_espionage(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     if save.espionage_ops.is_empty() && state.espionage_running.is_empty() {
         return Ok(());
@@ -2658,7 +2653,7 @@ pub fn proc_galaxy_events(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let gflags: FxHashMap<&str, Option<i64>> = save.global_flags.iter().copied().collect();
     let event_date = |d: Option<i64>| -> i64 {
@@ -2903,7 +2898,7 @@ pub fn proc_galaxy_events(
 
 fn record_galaxy_event(
     state: &mut CampaignState,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
     key: &str,
     cid: i64,
     date_days: i64,
@@ -2956,7 +2951,7 @@ pub fn proc_wars(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &mut SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     for w in &save.wars {
         let name_json = w.name_raw.map(|r| clausewitz_slice_to_py_json(r, ""));
@@ -2980,8 +2975,6 @@ pub fn proc_wars(
                 w.id,
                 WarState {
                     db_id: wid,
-                    ingame_id: w.id,
-                    start_date_days: sday,
                     end_date_days: ctx.today - 1,
                     awe: w.attacker_we,
                     dwe: w.defender_we,
@@ -3249,7 +3242,7 @@ pub fn proc_truces(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let unresolved_wids: Vec<i64> = state
         .wars
@@ -3366,7 +3359,7 @@ pub fn proc_truces(
 fn finish_war(
     state: &mut CampaignState,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
     wid: i64,
     end_days: i64,
     outcome: &'static str,
@@ -3430,7 +3423,7 @@ pub fn proc_country_destroyed(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let Some(prev_date) = state.prev_date else {
         return Ok(());
@@ -3517,7 +3510,7 @@ pub fn proc_subjects(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let mut presets: FxHashMap<(i64, i64), &str> = FxHashMap::default();
     for ag in &save.agreements {
@@ -3667,7 +3660,7 @@ pub fn proc_pop_stats(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     // Map owned_planet_or_colony_id -> country_ingame_id
     let mut country_by_planet: FxHashMap<i64, i64> = FxHashMap::default();

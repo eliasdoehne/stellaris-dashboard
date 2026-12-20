@@ -12,7 +12,6 @@ with `tools/perf/compare_db.py`, and per-save timings are written to `<output_di
 
 import argparse
 import json
-import os
 import pathlib
 import shutil
 import time

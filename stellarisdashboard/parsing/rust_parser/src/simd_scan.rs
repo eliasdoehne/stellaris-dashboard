@@ -6,7 +6,7 @@
 //! Every SIMD function requires the input slice `padded` to contain at least 32 bytes of zeroed
 //! padding past `len` (guaranteed by `zip_io::PaddedBytes`), eliminating per-iteration tail checks.
 
-/// Lookup table for valid ASCII unquoted string characters matching `parser.rs::_is_valid_unquoted_str_char`.
+/// Lookup table for valid ASCII unquoted string characters.
 /// `true` iff `b < 128` and `b` is NOT whitespace (`\t \n \x0b \x0c \r ' '`) and NOT in `"={}<>[]#$|`.
 pub const ASCII_UNQUOTED_OK: [bool; 256] = {
     let mut t = [true; 256];
@@ -30,7 +30,7 @@ pub const ASCII_UNQUOTED_OK: [bool; 256] = {
     t
 };
 
-/// Fast scalar check for ASCII whitespace (`' '`, `'\t'`, `'\n'`, `'\r'`) matching `nom::multispace0`.
+/// Fast scalar check for ASCII whitespace (`' '`, `'\t'`, `'\n'`, `'\r'`).
 #[inline(always)]
 pub fn is_ascii_ws(b: u8) -> bool {
     matches!(b, b' ' | b'\t' | b'\n' | b'\r')
@@ -79,7 +79,7 @@ fn skip_ws_long(padded: &[u8], pos: usize, len: usize) -> usize {
     }
 }
 
-#[allow(dead_code)]
+#[cfg(not(target_arch = "x86_64"))]
 #[inline]
 fn skip_ws_scalar(padded: &[u8], mut pos: usize, len: usize) -> usize {
     while pos < len && is_ascii_ws(padded[pos]) {
@@ -141,7 +141,7 @@ unsafe fn skip_ws_sse2(padded: &[u8], mut pos: usize, len: usize) -> usize {
 }
 
 /// Scan an unquoted token starting at `pos` up to `len`, returning the exclusive end byte offset.
-/// Matches `parser.rs::_is_valid_unquoted_str_char` exactly (including any Unicode whitespace).
+/// Any Unicode whitespace ends the token too.
 #[inline(always)]
 pub fn scan_unquoted_end(padded: &[u8], pos: usize, len: usize) -> usize {
     #[cfg(target_arch = "x86_64")]
@@ -240,7 +240,7 @@ pub unsafe fn scan_unquoted_avx2(padded: &[u8], mut pos: usize, len: usize) -> u
 
 /// Scan a quoted string body starting right AFTER the opening `"` at `pos`, returning the byte
 /// index of the closing `"` (or `None` if unterminated).
-/// Handles `\"` and `\\` escapes matching `parser.rs::parse_str`.
+/// Handles `\"` and `\\` escapes.
 #[inline(always)]
 pub fn scan_quoted_end(padded: &[u8], pos: usize, len: usize) -> Option<usize> {
     #[cfg(target_arch = "x86_64")]
@@ -258,7 +258,6 @@ pub fn scan_quoted_end(padded: &[u8], pos: usize, len: usize) -> Option<usize> {
     }
 }
 
-#[allow(dead_code)]
 #[inline]
 pub fn scan_quoted_scalar(padded: &[u8], mut pos: usize, len: usize) -> Option<usize> {
     while pos < len {

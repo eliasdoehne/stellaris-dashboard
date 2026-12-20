@@ -9,7 +9,7 @@ import pytest
 import sqlalchemy
 
 import rust_parser
-from stellarisdashboard import cli, config, datamodel, import_worker
+from stellarisdashboard import config, datamodel, import_worker
 from stellarisdashboard.parsing import save_copies
 
 GAMESTATE_TEXT = 'date="2300.01.01"\ngalaxy={}\ncountry={}\n'

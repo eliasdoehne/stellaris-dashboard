@@ -6,7 +6,7 @@ checkout of another version):
     PYTHONHASHSEED=0 PYTHONPATH=$PWD python tools/perf/ui_latency.py <workdir> --corpus DIR
         --game PREFIX --saves 37:40 [--seed-db FILE] [--one-at-a-time | --at-once K | --batches N,N,...]
         [--threads N] [--cpus 2,3] [--controller-cpu 2] [--probe light|heavy]
-        [--start-method spawn|forkserver|fork] [--parse-cache DIR]
+        [--start-method spawn|forkserver|fork]
         [--import-page [--live-saves GAME:INDEX,... --live-after N]]
 
 The script starts the dashboard (the same thing ``python -m stellarisdashboard`` does: web server
@@ -21,13 +21,14 @@ corpus (see docs/test-corpus.md) into the empty save folder and measures, per im
 * a tick gap probe inside the dashboard process: a thread sleeps 10 ms in a loop and records
   every gap between ticks longer than 15 ms. That is time during which no Python thread of the
   process got to run, e.g. because another thread held the GIL;
-* the latency of a cheap Dash callback (POST /timeline/_dash-update-component, the tab title
-  callback), sent every 50 ms from this controller process, i.e. what a browser would see.
-  Response status and content are checked; failures count as errors. With ``--probe heavy`` it is
-  instead the callback that builds the figures of the graph tab (the first tab of the default
-  layout, no country perspective), sent 1 s after the previous response: it needs real CPU time,
-  so it also notices a process that is busy but hands over the GIL often. The tick gaps of a
-  heavy run include the probe's own work (building figures in the dashboard process);
+* the latency of a cheap request (GET /activity/chip, the status chip of the top bar), sent every
+  50 ms from this controller process, i.e. what a browser would see. Response status and content
+  are checked; failures count as errors. With ``--probe heavy`` it is instead the graph data of the
+  first tab of the default layout (GET /api/graphs/<game>/<tab>, no If-None-Match, no country
+  perspective), sent 1 s after the previous response. The server caches the plots per game version,
+  so warm requests are cheap (a few ms); only the first request after an import changed the game
+  recomputes the tab, which needs real CPU time and so also notices a process that is busy but hands
+  over the GIL often. The tick gaps of a heavy run include that computation in the dashboard process;
 * the resident memory of the dashboard process and of its other processes (the import worker,
   the forkserver) at the end of each window.
 
@@ -82,22 +83,15 @@ import sys
 import threading
 import time
 import tomllib
+import urllib.parse
 import zipfile
-
-import parse_cache_hook
 
 REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 TICK = 0.010  # sleep of the tick probe in the dashboard process
 GAP_RECORD = 0.015  # record tick gaps longer than this
-DASH_PATH = "/timeline/_dash-update-component"
-DASH_BODY = json.dumps(
-    {
-        "output": "graph-tab-title.children",
-        "outputs": {"id": "graph-tab-title", "property": "children"},
-        "inputs": [{"id": "url", "property": "search", "value": ""}],
-        "changedPropIds": ["url.search"],
-    }
-)
+LIGHT_PATH = "/activity/chip"  # a cheap GET: the status chip of the top bar (200 with HTML without ``v``)
+NOT_YET = "game not imported yet"
+GRAPHS_PATH = "/api/graphs/{game}/{tab}"  # the heavy probe: all plots of the first graph tab as JSON
 READY_MARKER = "Waiting for new saves"
 FIRST_TAB = "Budget"  # the first tab of the default tab layout
 
@@ -169,24 +163,25 @@ def percentile(values, q):
     return values[min(len(values) - 1, int(round(q * (len(values) - 1))))]
 
 
-class DashProbe(threading.Thread):
+class UiProbe(threading.Thread):
     """
-    Sends a Dash callback request and records (send time, latency, ok): the cheap tab title
-    callback every 50 ms (``light``), or the callback that builds the graph tab every second,
-    1 s after the previous response (``heavy``).
+    Sends a request and records (send time, latency, ok): the cheap status chip (``GET
+    /activity/chip``) every 50 ms (``light``), or the graphs of the first tab (``GET
+    /api/graphs/<game>/<tab>``, no If-None-Match, no perspective) every second, 1 s after the previous
+    response (``heavy``). The graphs are cached on the server per game version, so a warm request is
+    a lookup of a few ms; it needs real CPU time only after an import changed the game (the first
+    request after it recomputes the tab), which is the cost the probe makes visible.
     """
 
     def __init__(self, port: int, kind: str = "light", game_id: str = ""):
-        super().__init__(name="dash-probe", daemon=True)
+        super().__init__(name="ui-probe", daemon=True)
         self.port = port
         self.kind = kind
         if kind == "heavy":
-            self.body = heavy_body(game_id)
-            self.output = "tab-content"
+            self.path = GRAPHS_PATH.format(game=urllib.parse.quote(game_id, safe=""), tab=urllib.parse.quote(FIRST_TAB))
             self.interval = 1.0
         else:
-            self.body = DASH_BODY
-            self.output = "graph-tab-title"
+            self.path = LIGHT_PATH
             self.interval = 0.05
         self.samples = []  # (t_send, latency, ok)
         self.errors = []
@@ -194,17 +189,22 @@ class DashProbe(threading.Thread):
         self.first_ok = threading.Event()
 
     def request(self, conn):
-        conn.request("POST", DASH_PATH, self.body, {"Content-Type": "application/json"})
+        conn.request("GET", self.path, headers={"Accept": "application/json" if self.kind == "heavy" else "text/html"})
         response = conn.getresponse()
         body = response.read()
+        if response.status == 404 and self.kind == "heavy" and b"Unknown game" in body:
+            return NOT_YET  # the game is imported by this run: its database does not exist yet
         if response.status != 200:
             return f"status {response.status}"
-        try:
-            data = json.loads(body)
-        except ValueError:
-            return "response is not JSON"
-        if self.output not in data.get("response", {}):
-            return f"response lacks {self.output}"
+        if self.kind == "heavy":
+            try:
+                data = json.loads(body)
+            except ValueError:
+                return "response is not JSON"
+            if "plots" not in data:
+                return "response lacks plots"
+        elif not body:
+            return "empty response"
         return None
 
     def run(self):
@@ -226,6 +226,10 @@ class DashProbe(threading.Thread):
                 conn = None
                 self.stop_event.wait(0.2)
             latency = time.monotonic() - t0
+            if problem is NOT_YET:  # not a sample: wait for the game to exist; the server is up
+                self.first_ok.set()
+                self.stop_event.wait(self.interval)
+                continue
             if self.kind == "heavy":
                 next_send = time.monotonic() + self.interval
             else:
@@ -238,22 +242,6 @@ class DashProbe(threading.Thread):
                 self.errors.append((t0, problem))
         if conn is not None:
             conn.close()
-
-
-def heavy_body(game_id: str) -> str:
-    """The request the browser sends for the first tab of the graph page of a game."""
-    return json.dumps(
-        {
-            "output": "tab-content.children",
-            "outputs": {"id": "tab-content", "property": "children"},
-            "inputs": [
-                {"id": "url", "property": "search", "value": f"?game_name={game_id}&tab={FIRST_TAB}"},
-                {"id": "dash-plot-checklist", "property": "value", "value": []},
-                {"id": "country-perspective-dropdown", "property": "value", "value": None},
-            ],
-            "changedPropIds": ["url.search"],
-        }
-    )
 
 
 def process_memory(group_leader: int):
@@ -382,12 +370,6 @@ def parse_args():
     mode.add_argument("--one-at-a-time", action="store_true", help="the default")
     mode.add_argument("--at-once", type=int, metavar="K", help="copy K saves at once")
     mode.add_argument("--batches", metavar="N,N,...", help="consecutive batch sizes, each copied at once")
-    p.add_argument(
-        "--parse-cache", type=pathlib.Path, default=None, metavar="DIR",
-        help="use parsed saves from DIR/<game id>/<save name>.pickle (as written by bench.py --cache) "
-        "instead of parsing, in the dashboard and its workers; for database identity checks only, "
-        "as unpickling costs time of its own",
-    )
     p.add_argument("--import-page", action="store_true", help="import the selected saves through the import page")
     p.add_argument("--live-saves", default="", metavar="GAME:INDEX,...", help="with --import-page, see above")
     p.add_argument("--live-after", type=int, default=2, help="with --live-saves: copy them after this many saves")
@@ -450,8 +432,6 @@ def start_dashboard(args, port):
         cmd = ["taskset", "-c", args.cpus] + cmd
     log = open(args.workdir / "dashboard.log", "wb")
     env = dict(os.environ)
-    if args.parse_cache is not None:
-        parse_cache_hook.install(args.workdir / "hook", args.parse_cache, env)
     return subprocess.Popen(
         cmd, env=env, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True
     )
@@ -536,7 +516,7 @@ def main_controller(args):
             for save in saves:
                 copy_in(save, folder)
         proc = start_dashboard(args, port)
-        probe = DashProbe(port, args.probe, game_id)
+        probe = UiProbe(port, args.probe, game_id)
         probe.start()
         deadline = time.monotonic() + 180
         log_file = args.workdir / "dashboard.log"

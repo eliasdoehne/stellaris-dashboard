@@ -10,7 +10,6 @@ import rust_parser
 import sqlalchemy
 import sqlalchemy.orm
 
-from stellarisdashboard import datamodel
 
 
 def _format_scalar(v: Any) -> str:

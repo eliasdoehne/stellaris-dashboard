@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import logging
 import os
@@ -10,7 +11,7 @@ import zipfile
 import pytest
 
 import stellarisdashboard
-from stellarisdashboard import config, country_color_cache, datamodel, import_worker
+from stellarisdashboard import config, datamodel, import_worker, serving_cache
 from stellarisdashboard.parsing import save_copies
 
 START_METHODS = [None, "spawn"]  # None: the platform's default
@@ -281,13 +282,17 @@ def test_the_worker_exits_when_the_dashboard_is_killed(tmp_path):
 
 
 def test_after_import_clears_the_caches(monkeypatch):
-    country_color_cache.GAME_COUNTRY_COLORS["g"] = object()
-    monkeypatch.setattr(datamodel, "_available_games_cache", (time.time(), {"g": {}}))
-    result = import_worker.ImportResult(game_id="g", save_file=pathlib.Path("x.sav"))
-    import_worker.after_import(result)
-    assert "g" not in country_color_cache.GAME_COUNTRY_COLORS
-    assert datamodel._available_games_cache[1] == {}
-    assert time.time() - datamodel._available_games_cache[0] > datamodel._AVAILABLE_GAMES_CACHE_TTL_SECONDS
+    cache = serving_cache.GameCache(10)
+    cache.put(("g", 1), "page")
+    cache.put(("other", 1), "page")
+    stale = []
+    monkeypatch.setattr(datamodel, "invalidate_game", stale.append)
+    skipped = import_worker.ImportResult(game_id="g", save_file=pathlib.Path("x.sav"), imported=False)
+    import_worker.after_import(skipped)
+    assert len(cache) == 2 and stale == []
+    import_worker.after_import(dataclasses.replace(skipped, imported=True))
+    assert cache.keys() == [("other", 1)]
+    assert stale == ["g"]
 
 
 def test_get_import_worker_makes_one_pool_of_threads_workers(monkeypatch):

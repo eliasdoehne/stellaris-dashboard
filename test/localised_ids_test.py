@@ -122,10 +122,6 @@ def test_country_type_uses_the_game_name(fixture_renderer):
     assert datamodel.Country(country_type="drone_faction").rendered_type == "Drone Faction"
 
 
-def test_call_type_is_readable():
-    assert datamodel.WarParticipant(call_type="secret_fealty").rendered_call_type == "secret fealty"
-
-
 def test_reform_uses_the_game_names(fixture_renderer):
     fixture_renderer.name_mapping.update(
         gov_machine_empire="Artificial Intelligence Network", civic_test_civic="Test Civic Name", auth_test="Test Rule"

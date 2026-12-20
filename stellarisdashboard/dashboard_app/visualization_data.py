@@ -1,30 +1,19 @@
-import abc
 import colorsys
-import contextlib
 import dataclasses
 import enum
-import functools
 import itertools
 import logging
 import pathlib
 import random
 import re
-import threading
-import time
-from collections import defaultdict
-from typing import List, Dict, Callable, Tuple, Iterable, Iterator, Union, Set, Optional, Any
+from typing import Any, Dict, Iterable, List, Set, Tuple, Union
 
-import networkx as nx
-import numpy as np
-from scipy.spatial import Voronoi
-from sqlalchemy.orm import selectinload
-
-from stellarisdashboard import activity, datamodel, config, game_info
+from stellarisdashboard import config, datamodel, game_info, serving_cache
 from stellarisdashboard.i18n import gettext as _, N_
-from stellarisdashboard.country_color_cache import GAME_COUNTRY_COLORS, LRUDict
-from stellarisdashboard.parsing.save_parser import rust_parser
 
 logger = logging.getLogger(__name__)
+
+_COUNTRY_COLORS = serving_cache.GameCache(16)  # (game ID, install path) -> CountryColors
 
 COLOR_PHYSICS = (0.12, 0.4, 0.66)
 COLOR_SOCIETY = (0.23, 0.59, 0.35)
@@ -40,6 +29,59 @@ class PlotStyle(enum.Enum):
     budget = 2
 
 
+# Which of the information a country reveals to the player a per-country plot shows (see graph_data).
+GEOGRAPHY = "geography"
+TECHNOLOGY = "technology"
+ECONOMY = "economy"
+MILITARY = "military"
+
+
+@dataclasses.dataclass(frozen=True)
+class CountryMetric:
+    """A plot with one trace per country, for the countries whose category of information
+    is visible to the player. The value is a SQL expression on the country data row "cd"."""
+
+    sql: str
+    category: str
+
+
+@dataclasses.dataclass(frozen=True)
+class BudgetByItem:
+    """One trace per budget item of the perspective country, for a column of the budget item table."""
+
+    column: str
+
+
+@dataclasses.dataclass(frozen=True)
+class PopStatsPlot:
+    """One trace per row of a pop statistics table of the perspective country (species, faction,
+    job, stratum, ethos or planet). Missing values are 0 with zero_default, else gaps."""
+
+    table: str
+    column: str
+    zero_default: bool = False
+
+
+@dataclasses.dataclass(frozen=True)
+class ScienceByField:
+    """The perspective country's research output by field, as stacked traces."""
+
+
+@dataclasses.dataclass(frozen=True)
+class FleetComposition:
+    """The perspective country's fleet by ship class, in units of corvette-sized ships."""
+
+
+@dataclasses.dataclass(frozen=True)
+class MarketPrice:
+    """Prices of a resource on the market of the perspective country; the index is the
+    position of the resource in the game's list of strategic resources."""
+
+    resource_name: str
+    base_price: float
+    resource_index: int
+
+
 @dataclasses.dataclass
 class PlotSpecification:
     """This class is used to define all available visualizations."""
@@ -49,9 +91,8 @@ class PlotSpecification:
     # take their values from title_variables.
     title: str
 
-    # This function specifies which data container class should be used for the plot.
-    # The int argument is the country ID for which budgets and pop stats are shown.
-    data_container_factory: Callable[[Optional[int], Any], "AbstractPlotDataContainer"]
+    # Where the data of the plot comes from, one of the classes above; see graph_data for the queries.
+    source: Any
 
     style: PlotStyle
     yrange: Tuple[float, float] = None
@@ -61,7 +102,6 @@ class PlotSpecification:
     y_axis_label: str = ""
     y_axis_reversed: bool = False  # for rankings, where lower values are better
 
-    data_container_factory_kwargs: Dict = dataclasses.field(default_factory=dict)
     title_variables: Dict[str, str] = dataclasses.field(default_factory=dict)
 
     def display_title(self) -> str:
@@ -97,61 +137,6 @@ def _filter_known_plot_ids(tab: str, plot_ids: Iterable[str]) -> List[str]:
     return known
 
 
-# The PlotDataManager is cached in memory for each "active" game
-# (one that was requested or had a save file parsed in the current execution);
-# only the most recently used games are kept, as each holds all plot data of a game.
-_MAX_CACHED_PLOT_DATA_GAMES = 3
-_CURRENT_EXECUTION_PLOT_DATA: Dict[str, "PlotDataManager"] = LRUDict(
-    _MAX_CACHED_PLOT_DATA_GAMES
-)
-
-
-# Held for the whole plot_data block: other requests must neither update a game's
-# containers nor switch its perspective while a caller reads them.
-_PLOT_DATA_LOCK = threading.RLock()
-
-
-@contextlib.contextmanager
-def plot_data(
-    game_name: str, country_perspective: Optional[int]
-) -> Iterator["PlotDataManager"]:
-    """Yield the PlotDataManager of the game, updated and set to the perspective, with the
-    plot data lock held until the block ends.
-
-    :param game_name: The exact name of a game for which a database is available
-    :param country_perspective: The country to show data for; None is the galaxy/observer view
-    """
-    with _PLOT_DATA_LOCK:
-        if game_name not in _CURRENT_EXECUTION_PLOT_DATA:
-            with datamodel.get_db_session(game_name) as session:
-                game = (
-                    session.query(datamodel.Game).filter_by(game_name=game_name).first()
-                )
-            if not game:
-                logger.warning(f"Warning: Game {game_name} could not be found in database!")
-            plot_specifications = [
-                ps
-                for pslist in get_plot_specifications_for_tab_layout().values()
-                for ps in pslist
-            ]
-            plot_specifications += get_market_graphs(config.CONFIG.market_resources)
-            new_manager = PlotDataManager(
-                game_name, plot_specifications, country_perspective
-            )
-            new_manager.initialize()
-            _CURRENT_EXECUTION_PLOT_DATA[game_name] = new_manager
-        manager = _CURRENT_EXECUTION_PLOT_DATA[game_name]
-        manager.country_perspective = country_perspective
-        manager.update_with_new_gamestate()
-        yield manager
-
-
-def drop_cached_plot_data(game_name: str) -> None:
-    """Forget the game's plot data, so it is reloaded with gamestates inserted before its last known date."""
-    with _PLOT_DATA_LOCK:
-        _CURRENT_EXECUTION_PLOT_DATA.pop(game_name, None)
-
-
 def get_color_vals(
     game_id: str, key: Union[str, int], range_min: float = 0.1, range_max: float = 1.0
 ) -> Tuple[float, float, float]:
@@ -162,12 +147,9 @@ def get_color_vals(
     For unknown identifiers, a random color is generated, with the key being applied as a seed to
     the random number generator. This makes colors consistent across figures and executions.
     """
-    if game_id not in GAME_COUNTRY_COLORS:
-        country_colors = CountryColors()
-        country_colors.load(game_id)
-        GAME_COUNTRY_COLORS[game_id] = country_colors
-    else:
-        country_colors = GAME_COUNTRY_COLORS[game_id]
+    country_colors = _COUNTRY_COLORS.get_or_build(
+        (game_id, config.CONFIG.stellaris_install_path), lambda: CountryColors.of_game(game_id)
+    )
 
     key_str = str(key)
     if isinstance(key, int):
@@ -181,8 +163,6 @@ def get_color_vals(
         r, g, b = COLOR_SOCIETY
     elif key_str.lower() == "engineering":
         r, g, b = COLOR_ENGINEERING
-    elif key_str == GalaxyMapData.UNCLAIMED:  # for unclaimed system in the galaxy map
-        r, g, b = 255, 255, 255
     elif key_str.endswith("galactic_market"):
         r, g, b = 255, 0, 0
     elif key_str.endswith("internal_market"):
@@ -202,1348 +182,417 @@ def _random_color(seed: str) -> Tuple[float, float, float]:
     return tuple(255 * (x if x > 0.01 else 0) for x in colorsys.hls_to_rgb(h, l, s))
 
 
-class PlotDataManager:
-    """Responsible for maintaining a single game's data for every available PlotSpecification.
-
-    The data is organized as a dictionary mapping the plot_id of the PlotSpecification class
-    to a DataContainer instance (defined below).
-    """
-
-    def __init__(
-        self,
-        game_name: str,
-        plot_specifications: List[PlotSpecification],
-        country_perspective: Optional[int] = None,
-    ):
-        self.game_name: str = game_name
-        self.plot_specifications = plot_specifications
-
-        self.last_date = None
-        self._loaded_gamestates = None
-        self.show_everything = None
-        self.show_all_country_types = None
-        self.plot_time_resolution = None
-
-        self._country_perspective: Optional[int] = country_perspective
-
-        self.data_containers_by_plot_id: Dict[str, AbstractPlotDataContainer] = None
-
-    def _effective_show_everything(self) -> bool:
-        if config.CONFIG.show_everything:
-            return True
-        with datamodel.get_db_session(self.game_name) as session:
-            return datamodel.is_observer_game(session)
-
-    def initialize(self):
-        self.last_date = -float("inf")
-        self._loaded_gamestates = 0
-        self.show_everything = self._effective_show_everything()
-        self.show_all_country_types = config.CONFIG.show_all_country_types
-        self.plot_time_resolution = config.CONFIG.plot_time_resolution
-
-        self.data_containers_by_plot_id = {}
-        for plot_spec in self.plot_specifications:
-            self.data_containers_by_plot_id[plot_spec.plot_id] = (
-                plot_spec.data_container_factory(
-                    self.country_perspective, **plot_spec.data_container_factory_kwargs
-                )
-            )
-
-    @property
-    def country_perspective(self) -> Optional[int]:
-        return self._country_perspective
-
-    @country_perspective.setter
-    def country_perspective(self, value: Optional[int]):
-        if value != self._country_perspective:
-            logger.info(
-                f"Switching perspective to Country {value if value is not None else 'Observer'}"
-            )
-            self._country_perspective = value
-            self.initialize()
-
-    def update_with_new_gamestate(self):
-        effective_show = self._effective_show_everything()
-        if (
-            self.show_everything != effective_show
-            or self.show_all_country_types != config.CONFIG.show_all_country_types
-            or self.plot_time_resolution != config.CONFIG.plot_time_resolution
-        ):
-            # reset everything due to changed setting: This forces the program to redraw all plots with the appropriate data:
-            logger.info("Detected changed visibility settings: Reassembling plot data")
-            self.initialize()
-            self.show_everything = effective_show
-            self.show_all_country_types = config.CONFIG.show_all_country_types
-
-        num_new_gs = datamodel.count_gamestates_since(self.game_name, self.last_date)
-        if self.plot_time_resolution == 0 or num_new_gs < self.plot_time_resolution:
-            use_every_nth_gamestate = 1
-        else:
-            use_every_nth_gamestate = (num_new_gs // self.plot_time_resolution) + 1
-        t_start = time.time()
-        num_loaded_gs = 0
-        for i, gs in enumerate(
-            datamodel.get_gamestates_since(self.game_name, self.last_date)
-        ):
-            if gs.date <= self.last_date:
-                logger.warning(
-                    f"Received gamestate with date {datamodel.days_to_date(gs.date)}, last known date is {datamodel.days_to_date(self.last_date)}"
-                )
-                continue
-            if (
-                self.plot_time_resolution == 0
-                or num_new_gs < self.plot_time_resolution
-                or i % use_every_nth_gamestate == 0
-                or (num_new_gs - i + self._loaded_gamestates)
-                <= self.plot_time_resolution
-            ):
-                num_loaded_gs += 1
-                self._loaded_gamestates += 1
-                for data_container in self.data_containers_by_plot_id.values():
-                    data_container.extract_data_from_gamestate(gs)
-            self.last_date = gs.date
-        logger.info(
-            f"Loaded {num_loaded_gs} new gamestates from the database in {time.time() - t_start:5.3f} seconds. ({self._loaded_gamestates} gamestates in total)",
-            extra=activity.game_extra(self.game_name),
-        )
-
-    def get_data_for_plot(
-        self, ps: PlotSpecification
-    ) -> Iterable[Tuple[Union[str, int], str, List[int], List[float]]]:
-        """
-        Used to access the raw data for the provided plot specification. Individual traces to be plotted are
-        yielded one-by-one as tuples in the form (key, legend label, x values, y values). The key identifies
-        the trace (for per-country plots, the country's in-game ID) and is used for assigning colors;
-        the label is the text to display.
-
-        :param ps:
-        :return:
-        """
-        container = self.data_containers_by_plot_id.get(ps.plot_id)
-        if container is None:
-            logger.info(f"No data available for plot {ps.title} ({ps.plot_id}).")
-            return
-        yield from container.iterate_traces()
-
-
-class AbstractPlotDataContainer(abc.ABC):
-    DEFAULT_VAL = float("nan")
-
-    def __init__(self, country_perspective: Optional[int], **kwargs):
-        self.dates: List[float] = []
-        self.data_dict: Dict[Union[str, int], List[float]] = {}
-        # display text for keys that are not themselves the label (e.g. country IDs)
-        self.key_labels: Dict[Union[str, int], str] = {}
-        self._country_perspective = country_perspective
-
-    def iterate_traces(
-        self,
-    ) -> Iterable[Tuple[Union[str, int], str, List[int], List[float]]]:
-        for key, values in self.data_dict.items():
-            yield key, self._get_label(key), self.dates, values
-
-    def _get_label(self, key: Union[str, int]) -> str:
-        """The legend label of a key. Called when the traces are displayed, so that
-        labels made by the dashboard can follow a change of the dashboard language."""
-        return self.key_labels.get(key, key)
-
-    def _add_new_value_to_data_dict(self, key, new_val, default_val=DEFAULT_VAL):
-        if key not in self.data_dict:
-            if new_val == default_val:
-                return
-            self.data_dict[key] = [default_val for _ in range(len(self.dates) - 1)]
-        if len(self.data_dict[key]) >= len(self.dates):
-            logger.info(
-                f"{self.__class__.__qualname__} Ignoring duplicate value for {key}."
-            )
-            return
-        self.data_dict[key].append(new_val)
-
-    def _pad_data_dict(self, default_val=DEFAULT_VAL):
-        # Pad every dict with the default value if no real value was added, to keep them consistent with the dates list
-        for key in self.data_dict:
-            while len(self.data_dict[key]) < len(self.dates):
-                self.data_dict[key].append(default_val)
-
-    @abc.abstractmethod
-    def extract_data_from_gamestate(self, gs: datamodel.GameState):
-        pass
-
-
-class AbstractPerCountryDataContainer(AbstractPlotDataContainer, abc.ABC):
-    def extract_data_from_gamestate(self, gs: datamodel.GameState):
-        added_new_val = False
-        self.dates.append(gs.date / 360.0)
-        for cd in gs.country_data:
-            try:
-                if (
-                    not config.CONFIG.show_all_country_types
-                    and cd.country.country_type != "default"
-                ):
-                    continue
-                new_val = self._get_value_from_countrydata(cd)
-                if new_val is not None:
-                    added_new_val = True
-                    # names are not unique (e.g. mirrored empires), so key on the ID
-                    # and keep the name as the label. Render it only for countries
-                    # that pass the filters
-                    key = cd.country.country_id_in_game
-                    self.key_labels[key] = cd.country.rendered_name
-                    self._add_new_value_to_data_dict(
-                        key, new_val, default_val=self.DEFAULT_VAL
-                    )
-            except Exception:
-                logger.exception(
-                    f"Error extracting plot data for country {cd.country_id}"
-                )
-        if not added_new_val:
-            self.dates.pop()  # if nothing was added, we don't need to remember the date.
-        self._pad_data_dict(default_val=self.DEFAULT_VAL)
-
-    @abc.abstractmethod
-    def _get_value_from_countrydata(
-        self, cd: datamodel.CountryData
-    ) -> Union[None, float]:
-        pass
-
-
-def _override_visibility(cd: datamodel.CountryData):
-    return not cd.country.is_hidden_country() and datamodel.effective_show_everything(country=cd.country)
-
-
-class PlanetCountDataContainer(AbstractPerCountryDataContainer):
-    def _get_value_from_countrydata(self, cd: datamodel.CountryData):
-        if _override_visibility(cd) or cd.show_geography_info():
-            return cd.owned_planets
-
-
-class SystemCountDataContainer(AbstractPerCountryDataContainer):
-    def _get_value_from_countrydata(self, cd: datamodel.CountryData):
-        if _override_visibility(cd) or cd.show_geography_info():
-            return cd.controlled_systems
-
-
-class TotalEnergyIncomeDataContainer(AbstractPerCountryDataContainer):
-    def _get_value_from_countrydata(self, cd: datamodel.CountryData):
-        if _override_visibility(cd) or cd.show_economic_info():
-            return cd.net_energy
-
-
-class TotalMineralsIncomeDataContainer(AbstractPerCountryDataContainer):
-    def _get_value_from_countrydata(self, cd: datamodel.CountryData):
-        if _override_visibility(cd) or cd.show_economic_info():
-            return cd.net_minerals
-
-
-class TotalAlloysIncomeDataContainer(AbstractPerCountryDataContainer):
-    def _get_value_from_countrydata(self, cd: datamodel.CountryData):
-        if _override_visibility(cd) or cd.show_economic_info():
-            return cd.net_alloys
-
-
-class TotalConsumerGoodsIncomeDataContainer(AbstractPerCountryDataContainer):
-    def _get_value_from_countrydata(self, cd: datamodel.CountryData):
-        if _override_visibility(cd) or cd.show_economic_info():
-            return cd.net_consumer_goods
-
-
-class TotalTradeIncomeDataContainer(AbstractPerCountryDataContainer):
-    def _get_value_from_countrydata(self, cd: datamodel.CountryData):
-        if _override_visibility(cd) or cd.show_economic_info():
-            return cd.net_trade
-
-
-class TotalFoodIncomeDataContainer(AbstractPerCountryDataContainer):
-    def _get_value_from_countrydata(self, cd: datamodel.CountryData):
-        if _override_visibility(cd) or cd.show_economic_info():
-            return cd.net_food
-
-
-class TotalBiomassIncomeDataContainer(AbstractPerCountryDataContainer):
-    def _get_value_from_countrydata(self, cd: datamodel.CountryData):
-        if _override_visibility(cd) or cd.show_economic_info():
-            return cd.net_biomass
-
-
-class EmpireSizeDataContainer(AbstractPerCountryDataContainer):
-    def _get_value_from_countrydata(self, cd: datamodel.CountryData):
-        if _override_visibility(cd) or cd.show_economic_info():
-            return cd.empire_size
-
-
-class TechCountDataContainer(AbstractPerCountryDataContainer):
-    def _get_value_from_countrydata(self, cd: datamodel.CountryData):
-        if _override_visibility(cd) or cd.show_tech_info():
-            return cd.tech_count
-
-
-class TotalScienceOutputDataContainer(AbstractPerCountryDataContainer):
-    def _get_value_from_countrydata(self, cd: datamodel.CountryData):
-        if _override_visibility(cd) or cd.show_tech_info():
-            return (
-                cd.net_physics_research
-                + cd.net_society_research
-                + cd.net_engineering_research
-            )
-
-
-class FleetSizeDataContainer(AbstractPerCountryDataContainer):
-    def _get_value_from_countrydata(self, cd: datamodel.CountryData):
-        if _override_visibility(cd) or cd.show_military_info():
-            return cd.fleet_size
-
-
-class MilitaryPowerDataContainer(AbstractPerCountryDataContainer):
-    def _get_value_from_countrydata(self, cd: datamodel.CountryData):
-        if _override_visibility(cd) or cd.show_military_info():
-            return cd.military_power
-
-
-class VictoryScoreDataContainer(AbstractPerCountryDataContainer):
-    def _get_value_from_countrydata(self, cd: datamodel.CountryData):
-        if _override_visibility(cd) or cd.show_geography_info():
-            return cd.victory_score
-
-
-class EconomyScoreDataContainer(AbstractPerCountryDataContainer):
-    def _get_value_from_countrydata(self, cd: datamodel.CountryData):
-        if _override_visibility(cd) or cd.show_geography_info():
-            return cd.economy_power
-
-
-class VictoryRankDataContainer(AbstractPerCountryDataContainer):
-    def _get_value_from_countrydata(self, cd: datamodel.CountryData):
-        if _override_visibility(cd) or cd.show_geography_info():
-            return cd.victory_rank
-
-
-class AbstractPlayerInfoDataContainer(AbstractPlotDataContainer, abc.ABC):
-    def extract_data_from_gamestate(self, gs: datamodel.GameState):
-        player_cd = self._get_player_countrydata(gs)
-
-        if player_cd is None or not self._include(player_cd):
-            return
-
-        self.dates.append(gs.date / 360.0)
-        try:
-            for key, new_val in self._iterate_budgetitems(player_cd):
-                if new_val is not None:
-                    self._add_new_value_to_data_dict(
-                        key, new_val, default_val=self.DEFAULT_VAL
-                    )
-        except Exception:
-            logger.exception(
-                f"Error extracting budget data for {player_cd.country.rendered_name}"
-            )
-        self._pad_data_dict(self.DEFAULT_VAL)
-
-    def _get_player_countrydata(self, gs: datamodel.GameState) -> datamodel.CountryData:
-        player_cd = None
-        for cd in gs.country_data:
-            if cd.country.is_hidden_country():
-                continue
-            if (
-                self._country_perspective is None and cd.country.is_player
-            ) or cd.country.country_id_in_game == self._country_perspective:
-                player_cd = cd
-                break
-        return player_cd
-
-    @abc.abstractmethod
-    def _iterate_budgetitems(
-        self, cd: datamodel.CountryData
-    ) -> Iterable[Tuple[str, float]]:
-        pass
-
-    def _include(self, player_cd: datamodel.CountryData) -> bool:
-        return True
-
-
-class ScienceOutputByFieldDataContainer(AbstractPlayerInfoDataContainer):
-    DEFAULT_VAL = 0.0
-
-    # legend labels of the research fields, translated when displayed
-    LABELS = {
-        "Physics": N_("Physics"),
-        "Society": N_("Society"),
-        "Engineering": N_("Engineering"),
-    }
-
-    def _get_label(self, key):
-        if key in self.LABELS:
-            return _(self.LABELS[key])
-        return super()._get_label(key)
-
-    def _iterate_budgetitems(
-        self, cd: datamodel.CountryData
-    ) -> Iterable[Tuple[str, float]]:
-        yield "Physics", cd.net_physics_research
-        yield "Society", cd.net_society_research
-        yield "Engineering", cd.net_engineering_research
-
-
-class FleetCompositionDataContainer(AbstractPlayerInfoDataContainer):
-    DEFAULT_VAL = 0.0
-
-    # legend labels of the ship classes, translated when displayed
-    LABELS = {
-        "frigates": N_("Frigates"),
-        "corvettes": N_("Corvettes"),
-        "destroyers": N_("Destroyers"),
-        "cruisers": N_("Cruisers"),
-        "battleships": N_("Battleships"),
-        "titans": N_("Titans"),
-        "colossi": N_("Colossi"),
-    }
-
-    def _get_label(self, key):
-        if key in self.LABELS:
-            return _(self.LABELS[key])
-        return super()._get_label(key)
-
-    def _iterate_budgetitems(
-        self, cd: datamodel.CountryData
-    ) -> Iterable[Tuple[str, float]]:
-        yield "frigates", cd.ship_count_frigate
-        yield "corvettes", cd.ship_count_corvette
-        yield "destroyers", cd.ship_count_destroyer * 2
-        yield "cruisers", cd.ship_count_cruiser * 4
-        yield "battleships", cd.ship_count_battleship * 8
-        yield "titans", cd.ship_count_titan * 16
-        yield "colossi", cd.ship_count_colossus * 32
-
-
-class MarketPriceDataContainer(AbstractPlayerInfoDataContainer):
-    DEFAULT_VAL = float("nan")
-    galactic_market_indicator_key = "traded_on_galactic_market"
-    internal_market_indicator_key = "traded_on_internal_market"
-
-    def __init__(self, country_perspective, resource_name, base_price, resource_index):
-        super().__init__(country_perspective=country_perspective)
-        self.resource_name = resource_name
-        self.base_price = base_price
-        self.resource_index = resource_index
-
-    def _get_label(self, key):
-        # The resource name comes from the game's localisation. The other parts of the
-        # label are the dashboard's own text, translated as whole labels.
-        resource = game_info.lookup_id_name(self.resource_name, remove_prefix="sr")
-        if key == f"{self.resource_name}_base_price":
-            # Translators: legend label of the market price graph, price without market fee
-            return _("%(resource)s base price", resource=resource)
-        if key == f"{self.resource_name}_buy_price":
-            # Translators: legend label of the market price graph, price to buy the resource (includes the market fee)
-            return _("%(resource)s buy price", resource=resource)
-        if key == f"{self.resource_name}_sell_price":
-            # Translators: legend label of the market price graph, price to sell the resource (after the market fee)
-            return _("%(resource)s sell price", resource=resource)
-        if key == self.galactic_market_indicator_key:
-            # Translators: legend label of the market price graph, marks the period in which the player could trade on the galactic market
-            return _("Traded on galactic market")
-        if key == self.internal_market_indicator_key:
-            # Translators: legend label of the market price graph, marks the period in which the player could only trade on their internal market
-            return _("Traded on internal market")
-        return super()._get_label(key)
-
-    def _iterate_budgetitems(
-        self, cd: datamodel.CountryData
-    ) -> Iterable[Tuple[str, float]]:
-        gs = cd.game_state
-        if cd.has_galactic_market_access:
-            yield from self._iter_galactic_market_price(gs, cd)
-        else:
-            yield from self._iter_internal_market_price(gs, cd)
-
-    def _iter_galactic_market_price(
-        self, gs: datamodel.GameState, cd: datamodel.CountryData
-    ) -> Iterable[Tuple[str, float]]:
-        market_fee = self.get_market_fee(gs)
-        # Match the DB row to this container by resource index rather than zipping
-        # the save's resource list against the configured list positionally, which
-        # silently misaligns every price if the two ever differ in length/order.
-        res = next(
-            (
-                r
-                for r in gs.galactic_market_resources
-                if r.resource_index == self.resource_index
-            ),
-            None,
-        )
-        if res is None or res.availability == 0:
-            return
-        yield from self._get_resource_prices(
-            market_fee, self.base_price, res.fluctuation
-        )
-        yield self.galactic_market_indicator_key, -0.001
-        yield self.internal_market_indicator_key, self.DEFAULT_VAL
-
-    def _iter_internal_market_price(
-        self, gs: datamodel.GameState, cd: datamodel.CountryData
-    ):
-        market_fee = self.get_market_fee(gs)
-        res_data = None
-        for r in config.CONFIG.market_resources:
-            if r["name"] == self.resource_name:
-                res_data = r
-                break
-        if res_data is None:
-            logger.info(
-                f"Could not find configuration for resource {self.resource_name}"
-            )
-            return
-        if res_data["base_price"] is None:
-            return
-
-        always_tradeable = ["energy", "minerals", "food", "consumer_goods", "alloys"]
-        fluctuation = 0.0 if self.resource_name in always_tradeable else None
-        for resource in cd.internal_market_resources:
-            if resource.resource_name.text == self.resource_name:
-                fluctuation = resource.fluctuation
-                break
-        if fluctuation is None:
-            return
-
-        yield from self._get_resource_prices(
-            market_fee, res_data["base_price"], fluctuation
-        )
-        yield self.galactic_market_indicator_key, self.DEFAULT_VAL
-        yield self.internal_market_indicator_key, -0.001
-
-    def _get_resource_prices(
-        self, market_fee: float, base_price: float, fluctuation: float
-    ) -> Tuple[float, float, float]:
-        no_fee_price = base_price * (1 + fluctuation / 100)
-        buy_price = base_price * (1 + fluctuation / 100) * (1 + market_fee)
-        sell_price = base_price * (1 + fluctuation / 100) * (1 - market_fee)
-
-        yield f"{self.resource_name}_base_price", no_fee_price
-        if buy_price != sell_price:
-            yield f"{self.resource_name}_buy_price", buy_price
-            yield f"{self.resource_name}_sell_price", sell_price
-
-    def get_market_fee(self, gs):
-        market_fees = config.CONFIG.market_fee
-        current_fee = {"date": 0, "fee": 0.3}  # default
-        for fee in sorted(market_fees, key=lambda f: f["date"]):
-            if datamodel.date_to_days(fee["date"]) > gs.date:
-                break
-            current_fee = fee
-        market_fee = current_fee["fee"]
-        return market_fee
-
-
-class AbstractPlayerBudgetDataContainer(AbstractPlayerInfoDataContainer, abc.ABC):
-    DEFAULT_VAL = 0.0
-
-    def _iterate_budgetitems(
-        self, cd: datamodel.CountryData
-    ) -> Iterable[Tuple[str, float]]:
-        for budget_item in cd.budget:
-            val = self._get_value_from_budgetitem(budget_item)
-            if val == 0.0:
-                val = None
-            yield budget_item.name, val
-
-    @abc.abstractmethod
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem) -> float:
-        pass
-
-    def _include(self, player_cd):
-        return len(player_cd.budget) != 0
-
-
-class EnergyBudgetDataContainer(AbstractPlayerBudgetDataContainer):
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem):
-        return bi.net_energy
-
-
-class MineralsBudgetDataContainer(AbstractPlayerBudgetDataContainer):
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem):
-        return bi.net_minerals
-
-
-class AlloysBudgetDataContainer(AbstractPlayerBudgetDataContainer):
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem):
-        return bi.net_alloys
-
-
-class ConsumerGoodsBudgetDataContainer(AbstractPlayerBudgetDataContainer):
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem):
-        return bi.net_consumer_goods
-
-
-class TradeBudgetDataContainer(AbstractPlayerBudgetDataContainer):
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem):
-        return bi.net_trade
-
-
-class FoodBudgetDataContainer(AbstractPlayerBudgetDataContainer):
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem):
-        return bi.net_food
-
-
-class VolatileMotesBudgetDataContainer(AbstractPlayerBudgetDataContainer):
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem):
-        return bi.net_volatile_motes
-
-
-class ExoticGasesBudgetDataContainer(AbstractPlayerBudgetDataContainer):
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem):
-        return bi.net_exotic_gases
-
-
-class RareCrystalsBudgetDataContainer(AbstractPlayerBudgetDataContainer):
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem):
-        return bi.net_rare_crystals
-
-
-class LivingMetalBudgetDataContainer(AbstractPlayerBudgetDataContainer):
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem):
-        return bi.net_living_metal
-
-
-class ZroBudgetDataContainer(AbstractPlayerBudgetDataContainer):
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem):
-        return bi.net_zro
-
-
-class DarkMatterBudgetDataContainer(AbstractPlayerBudgetDataContainer):
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem):
-        return bi.net_dark_matter
-
-
-class NanitesBudgetDataContainer(AbstractPlayerBudgetDataContainer):
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem):
-        return bi.net_nanites
-
-
-class MinorArtifactsBudgetDataContainer(AbstractPlayerBudgetDataContainer):
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem):
-        return bi.net_minor_artifacts
-
-
-class AstralThreadsBudgetDataContainer(AbstractPlayerBudgetDataContainer):
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem):
-        return bi.net_astral_threads
-
-
-class BiomassBudgetDataContainer(AbstractPlayerBudgetDataContainer):
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem):
-        return bi.net_biomass
-
-
-class UnityBudgetDataContainer(AbstractPlayerBudgetDataContainer):
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem):
-        return bi.net_unity
-
-
-class InfluenceBudgetDataContainer(AbstractPlayerBudgetDataContainer):
-    def _get_value_from_budgetitem(self, bi: datamodel.BudgetItem):
-        return bi.net_influence
-
-
-class BudgetSumDataContainer(AbstractPerCountryDataContainer, abc.ABC):
-    DEFAULT_VAL = float("nan")
-
-    def __init__(
-        self,
-        function_from_budgetitem: Callable[[datamodel.BudgetItem], float],
-        country_perspective: Optional[int],
-        **kwargs,
-    ):
-        super().__init__(country_perspective, **kwargs)
-        self.function_from_budgetitem = function_from_budgetitem
-
-    def _get_value_from_countrydata(
-        self, cd: datamodel.CountryData
-    ) -> Union[None, float]:
-        if (_override_visibility(cd) or cd.show_economic_info()) and cd.budget:  # no items for special countries
-            return sum(self.function_from_budgetitem(bi) for bi in cd.budget)
-
-
-PopStatsType = Union[
-    datamodel.PopStatsByFaction,
-    datamodel.PopStatsByEthos,
-    datamodel.PopStatsByStratum,
-    datamodel.PopStatsBySpecies,
-    datamodel.PlanetStats,
-]
-
-
-class AbstractPopStatsDataContainer(AbstractPlayerInfoDataContainer, abc.ABC):
-    def _iterate_budgetitems(
-        self, cd: datamodel.CountryData
-    ) -> Iterable[Tuple[str, float]]:
-        for pop_stats in self._iterate_popstats(cd):
-            key = self._get_key_from_popstats(pop_stats)
-            val = self._get_value_from_popstats(pop_stats)
-            yield (key, val)
-
-    @abc.abstractmethod
-    def _iterate_popstats(self, cd: datamodel.CountryData) -> Iterable[PopStatsType]:
-        pass
-
-    @abc.abstractmethod
-    def _get_key_from_popstats(self, ps: PopStatsType) -> str:
-        pass
-
-    @abc.abstractmethod
-    def _get_value_from_popstats(self, ps: PopStatsType) -> float:
-        pass
-
-    def _include(self, player_cd):
-        try:
-            next(self._iterate_popstats(player_cd))
-            return True
-        except StopIteration:
-            return False
-
-
-class AbstractPopStatsBySpeciesDataContainer(AbstractPopStatsDataContainer, abc.ABC):
-    def _iterate_popstats(
-        self, cd: datamodel.CountryData
-    ) -> Iterable[datamodel.PopStatsBySpecies]:
-        return iter(cd.pop_stats_species)
-
-    def _get_key_from_popstats(self, ps: PopStatsType) -> str:
-        assert isinstance(ps, datamodel.PopStatsBySpecies)
-        return f"{ps.species.rendered_name} ({ps.species.species_id_in_game})"
-
-
-class SpeciesDistributionDataContainer(AbstractPopStatsBySpeciesDataContainer):
-    DEFAULT_VAL = 0.0
-
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsBySpecies):
-        return ps.pop_count
-
-
-class SpeciesHappinessDataContainer(AbstractPopStatsBySpeciesDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsBySpecies):
-        return ps.happiness
-
-
-class SpeciesPowerDataContainer(AbstractPopStatsBySpeciesDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsBySpecies):
-        return ps.power
-
-
-class SpeciesCrimeDataContainer(AbstractPopStatsBySpeciesDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsBySpecies):
-        return ps.crime
-
-
-class AbstractPopStatsByFactionDataContainer(AbstractPopStatsDataContainer, abc.ABC):
-    def _iterate_popstats(
-        self, cd: datamodel.CountryData
-    ) -> Iterable[datamodel.PopStatsByFaction]:
-        return iter(cd.pop_stats_faction)
-
-    def _get_key_from_popstats(self, ps: PopStatsType) -> str:
-        assert isinstance(ps, datamodel.PopStatsByFaction)
-        return ps.faction.rendered_name
-
-
-class FactionDistributionDataContainer(AbstractPopStatsByFactionDataContainer):
-    DEFAULT_VAL = 0.0
-
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsByFaction):
-        return ps.pop_count
-
-
-class FactionSupportDataContainer(AbstractPopStatsByFactionDataContainer):
-    DEFAULT_VAL = 0.0
-
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsByFaction):
-        return ps.support
-
-
-class FactionApprovalDataContainer(AbstractPopStatsByFactionDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsByFaction):
-        return ps.faction_approval
-
-
-class FactionHappinessDataContainer(AbstractPopStatsByFactionDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsByFaction):
-        return ps.happiness
-
-
-class FactionPowerDataContainer(AbstractPopStatsByFactionDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsByFaction):
-        return ps.power
-
-
-class FactionCrimeDataContainer(AbstractPopStatsByFactionDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsByFaction):
-        return ps.crime
-
-
-class AbstractPopStatsByJobDataContainer(AbstractPopStatsDataContainer, abc.ABC):
-    def _iterate_popstats(
-        self, cd: datamodel.CountryData
-    ) -> Iterable[datamodel.PopStatsByJob]:
-        return iter(cd.pop_stats_job)
-
-    def _get_key_from_popstats(self, ps: PopStatsType) -> str:
-        assert isinstance(ps, datamodel.PopStatsByJob)
-        key = ps.job_description
-        if key not in self.key_labels:
-            self.key_labels[key] = game_info.lookup_id_name(key, loc_prefix="job_")
-        return key
-
-
-class JobDistributionDataContainer(AbstractPopStatsByJobDataContainer):
-    DEFAULT_VAL = 0.0
-
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsByJob):
-        return ps.pop_count
-
-
-class JobHappinessDataContainer(AbstractPopStatsByJobDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsByJob):
-        return ps.happiness
-
-
-class JobPowerDataContainer(AbstractPopStatsByJobDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsByJob):
-        return ps.power
-
-
-class JobCrimeDataContainer(AbstractPopStatsByJobDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsByJob):
-        return ps.crime
-
-
-class AbstractPopStatsByPlanetDataContainer(AbstractPopStatsDataContainer, abc.ABC):
-    def _iterate_popstats(
-        self, cd: datamodel.CountryData
-    ) -> Iterable[datamodel.PlanetStats]:
-        return iter(cd.pop_stats_planets)
-
-    def _get_key_from_popstats(self, ps: PopStatsType) -> str:
-        assert isinstance(ps, datamodel.PlanetStats)
-        return f"{ps.planet.rendered_name} ({ps.planet.planet_id_in_game})"
-
-
-class PlanetDistributionDataContainer(AbstractPopStatsByPlanetDataContainer):
-    DEFAULT_VAL = 0.0
-
-    def _get_value_from_popstats(self, ps: datamodel.PlanetStats):
-        return ps.pop_count
-
-
-class PlanetHappinessDataContainer(AbstractPopStatsByPlanetDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PlanetStats):
-        return ps.happiness
-
-
-class PlanetPowerDataContainer(AbstractPopStatsByPlanetDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PlanetStats):
-        return ps.power
-
-
-class PlanetCrimeDataContainer(AbstractPopStatsByPlanetDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PlanetStats):
-        return ps.crime
-
-
-class PlanetAmenitiesDataContainer(AbstractPopStatsByPlanetDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PlanetStats):
-        return ps.free_amenities
-
-
-class PlanetHousingDataContainer(AbstractPopStatsByPlanetDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PlanetStats):
-        return ps.free_housing
-
-
-class PlanetStabilityDataContainer(AbstractPopStatsByPlanetDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PlanetStats):
-        return ps.stability
-
-
-class AbstractPopStatsByEthosDataContainer(AbstractPopStatsDataContainer, abc.ABC):
-    def _iterate_popstats(
-        self, cd: datamodel.CountryData
-    ) -> Iterable[datamodel.PopStatsByEthos]:
-        return iter(cd.pop_stats_ethos)
-
-    def _get_key_from_popstats(self, ps: PopStatsType) -> str:
-        assert isinstance(ps, datamodel.PopStatsByEthos)
-        key = ps.ethos
-        if key not in self.key_labels:
-            self.key_labels[key] = game_info.lookup_id_name(key, "ethic")
-        return key
-
-
-class EthosDistributionDataContainer(AbstractPopStatsByEthosDataContainer):
-    DEFAULT_VAL = 0.0
-
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsByEthos):
-        return ps.pop_count
-
-
-class EthosHappinessDataContainer(AbstractPopStatsByEthosDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsByEthos):
-        return ps.happiness
-
-
-class EthosPowerDataContainer(AbstractPopStatsByEthosDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsByEthos):
-        return ps.power
-
-
-class EthosCrimeDataContainer(AbstractPopStatsByEthosDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsByEthos):
-        return ps.crime
-
-
-class AbstractPopStatsByStratumDataContainer(AbstractPopStatsDataContainer, abc.ABC):
-    def _iterate_popstats(
-        self, cd: datamodel.CountryData
-    ) -> Iterable[datamodel.PopStatsByStratum]:
-        return iter(cd.pop_stats_stratum)
-
-    def _get_key_from_popstats(self, ps: PopStatsType) -> str:
-        assert isinstance(ps, datamodel.PopStatsByStratum)
-        key = ps.stratum
-        if key not in self.key_labels:
-            self.key_labels[key] = game_info.lookup_id_name(key, loc_prefix="pop_cat_")
-        return key
-
-
-class StratumDistributionDataContainer(AbstractPopStatsByStratumDataContainer):
-    DEFAULT_VAL = 0.0
-
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsByStratum):
-        return ps.pop_count
-
-
-class StratumHappinessDataContainer(AbstractPopStatsByStratumDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsByStratum):
-        return ps.happiness
-
-
-class StratumPowerDataContainer(AbstractPopStatsByStratumDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsByStratum):
-        return ps.power
-
-
-class StratumCrimeDataContainer(AbstractPopStatsByStratumDataContainer):
-    def _get_value_from_popstats(self, ps: datamodel.PopStatsByStratum):
-        return ps.crime
-
-
 """ Define PlotSpecifications for all currently supported plots: """
 
 PLANET_COUNT_GRAPH = PlotSpecification(
     plot_id="planet-count",
     title=N_("Owned Planets"),
-    data_container_factory=PlanetCountDataContainer,
+    source=CountryMetric("cd.owned_planets", GEOGRAPHY),
     style=PlotStyle.line,
 )
 SYSTEM_COUNT_GRAPH = PlotSpecification(
     plot_id="system-count",
     title=N_("Controlled Systems"),
-    data_container_factory=SystemCountDataContainer,
+    source=CountryMetric("cd.controlled_systems", GEOGRAPHY),
     style=PlotStyle.line,
 )
 NET_MINERAL_INCOME_GRAPH = PlotSpecification(
     plot_id="net-mineral-income",
     title=N_("Net Mineral Income"),
-    data_container_factory=TotalMineralsIncomeDataContainer,
+    source=CountryMetric("cd.net_minerals", ECONOMY),
     style=PlotStyle.line,
 )
 NET_ENERGY_INCOME_GRAPH = PlotSpecification(
     plot_id="net-energy-income",
     title=N_("Net Energy Income"),
-    data_container_factory=TotalEnergyIncomeDataContainer,
+    source=CountryMetric("cd.net_energy", ECONOMY),
     style=PlotStyle.line,
 )
 NET_ALLOYS_INCOME_GRAPH = PlotSpecification(
     plot_id="net-alloys-income",
     title=N_("Net Alloys Income"),
-    data_container_factory=TotalAlloysIncomeDataContainer,
+    source=CountryMetric("cd.net_alloys", ECONOMY),
     style=PlotStyle.line,
 )
 NET_TRADE_INCOME_GRAPH = PlotSpecification(
     plot_id="net-trade-income",
     title=N_("Net Trade Income"),
-    data_container_factory=TotalTradeIncomeDataContainer,
+    source=CountryMetric("cd.net_trade", ECONOMY),
     style=PlotStyle.line,
 )
 NET_CONSUMER_GOODS_INCOME_GRAPH = PlotSpecification(
     plot_id="net-consumer-goods-income",
     title=N_("Net Consumer Goods Income"),
-    data_container_factory=TotalConsumerGoodsIncomeDataContainer,
+    source=CountryMetric("cd.net_consumer_goods", ECONOMY),
     style=PlotStyle.line,
 )
 NET_FOOD_INCOME_GRAPH = PlotSpecification(
     plot_id="net-food-income",
     title=N_("Net Food Income"),
-    data_container_factory=TotalFoodIncomeDataContainer,
+    source=CountryMetric("cd.net_food", ECONOMY),
     style=PlotStyle.line,
 )
 NET_BIOMASS_INCOME_GRAPH = PlotSpecification(
     plot_id="net-biomass-income",
     title=N_("Net Biomass Income"),
-    data_container_factory=TotalBiomassIncomeDataContainer,
+    source=CountryMetric("cd.net_biomass", ECONOMY),
     style=PlotStyle.line,
 )
 EMPIRE_SIZE_GRAPH = PlotSpecification(
     plot_id="empire-size",
     title=N_("Empire Size"),
-    data_container_factory=EmpireSizeDataContainer,
+    source=CountryMetric("cd.empire_size", ECONOMY),
     style=PlotStyle.line,
 )
 TECHNOLOGY_PROGRESS_GRAPH = PlotSpecification(
     plot_id="tech-count",
     title=N_("Researched Technologies"),
-    data_container_factory=TechCountDataContainer,
+    source=CountryMetric("cd.tech_count", TECHNOLOGY),
     style=PlotStyle.line,
 )
 RESEARCH_OUTPUT_BY_CATEGORY_GRAPH = PlotSpecification(
     plot_id="empire-research-output",
     title=N_("Research Output"),
-    data_container_factory=ScienceOutputByFieldDataContainer,
+    source=ScienceByField(),
     style=PlotStyle.stacked,
 )
 RESEARCH_OUTPUT_GRAPH = PlotSpecification(
     plot_id="empire-research-output-comparison",
     title=N_("Total Research Output"),
-    data_container_factory=TotalScienceOutputDataContainer,
+    source=CountryMetric("(cd.net_physics_research + cd.net_society_research + cd.net_engineering_research)", TECHNOLOGY),
     style=PlotStyle.line,
 )
 MILITARY_POWER_GRAPH = PlotSpecification(
     plot_id="military-power",
     title=N_("Military Strength"),
-    data_container_factory=MilitaryPowerDataContainer,
+    source=CountryMetric("cd.military_power", MILITARY),
     style=PlotStyle.line,
 )
 FLEET_SIZE_GRAPH = PlotSpecification(
     plot_id="fleet-size",
     title=N_("Fleet Size"),
-    data_container_factory=FleetSizeDataContainer,
+    source=CountryMetric("cd.fleet_size", MILITARY),
     style=PlotStyle.line,
 )
 FLEET_COMPOSITION_GRAPH = PlotSpecification(
     plot_id="empire-fleet-composition",
     title=N_("Fleet Composition"),
-    data_container_factory=FleetCompositionDataContainer,
+    source=FleetComposition(),
     style=PlotStyle.stacked,
 )
 SPECIES_DISTRIBUTION_GRAPH = PlotSpecification(
     plot_id="empire-species-distribution",
     title=N_("Species Demographics"),
-    data_container_factory=SpeciesDistributionDataContainer,
+    source=PopStatsPlot("species", "pop_count", zero_default=True),
     style=PlotStyle.stacked,
 )
 SPECIES_HAPPINESS_GRAPH = PlotSpecification(
     plot_id="empire-species-happiness",
     title=N_("Happiness by Species"),
-    data_container_factory=SpeciesHappinessDataContainer,
+    source=PopStatsPlot("species", "happiness"),
     style=PlotStyle.line,
 )
 SPECIES_POWER_GRAPH = PlotSpecification(
     plot_id="empire-species-power",
     title=N_("Power by Species"),
-    data_container_factory=SpeciesPowerDataContainer,
+    source=PopStatsPlot("species", "power"),
     style=PlotStyle.line,
 )
 SPECIES_CRIME_GRAPH = PlotSpecification(
     plot_id="empire-species-crime",
     title=N_("Crime by Species"),
-    data_container_factory=SpeciesCrimeDataContainer,
+    source=PopStatsPlot("species", "crime"),
     style=PlotStyle.line,
 )
 FACTION_DISTRIBUTION_GRAPH = PlotSpecification(
     plot_id="empire-faction-distribution",
     title=N_("Faction Demographics"),
-    data_container_factory=FactionDistributionDataContainer,
+    source=PopStatsPlot("faction", "pop_count", zero_default=True),
     style=PlotStyle.stacked,
 )
 FACTION_SUPPORT_GRAPH = PlotSpecification(
     plot_id="empire-faction-support",
     title=N_("Faction Support"),
-    data_container_factory=FactionSupportDataContainer,
+    source=PopStatsPlot("faction", "support", zero_default=True),
     style=PlotStyle.stacked,
 )
 FACTION_APPROVAL_GRAPH = PlotSpecification(
     plot_id="empire-faction-approval",
     title=N_("Faction Approval"),
-    data_container_factory=FactionApprovalDataContainer,
+    source=PopStatsPlot("faction", "faction_approval"),
     style=PlotStyle.line,
 )
 FACTION_CRIME_GRAPH = PlotSpecification(
     plot_id="empire-faction-crime",
     title=N_("Crime by Faction"),
-    data_container_factory=FactionCrimeDataContainer,
+    source=PopStatsPlot("faction", "crime"),
     style=PlotStyle.line,
 )
 FACTION_POWER_GRAPH = PlotSpecification(
     plot_id="empire-faction-power",
     title=N_("Power by Faction"),
-    data_container_factory=FactionPowerDataContainer,
+    source=PopStatsPlot("faction", "power"),
     style=PlotStyle.line,
 )
 FACTION_HAPPINESS_GRAPH = PlotSpecification(
     plot_id="empire-faction-happiness",
     title=N_("Happiness by Faction"),
-    data_container_factory=FactionHappinessDataContainer,
+    source=PopStatsPlot("faction", "happiness"),
     style=PlotStyle.line,
 )
 PLANET_POP_DISTRIBUTION_GRAPH = PlotSpecification(
     plot_id="empire-planet-pop-distribution",
     title=N_("Population by Planet"),
-    data_container_factory=PlanetDistributionDataContainer,
+    source=PopStatsPlot("planet", "pop_count", zero_default=True),
     style=PlotStyle.stacked,
 )
 PLANET_AMENITIES_GRAPH = PlotSpecification(
     plot_id="empire-planet-amenities",
     title=N_("Free Amenities by Planet"),
-    data_container_factory=PlanetAmenitiesDataContainer,
+    source=PopStatsPlot("planet", "free_amenities"),
     style=PlotStyle.line,
 )
 PLANET_STABILITY_GRAPH = PlotSpecification(
     plot_id="empire-planet-stability",
     title=N_("Stability by Planet"),
-    data_container_factory=PlanetStabilityDataContainer,
+    source=PopStatsPlot("planet", "stability"),
     style=PlotStyle.line,
 )
 PLANET_HOUSING_GRAPH = PlotSpecification(
     plot_id="empire-planet-housing",
     title=N_("Free Housing by Planet"),
-    data_container_factory=PlanetHousingDataContainer,
+    source=PopStatsPlot("planet", "free_housing"),
     style=PlotStyle.line,
 )
 PLANET_CRIME_GRAPH = PlotSpecification(
     plot_id="empire-planet-crime",
     title=N_("Crime by Planet"),
-    data_container_factory=PlanetCrimeDataContainer,
+    source=PopStatsPlot("planet", "crime"),
     style=PlotStyle.line,
 )
 PLANET_POWER_GRAPH = PlotSpecification(
     plot_id="empire-planet-power",
     title=N_("Power by Planet"),
-    data_container_factory=PlanetPowerDataContainer,
+    source=PopStatsPlot("planet", "power"),
     style=PlotStyle.line,
 )
 PLANET_HAPPINESS_GRAPH = PlotSpecification(
     plot_id="empire-planet-happiness",
     title=N_("Happiness by Planet"),
-    data_container_factory=PlanetHappinessDataContainer,
+    source=PopStatsPlot("planet", "happiness"),
     style=PlotStyle.line,
 )
 ETHOS_DISTRIBUTION_GRAPH = PlotSpecification(
     plot_id="empire-ethos-distribution",
     title=N_("Ethos Demographics"),
-    data_container_factory=EthosDistributionDataContainer,
+    source=PopStatsPlot("ethos", "pop_count", zero_default=True),
     style=PlotStyle.stacked,
 )
 
 ETHOS_CRIME_GRAPH = PlotSpecification(
     plot_id="empire-ethos-crime",
     title=N_("Crime by Ethos"),
-    data_container_factory=EthosCrimeDataContainer,
+    source=PopStatsPlot("ethos", "crime"),
     style=PlotStyle.line,
 )
 
 ETHOS_POWER_GRAPH = PlotSpecification(
     plot_id="empire-ethos-power",
     title=N_("Power by Ethos"),
-    data_container_factory=EthosPowerDataContainer,
+    source=PopStatsPlot("ethos", "power"),
     style=PlotStyle.line,
 )
 ETHOS_HAPPINESS_GRAPH = PlotSpecification(
     plot_id="empire-ethos-happiness",
     title=N_("Happiness by Ethos"),
-    data_container_factory=EthosHappinessDataContainer,
+    source=PopStatsPlot("ethos", "happiness"),
     style=PlotStyle.line,
 )
 STRATA_DISTRIBUTION_GRAPH = PlotSpecification(
     plot_id="empire-strata-distribution",
     title=N_("Stratum Demographics"),
-    data_container_factory=StratumDistributionDataContainer,
+    source=PopStatsPlot("stratum", "pop_count", zero_default=True),
     style=PlotStyle.stacked,
 )
 STRATA_CRIME_GRAPH = PlotSpecification(
     plot_id="empire-strata-crime",
     title=N_("Crime by Stratum"),
-    data_container_factory=StratumCrimeDataContainer,
+    source=PopStatsPlot("stratum", "crime"),
     style=PlotStyle.line,
 )
 STRATA_POWER_GRAPH = PlotSpecification(
     plot_id="empire-strata-power",
     title=N_("Power by Stratum"),
-    data_container_factory=StratumPowerDataContainer,
+    source=PopStatsPlot("stratum", "power"),
     style=PlotStyle.line,
 )
 STRATA_HAPPINESS_GRAPH = PlotSpecification(
     plot_id="empire-strata-happiness",
     title=N_("Happiness by Stratum"),
-    data_container_factory=StratumHappinessDataContainer,
+    source=PopStatsPlot("stratum", "happiness"),
     style=PlotStyle.line,
     yrange=(0, 1.0),
 )
 JOB_DISTRIBUTION_GRAPH = PlotSpecification(
     plot_id="empire-job-distribution",
     title=N_("Job Demographics"),
-    data_container_factory=JobDistributionDataContainer,
+    source=PopStatsPlot("job", "pop_count", zero_default=True),
     style=PlotStyle.stacked,
 )
 JOB_CRIME_GRAPH = PlotSpecification(
     plot_id="empire-job-crime",
     title=N_("Crime by Job"),
-    data_container_factory=JobCrimeDataContainer,
+    source=PopStatsPlot("job", "crime"),
     style=PlotStyle.line,
 )
 JOB_POWER_GRAPH = PlotSpecification(
     plot_id="empire-job-power",
     title=N_("Power by Job"),
-    data_container_factory=JobPowerDataContainer,
+    source=PopStatsPlot("job", "power"),
     style=PlotStyle.line,
 )
 JOB_HAPPINESS_GRAPH = PlotSpecification(
     plot_id="empire-job-happiness",
     title=N_("Happiness by Job"),
-    data_container_factory=JobHappinessDataContainer,
+    source=PopStatsPlot("job", "happiness"),
     style=PlotStyle.line,
     yrange=(0, 1.0),
 )
 ENERGY_BUDGET = PlotSpecification(
     plot_id="empire-energy-budget",
     title=N_("Energy Budget"),
-    data_container_factory=EnergyBudgetDataContainer,
+    source=BudgetByItem("net_energy"),
     style=PlotStyle.budget,
 )
 MINERAL_BUDGET = PlotSpecification(
     plot_id="empire-mineral-budget",
     title=N_("Mineral Budget"),
-    data_container_factory=MineralsBudgetDataContainer,
+    source=BudgetByItem("net_minerals"),
     style=PlotStyle.budget,
 )
 CONSUMER_GOODS_BUDGET = PlotSpecification(
     plot_id="empire-consumer-goods-budget",
     title=N_("Consumer Goods Budget"),
-    data_container_factory=ConsumerGoodsBudgetDataContainer,
+    source=BudgetByItem("net_consumer_goods"),
     style=PlotStyle.budget,
 )
 TRADE_BUDGET = PlotSpecification(
     plot_id="empire-trade-budget",
     title=N_("Trade Budget"),
-    data_container_factory=TradeBudgetDataContainer,
+    source=BudgetByItem("net_trade"),
     style=PlotStyle.budget,
 )
 ALLOYS_BUDGET = PlotSpecification(
     plot_id="empire-alloys-budget",
     title=N_("Alloys Budget"),
-    data_container_factory=AlloysBudgetDataContainer,
+    source=BudgetByItem("net_alloys"),
     style=PlotStyle.budget,
 )
 FOOD_BUDGET = PlotSpecification(
     plot_id="empire-food-budget",
     # Translators: title of the budget graph of a resource, use the name of the resource in the game
     title=N_("Food"),
-    data_container_factory=FoodBudgetDataContainer,
+    source=BudgetByItem("net_food"),
     style=PlotStyle.budget,
 )
 VOLATILE_MOTES_BUDGET = PlotSpecification(
     plot_id="empire-volatile-motes-budget",
     # Translators: title of the budget graph of a resource, use the name of the resource in the game
     title=N_("Volatile Motes"),
-    data_container_factory=VolatileMotesBudgetDataContainer,
+    source=BudgetByItem("net_volatile_motes"),
     style=PlotStyle.budget,
 )
 EXOTIC_GASES_BUDGET = PlotSpecification(
     plot_id="empire-exotic-gas-budget",
     # Translators: title of the budget graph of a resource, use the name of the resource in the game
     title=N_("Exotic Gases"),
-    data_container_factory=ExoticGasesBudgetDataContainer,
+    source=BudgetByItem("net_exotic_gases"),
     style=PlotStyle.budget,
 )
 RARE_CRYSTALS_BUDGET = PlotSpecification(
     plot_id="empire-rare-crystals-budget",
     # Translators: title of the budget graph of a resource, use the name of the resource in the game
     title=N_("Rare Crystals"),
-    data_container_factory=RareCrystalsBudgetDataContainer,
+    source=BudgetByItem("net_rare_crystals"),
     style=PlotStyle.budget,
 )
 LIVING_METAL_BUDGET = PlotSpecification(
     plot_id="empire-living-metal-budget",
     # Translators: title of the budget graph of a resource, use the name of the resource in the game
     title=N_("Living Metal"),
-    data_container_factory=LivingMetalBudgetDataContainer,
+    source=BudgetByItem("net_living_metal"),
     style=PlotStyle.budget,
 )
 ZRO_BUDGET = PlotSpecification(
     plot_id="empire-zro-budget",
     # Translators: title of the budget graph of a resource, use the name of the resource in the game
     title=N_("Zro"),
-    data_container_factory=ZroBudgetDataContainer,
+    source=BudgetByItem("net_zro"),
     style=PlotStyle.budget,
 )
 DARK_MATTER_BUDGET = PlotSpecification(
     plot_id="empire-dark-matter-budget",
     # Translators: title of the budget graph of a resource, use the name of the resource in the game
     title=N_("Dark Matter"),
-    data_container_factory=DarkMatterBudgetDataContainer,
+    source=BudgetByItem("net_dark_matter"),
     style=PlotStyle.budget,
 )
 NANITES_BUDGET = PlotSpecification(
     plot_id="empire-nanites-budget",
     # Translators: title of the budget graph of a resource, use the name of the resource in the game
     title=N_("Nanites"),
-    data_container_factory=NanitesBudgetDataContainer,
+    source=BudgetByItem("net_nanites"),
     style=PlotStyle.budget,
 )
 MINOR_ARTIFACTS_BUDGET = PlotSpecification(
     plot_id="empire-minor-artifacts-budget",
     title=N_("Minor Artifacts Budget"),
-    data_container_factory=MinorArtifactsBudgetDataContainer,
+    source=BudgetByItem("net_minor_artifacts"),
     style=PlotStyle.budget,
 )
 ASTRAL_THREADS_BUDGET = PlotSpecification(
     plot_id="empire-astral-threads-budget",
     title=N_("Astral Threads Budget"),
-    data_container_factory=AstralThreadsBudgetDataContainer,
+    source=BudgetByItem("net_astral_threads"),
     style=PlotStyle.budget,
 )
 BIOMASS_BUDGET = PlotSpecification(
     plot_id="empire-biomass-budget",
     title=N_("Biomass Budget"),
-    data_container_factory=BiomassBudgetDataContainer,
+    source=BudgetByItem("net_biomass"),
     style=PlotStyle.budget,
 )
 INFLUENCE_BUDGET = PlotSpecification(
     plot_id="empire-influence-budget",
     # Translators: title of the budget graph of a resource, use the name of the resource in the game
     title=N_("Influence"),
-    data_container_factory=InfluenceBudgetDataContainer,
+    source=BudgetByItem("net_influence"),
     style=PlotStyle.budget,
 )
 UNITY_BUDGET = PlotSpecification(
     plot_id="empire-unity-budget",
     # Translators: title of the budget graph of a resource, use the name of the resource in the game
     title=N_("Unity"),
-    data_container_factory=UnityBudgetDataContainer,
+    source=BudgetByItem("net_unity"),
     style=PlotStyle.budget,
 )
 VICTORY_RANK_GRAPH = PlotSpecification(
     plot_id="victory-rank",
     title=N_("Victory Rank"),
-    data_container_factory=VictoryRankDataContainer,
+    source=CountryMetric("cd.victory_rank", GEOGRAPHY),
     style=PlotStyle.line,
     y_axis_reversed=True,
 )
 VICTORY_SCORE_GRAPH = PlotSpecification(
     plot_id="victory-score",
     title=N_("Victory Score"),
-    data_container_factory=VictoryScoreDataContainer,
+    source=CountryMetric("cd.victory_score", GEOGRAPHY),
     style=PlotStyle.line,
 )
 VICTORY_ECONOMY_SCORE_GRAPH = PlotSpecification(
     plot_id="victory-economy-score",
     title=N_("Victory Economic Score"),
-    data_container_factory=EconomyScoreDataContainer,
+    source=CountryMetric("cd.economy_power", GEOGRAPHY),
     style=PlotStyle.line,
 )
 
@@ -1551,82 +600,62 @@ VICTORY_ECONOMY_SCORE_GRAPH = PlotSpecification(
 TOTAL_MINERAL_INCOME_GRAPH = PlotSpecification(
     plot_id="total-mineral-income",
     title=N_("Total Mineral Income"),
-    data_container_factory=functools.partial(
-        BudgetSumDataContainer, lambda bi: max(0.0, bi.net_minerals)
-    ),
+    source=CountryMetric("(SELECT SUM(MAX(0, net_minerals)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
     style=PlotStyle.line,
 )
 TOTAL_ENERGY_INCOME_GRAPH = PlotSpecification(
     plot_id="total-energy-income",
     title=N_("Total Energy Income"),
-    data_container_factory=functools.partial(
-        BudgetSumDataContainer, lambda bi: max(0.0, bi.net_energy)
-    ),
+    source=CountryMetric("(SELECT SUM(MAX(0, net_energy)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
     style=PlotStyle.line,
 )
 TOTAL_ALLOYS_INCOME_GRAPH = PlotSpecification(
     plot_id="total-alloys-income",
     title=N_("Total Alloys Income"),
-    data_container_factory=functools.partial(
-        BudgetSumDataContainer, lambda bi: max(0.0, bi.net_alloys)
-    ),
+    source=CountryMetric("(SELECT SUM(MAX(0, net_alloys)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
     style=PlotStyle.line,
 )
 TOTAL_CONSUMER_GOODS_INCOME_GRAPH = PlotSpecification(
     plot_id="total-consumer-goods-income",
     title=N_("Total Consumer Goods Income"),
-    data_container_factory=functools.partial(
-        BudgetSumDataContainer, lambda bi: max(0.0, bi.net_consumer_goods)
-    ),
+    source=CountryMetric("(SELECT SUM(MAX(0, net_consumer_goods)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
     style=PlotStyle.line,
 )
 TOTAL_FOOD_INCOME_GRAPH = PlotSpecification(
     plot_id="total-food-income",
     title=N_("Total Food Income"),
-    data_container_factory=functools.partial(
-        BudgetSumDataContainer, lambda bi: max(0.0, bi.net_food)
-    ),
+    source=CountryMetric("(SELECT SUM(MAX(0, net_food)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
     style=PlotStyle.line,
 )
 # Below are not shown by default, but can be enabled in configuration
 TOTAL_MINERAL_EXPENSE_GRAPH = PlotSpecification(
     plot_id="total-mineral-expense",
     title=N_("Total Mineral Expenses"),
-    data_container_factory=functools.partial(
-        BudgetSumDataContainer, lambda bi: min(0.0, bi.net_minerals)
-    ),
+    source=CountryMetric("(SELECT SUM(MIN(0, net_minerals)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
     style=PlotStyle.line,
 )
 TOTAL_ENERGY_EXPENSE_GRAPH = PlotSpecification(
     plot_id="total-energy-expense",
     title=N_("Total Energy Expenses"),
-    data_container_factory=functools.partial(
-        BudgetSumDataContainer, lambda bi: min(0.0, bi.net_energy)
-    ),
+    source=CountryMetric("(SELECT SUM(MIN(0, net_energy)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
     style=PlotStyle.line,
 )
 TOTAL_ALLOYS_EXPENSE_GRAPH = PlotSpecification(
     plot_id="total-alloys-expense",
     title=N_("Total Alloys Expenses"),
-    data_container_factory=functools.partial(
-        BudgetSumDataContainer, lambda bi: min(0.0, bi.net_alloys)
-    ),
+    source=CountryMetric("(SELECT SUM(MIN(0, net_alloys)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
     style=PlotStyle.line,
 )
 TOTAL_CONSUMER_GOODS_EXPENSE_GRAPH = PlotSpecification(
     plot_id="total-consumer-goods-expense",
     title=N_("Total Consumer Goods Expenses"),
-    data_container_factory=functools.partial(
-        BudgetSumDataContainer, lambda bi: min(0.0, bi.net_consumer_goods)
-    ),
+    source=CountryMetric("(SELECT SUM(MIN(0, net_consumer_goods)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
     style=PlotStyle.line,
 )
 TOTAL_FOOD_EXPENSE_GRAPH = PlotSpecification(
     plot_id="total-food-expense",
     title=N_("Total Food Expenses"),
-    data_container_factory=functools.partial(
-        BudgetSumDataContainer, lambda bi: min(0.0, bi.net_food)
-    ),
+    source=CountryMetric("(SELECT SUM(MIN(0, net_food)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
     style=PlotStyle.line,
 )
 
@@ -1709,8 +738,6 @@ PLOT_SPECIFICATIONS = {
     "victory_economy_score_graph": VICTORY_ECONOMY_SCORE_GRAPH,
 }
 
-_GALAXY_DATA: Dict[str, "GalaxyMapData"] = {}
-
 
 def market_graph_id(resource_config) -> str:
     return f"trade-price-{resource_config['name']}"
@@ -1733,8 +760,7 @@ def get_market_graphs(resource_config) -> List[PlotSpecification]:
                     # Translators: title of the price graph of a resource on the market, e.g. "Energy Credits market price"
                     title=N_("%(resource)s market price"),
                     title_variables=market_graph_title_variables(rc),
-                    data_container_factory=MarketPriceDataContainer,
-                    data_container_factory_kwargs=dict(
+                    source=MarketPrice(
                         resource_name=rc["name"],
                         base_price=rc["base_price"],
                         resource_index=idx,
@@ -1743,210 +769,6 @@ def get_market_graphs(resource_config) -> List[PlotSpecification]:
                 )
             )
     return res
-
-
-def get_galaxy_data(game_name: str) -> "GalaxyMapData":
-    """Similar to the plot data (see plot_data), the GalaxyMapData for
-    each game is cached in the _GALAXY_DATA dictionary.
-    """
-    if game_name not in _GALAXY_DATA:
-        _GALAXY_DATA[game_name] = GalaxyMapData(game_name)
-        _GALAXY_DATA[game_name].initialize_galaxy_graph()
-    return _GALAXY_DATA[game_name]
-
-
-GalaxyMapCoordinate = Tuple[float, float]
-
-
-class GalaxyMapData:
-    """Maintains the data for the historical galaxy map."""
-
-    UNCLAIMED = "Unclaimed"
-    ARTIFICIAL_NODE = "artificial-node"
-    _UNCLAIMED_TUPLE = (None, UNCLAIMED, UNCLAIMED)
-
-    def __init__(self, game_id: str):
-        self.game_id = game_id
-        self.galaxy_graph: nx.Graph = None
-
-    def initialize_galaxy_graph(self):
-        start_time = time.process_time()
-        self.galaxy_graph = nx.Graph()
-        with datamodel.get_db_session(self.game_id) as session:
-            for system in session.query(datamodel.System):
-                assert isinstance(system, datamodel.System)
-                self.galaxy_graph.add_node(
-                    system.system_id_in_game,
-                    name=system.rendered_name,
-                    # "country" is the owner's key: in-game country ID, or UNCLAIMED
-                    country=GalaxyMapData.UNCLAIMED,
-                    country_name=GalaxyMapData.UNCLAIMED,
-                    system_id=system.system_id,
-                    country_id=None,
-                    pos=[-system.coordinate_x, -system.coordinate_y],
-                )
-            for hl in session.query(datamodel.HyperLane).all():
-                sys_one, sys_two = (
-                    hl.system_one.system_id_in_game,
-                    hl.system_two.system_id_in_game,
-                )
-                self.galaxy_graph.add_edge(sys_one, sys_two, country=self.UNCLAIMED)
-
-        self._prepare_system_shapes()
-
-        logger.debug(
-            f"Initialized galaxy graph in {time.process_time() - start_time} seconds."
-        )
-
-    def update_graph_for_date(self, time_days: int):
-        """
-        Update all time-variable properties of the galaxy in the networkx graph (primarily system ownership).
-        """
-        start_time = time.process_time()
-        systems_by_owner = self._get_system_ids_by_owner(time_days)
-        owner_by_system = {}
-        for country_tuple, nodes in systems_by_owner.items():
-            country_id, country_key, country_name = country_tuple
-            for node in nodes:
-                owner_by_system[node] = country_key
-                self.galaxy_graph.nodes[node]["country"] = country_key
-                self.galaxy_graph.nodes[node]["country_name"] = country_name
-                self.galaxy_graph.nodes[node]["country_id"] = country_id
-
-        for edge in self.galaxy_graph.edges:
-            i, j = edge
-            i_country = owner_by_system.get(i, self.UNCLAIMED)
-            j_country = owner_by_system.get(j, self.UNCLAIMED)
-            if i_country == j_country:
-                self.galaxy_graph.edges[edge]["country"] = i_country
-            else:
-                self.galaxy_graph.edges[edge]["country"] = self.UNCLAIMED
-
-        logger.debug(
-            f"Updated galaxy graph in {time.process_time() - start_time:5.3f} seconds."
-        )
-
-    def get_country_border_ridges(
-        self,
-        country_ridges: Dict[str, Set[Tuple[GalaxyMapCoordinate, GalaxyMapCoordinate]]],
-    ) -> Iterable[Tuple[List[float], List[float]]]:
-        """
-        :param country_ridges: Dict mapping country key (see _country_display_tuple) to ridges (defined by pairs of vertices)
-        :return: Iterate over those ridges which lie at the border of a country (to another country,
-            to unclaimed space, or to the edge of the galaxy)
-        """
-        for (_, r1), (_, r2) in itertools.combinations(country_ridges.items(), 2):
-            for rv1, rv2 in r1 & r2:
-                yield [rv1[0], rv2[0]], [rv1[1], rv2[1]]
-
-    def _get_system_ids_by_owner(
-        self, time_days
-    ) -> Dict[Tuple[Optional[int], Union[int, str], str], Set[int]]:
-        owned_systems = set()
-        systems_by_owner = {self._UNCLAIMED_TUPLE: set()}
-
-        with datamodel.get_db_session(self.game_id) as session:
-            # eager-load to avoid an N+1 lazy SELECT per system in get_owner_country_at
-            systems = session.query(datamodel.System).options(
-                selectinload(datamodel.System.ownership_history).selectinload(
-                    datamodel.SystemOwnership.country
-                ),
-                selectinload(datamodel.System.country),
-            )
-            for system in systems:
-                country = system.get_owner_country_at(time_days)
-                country_tuple = self._country_display_tuple(country)
-                owned_systems.add(system.system_id_in_game)
-                if country_tuple not in systems_by_owner:
-                    systems_by_owner[country_tuple] = set()
-                systems_by_owner[country_tuple].add(system.system_id_in_game)
-
-        systems_by_owner[self._UNCLAIMED_TUPLE] |= (
-            set(self.galaxy_graph.nodes) - owned_systems
-        )
-        return systems_by_owner
-
-    def _prepare_system_shapes(self):
-        points = [
-            self.galaxy_graph.nodes[node]["pos"]
-            for node in sorted(self.galaxy_graph.nodes)
-        ]
-
-        min_radius = float("inf")
-        max_radius = float("-inf")
-        for x, y in points:
-            radius = np.sqrt(x**2 + y**2)
-            min_radius = min(min_radius, radius)
-            max_radius = max(max_radius, radius)
-
-        # add artificial points around the galaxy and the center to make a clean boundary
-        angles = np.linspace(0, 2 * np.pi, 32)
-        _sin = np.sin(angles)
-        _cos = np.cos(angles)
-        outer = 1.1 * max_radius
-        points += [[outer * _c, outer * _s] for _c, _s in zip(_sin, _cos)]
-        inner = 0.8 * min_radius
-        points += [[inner * _c, inner * _s] for _c, _s in zip(_sin, _cos)]
-
-        voronoi = Voronoi(np.array(points))
-        for i, node in enumerate(sorted(self.galaxy_graph.nodes)):
-            region = voronoi.regions[voronoi.point_region[i]]
-
-            vertices = [voronoi.vertices[v] for v in region if v != -1]
-            shape_x, shape_y = zip(
-                *[
-                    v
-                    for v in vertices
-                    if 0.5 * min_radius
-                    <= np.sqrt(v[0] ** 2 + v[1] ** 2)
-                    <= 1.5 * max_radius
-                ]
-            )
-            self.galaxy_graph.nodes[node]["shape"] = shape_x, shape_y
-
-        self._extract_voronoi_ridges(voronoi)
-
-    def _extract_voronoi_ridges(self, voronoi: Voronoi):
-        """
-        Adjacent systems in the Voronoi diagram are separated by ridges, which can be described in two ways:
-        - ridge points: Index to the pair of input points separated by the ridge
-        - ridge vertices: Index to the pair of "output" points connected by the ridge
-
-        For each node, we collect all ridges for which it is a ridge point, transform the ridge vertices
-        into map coordinates, and store these in the graph metadata. Ridge vertices for artificial nodes are stored
-        as well (so the borders can also be drawn around the edge of the galaxy).
-        """
-        self.galaxy_graph.graph["system_borders"] = defaultdict(set)
-
-        for ridge_points, ridge_vertices in zip(
-            voronoi.ridge_points, voronoi.ridge_vertices
-        ):
-            for rp in ridge_points:
-                if rp not in self.galaxy_graph:
-                    # substitute placeholder for artificial nodes
-                    rp = GalaxyMapData.ARTIFICIAL_NODE
-
-                rv1, rv2 = ridge_vertices
-                rv_tuple = (tuple(voronoi.vertices[rv1]), tuple(voronoi.vertices[rv2]))
-
-                self.galaxy_graph.graph["system_borders"][rp].add(rv_tuple)
-
-    def _country_display_tuple(
-        self, country: datamodel.Country
-    ) -> Tuple[Optional[int], Union[int, str], str]:
-        """(database ID, key, display name) of the country shown as owner. The key is
-        the in-game ID, as names are not unique."""
-        if country is None:
-            return self._UNCLAIMED_TUPLE
-        if datamodel.effective_show_everything(country=country):
-            return (
-                country.country_id,
-                country.country_id_in_game,
-                country.rendered_name,
-            )
-        if not country.has_met_player():
-            return self._UNCLAIMED_TUPLE
-        return (country.country_id, country.country_id_in_game, country.rendered_name)
 
 
 _MIN_V = 0.4
@@ -1959,11 +781,22 @@ _V_SHIFTS = [
 _GRAYSCALE_S = 0.2
 
 
+# flags/colors.txt: colors = { red = { flag = rgb { 1 2 3 } map = hsv { 0.1 0.2 0.3 } ... } ... }
+_COLOR_SWATCH = re.compile(r"(\w+)\s*=\s*\{((?:[^{}]|\{[^{}]*\})*)\}")
+_MAP_COLOR = re.compile(r"\bmap\s*=\s*(?P<space>rgb|hsv)\s*\{(?P<values>[^}]*)\}")
+
+
 class CountryColors:
     def __init__(self):
         self.map_colors: Dict[str, tuple] = {}
         self.country_id_to_primary_color: Dict[int, tuple] = {}
         self._used_hsv = set()
+
+    @classmethod
+    def of_game(cls, game_id: str) -> "CountryColors":
+        colors = cls()
+        colors.load(game_id)
+        return colors
 
     def load(self, game_id: str):
         for game_data_dir in reversed(config.CONFIG.game_data_dirs):
@@ -2021,19 +854,14 @@ class CountryColors:
 
     @staticmethod
     def _parse_map_colors(path: pathlib.Path):
-        with open(path, "r") as f:
-            prepared_str = re.sub(r"#[^\n]*", "", f.read())  # strip out comments
-            data = rust_parser.parse_save_from_string(prepared_str)
-
-            colors = data.get("colors", {})
-            map_colors = {}
-            for key in colors:
-                space, v1, v2, v3 = colors[key]["map"]
-                if space == "rgb":
-                    map_colors[key] = (int(v1), int(v2), int(v3))
-                elif space == "hsv":
-                    rgb = tuple(int(v * 255) for v in colorsys.hsv_to_rgb(v1, v2, v3))
-                    map_colors[key] = rgb
-                else:
-                    raise RuntimeError(f"Unexpected color space: {space}")
-            return map_colors
+        text = re.sub(r"#[^\n]*", "", path.read_text())
+        map_colors = {}
+        for key, swatch in _COLOR_SWATCH.findall(text.partition("{")[2]):
+            color = _MAP_COLOR.search(swatch)
+            if color is None:
+                continue
+            values = [float(v) for v in color["values"].split()]
+            if color["space"] == "hsv":
+                values = [v * 255 for v in colorsys.hsv_to_rgb(*values)]
+            map_colors[key] = tuple(int(v) for v in values)
+        return map_colors

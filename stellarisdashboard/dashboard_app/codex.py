@@ -12,7 +12,7 @@ import logging
 
 from flask import render_template
 
-from stellarisdashboard import config, datamodel, game_info
+from stellarisdashboard import config, datamodel
 from stellarisdashboard.dashboard_app import flask_app, utils
 
 logger = logging.getLogger(__name__)

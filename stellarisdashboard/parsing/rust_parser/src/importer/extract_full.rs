@@ -582,12 +582,6 @@ impl OwnedSave {
     pub fn data(&self) -> &SaveData<'_> {
         &self.data
     }
-
-    #[allow(dead_code)]
-    #[inline]
-    pub fn raw_len(&self) -> usize {
-        self._raw.len()
-    }
 }
 
 // ===========================================================================

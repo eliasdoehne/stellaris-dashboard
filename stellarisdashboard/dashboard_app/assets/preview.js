@@ -4,7 +4,7 @@
 (function () {
     "use strict";
     var KINDS = ["country", "leader", "war", "system", "planet"];
-    var LINKS = "a.textlink, a.titlelink, a.search-hit";
+    var LINKS = "a.textlink, a.search-hit";
     var SHOW_DELAY_MS = 350;
     var HIDE_DELAY_MS = 250;
     var CACHE_MS = 60000;
@@ -68,6 +68,7 @@
         point = x === undefined ? null : {x: x, y: y};
         var url = previewUrl(link);
         var mySeq = ++seq;
+        load(url);  // start fetching now, so the card can appear right when the delay ends
         showTimer = setTimeout(function () {
             load(url).then(function (html) {
                 if (mySeq !== seq || !link.isConnected) return;

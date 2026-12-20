@@ -6,21 +6,14 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% if country %}{{ country }} · {% endif %}{{ section_label(active) }}</title>
-    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='theme.css') }}">
-    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='style.css') }}">
-    {# global rather than per page: hx-boost navigation swaps only the body #}
-    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='ledger.css') }}">
-    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='overview.css') }}">
-    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='preview.css') }}">
-    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='activity.css') }}">
-    <script src="{{ url_for('static', filename='htmx.min.js') }}" defer></script>
-    <script src="{{ url_for('static', filename='shell.js') }}" defer></script>
-    <script src="{{ url_for('static', filename='search.js') }}" defer></script>
-    <script src="{{ url_for('static', filename='ledger.js') }}" defer></script>
-    <script src="{{ url_for('static', filename='overview.js') }}" defer></script>
-    <script src="{{ url_for('static', filename='preview.js') }}" defer></script>
-    <script src="{{ url_for('static', filename='settings.js') }}" defer></script>
-    <script src="{{ url_for('static', filename='activity.js') }}" defer></script>
+    {# htmx: no settle delay (nothing styles .htmx-settling), and no history snapshots: going back refetches the page,
+       which is cheaper than serialising a large ledger page into localStorage on every navigation #}
+    <meta name="htmx-config" content='{"defaultSettleDelay": 0, "historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
+    {# app.css / app.js bundle the shared stylesheets and scripts (see static_assets.py): theme, style, ledger,
+       overview, preview, activity / htmx, shell, search, ledger, overview, preview, settings, activity.
+       Global rather than per page: hx-boost navigation swaps only the body. #}
+    <link rel="stylesheet" type="text/css" href="{{ asset_url('app.css') }}">
+    <script src="{{ asset_url('app.js') }}" defer></script>
     {% block head_extra %}{% endblock %}
 </head>
 <body>
@@ -76,7 +69,7 @@
                 </div>
                 {% elif key == "ledger" %}
                 {% set ledger_focused = request.args | select("in", ["country", "leader", "war", "system", "planet", "focus"]) | list %}
-                <div class="rail-sub">
+                <div class="rail-sub" data-ledger-nav>
                     {# Translators: link in the sidebar to the event ledger of the whole galaxy #}
                     <a class="rail-sublink{% if active == 'ledger' and not ledger_focused %} is-active{% endif %}" href="{{ section_url('ledger', game_name) }}">{{ pgettext("ledger scope", "Galaxy") }}</a>
                     {# Translators: link in the sidebar to the event ledger of the player's empire #}

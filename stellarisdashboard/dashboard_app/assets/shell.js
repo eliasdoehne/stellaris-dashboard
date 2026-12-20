@@ -1,5 +1,5 @@
 // App shell behaviour: rail collapse, mobile drawer, in-place graph tab switching
-// on the Dash page, and keyboard shortcuts. Delegated on document so it keeps
+// on the graphs page, and keyboard shortcuts. Delegated on document so it keeps
 // working after hx-boost swaps the body.
 (function () {
     "use strict";
@@ -21,7 +21,7 @@
         root.classList.toggle("drawer-open", open);
     }
 
-    function onDashPage() {
+    function onGraphsPage() {
         return window.location.pathname.indexOf("/timeline/") === 0;
     }
 
@@ -45,10 +45,10 @@
         if (crumb && tab) crumb.textContent = label || tab;
     }
 
-    // dcc.Location picks up pushState navigation through this private event.
-    function dashNavigate(href) {
+    // graphs.js (the graphs page) listens for this event and shows the new tab in place.
+    function graphsNavigate(href) {
         window.history.pushState({}, "", href);
-        window.dispatchEvent(new CustomEvent("_dashprivate_pushstate"));
+        window.dispatchEvent(new CustomEvent("graphs:navigate"));
         syncGraphTab();
         window.scrollTo(0, 0);
     }
@@ -61,13 +61,13 @@
             return;
         }
         var link = e.target.closest("a[data-graph-tab]");
-        if (link && onDashPage() && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) {
+        if (link && onGraphsPage() && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) {
             var target = new URL(link.href, window.location.href);
             var here = new URLSearchParams(window.location.search);
             if (target.searchParams.get("game_name") === here.get("game_name")) {
                 e.preventDefault();
                 setDrawer(false);
-                dashNavigate(target.pathname + target.search);
+                graphsNavigate(target.pathname + target.search);
                 return;
             }
         }
@@ -75,10 +75,10 @@
     });
 
     window.addEventListener("popstate", function () {
-        if (onDashPage()) syncGraphTab();
+        if (onGraphsPage()) syncGraphTab();
     });
     document.addEventListener("DOMContentLoaded", function () {
-        if (onDashPage()) syncGraphTab();
+        if (onGraphsPage()) syncGraphTab();
     });
 
     function isTyping(el) {
@@ -91,10 +91,10 @@
         if (e.key === "\\") { toggleCollapse(); return; }
         if (e.key === "[" || e.key === "]") {
             var tabs = Array.prototype.slice.call(document.querySelectorAll(".rail a[data-graph-tab]"));
-            if (!onDashPage() || !tabs.length) return;
+            if (!onGraphsPage() || !tabs.length) return;
             var i = tabs.findIndex(function (a) { return a.classList.contains("is-active"); });
             var next = tabs[(i + (e.key === "]" ? 1 : tabs.length - 1)) % tabs.length];
-            dashNavigate(new URL(next.href).pathname + new URL(next.href).search);
+            graphsNavigate(new URL(next.href).pathname + new URL(next.href).search);
             return;
         }
         var section = document.querySelector('.rail a[data-shortcut="' + CSS.escape(e.key.toLowerCase()) + '"]');

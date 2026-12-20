@@ -1,21 +1,10 @@
 import logging
 import pathlib
-import sys
-import time
-from typing import Any, Dict, List, Optional, Set, Tuple
-
-import rust_parser
+from typing import Dict, List, Optional, Set, Tuple
 
 from stellarisdashboard import config
 
 logger = logging.getLogger(__name__)
-
-# the default recursion limit is not high enough for pickling some parsed saves (tools/perf/bench.py --cache)
-if sys.getrecursionlimit() < 2000:
-    sys.setrecursionlimit(2000)
-
-class StellarisFileFormatError(Exception):
-    pass
 
 
 class SavePathMonitor:
@@ -113,21 +102,3 @@ class BatchSavePathMonitor(SavePathMonitor):
         if self._save_files is not None:
             return list(self._save_files)
         return super().get_new_savefiles()
-
-
-def parse_save(filename) -> Dict[str, Any]:
-    """
-    Parse a single save file.
-
-    :param filename: Path to a .sav file
-    :return: The gamestate dictionary
-    """
-
-    logger.info(f"Reading save file {filename}.")
-    start = time.time()
-    parsed = rust_parser.parse_save_file(str(filename.absolute()))
-    if not isinstance(parsed, dict):
-        raise ValueError(f"Could not parse {filename}")
-    dt = time.time() - start
-    logger.info(f"Parsed save file {filename} in {dt:.3f} seconds.")
-    return parsed

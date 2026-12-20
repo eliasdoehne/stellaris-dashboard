@@ -8,7 +8,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::importer::clausewitz_json::*;
 use crate::importer::extract_full::*;
-use crate::importer::sink::{BudgetItemRow, CountryDataRow, DbSink, HistoricalEventRow};
+use crate::importer::sink::{BudgetItemRow, CountryDataRow, HistoricalEventRow, SqliteSink};
 use crate::importer::state::*;
 
 pub const NO_GAME_ID: i64 = 4_294_967_295;
@@ -21,7 +21,7 @@ pub fn as_game_id(v: Option<i64>) -> Option<i64> {
 #[inline]
 pub fn get_or_add_desc(
     state: &mut CampaignState,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
     text: &str,
 ) -> SqlResult<i64> {
     if let Some(&id) = state.descriptions.get(text) {
@@ -34,12 +34,12 @@ pub fn get_or_add_desc(
     Ok(id)
 }
 
-/// Emits a historical event, applying `drop_special_country_events` identically to `datamodel.py`.
+/// Emits a historical event, unless it is a routine event of a special country.
 /// Returns `Some(event_id)` if inserted, or `None` if dropped.
 #[inline]
 pub fn emit_event(
     state: &mut CampaignState,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
     country_is_real: Option<bool>,
     mut row: HistoricalEventRow<'_>,
 ) -> SqlResult<Option<i64>> {
@@ -137,7 +137,7 @@ fn utc_now_sqlite_str() -> String {
 pub fn run_all_processors(
     state: &mut CampaignState,
     save: &SaveData<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<bool> {
     let today = match date_to_days(save.date) {
         Some(d) => d,
@@ -339,7 +339,7 @@ fn proc_systems(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let mut sys_ids: Vec<i64> = save.systems.iter().map(|s| s.id).collect();
     sys_ids.sort_unstable();
@@ -394,7 +394,7 @@ fn proc_bypasses(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     _ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     if save.bypasses.is_empty() {
         return Ok(());
@@ -436,7 +436,7 @@ fn proc_countries(
     state: &mut CampaignState,
     _save: &SaveData<'_>,
     ctx: &mut SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     for &cid in &ctx.country_ids_sorted {
         let crec = ctx.country_rec_map[&cid];
@@ -503,7 +503,6 @@ fn proc_countries(
                     db_id,
                     ingame_id: cid,
                     is_player,
-                    is_other_player,
                     country_name: name_json,
                     name_raw_hash: raw_h,
                     country_type: crec.ctype.map(str::to_string),
@@ -577,7 +576,7 @@ fn proc_system_ownership(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &mut SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     if save.starbases.is_empty() {
         return Ok(());
@@ -651,7 +650,7 @@ fn proc_system_ownership(
 fn update_system_owner(
     state: &mut CampaignState,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
     sys_ingame_id: i64,
     new_owner_cid: Option<i64>,
     destroyed_by_cid: Option<i64>,
@@ -837,7 +836,7 @@ fn proc_diplomacy_dict(save: &SaveData<'_>, ctx: &mut SaveContext<'_>) {
 fn proc_diplomatic_relations(
     state: &mut CampaignState,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     for &c1 in &ctx.country_ids_sorted {
         let Some(cs1) = state.countries.get(&c1) else {
@@ -893,7 +892,7 @@ fn proc_country_data(
     _save: &SaveData<'_>,
     ctx: &mut SaveContext<'_>,
     sensor_links: &FxHashMap<i64, FxHashSet<i64>>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let player_links = ctx
         .player_country_id
@@ -1059,8 +1058,6 @@ fn proc_country_data(
             state.ids.budget_item += 1;
             sink.insert_budget_item(&BudgetItemRow {
                 id: state.ids.budget_item,
-                country_id: cs_db_id,
-                date: ctx.today,
                 country_data_id: cd_id,
                 desc_id,
                 vals,
@@ -1084,7 +1081,7 @@ fn proc_galactic_market(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let m = &save.market;
     if !m.present
@@ -1122,7 +1119,7 @@ fn proc_internal_market(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let m = &save.market;
     let Some(pid) = ctx.player_country_id else {
@@ -1172,7 +1169,7 @@ fn proc_species(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &mut SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let mut sp_refs: Vec<&SpeciesRec<'_>> = save.species.iter().collect();
     sp_refs.sort_unstable_by_key(|s| s.id);
@@ -1300,7 +1297,7 @@ fn proc_planets(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let mut sys_ids: Vec<i64> = save.systems.iter().map(|s| s.id).collect();
     sys_ids.sort_unstable();
@@ -1485,7 +1482,7 @@ fn proc_planets(
 
 fn update_planet_countables(
     state: &mut CampaignState,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
     pid: i64,
     p_db_id: i64,
     kind: u8,
@@ -1550,7 +1547,7 @@ fn update_planet_countables(
 
 fn update_planet_modifiers(
     state: &mut CampaignState,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
     pid: i64,
     p_db_id: i64,
     items: &[(&str, Option<i64>)],
@@ -1644,7 +1641,7 @@ fn proc_leaders(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     // Check known active leaders
     let active_ids: Vec<i64> = state
@@ -1810,7 +1807,7 @@ fn proc_leaders(
 fn update_leader_attrs(
     state: &mut CampaignState,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
     lid: i64,
     country_cid: Option<i64>,
     lrec: &LeaderRec<'_>,
@@ -2090,7 +2087,7 @@ fn proc_sectors_colonies(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     if save.sectors.is_empty() {
         return Ok(());
@@ -2142,7 +2139,7 @@ fn process_sector_system(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
     cid: i64,
     sid: i64,
     sector_gov_db: Option<i64>,
@@ -2396,7 +2393,7 @@ fn proc_planet_updates(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let pids: Vec<i64> = state.planets.keys().copied().collect();
     for pid in pids {
@@ -2462,7 +2459,7 @@ fn proc_ruler(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &mut SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     for &cid in &ctx.country_ids_sorted {
         let crec = ctx.country_rec_map[&cid];
@@ -2696,7 +2693,7 @@ fn proc_council(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     if !save.council_positions.is_empty() {
         let mut active: FxHashSet<(i64, i64, i64)> = FxHashSet::default();
@@ -2844,7 +2841,7 @@ fn proc_council(
 fn start_agenda(
     state: &mut CampaignState,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
     c_db: i64,
     c_met: bool,
     c_real: bool,
@@ -2898,7 +2895,7 @@ fn proc_government(
     state: &mut CampaignState,
     _save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     for &cid in &ctx.country_ids_sorted {
         let crec = ctx.country_rec_map[&cid];
@@ -3001,7 +2998,6 @@ fn proc_government(
             c_db,
             GovState {
                 db_id: gov_id,
-                start_date_days: ctx.today - 1,
                 gov_name: gov_name.clone(),
                 gov_type: gov_type.to_string(),
                 authority: authority.to_string(),
@@ -3076,7 +3072,7 @@ fn proc_policy(
     state: &mut CampaignState,
     _save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     for &cid in &ctx.country_ids_sorted {
         let cs = &state.countries[&cid];
@@ -3173,7 +3169,7 @@ fn proc_faction(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     let mut facs: Vec<&PopFactionRec<'_>> = save.pop_factions.iter().collect();
     facs.sort_unstable_by_key(|f| f.id);
@@ -3299,7 +3295,7 @@ const DIPLO_EVENT_SPEC: [(&str, Option<&str>, u16); 10] = [
 fn proc_diplomacy_updates(
     state: &mut CampaignState,
     ctx: &SaveContext<'_>,
-    sink: &mut dyn DbSink,
+    sink: &mut SqliteSink,
 ) -> SqlResult<()> {
     // Collect existing pairs for real countries in this save
     let pairs: Vec<(i64, i64, i64, u16)> = state

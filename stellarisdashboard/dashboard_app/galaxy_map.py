@@ -1,10 +1,7 @@
-"""Flask routes for the standalone galaxy map page.
+"""The galaxy map page (/galaxy/), its data and the timelapse export.
 
-The galaxy map used to be a tab inside the Dash timeline app, rendered with Plotly.
-It now lives on its own page at ``/galaxy/<game_id>`` and is drawn client-side with
-deck.gl (see ``templates/galaxy_map.html`` + ``assets/galaxy_map.js``). This module
-only serves the page shell, the map data as JSON, and the timelapse export trigger;
-all ownership/date logic still lives in ``visualization_data.GalaxyMapData``.
+The page shell is drawn by ``assets/galaxy_map.js`` from a single JSON document (see ``galaxy_payload``),
+which also lets the browser resolve who owns what at the selected date.
 """
 import logging
 
@@ -12,11 +9,11 @@ from flask import render_template, request, jsonify, redirect, url_for
 from markupsafe import escape
 from PIL import features
 
-from stellarisdashboard import config, datamodel
+from stellarisdashboard import datamodel, serving_cache
 from stellarisdashboard.dashboard_app import (
     flask_app,
     utils,
-    visualization_data,
+    galaxy_payload,
     timelapse_exporter,
 )
 from stellarisdashboard.i18n import gettext as _, N_
@@ -27,12 +24,6 @@ TIMELAPSE_DEFAULT_START = "2200.01.01"
 TIMELAPSE_DEFAULT_STEP = 120
 TIMELAPSE_DEFAULT_FRAME_TIME = 100
 TIMELAPSE_DEFAULT_DPI = 100
-
-
-def _rgb(game_id: str, country_key):
-    """Empire color as an [r, g, b] int triple for deck.gl layers."""
-    r, g, b = visualization_data.get_color_vals(game_id, country_key)
-    return [int(r), int(g), int(b)]
 
 
 @flask_app.route("/galaxy")
@@ -70,106 +61,18 @@ def galaxy_page(game_id=""):
     )
 
 
-@flask_app.route("/galaxy/<game_id>/geometry")
-def galaxy_geometry(game_id):
-    """Static, date-independent geometry: system positions/names, hyperlane
-    segments, and territory (Voronoi) polygons. Fetched once per game; the
-    per-date endpoint only sends ownership colors and borders on top of this."""
+@flask_app.route("/galaxy/<game_id>/map.json")
+def galaxy_map_json(game_id):
+    """The map at all dates, see galaxy_payload."""
     matches = datamodel.get_known_games(game_id)
     if not matches:
         return jsonify({"error": "unknown game"}), 404
     game_id = matches[0]
-
-    galaxy = visualization_data.get_galaxy_data(game_id)
-    graph = galaxy.galaxy_graph
-
-    systems = []
-    territory = []
-    for node in graph.nodes:
-        ndata = graph.nodes[node]
-        x, y = ndata["pos"]
-        systems.append(
-            {
-                "id": node,
-                "system_id": ndata["system_id"],
-                "name": ndata["name"],
-                "x": x,
-                "y": y,
-            }
-        )
-        shape_x, shape_y = ndata.get("shape", ([], []))
-        if len(shape_x):
-            territory.append(
-                {"id": node, "polygon": [[sx, sy] for sx, sy in zip(shape_x, shape_y)]}
-            )
-
-    hyperlanes = []
-    for a, b in graph.edges:
-        x0, y0 = graph.nodes[a]["pos"]
-        x1, y1 = graph.nodes[b]["pos"]
-        hyperlanes.append({"a": a, "b": b, "source": [x0, y0], "target": [x1, y1]})
-
-    return jsonify(
-        {"systems": systems, "territory": territory, "hyperlanes": hyperlanes}
-    )
-
-
-@flask_app.route("/galaxy/<game_id>/data")
-def galaxy_data(game_id):
-    """Per-date projection: which country owns each system (with its color) and
-    the white border ridges for that date. Keyed by in-game system id so the
-    client can recolor the static geometry without refetching it."""
-    matches = datamodel.get_known_games(game_id)
-    if not matches:
-        return jsonify({"error": "unknown game"}), 404
-    game_id = matches[0]
-
-    try:
-        days = int(float(request.args.get("days", 0)))
-    except (TypeError, ValueError):
-        days = 0
-
-    galaxy = visualization_data.get_galaxy_data(game_id)
-    galaxy.update_graph_for_date(days)
-    graph = galaxy.galaxy_graph
-    system_borders = graph.graph["system_borders"]
-    UNCLAIMED = visualization_data.GalaxyMapData.UNCLAIMED
-
-    color_cache = {}
-
-    def color_for(key):
-        if key not in color_cache:
-            color_cache[key] = _rgb(game_id, key)
-        return color_cache[key]
-
-    owners = {}
-    country_ridges = {UNCLAIMED: set(system_borders.get(galaxy.ARTIFICIAL_NODE, set()))}
-    for node in graph.nodes:
-        ndata = graph.nodes[node]
-        country = ndata["country"]  # in-game ID, as names are not unique
-        if country != UNCLAIMED:
-            owners[node] = {
-                "country_id": ndata["country_id"],
-                "country_key": country,
-                "country_name": ndata["country_name"],
-                "color": color_for(country),
-            }
-        country_ridges.setdefault(country, set()).update(
-            system_borders.get(node, set())
-        )
-
-    borders = [
-        [[xs[0], ys[0]], [xs[1], ys[1]]]
-        for xs, ys in galaxy.get_country_border_ridges(country_ridges)
-    ]
-
-    return jsonify(
-        {
-            "days": days,
-            "date": datamodel.days_to_date(days),
-            "owners": owners,
-            "borders": borders,
-        }
+    with datamodel.get_db_session(game_id) as session:
+        state = serving_cache.game_state(session, game_id)
+    etag = utils.make_etag(game_id, "map", state)
+    return utils.not_modified(etag) or utils.with_etag(
+        galaxy_payload.get_map(game_id, state), etag, mimetype="application/json"
     )
 
 
