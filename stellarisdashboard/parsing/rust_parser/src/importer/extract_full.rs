@@ -3,9 +3,7 @@
 //! The records borrow from the text of the save and cover all fields that the processors read.
 
 use crate::scalar::{parse_f64_ascii, parse_i64_ascii};
-use crate::simd_scan::{
-    scan_quoted_end, scan_unquoted_end, skip_balanced_braces, skip_ws,
-};
+use crate::simd_scan::{scan_quoted_end, scan_unquoted_end, skip_balanced_braces, skip_ws};
 use crate::zip_io::{read_zip_entry, PaddedBytes};
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -718,20 +716,23 @@ impl<'a> Cursor<'a> {
         }
     }
 
+    /// Whether a list whose opening brace is already read has another item. Reads the closing brace.
+    #[inline]
+    fn list_continues(&mut self) -> bool {
+        self.ws();
+        let end = self.pos >= self.len || self.b[self.pos] == b'}';
+        if end {
+            self.pos = (self.pos + 1).min(self.len);
+        }
+        !end
+    }
+
     #[inline]
     fn read_i64_list_into(&mut self, out: &mut Vec<i64>) {
         self.ws();
         if self.peek() == b'{' {
             self.pos += 1;
-            loop {
-                self.ws();
-                if self.pos >= self.len {
-                    break;
-                }
-                if self.b[self.pos] == b'}' {
-                    self.pos += 1;
-                    break;
-                }
+            while self.list_continues() {
                 if let Some(v) = self.read_ref_id() {
                     out.push(v);
                 }
@@ -746,15 +747,7 @@ impl<'a> Cursor<'a> {
         self.ws();
         if self.peek() == b'{' {
             self.pos += 1;
-            loop {
-                self.ws();
-                if self.pos >= self.len {
-                    break;
-                }
-                if self.b[self.pos] == b'}' {
-                    self.pos += 1;
-                    break;
-                }
+            while self.list_continues() {
                 if self.b[self.pos] == b'{' {
                     self.skip_value();
                 } else {
@@ -774,15 +767,7 @@ impl<'a> Cursor<'a> {
         self.ws();
         if self.peek() == b'{' {
             self.pos += 1;
-            loop {
-                self.ws();
-                if self.pos >= self.len {
-                    break;
-                }
-                if self.b[self.pos] == b'}' {
-                    self.pos += 1;
-                    break;
-                }
+            while self.list_continues() {
                 if self.b[self.pos] == b'{' {
                     self.skip_value();
                 } else {
@@ -830,6 +815,64 @@ impl<'a> Cursor<'a> {
         p < self.len && self.b[p] == b'='
     }
 
+    /// The entries of a block. Any other value is skipped. `read` has to read or skip each value.
+    #[inline]
+    fn block(&mut self, read: impl FnMut(&mut Self, &'a str)) {
+        if self.expect_lbrace() {
+            self.fields(read);
+        } else {
+            self.skip_value();
+        }
+    }
+
+    /// The entries of a block whose opening brace is already read.
+    #[inline]
+    fn fields(&mut self, mut read: impl FnMut(&mut Self, &'a str)) {
+        while let Some(key) = self.next_kv() {
+            read(self, key);
+        }
+    }
+
+    /// The value of one key of a block. Everything else in it is skipped.
+    #[inline]
+    fn inside(&mut self, key: &str, read: impl FnMut(&mut Self)) {
+        if self.expect_lbrace() {
+            self.only(key, read);
+        } else {
+            self.skip_value();
+        }
+    }
+
+    /// Like `inside`, for a block whose opening brace is already read.
+    #[inline]
+    fn only(&mut self, key: &str, mut read: impl FnMut(&mut Self)) {
+        self.fields(|cur, k| {
+            if k == key {
+                read(cur);
+            } else {
+                cur.skip_value();
+            }
+        });
+    }
+
+    /// The records of a table: a block with an ID and a block per record. `read` gets the ID, and starts
+    /// inside the record. The game writes `ID=none` for deleted records, which are skipped.
+    #[inline]
+    fn records(&mut self, mut read: impl FnMut(&mut Self, i64)) {
+        self.block(|cur, key| match parse_i64_ascii(key.as_bytes()) {
+            Some(id) if cur.expect_lbrace() => read(cur, id),
+            _ => cur.skip_value(),
+        });
+    }
+
+    /// Sets `field` to the next value. Keeps it as it is if the value has another type.
+    #[inline]
+    fn set<T: Scalar<'a>>(&mut self, field: &mut T) {
+        if let Some(value) = T::read(self) {
+            *field = value;
+        }
+    }
+
     /// Iterates over a value that is either a single map `{ ... }` or a list of maps `{ { ... } { ... } }`.
     #[inline(never)]
     fn for_each_map_or_list<F: FnMut(&mut Self)>(&mut self, mut f: F) {
@@ -843,15 +886,7 @@ impl<'a> Cursor<'a> {
             f(self);
         } else {
             self.pos += 1;
-            loop {
-                self.ws();
-                if self.pos >= self.len {
-                    break;
-                }
-                if self.b[self.pos] == b'}' {
-                    self.pos += 1;
-                    break;
-                }
+            while self.list_continues() {
                 if self.b[self.pos] == b'{' {
                     self.pos += 1;
                     f(self);
@@ -863,6 +898,29 @@ impl<'a> Cursor<'a> {
     }
 }
 
+/// Values that `Cursor::set` can read.
+trait Scalar<'a>: Sized {
+    fn read(cur: &mut Cursor<'a>) -> Option<Self>;
+}
+
+impl<'a> Scalar<'a> for &'a str {
+    fn read(cur: &mut Cursor<'a>) -> Option<Self> {
+        cur.read_str_or_skip()
+    }
+}
+
+impl<'a> Scalar<'a> for i64 {
+    fn read(cur: &mut Cursor<'a>) -> Option<Self> {
+        cur.read_i64_or_skip()
+    }
+}
+
+impl<'a> Scalar<'a> for f64 {
+    fn read(cur: &mut Cursor<'a>) -> Option<Self> {
+        cur.read_f64_or_skip()
+    }
+}
+
 // ===========================================================================
 // Section Extractors
 // ===========================================================================
@@ -870,2148 +928,1084 @@ impl<'a> Cursor<'a> {
 #[inline(never)]
 fn extract_section<'a>(cur: &mut Cursor<'a>, section: &'a str, gs: &mut SaveData<'a>) {
     match section {
-        "date" => {
-            if let Some(s) = cur.read_str_or_skip() {
-                gs.date = s;
-            }
-        }
+        "date" => cur.set(&mut gs.date),
         "galaxy" => {
-            if cur.expect_lbrace() {
-                while let Some(k) = cur.next_kv() {
-                    match k {
-                        "template" => {
-                            if let Some(s) = cur.read_str_or_skip() {
-                                gs.galaxy_template = s;
-                            }
-                        }
-                        "shape" => {
-                            if let Some(s) = cur.read_str_or_skip() {
-                                gs.galaxy_shape = s;
-                            }
-                        }
-                        "difficulty" => {
-                            if let Some(s) = cur.read_str_or_skip() {
-                                gs.galaxy_difficulty = s;
-                            }
-                        }
-                        _ => cur.skip_value(),
-                    }
-                }
-            } else {
-                cur.skip_value();
-            }
+            cur.block(|cur, k| match k {
+                "template" => cur.set(&mut gs.galaxy_template),
+                "shape" => cur.set(&mut gs.galaxy_shape),
+                "difficulty" => cur.set(&mut gs.galaxy_difficulty),
+                _ => cur.skip_value(),
+            });
         }
         "player" => {
             cur.for_each_map_or_list(|c| {
                 let mut name = "";
                 let mut cid = -1i64;
-                while let Some(k) = c.next_kv() {
-                    match k {
-                        "name" => {
-                            if let Some(s) = c.read_str_or_skip() {
-                                name = s;
-                            }
-                        }
-                        "country" => {
-                            if let Some(i) = c.read_i64_or_skip() {
-                                cid = i;
-                            }
-                        }
-                        _ => c.skip_value(),
-                    }
-                }
+                c.fields(|c, k| match k {
+                    "name" => c.set(&mut name),
+                    "country" => c.set(&mut cid),
+                    _ => c.skip_value(),
+                });
                 if cid >= 0 {
                     gs.players.push((name, cid));
                 }
             });
         }
         "flags" => {
-            if cur.expect_lbrace() {
-                while let Some(k) = cur.next_kv() {
-                    let fd = cur.read_flag_date();
-                    gs.global_flags.push((k, fd));
-                }
-            } else {
-                cur.skip_value();
-            }
+            cur.block(|cur, k| {
+                let fd = cur.read_flag_date();
+                gs.global_flags.push((k, fd));
+            });
         }
         "galactic_object" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    extract_one_system(cur, id_s, gs);
-                }
-            } else {
-                cur.skip_value();
-            }
+            cur.records(|cur, id| extract_one_system(cur, id, gs));
         }
         "bypasses" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                        cur.skip_value();
-                        continue;
-                    };
-                    if !cur.expect_lbrace() {
-                        cur.skip_value();
-                        continue;
-                    }
-                    let mut rec = BypassRec {
-                        btype: "unknown",
-                        active: true,
-                        connections: Vec::new(),
-                    };
-                    while let Some(k) = cur.next_kv() {
-                        match k {
-                            "type" => {
-                                if let Some(s) = cur.read_str_or_skip() {
-                                    rec.btype = s;
-                                }
-                            }
-                            "active" => {
-                                if let Some(s) = cur.read_str_or_skip() {
-                                    rec.active = s != "no";
-                                }
-                            }
-                            "connections" => cur.read_i64_list_into(&mut rec.connections),
-                            _ => cur.skip_value(),
+            cur.records(|cur, id| {
+                let mut rec = BypassRec {
+                    btype: "unknown",
+                    active: true,
+                    connections: Vec::new(),
+                };
+                cur.fields(|cur, k| match k {
+                    "type" => cur.set(&mut rec.btype),
+                    "active" => {
+                        if let Some(s) = cur.read_str_or_skip() {
+                            rec.active = s != "no";
                         }
                     }
-                    gs.bypasses.insert(id, rec);
-                }
-            } else {
-                cur.skip_value();
-            }
+                    "connections" => cur.read_i64_list_into(&mut rec.connections),
+                    _ => cur.skip_value(),
+                });
+                gs.bypasses.insert(id, rec);
+            });
         }
         "country" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    extract_one_country(cur, id_s, gs);
-                }
-            } else {
-                cur.skip_value();
-            }
+            cur.records(|cur, id| extract_one_country(cur, id, gs));
         }
         "starbase_mgr" => {
-            if cur.expect_lbrace() {
-                while let Some(k) = cur.next_kv() {
-                    if k == "starbases" && cur.expect_lbrace() {
-                        while let Some(id_s) = cur.next_kv() {
-                            let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                                cur.skip_value();
-                                continue;
-                            };
-                            if !cur.expect_lbrace() {
-                                cur.skip_value();
-                                continue;
-                            }
-                            let mut rec = StarbaseRec::default();
-                            while let Some(sk) = cur.next_kv() {
-                                match sk {
-                                    "station" => rec.station = cur.read_i64_or_skip(),
-                                    "level" => {
-                                        if let Some(s) = cur.read_str_or_skip() {
-                                            rec.level = s;
-                                        }
-                                    }
-                                    _ => cur.skip_value(),
-                                }
-                            }
-                            gs.starbases.insert(id, rec);
-                        }
-                    } else {
-                        cur.skip_value();
-                    }
-                }
-            } else {
-                cur.skip_value();
-            }
+            cur.inside("starbases", |cur| {
+                cur.records(|cur, id| {
+                    let mut rec = StarbaseRec::default();
+                    cur.fields(|cur, sk| match sk {
+                        "station" => rec.station = cur.read_i64_or_skip(),
+                        "level" => cur.set(&mut rec.level),
+                        _ => cur.skip_value(),
+                    });
+                    gs.starbases.insert(id, rec);
+                });
+            });
         }
         "ships" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    extract_one_ship(cur, id_s, gs);
-                }
-            } else {
-                cur.skip_value();
-            }
+            cur.records(|cur, id| extract_one_ship(cur, id, gs));
         }
         "ship_design" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                        cur.skip_value();
-                        continue;
-                    };
-                    if !cur.expect_lbrace() {
-                        cur.skip_value();
-                        continue;
-                    }
-                    let mut stages = Vec::new();
-                    while let Some(k) = cur.next_kv() {
-                        if k == "growth_stages" {
-                            cur.for_each_map_or_list(|c| {
-                                let mut sz = "";
-                                while let Some(gk) = c.next_kv() {
-                                    if gk == "ship_size" {
-                                        if let Some(s) = c.read_str_or_skip() {
-                                            sz = s;
-                                        }
-                                    } else {
-                                        c.skip_value();
-                                    }
-                                }
-                                stages.push(sz);
-                            });
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                    if !stages.is_empty() {
-                        gs.ship_designs.insert(id, stages);
-                    }
+            cur.records(|cur, id| {
+                let mut stages = Vec::new();
+                cur.only("growth_stages", |cur| {
+                    cur.for_each_map_or_list(|c| {
+                        let mut sz = "";
+                        c.fields(|c, gk| {
+                            if gk == "ship_size" {
+                                c.set(&mut sz);
+                            } else {
+                                c.skip_value();
+                            }
+                        });
+                        stages.push(sz);
+                    });
+                });
+                if !stages.is_empty() {
+                    gs.ship_designs.insert(id, stages);
                 }
-            } else {
-                cur.skip_value();
-            }
+            });
         }
         "fleet" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    extract_one_fleet(cur, id_s, gs);
-                }
-            } else {
-                cur.skip_value();
-            }
+            cur.records(|cur, id| extract_one_fleet(cur, id, gs));
         }
         "trade_deal" => {
-            if cur.expect_lbrace() {
-                while let Some(_id_s) = cur.next_kv() {
-                    if !cur.expect_lbrace() {
-                        cur.skip_value();
-                        continue;
+            cur.records(|cur, _id| {
+                let mut rec = TradeDealRec {
+                    date: "2200.01.01",
+                    ..Default::default()
+                };
+                cur.fields(|cur, k| match k {
+                    "date" => cur.set(&mut rec.date),
+                    "length" => cur.set(&mut rec.length),
+                    "first" => {
+                        cur.inside("country", |cur| {
+                            rec.first_country = cur.read_i64_or_skip();
+                        });
                     }
-                    let mut rec = TradeDealRec {
-                        date: "2200.01.01",
-                        ..Default::default()
-                    };
-                    while let Some(k) = cur.next_kv() {
-                        match k {
-                            "date" => {
-                                if let Some(s) = cur.read_str_or_skip() {
-                                    rec.date = s;
-                                }
-                            }
-                            "length" => {
-                                if let Some(i) = cur.read_i64_or_skip() {
-                                    rec.length = i;
-                                }
-                            }
-                            "first" => {
-                                if cur.expect_lbrace() {
-                                    while let Some(fk) = cur.next_kv() {
-                                        if fk == "country" {
-                                            rec.first_country = cur.read_i64_or_skip();
-                                        } else {
-                                            cur.skip_value();
-                                        }
-                                    }
-                                } else {
-                                    cur.skip_value();
-                                }
-                            }
-                            "second" => {
-                                if cur.expect_lbrace() {
-                                    while let Some(sk) = cur.next_kv() {
-                                        match sk {
-                                            "country" => {
-                                                rec.second_country = cur.read_i64_or_skip();
-                                            }
-                                            "sensor_link" => {
-                                                rec.second_sensor_link =
-                                                    cur.read_str_or_skip() == Some("yes");
-                                            }
-                                            _ => cur.skip_value(),
-                                        }
-                                    }
-                                } else {
-                                    cur.skip_value();
-                                }
+                    "second" => {
+                        cur.block(|cur, sk| match sk {
+                            "country" => rec.second_country = cur.read_i64_or_skip(),
+                            "sensor_link" => {
+                                rec.second_sensor_link = cur.read_str_or_skip() == Some("yes")
                             }
                             _ => cur.skip_value(),
-                        }
+                        });
                     }
-                    gs.trade_deals.push(rec);
-                }
-            } else {
-                cur.skip_value();
-            }
+                    _ => cur.skip_value(),
+                });
+                gs.trade_deals.push(rec);
+            });
         }
         "market" => {
             if cur.expect_lbrace() {
                 gs.market.present = true;
-                while let Some(k) = cur.next_kv() {
-                    match k {
-                        "galactic_market_resources" => {
-                            cur.read_i64_list_into(&mut gs.market.galactic_resources);
-                        }
-                        "fluctuations" => {
-                            cur.read_f64_list_into(&mut gs.market.fluctuations);
-                        }
-                        "resources_bought" => {
-                            if cur.expect_lbrace() {
-                                while let Some(bk) = cur.next_kv() {
-                                    if bk == "amount" {
-                                        let mut row = Vec::new();
-                                        cur.read_f64_list_into(&mut row);
-                                        gs.market.bought_by_country.push(row);
-                                    } else {
-                                        cur.skip_value();
-                                    }
-                                }
-                            } else {
-                                cur.skip_value();
-                            }
-                        }
-                        "resources_sold" => {
-                            if cur.expect_lbrace() {
-                                while let Some(sk) = cur.next_kv() {
-                                    if sk == "amount" {
-                                        let mut row = Vec::new();
-                                        cur.read_f64_list_into(&mut row);
-                                        gs.market.sold_by_country.push(row);
-                                    } else {
-                                        cur.skip_value();
-                                    }
-                                }
-                            } else {
-                                cur.skip_value();
-                            }
-                        }
-                        "internal_market_fluctuations" => {
-                            if cur.expect_lbrace() {
-                                while let Some(ik) = cur.next_kv() {
-                                    match ik {
-                                        "country" => {
-                                            if let Some(cid) = cur.read_i64_or_skip() {
-                                                gs.market.internal_countries.push(cid);
-                                            }
-                                        }
-                                        "resources" => {
-                                            if cur.expect_lbrace() {
-                                                let mut items = Vec::new();
-                                                while let Some(rk) = cur.next_kv() {
-                                                    if let Some(f) = cur.read_f64_or_skip() {
-                                                        items.push((rk, f));
-                                                    }
-                                                }
-                                                gs.market.internal_resources.push(items);
-                                            } else {
-                                                cur.skip_value();
-                                                gs.market.internal_resources.push(Vec::new());
-                                            }
-                                        }
-                                        _ => cur.skip_value(),
-                                    }
-                                }
-                            } else {
-                                cur.skip_value();
-                            }
-                        }
-                        _ => cur.skip_value(),
+                cur.fields(|cur, k| match k {
+                    "galactic_market_resources" => {
+                        cur.read_i64_list_into(&mut gs.market.galactic_resources)
                     }
-                }
+                    "fluctuations" => cur.read_f64_list_into(&mut gs.market.fluctuations),
+                    "resources_bought" => {
+                        cur.inside("amount", |cur| {
+                            let mut row = Vec::new();
+                            cur.read_f64_list_into(&mut row);
+                            gs.market.bought_by_country.push(row);
+                        });
+                    }
+                    "resources_sold" => {
+                        cur.inside("amount", |cur| {
+                            let mut row = Vec::new();
+                            cur.read_f64_list_into(&mut row);
+                            gs.market.sold_by_country.push(row);
+                        });
+                    }
+                    "internal_market_fluctuations" => {
+                        cur.block(|cur, ik| match ik {
+                            "country" => {
+                                gs.market.internal_countries.extend(cur.read_i64_or_skip())
+                            }
+                            "resources" => {
+                                if cur.expect_lbrace() {
+                                    let mut items = Vec::new();
+                                    cur.fields(|cur, rk| {
+                                        if let Some(f) = cur.read_f64_or_skip() {
+                                            items.push((rk, f));
+                                        }
+                                    });
+                                    gs.market.internal_resources.push(items);
+                                } else {
+                                    cur.skip_value();
+                                    gs.market.internal_resources.push(Vec::new());
+                                }
+                            }
+                            _ => cur.skip_value(),
+                        });
+                    }
+                    _ => cur.skip_value(),
+                });
             } else {
                 cur.skip_value();
             }
         }
         "species_db" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                        cur.skip_value();
-                        continue;
-                    };
-                    if !cur.expect_lbrace() {
-                        cur.skip_value();
-                        continue;
-                    }
-                    let mut rec = SpeciesRec {
-                        id,
-                        base: -1,
-                        home_planet: -1,
-                        ..Default::default()
-                    };
-                    while let Some(k) = cur.next_kv() {
-                        match k {
-                            "name" => rec.name_raw = cur.read_raw_value(),
-                            "class" => rec.class = cur.read_str_or_skip(),
-                            "base" => {
-                                if let Some(v) = cur.read_ref_id() {
-                                    rec.base = v;
-                                }
-                            }
-                            "home_planet" => {
-                                if let Some(v) = cur.read_ref_id() {
-                                    rec.home_planet = v;
-                                }
-                            }
-                            "traits" => {
-                                if cur.expect_lbrace() {
-                                    while let Some(tk) = cur.next_kv() {
-                                        if tk == "trait" {
-                                            cur.read_str_list_into(&mut rec.traits);
-                                        } else {
-                                            cur.skip_value();
-                                        }
-                                    }
-                                } else {
-                                    cur.skip_value();
-                                }
-                            }
-                            _ => cur.skip_value(),
+            cur.records(|cur, id| {
+                let mut rec = SpeciesRec {
+                    id,
+                    base: -1,
+                    home_planet: -1,
+                    ..Default::default()
+                };
+                cur.fields(|cur, k| match k {
+                    "name" => rec.name_raw = cur.read_raw_value(),
+                    "class" => rec.class = cur.read_str_or_skip(),
+                    "base" => {
+                        if let Some(v) = cur.read_ref_id() {
+                            rec.base = v;
                         }
                     }
-                    gs.species.push(rec);
-                }
-            } else {
-                cur.skip_value();
-            }
+                    "home_planet" => {
+                        if let Some(v) = cur.read_ref_id() {
+                            rec.home_planet = v;
+                        }
+                    }
+                    "traits" => {
+                        cur.inside("trait", |cur| {
+                            cur.read_str_list_into(&mut rec.traits);
+                        });
+                    }
+                    _ => cur.skip_value(),
+                });
+                gs.species.push(rec);
+            });
         }
         "planets" => {
-            if cur.expect_lbrace() {
-                while let Some(k) = cur.next_kv() {
-                    if k == "planet" && cur.expect_lbrace() {
-                        while let Some(id_s) = cur.next_kv() {
-                            extract_one_planet(cur, id_s, gs);
-                        }
-                    } else {
-                        cur.skip_value();
-                    }
-                }
-            } else {
-                cur.skip_value();
-            }
+            cur.inside("planet", |cur| {
+                cur.block(|cur, id_s| extract_one_planet(cur, id_s, gs));
+            });
         }
         "colony" => {
-            if cur.expect_lbrace() {
-                gs.has_colony_table = true;
-                while let Some(id_s) = cur.next_kv() {
-                    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                        cur.skip_value();
-                        continue;
-                    };
-                    if !cur.expect_lbrace() {
-                        cur.skip_value();
-                        continue;
-                    }
-                    let mut rec = ColonyRec::default();
-                    while let Some(k) = cur.next_kv() {
-                        match k {
-                            "carrier" => {
-                                if cur.expect_lbrace() {
-                                    while let Some(ck) = cur.next_kv() {
-                                        match ck {
-                                            "type" => {
-                                                if let Some(s) = cur.read_str_or_skip() {
-                                                    rec.carrier_type = s;
-                                                }
-                                            }
-                                            "reference" => rec.carrier_ref = cur.read_i64_or_skip(),
-                                            _ => cur.skip_value(),
-                                        }
-                                    }
-                                } else {
-                                    cur.skip_value();
-                                }
-                            }
-                            "colonize_date" => rec.colonize_date = cur.read_str_or_skip(),
-                            "is_under_colonization" => {
-                                rec.is_under_colonization = cur.read_str_or_skip() == Some("yes");
-                            }
-                            "governor" => rec.governor = cur.read_i64_or_skip(),
-                            "districts" => cur.read_i64_list_into(&mut rec.districts),
-                            "buildings_cache" => {
-                                let mut v = Vec::new();
-                                cur.read_i64_list_into(&mut v);
-                                rec.buildings_cache = Some(v);
-                            }
-                            "free_amenities" => {
-                                if let Some(f) = cur.read_f64_or_skip() {
-                                    rec.free_amenities = f;
-                                }
-                            }
-                            "free_housing" => {
-                                if let Some(f) = cur.read_f64_or_skip() {
-                                    rec.free_housing = f;
-                                }
-                            }
-                            "stability" => {
-                                if let Some(f) = cur.read_f64_or_skip() {
-                                    rec.stability = f;
-                                }
-                            }
+            gs.has_colony_table = true;
+            cur.records(|cur, id| {
+                let mut rec = ColonyRec::default();
+                cur.fields(|cur, k| match k {
+                    "carrier" => {
+                        cur.block(|cur, ck| match ck {
+                            "type" => cur.set(&mut rec.carrier_type),
+                            "reference" => rec.carrier_ref = cur.read_i64_or_skip(),
                             _ => cur.skip_value(),
-                        }
+                        });
                     }
-                    gs.colonies.insert(id, rec);
-                }
-            } else {
-                cur.skip_value();
-            }
+                    "colonize_date" => rec.colonize_date = cur.read_str_or_skip(),
+                    "is_under_colonization" => {
+                        rec.is_under_colonization = cur.read_str_or_skip() == Some("yes")
+                    }
+                    "governor" => rec.governor = cur.read_i64_or_skip(),
+                    "districts" => cur.read_i64_list_into(&mut rec.districts),
+                    "buildings_cache" => {
+                        let mut v = Vec::new();
+                        cur.read_i64_list_into(&mut v);
+                        rec.buildings_cache = Some(v);
+                    }
+                    "free_amenities" => cur.set(&mut rec.free_amenities),
+                    "free_housing" => cur.set(&mut rec.free_housing),
+                    "stability" => cur.set(&mut rec.stability),
+                    _ => cur.skip_value(),
+                });
+                gs.colonies.insert(id, rec);
+            });
         }
         "districts" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                        cur.skip_value();
-                        continue;
-                    };
-                    if !cur.expect_lbrace() {
-                        cur.skip_value();
-                        continue;
-                    }
-                    let mut rec = DistrictRec {
-                        dtype: "",
-                        level: 1,
-                        zones: Vec::new(),
-                    };
-                    while let Some(k) = cur.next_kv() {
-                        match k {
-                            "type" => {
-                                if let Some(s) = cur.read_str_or_skip() {
-                                    rec.dtype = s;
-                                }
-                            }
-                            "level" => {
-                                if let Some(i) = cur.read_i64_or_skip() {
-                                    rec.level = i;
-                                }
-                            }
-                            "zones" => cur.read_i64_list_into(&mut rec.zones),
-                            _ => cur.skip_value(),
-                        }
-                    }
-                    gs.districts.insert(id, rec);
-                }
-            } else {
-                cur.skip_value();
-            }
+            cur.records(|cur, id| {
+                let mut rec = DistrictRec {
+                    dtype: "",
+                    level: 1,
+                    zones: Vec::new(),
+                };
+                cur.fields(|cur, k| match k {
+                    "type" => cur.set(&mut rec.dtype),
+                    "level" => cur.set(&mut rec.level),
+                    "zones" => cur.read_i64_list_into(&mut rec.zones),
+                    _ => cur.skip_value(),
+                });
+                gs.districts.insert(id, rec);
+            });
         }
         "zones" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                        cur.skip_value();
-                        continue;
-                    };
-                    if !cur.expect_lbrace() {
-                        cur.skip_value();
-                        continue;
-                    }
-                    let mut bldgs = Vec::new();
-                    while let Some(k) = cur.next_kv() {
-                        if k == "buildings" {
-                            cur.read_i64_list_into(&mut bldgs);
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                    if !bldgs.is_empty() {
-                        gs.zones.insert(id, bldgs);
-                    }
+            cur.records(|cur, id| {
+                let mut bldgs = Vec::new();
+                cur.only("buildings", |cur| {
+                    cur.read_i64_list_into(&mut bldgs);
+                });
+                if !bldgs.is_empty() {
+                    gs.zones.insert(id, bldgs);
                 }
-            } else {
-                cur.skip_value();
-            }
+            });
         }
         "buildings" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                        cur.skip_value();
-                        continue;
-                    };
-                    if !cur.expect_lbrace() {
-                        cur.skip_value();
-                        continue;
-                    }
-                    let mut btype = "Unknown type";
-                    while let Some(k) = cur.next_kv() {
-                        if k == "type" {
-                            if let Some(s) = cur.read_str_or_skip() {
-                                btype = s;
-                            }
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                    gs.buildings.insert(id, btype);
-                }
-            } else {
-                cur.skip_value();
-            }
+            cur.records(|cur, id| {
+                let mut btype = "Unknown type";
+                cur.only("type", |cur| {
+                    cur.set(&mut btype);
+                });
+                gs.buildings.insert(id, btype);
+            });
         }
         "deposit" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                        cur.skip_value();
-                        continue;
+            cur.records(|cur, id| {
+                let mut dtype = None;
+                cur.only("type", |cur| {
+                    dtype = cur.read_str_or_skip();
+                });
+                if let Some(dt) = dtype {
+                    gs.deposits.insert(id, dt);
+                }
+            });
+        }
+        "sectors" => {
+            cur.records(|cur, id| {
+                let mut rec = SectorRec::default();
+                cur.fields(|cur, k| match k {
+                    "name" => rec.name_raw = cur.read_raw_value(),
+                    "local_capital" => rec.local_capital = cur.read_ref_id(),
+                    "systems" => cur.read_i64_list_into(&mut rec.systems),
+                    _ => cur.skip_value(),
+                });
+                gs.sectors.insert(id, rec);
+            });
+        }
+        "leaders" => {
+            cur.records(|cur, id| extract_one_leader(cur, id, gs));
+        }
+        "council_positions" => {
+            cur.inside("council_positions", |cur| {
+                cur.records(|cur, id| {
+                    let mut rec = CouncilPosRec {
+                        id,
+                        ptype: "unknown councilor type",
+                        ..Default::default()
                     };
-                    if !cur.expect_lbrace() {
-                        cur.skip_value();
-                        continue;
-                    }
-                    let mut dtype = None;
-                    while let Some(k) = cur.next_kv() {
-                        if k == "type" {
-                            dtype = cur.read_str_or_skip();
+                    cur.fields(|cur, ck| match ck {
+                        "country" => rec.country = cur.read_i64_or_skip(),
+                        "leader" => rec.leader = cur.read_i64_or_skip(),
+                        "type" => cur.set(&mut rec.ptype),
+                        _ => cur.skip_value(),
+                    });
+                    gs.council_positions.push(rec);
+                });
+            });
+        }
+        "pop_factions" => {
+            cur.records(|cur, id| {
+                let mut rec = PopFactionRec {
+                    id,
+                    ..Default::default()
+                };
+                cur.fields(|cur, k| match k {
+                    "country" => rec.country = cur.read_i64_or_skip(),
+                    "name" => rec.name_raw = cur.read_raw_value(),
+                    "type" => rec.ftype = cur.read_str_or_skip(),
+                    "leader" => rec.leader = cur.read_i64_or_skip(),
+                    "faction_approval" => cur.set(&mut rec.approval),
+                    "support_percent" => cur.set(&mut rec.support),
+                    _ => cur.skip_value(),
+                });
+                gs.pop_factions.push(rec);
+            });
+        }
+        "federation" => {
+            cur.records(|cur, id| {
+                let mut rec = FederationRec {
+                    id,
+                    ..Default::default()
+                };
+                cur.fields(|cur, k| match k {
+                    "name" => rec.name_raw = cur.read_raw_value(),
+                    "start_date" => rec.start_date = cur.read_str_or_skip(),
+                    "leader" => rec.leader = cur.read_ref_id(),
+                    "members" => cur.read_i64_list_into(&mut rec.members),
+                    "associates" => cur.read_i64_list_into(&mut rec.associates),
+                    "federation_progression" => {
+                        if cur.expect_lbrace() {
+                            rec.has_progression = true;
+                            cur.fields(|cur, pk| match pk {
+                                "federation_type" => rec.fed_type = cur.read_str_or_skip(),
+                                "levels" => rec.level = cur.read_i64_or_skip(),
+                                "last_succession_date" => {
+                                    rec.last_succession_date = cur.read_str_or_skip()
+                                }
+                                _ => cur.skip_value(),
+                            });
                         } else {
                             cur.skip_value();
                         }
                     }
-                    if let Some(dt) = dtype {
-                        gs.deposits.insert(id, dt);
-                    }
-                }
-            } else {
-                cur.skip_value();
-            }
-        }
-        "sectors" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                        cur.skip_value();
-                        continue;
-                    };
-                    if !cur.expect_lbrace() {
-                        cur.skip_value();
-                        continue;
-                    }
-                    let mut rec = SectorRec::default();
-                    while let Some(k) = cur.next_kv() {
-                        match k {
-                            "name" => rec.name_raw = cur.read_raw_value(),
-                            "local_capital" => rec.local_capital = cur.read_ref_id(),
-                            "systems" => cur.read_i64_list_into(&mut rec.systems),
-                            _ => cur.skip_value(),
-                        }
-                    }
-                    gs.sectors.insert(id, rec);
-                }
-            } else {
-                cur.skip_value();
-            }
-        }
-        "leaders" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    extract_one_leader(cur, id_s, gs);
-                }
-            } else {
-                cur.skip_value();
-            }
-        }
-        "council_positions" => {
-            if cur.expect_lbrace() {
-                while let Some(k) = cur.next_kv() {
-                    if k == "council_positions" && cur.expect_lbrace() {
-                        while let Some(id_s) = cur.next_kv() {
-                            let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                                cur.skip_value();
-                                continue;
-                            };
-                            if !cur.expect_lbrace() {
-                                cur.skip_value();
-                                continue;
-                            }
-                            let mut rec = CouncilPosRec {
-                                id,
-                                ptype: "unknown councilor type",
-                                ..Default::default()
-                            };
-                            while let Some(ck) = cur.next_kv() {
-                                match ck {
-                                    "country" => rec.country = cur.read_i64_or_skip(),
-                                    "leader" => rec.leader = cur.read_i64_or_skip(),
-                                    "type" => {
-                                        if let Some(s) = cur.read_str_or_skip() {
-                                            rec.ptype = s;
-                                        }
-                                    }
-                                    _ => cur.skip_value(),
-                                }
-                            }
-                            gs.council_positions.push(rec);
-                        }
-                    } else {
-                        cur.skip_value();
-                    }
-                }
-            } else {
-                cur.skip_value();
-            }
-        }
-        "pop_factions" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                        cur.skip_value();
-                        continue;
-                    };
-                    if !cur.expect_lbrace() {
-                        cur.skip_value();
-                        continue;
-                    }
-                    let mut rec = PopFactionRec {
-                        id,
-                        ..Default::default()
-                    };
-                    while let Some(k) = cur.next_kv() {
-                        match k {
-                            "country" => rec.country = cur.read_i64_or_skip(),
-                            "name" => rec.name_raw = cur.read_raw_value(),
-                            "type" => rec.ftype = cur.read_str_or_skip(),
-                            "leader" => rec.leader = cur.read_i64_or_skip(),
-                            "faction_approval" => {
-                                if let Some(f) = cur.read_f64_or_skip() {
-                                    rec.approval = f;
-                                }
-                            }
-                            "support_percent" => {
-                                if let Some(f) = cur.read_f64_or_skip() {
-                                    rec.support = f;
-                                }
-                            }
-                            _ => cur.skip_value(),
-                        }
-                    }
-                    gs.pop_factions.push(rec);
-                }
-            } else {
-                cur.skip_value();
-            }
-        }
-        "federation" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                        cur.skip_value();
-                        continue;
-                    };
-                    if !cur.expect_lbrace() {
-                        cur.skip_value();
-                        continue;
-                    }
-                    let mut rec = FederationRec {
-                        id,
-                        ..Default::default()
-                    };
-                    while let Some(k) = cur.next_kv() {
-                        match k {
-                            "name" => rec.name_raw = cur.read_raw_value(),
-                            "start_date" => rec.start_date = cur.read_str_or_skip(),
-                            "leader" => rec.leader = cur.read_ref_id(),
-                            "members" => cur.read_i64_list_into(&mut rec.members),
-                            "associates" => cur.read_i64_list_into(&mut rec.associates),
-                            "federation_progression" => {
-                                if cur.expect_lbrace() {
-                                    rec.has_progression = true;
-                                    while let Some(pk) = cur.next_kv() {
-                                        match pk {
-                                            "federation_type" => {
-                                                rec.fed_type = cur.read_str_or_skip();
-                                            }
-                                            "levels" => rec.level = cur.read_i64_or_skip(),
-                                            "last_succession_date" => {
-                                                rec.last_succession_date = cur.read_str_or_skip();
-                                            }
-                                            _ => cur.skip_value(),
-                                        }
-                                    }
-                                } else {
-                                    cur.skip_value();
-                                }
-                            }
-                            _ => cur.skip_value(),
-                        }
-                    }
-                    gs.federations.push(rec);
-                }
-            } else {
-                cur.skip_value();
-            }
+                    _ => cur.skip_value(),
+                });
+                gs.federations.push(rec);
+            });
         }
         "galactic_community" => {
             if cur.expect_lbrace() {
                 gs.galactic_community.present = true;
-                while let Some(k) = cur.next_kv() {
-                    match k {
-                        "community_formed" => {
-                            gs.galactic_community.community_formed = cur.read_str_or_skip();
-                        }
-                        "council_established" => {
-                            gs.galactic_community.council_established = cur.read_str_or_skip();
-                        }
-                        "leader" => gs.galactic_community.leader = cur.read_i64_or_skip(),
-                        "members" => {
-                            cur.read_i64_list_into(&mut gs.galactic_community.members);
-                        }
-                        "council" => {
-                            cur.read_i64_list_into(&mut gs.galactic_community.council);
-                        }
-                        _ => cur.skip_value(),
+                cur.fields(|cur, k| match k {
+                    "community_formed" => {
+                        gs.galactic_community.community_formed = cur.read_str_or_skip()
                     }
-                }
+                    "council_established" => {
+                        gs.galactic_community.council_established = cur.read_str_or_skip()
+                    }
+                    "leader" => gs.galactic_community.leader = cur.read_i64_or_skip(),
+                    "members" => cur.read_i64_list_into(&mut gs.galactic_community.members),
+                    "council" => cur.read_i64_list_into(&mut gs.galactic_community.council),
+                    _ => cur.skip_value(),
+                });
             } else {
                 cur.skip_value();
             }
         }
         "resolution" => {
-            if cur.expect_lbrace() {
-                while let Some(_id_s) = cur.next_kv() {
-                    if !cur.expect_lbrace() {
-                        cur.skip_value();
-                        continue;
-                    }
-                    let mut rec = ResolutionRec::default();
-                    while let Some(k) = cur.next_kv() {
-                        match k {
-                            "type" => {
-                                if let Some(s) = cur.read_str_or_skip() {
-                                    rec.rtype = s;
-                                }
-                            }
-                            "pass_date" => {
-                                if let Some(s) = cur.read_str_or_skip() {
-                                    rec.pass_date = s;
-                                }
-                            }
-                            "country" => rec.country = cur.read_i64_or_skip(),
-                            "target" => rec.target = cur.read_i64_or_skip(),
-                            _ => cur.skip_value(),
-                        }
-                    }
-                    if !rec.rtype.is_empty() && !rec.pass_date.is_empty() {
-                        gs.resolutions.push(rec);
-                    }
+            cur.records(|cur, _id| {
+                let mut rec = ResolutionRec::default();
+                cur.fields(|cur, k| match k {
+                    "type" => cur.set(&mut rec.rtype),
+                    "pass_date" => cur.set(&mut rec.pass_date),
+                    "country" => rec.country = cur.read_i64_or_skip(),
+                    "target" => rec.target = cur.read_i64_or_skip(),
+                    _ => cur.skip_value(),
+                });
+                if !rec.rtype.is_empty() && !rec.pass_date.is_empty() {
+                    gs.resolutions.push(rec);
                 }
-            } else {
-                cur.skip_value();
-            }
+            });
         }
         "archaeological_sites" => {
-            if cur.expect_lbrace() {
-                while let Some(k) = cur.next_kv() {
-                    if k == "sites" && cur.expect_lbrace() {
-                        while let Some(id_s) = cur.next_kv() {
-                            let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                                cur.skip_value();
-                                continue;
-                            };
-                            if !cur.expect_lbrace() {
-                                cur.skip_value();
-                                continue;
-                            }
-                            let mut rec = ArchSiteRec {
-                                id,
-                                ..Default::default()
-                            };
-                            while let Some(sk) = cur.next_kv() {
-                                match sk {
-                                    "type" => {
-                                        if let Some(s) = cur.read_str_or_skip() {
-                                            rec.stype = s;
-                                        }
-                                    }
-                                    "excavator_fleet" => {
-                                        rec.excavator_fleet = cur.read_i64_or_skip();
-                                    }
-                                    "location" => {
-                                        if cur.expect_lbrace() {
-                                            while let Some(lk) = cur.next_kv() {
-                                                if lk == "id" {
-                                                    rec.location_id = cur.read_i64_or_skip();
-                                                } else {
-                                                    cur.skip_value();
-                                                }
-                                            }
-                                        } else {
-                                            cur.skip_value();
-                                        }
-                                    }
-                                    "completed" => {
-                                        cur.for_each_map_or_list(|c| {
-                                            let mut country = None;
-                                            let mut date = None;
-                                            while let Some(ck) = c.next_kv() {
-                                                match ck {
-                                                    "country" => country = c.read_i64_or_skip(),
-                                                    "date" => date = c.read_str_or_skip(),
-                                                    _ => c.skip_value(),
-                                                }
-                                            }
-                                            rec.completed.push((country, date));
-                                        });
-                                    }
-                                    _ => cur.skip_value(),
-                                }
-                            }
-                            gs.arch_sites.push(rec);
+            cur.inside("sites", |cur| {
+                cur.records(|cur, id| {
+                    let mut rec = ArchSiteRec {
+                        id,
+                        ..Default::default()
+                    };
+                    cur.fields(|cur, sk| match sk {
+                        "type" => cur.set(&mut rec.stype),
+                        "excavator_fleet" => rec.excavator_fleet = cur.read_i64_or_skip(),
+                        "location" => {
+                            cur.inside("id", |cur| {
+                                rec.location_id = cur.read_i64_or_skip();
+                            });
                         }
-                    } else {
-                        cur.skip_value();
-                    }
-                }
-            } else {
-                cur.skip_value();
-            }
+                        "completed" => {
+                            cur.for_each_map_or_list(|c| {
+                                let mut country = None;
+                                let mut date = None;
+                                c.fields(|c, ck| match ck {
+                                    "country" => country = c.read_i64_or_skip(),
+                                    "date" => date = c.read_str_or_skip(),
+                                    _ => c.skip_value(),
+                                });
+                                rec.completed.push((country, date));
+                            });
+                        }
+                        _ => cur.skip_value(),
+                    });
+                    gs.arch_sites.push(rec);
+                });
+            });
         }
         "astral_rifts" => {
-            if cur.expect_lbrace() {
-                while let Some(k) = cur.next_kv() {
-                    if k == "rifts" && cur.expect_lbrace() {
-                        while let Some(id_s) = cur.next_kv() {
-                            let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                                cur.skip_value();
-                                continue;
-                            };
-                            if !cur.expect_lbrace() {
-                                cur.skip_value();
-                                continue;
-                            }
-                            let mut rec = AstralRiftRec {
-                                id,
-                                ..Default::default()
-                            };
-                            while let Some(rk) = cur.next_kv() {
-                                match rk {
-                                    "type" => {
-                                        if let Some(s) = cur.read_str_or_skip() {
-                                            rec.rtype = s;
-                                        }
-                                    }
-                                    "explorer" => rec.explorer = cur.read_i64_or_skip(),
-                                    "leader" => rec.leader = cur.read_i64_or_skip(),
-                                    "status" => {
-                                        if let Some(s) = cur.read_str_or_skip() {
-                                            rec.status = s;
-                                        }
-                                    }
-                                    "coordinate" => {
-                                        if cur.expect_lbrace() {
-                                            while let Some(ck) = cur.next_kv() {
-                                                if ck == "origin" {
-                                                    rec.coord_origin = cur.read_i64_or_skip();
-                                                } else {
-                                                    cur.skip_value();
-                                                }
-                                            }
-                                        } else {
-                                            cur.skip_value();
-                                        }
-                                    }
-                                    "completed" => {
-                                        cur.for_each_map_or_list(|c| {
-                                            let mut ev_id = "";
-                                            let mut date = None;
-                                            while let Some(ck) = c.next_kv() {
-                                                match ck {
-                                                    "event_id" => {
-                                                        if let Some(s) = c.read_str_or_skip() {
-                                                            ev_id = s;
-                                                        }
-                                                    }
-                                                    "date" => date = c.read_str_or_skip(),
-                                                    _ => c.skip_value(),
-                                                }
-                                            }
-                                            rec.completed.push((ev_id, date));
-                                        });
-                                    }
-                                    _ => cur.skip_value(),
-                                }
-                            }
-                            gs.astral_rifts.push(rec);
+            cur.inside("rifts", |cur| {
+                cur.records(|cur, id| {
+                    let mut rec = AstralRiftRec {
+                        id,
+                        ..Default::default()
+                    };
+                    cur.fields(|cur, rk| match rk {
+                        "type" => cur.set(&mut rec.rtype),
+                        "explorer" => rec.explorer = cur.read_i64_or_skip(),
+                        "leader" => rec.leader = cur.read_i64_or_skip(),
+                        "status" => cur.set(&mut rec.status),
+                        "coordinate" => {
+                            cur.inside("origin", |cur| {
+                                rec.coord_origin = cur.read_i64_or_skip();
+                            });
                         }
-                    } else {
-                        cur.skip_value();
-                    }
-                }
-            } else {
-                cur.skip_value();
-            }
+                        "completed" => {
+                            cur.for_each_map_or_list(|c| {
+                                let mut ev_id = "";
+                                let mut date = None;
+                                c.fields(|c, ck| match ck {
+                                    "event_id" => c.set(&mut ev_id),
+                                    "date" => date = c.read_str_or_skip(),
+                                    _ => c.skip_value(),
+                                });
+                                rec.completed.push((ev_id, date));
+                            });
+                        }
+                        _ => cur.skip_value(),
+                    });
+                    gs.astral_rifts.push(rec);
+                });
+            });
         }
         "first_contacts" => {
-            if cur.expect_lbrace() {
-                while let Some(k) = cur.next_kv() {
-                    if k == "contacts" && cur.expect_lbrace() {
-                        while let Some(id_s) = cur.next_kv() {
-                            let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                                cur.skip_value();
-                                continue;
-                            };
-                            if !cur.expect_lbrace() {
-                                cur.skip_value();
-                                continue;
-                            }
-                            let mut rec = FirstContactRec {
-                                id,
-                                ..Default::default()
-                            };
-                            while let Some(fk) = cur.next_kv() {
-                                match fk {
-                                    "status" => {
-                                        if let Some(s) = cur.read_str_or_skip() {
-                                            rec.status = s;
-                                        }
-                                    }
-                                    "owner" => rec.owner = cur.read_i64_or_skip(),
-                                    "country" => rec.country = cur.read_i64_or_skip(),
-                                    "date" => rec.date = cur.read_str_or_skip(),
-                                    "leader" => rec.leader = cur.read_i64_or_skip(),
-                                    "location" => rec.location = cur.read_i64_or_skip(),
-                                    "stage" => rec.stage = cur.read_str_or_skip(),
-                                    "completed" => {
-                                        cur.for_each_map_or_list(|c| {
-                                            let mut st = None;
-                                            let mut dt = None;
-                                            while let Some(ck) = c.next_kv() {
-                                                match ck {
-                                                    "stage" => st = c.read_str_or_skip(),
-                                                    "date" => dt = c.read_str_or_skip(),
-                                                    _ => c.skip_value(),
-                                                }
-                                            }
-                                            rec.completed.push((st, dt));
-                                        });
-                                    }
-                                    _ => cur.skip_value(),
-                                }
-                            }
-                            gs.first_contacts.push(rec);
+            cur.inside("contacts", |cur| {
+                cur.records(|cur, id| {
+                    let mut rec = FirstContactRec {
+                        id,
+                        ..Default::default()
+                    };
+                    cur.fields(|cur, fk| match fk {
+                        "status" => cur.set(&mut rec.status),
+                        "owner" => rec.owner = cur.read_i64_or_skip(),
+                        "country" => rec.country = cur.read_i64_or_skip(),
+                        "date" => rec.date = cur.read_str_or_skip(),
+                        "leader" => rec.leader = cur.read_i64_or_skip(),
+                        "location" => rec.location = cur.read_i64_or_skip(),
+                        "stage" => rec.stage = cur.read_str_or_skip(),
+                        "completed" => {
+                            cur.for_each_map_or_list(|c| {
+                                let mut st = None;
+                                let mut dt = None;
+                                c.fields(|c, ck| match ck {
+                                    "stage" => st = c.read_str_or_skip(),
+                                    "date" => dt = c.read_str_or_skip(),
+                                    _ => c.skip_value(),
+                                });
+                                rec.completed.push((st, dt));
+                            });
                         }
-                    } else {
-                        cur.skip_value();
-                    }
-                }
-            } else {
-                cur.skip_value();
-            }
+                        _ => cur.skip_value(),
+                    });
+                    gs.first_contacts.push(rec);
+                });
+            });
         }
         "situations" => {
-            if cur.expect_lbrace() {
-                while let Some(k) = cur.next_kv() {
-                    if k == "situations" && cur.expect_lbrace() {
-                        while let Some(id_s) = cur.next_kv() {
-                            let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                                cur.skip_value();
-                                continue;
-                            };
-                            if !cur.expect_lbrace() {
-                                cur.skip_value();
-                                continue;
-                            }
-                            let mut rec = SituationRec {
-                                id,
-                                ..Default::default()
-                            };
-                            while let Some(sk) = cur.next_kv() {
-                                match sk {
-                                    "type" => {
-                                        if let Some(s) = cur.read_str_or_skip() {
-                                            rec.stype = s;
-                                        }
-                                    }
-                                    "stage" => rec.stage = cur.read_i64_or_skip(),
-                                    "country" => rec.country = cur.read_i64_or_skip(),
-                                    "progress" => rec.progress = cur.read_f64_or_skip(),
-                                    "last_month_progress" => {
-                                        rec.last_month_progress = cur.read_f64_or_skip();
-                                    }
-                                    "stage_durations" => {
-                                        cur.for_each_map_or_list(|c| {
-                                            let mut s = None;
-                                            let mut e = None;
-                                            while let Some(dk) = c.next_kv() {
-                                                match dk {
-                                                    "start" => s = c.read_f64_or_skip(),
-                                                    "end" => e = c.read_f64_or_skip(),
-                                                    _ => c.skip_value(),
-                                                }
-                                            }
-                                            rec.stage_durations.push((s, e));
-                                        });
-                                    }
-                                    "target" => {
-                                        if cur.expect_lbrace() {
-                                            while let Some(tk) = cur.next_kv() {
-                                                match tk {
-                                                    "type" => {
-                                                        rec.target_type = cur.read_str_or_skip();
-                                                    }
-                                                    "id" => rec.target_id = cur.read_i64_or_skip(),
-                                                    _ => cur.skip_value(),
-                                                }
-                                            }
-                                        } else {
-                                            cur.skip_value();
-                                        }
-                                    }
-                                    _ => cur.skip_value(),
-                                }
-                            }
-                            gs.situations.push(rec);
+            cur.inside("situations", |cur| {
+                cur.records(|cur, id| {
+                    let mut rec = SituationRec {
+                        id,
+                        ..Default::default()
+                    };
+                    cur.fields(|cur, sk| match sk {
+                        "type" => cur.set(&mut rec.stype),
+                        "stage" => rec.stage = cur.read_i64_or_skip(),
+                        "country" => rec.country = cur.read_i64_or_skip(),
+                        "progress" => rec.progress = cur.read_f64_or_skip(),
+                        "last_month_progress" => rec.last_month_progress = cur.read_f64_or_skip(),
+                        "stage_durations" => {
+                            cur.for_each_map_or_list(|c| {
+                                let mut s = None;
+                                let mut e = None;
+                                c.fields(|c, dk| match dk {
+                                    "start" => s = c.read_f64_or_skip(),
+                                    "end" => e = c.read_f64_or_skip(),
+                                    _ => c.skip_value(),
+                                });
+                                rec.stage_durations.push((s, e));
+                            });
                         }
-                    } else {
-                        cur.skip_value();
-                    }
-                }
-            } else {
-                cur.skip_value();
-            }
+                        "target" => {
+                            cur.block(|cur, tk| match tk {
+                                "type" => rec.target_type = cur.read_str_or_skip(),
+                                "id" => rec.target_id = cur.read_i64_or_skip(),
+                                _ => cur.skip_value(),
+                            });
+                        }
+                        _ => cur.skip_value(),
+                    });
+                    gs.situations.push(rec);
+                });
+            });
         }
         "espionage_operations" => {
-            if cur.expect_lbrace() {
-                while let Some(k) = cur.next_kv() {
-                    if k == "operations" && cur.expect_lbrace() {
-                        while let Some(id_s) = cur.next_kv() {
-                            let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                                cur.skip_value();
-                                continue;
-                            };
-                            if !cur.expect_lbrace() {
-                                cur.skip_value();
-                                continue;
-                            }
-                            let mut rec = EspionageOpRec {
-                                id,
-                                ..Default::default()
-                            };
-                            while let Some(ek) = cur.next_kv() {
-                                match ek {
-                                    "type" => {
-                                        if let Some(s) = cur.read_str_or_skip() {
-                                            rec.otype = s;
-                                        }
-                                    }
-                                    "spy_network" => rec.spy_network = cur.read_i64_or_skip(),
-                                    "target" => {
-                                        if cur.expect_lbrace() {
-                                            while let Some(tk) = cur.next_kv() {
-                                                if tk == "id" {
-                                                    rec.target_id = cur.read_i64_or_skip();
-                                                } else {
-                                                    cur.skip_value();
-                                                }
-                                            }
-                                        } else {
-                                            cur.skip_value();
-                                        }
-                                    }
-                                    "log" => {
-                                        cur.for_each_map_or_list(|c| {
-                                            let mut dt = None;
-                                            let mut info = None;
-                                            while let Some(lk) = c.next_kv() {
-                                                match lk {
-                                                    "date" => dt = c.read_str_or_skip(),
-                                                    "info" => info = c.read_f64_or_skip(),
-                                                    _ => c.skip_value(),
-                                                }
-                                            }
-                                            rec.log.push((dt, info));
-                                        });
-                                    }
-                                    "completed" => {
-                                        rec.has_completed_key = true;
-                                        cur.for_each_map_or_list(|c| {
-                                            while let Some(ck) = c.next_kv() {
-                                                if ck == "date" {
-                                                    if let Some(s) = c.read_str_or_skip() {
-                                                        rec.completed_dates.push(s);
-                                                    }
-                                                } else {
-                                                    c.skip_value();
-                                                }
-                                            }
-                                        });
-                                    }
-                                    _ => cur.skip_value(),
-                                }
-                            }
-                            gs.espionage_ops.push(rec);
+            cur.inside("operations", |cur| {
+                cur.records(|cur, id| {
+                    let mut rec = EspionageOpRec {
+                        id,
+                        ..Default::default()
+                    };
+                    cur.fields(|cur, ek| match ek {
+                        "type" => cur.set(&mut rec.otype),
+                        "spy_network" => rec.spy_network = cur.read_i64_or_skip(),
+                        "target" => {
+                            cur.inside("id", |cur| {
+                                rec.target_id = cur.read_i64_or_skip();
+                            });
                         }
-                    } else {
-                        cur.skip_value();
-                    }
-                }
-            } else {
-                cur.skip_value();
-            }
+                        "log" => {
+                            cur.for_each_map_or_list(|c| {
+                                let mut dt = None;
+                                let mut info = None;
+                                c.fields(|c, lk| match lk {
+                                    "date" => dt = c.read_str_or_skip(),
+                                    "info" => info = c.read_f64_or_skip(),
+                                    _ => c.skip_value(),
+                                });
+                                rec.log.push((dt, info));
+                            });
+                        }
+                        "completed" => {
+                            rec.has_completed_key = true;
+                            cur.for_each_map_or_list(|c| {
+                                c.only("date", |c| {
+                                    rec.completed_dates.extend(c.read_str_or_skip());
+                                });
+                            });
+                        }
+                        _ => cur.skip_value(),
+                    });
+                    gs.espionage_ops.push(rec);
+                });
+            });
         }
         "spy_networks" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                        cur.skip_value();
-                        continue;
-                    };
-                    if !cur.expect_lbrace() {
-                        cur.skip_value();
-                        continue;
-                    }
-                    let mut rec = SpyNetworkRec::default();
-                    while let Some(k) = cur.next_kv() {
-                        match k {
-                            "owner" => rec.owner = cur.read_i64_or_skip(),
-                            "leader" => rec.leader = cur.read_i64_or_skip(),
-                            _ => cur.skip_value(),
-                        }
-                    }
-                    gs.spy_networks.insert(id, rec);
-                }
-            } else {
-                cur.skip_value();
-            }
+            cur.records(|cur, id| {
+                let mut rec = SpyNetworkRec::default();
+                cur.fields(|cur, k| match k {
+                    "owner" => rec.owner = cur.read_i64_or_skip(),
+                    "leader" => rec.leader = cur.read_i64_or_skip(),
+                    _ => cur.skip_value(),
+                });
+                gs.spy_networks.insert(id, rec);
+            });
         }
         "megastructures" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                        cur.skip_value();
-                        continue;
-                    };
-                    if !cur.expect_lbrace() {
-                        cur.skip_value();
-                        continue;
+            cur.records(|cur, id| {
+                let mut rec = MegastructureRec::default();
+                cur.fields(|cur, k| match k {
+                    "type" => cur.set(&mut rec.mtype),
+                    "coordinate" => {
+                        cur.inside("origin", |cur| {
+                            rec.coord_origin = cur.read_i64_or_skip();
+                        });
                     }
-                    let mut rec = MegastructureRec::default();
-                    while let Some(k) = cur.next_kv() {
-                        match k {
-                            "type" => {
-                                if let Some(s) = cur.read_str_or_skip() {
-                                    rec.mtype = s;
-                                }
-                            }
-                            "coordinate" => {
-                                if cur.expect_lbrace() {
-                                    while let Some(ck) = cur.next_kv() {
-                                        if ck == "origin" {
-                                            rec.coord_origin = cur.read_i64_or_skip();
-                                        } else {
-                                            cur.skip_value();
-                                        }
-                                    }
-                                } else {
-                                    cur.skip_value();
-                                }
-                            }
-                            _ => cur.skip_value(),
-                        }
-                    }
-                    gs.megastructures.insert(id, rec);
-                }
-            } else {
-                cur.skip_value();
-            }
+                    _ => cur.skip_value(),
+                });
+                gs.megastructures.insert(id, rec);
+            });
         }
         "agreements" => {
-            if cur.expect_lbrace() {
-                while let Some(k) = cur.next_kv() {
-                    if k == "agreements" && cur.expect_lbrace() {
-                        while let Some(_id_s) = cur.next_kv() {
-                            if !cur.expect_lbrace() {
-                                cur.skip_value();
-                                continue;
-                            }
-                            let mut rec = AgreementRec::default();
-                            while let Some(ak) = cur.next_kv() {
-                                match ak {
-                                    "owner" => rec.owner = cur.read_i64_or_skip(),
-                                    "target" => rec.target = cur.read_i64_or_skip(),
-                                    "term_data" => {
-                                        if cur.expect_lbrace() {
-                                            while let Some(tk) = cur.next_kv() {
-                                                if tk == "agreement_preset" {
-                                                    rec.preset = cur.read_str_or_skip();
-                                                } else {
-                                                    cur.skip_value();
-                                                }
-                                            }
-                                        } else {
-                                            cur.skip_value();
-                                        }
-                                    }
-                                    _ => cur.skip_value(),
-                                }
-                            }
-                            gs.agreements.push(rec);
+            cur.inside("agreements", |cur| {
+                cur.records(|cur, _id| {
+                    let mut rec = AgreementRec::default();
+                    cur.fields(|cur, ak| match ak {
+                        "owner" => rec.owner = cur.read_i64_or_skip(),
+                        "target" => rec.target = cur.read_i64_or_skip(),
+                        "term_data" => {
+                            cur.inside("agreement_preset", |cur| {
+                                rec.preset = cur.read_str_or_skip();
+                            });
                         }
-                    } else {
-                        cur.skip_value();
-                    }
-                }
-            } else {
-                cur.skip_value();
-            }
+                        _ => cur.skip_value(),
+                    });
+                    gs.agreements.push(rec);
+                });
+            });
         }
         "war" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    extract_one_war(cur, id_s, gs);
-                }
-            } else {
-                cur.skip_value();
-            }
+            cur.records(|cur, id| extract_one_war(cur, id, gs));
         }
         "truce" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-                        cur.skip_value();
-                        continue;
-                    };
-                    if !cur.expect_lbrace() {
-                        cur.skip_value();
-                        continue;
-                    }
-                    let mut rec = TruceRec {
-                        truce_type: "other",
-                        start_date: None,
-                    };
-                    while let Some(k) = cur.next_kv() {
-                        match k {
-                            "truce_type" => {
-                                if let Some(s) = cur.read_str_or_skip() {
-                                    rec.truce_type = s;
-                                }
-                            }
-                            "start_date" => rec.start_date = cur.read_str_or_skip(),
-                            _ => cur.skip_value(),
-                        }
-                    }
-                    gs.truces.insert(id, rec);
-                }
-            } else {
-                cur.skip_value();
-            }
+            cur.records(|cur, id| {
+                let mut rec = TruceRec {
+                    truce_type: "other",
+                    start_date: None,
+                };
+                cur.fields(|cur, k| match k {
+                    "truce_type" => cur.set(&mut rec.truce_type),
+                    "start_date" => rec.start_date = cur.read_str_or_skip(),
+                    _ => cur.skip_value(),
+                });
+                gs.truces.insert(id, rec);
+            });
         }
         "pop_jobs" => {
-            if cur.expect_lbrace() {
-                while let Some(_id_s) = cur.next_kv() {
-                    if !cur.expect_lbrace() {
-                        cur.skip_value();
-                        continue;
-                    }
-                    let mut rec = PopJobRec::default();
-                    while let Some(k) = cur.next_kv() {
-                        match k {
-                            "type" => {
-                                if let Some(s) = cur.read_str_or_skip() {
-                                    rec.jtype = s;
-                                }
+            cur.records(|cur, _id| {
+                let mut rec = PopJobRec::default();
+                cur.fields(|cur, k| match k {
+                    "type" => cur.set(&mut rec.jtype),
+                    "pop_groups" => {
+                        cur.for_each_map_or_list(|c| {
+                            let mut pg = -1i64;
+                            let mut amt = 0i64;
+                            c.fields(|c, pk| match pk {
+                                "pop_group" => c.set(&mut pg),
+                                "amount" => c.set(&mut amt),
+                                _ => c.skip_value(),
+                            });
+                            if pg >= 0 {
+                                rec.assignments.push((pg, amt));
                             }
-                            "pop_groups" => {
-                                cur.for_each_map_or_list(|c| {
-                                    let mut pg = -1i64;
-                                    let mut amt = 0i64;
-                                    while let Some(pk) = c.next_kv() {
-                                        match pk {
-                                            "pop_group" => {
-                                                if let Some(i) = c.read_i64_or_skip() {
-                                                    pg = i;
-                                                }
-                                            }
-                                            "amount" => {
-                                                if let Some(i) = c.read_i64_or_skip() {
-                                                    amt = i;
-                                                }
-                                            }
-                                            _ => c.skip_value(),
-                                        }
-                                    }
-                                    if pg >= 0 {
-                                        rec.assignments.push((pg, amt));
-                                    }
-                                });
-                            }
-                            _ => cur.skip_value(),
-                        }
+                        });
                     }
-                    if !rec.assignments.is_empty() && !rec.jtype.is_empty() {
-                        gs.pop_jobs.push(rec);
-                    }
+                    _ => cur.skip_value(),
+                });
+                if !rec.assignments.is_empty() && !rec.jtype.is_empty() {
+                    gs.pop_jobs.push(rec);
                 }
-            } else {
-                cur.skip_value();
-            }
+            });
         }
         "pop_groups" => {
-            if cur.expect_lbrace() {
-                while let Some(id_s) = cur.next_kv() {
-                    extract_one_pop_group(cur, id_s, gs);
-                }
-            } else {
-                cur.skip_value();
-            }
+            cur.records(|cur, id| extract_one_pop_group(cur, id, gs));
         }
         _ => cur.skip_value(),
     }
 }
 
 #[inline(never)]
-fn extract_one_system<'a>(cur: &mut Cursor<'a>, id_s: &'a str, gs: &mut SaveData<'a>) {
-    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-        cur.skip_value();
-        return;
-    };
-    if !cur.expect_lbrace() {
-        cur.skip_value();
-        return;
-    }
+fn extract_one_system<'a>(cur: &mut Cursor<'a>, id: i64, gs: &mut SaveData<'a>) {
     let mut rec = SystemRec {
         id,
         star_class: "Unknown",
         ..Default::default()
     };
-    while let Some(k) = cur.next_kv() {
-        match k {
-            "name" => rec.name_raw = cur.read_raw_value(),
-            "star_class" => {
-                if let Some(s) = cur.read_str_or_skip() {
-                    rec.star_class = s;
-                }
-            }
-            "coordinate" => {
-                if cur.expect_lbrace() {
-                    while let Some(ck) = cur.next_kv() {
-                        match ck {
-                            "x" => {
-                                if let Some(f) = cur.read_f64_or_skip() {
-                                    rec.x = f;
-                                }
-                            }
-                            "y" => {
-                                if let Some(f) = cur.read_f64_or_skip() {
-                                    rec.y = f;
-                                }
-                            }
-                            _ => cur.skip_value(),
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "hyperlane" => {
-                cur.for_each_map_or_list(|c| {
-                    while let Some(hk) = c.next_kv() {
-                        if hk == "to" {
-                            if let Some(to) = c.read_i64_or_skip() {
-                                rec.hyperlanes.push(to);
-                            }
-                        } else {
-                            c.skip_value();
-                        }
-                    }
-                });
-            }
-            "starbases" => cur.read_i64_list_into(&mut rec.starbases),
-            "planet" => cur.read_i64_list_into(&mut rec.planets),
-            "bypasses" => cur.read_i64_list_into(&mut rec.bypasses),
-            "previous_owner" => rec.previous_owner = cur.read_i64_or_skip(),
-            _ => cur.skip_value(),
+    cur.fields(|cur, k| match k {
+        "name" => rec.name_raw = cur.read_raw_value(),
+        "star_class" => cur.set(&mut rec.star_class),
+        "coordinate" => {
+            cur.block(|cur, ck| match ck {
+                "x" => cur.set(&mut rec.x),
+                "y" => cur.set(&mut rec.y),
+                _ => cur.skip_value(),
+            });
         }
-    }
+        "hyperlane" => {
+            cur.for_each_map_or_list(|c| {
+                c.only("to", |c| {
+                    rec.hyperlanes.extend(c.read_i64_or_skip());
+                });
+            });
+        }
+        "starbases" => cur.read_i64_list_into(&mut rec.starbases),
+        "planet" => cur.read_i64_list_into(&mut rec.planets),
+        "bypasses" => cur.read_i64_list_into(&mut rec.bypasses),
+        "previous_owner" => rec.previous_owner = cur.read_i64_or_skip(),
+        _ => cur.skip_value(),
+    });
     gs.systems.push(rec);
 }
 
+/// Relations between countries that a save marks with "yes".
+const RELATION_FLAGS: [(&str, u16); 11] = [
+    ("is_rival", DIPLO_RIVALRY),
+    ("defensive_pact", DIPLO_DEFENSIVE_PACT),
+    ("alliance", DIPLO_FEDERATION),
+    ("non_aggression_pledge", DIPLO_NON_AGGRESSION),
+    ("closed_borders", DIPLO_CLOSED_BORDERS),
+    ("communications", DIPLO_COMMUNICATIONS),
+    ("migration_access", DIPLO_MIGRATION),
+    ("commercial_pact", DIPLO_COMMERCIAL),
+    ("borders", DIPLO_NEIGHBOR),
+    ("research_agreement", DIPLO_RESEARCH),
+    ("embassy", DIPLO_EMBASSY),
+];
+
 #[inline(never)]
-fn extract_one_country<'a>(cur: &mut Cursor<'a>, id_s: &'a str, gs: &mut SaveData<'a>) {
-    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-        cur.skip_value();
-        return;
-    };
-    if !cur.expect_lbrace() {
-        cur.skip_value();
-        return;
-    }
+fn extract_one_country<'a>(cur: &mut Cursor<'a>, id: i64, gs: &mut SaveData<'a>) {
     let mut rec = CountryRec {
         id,
         ..Default::default()
     };
-    while let Some(k) = cur.next_kv() {
-        match k {
-            "type" => rec.ctype = cur.read_str_or_skip(),
-            "name" => rec.name_raw = cur.read_raw_value(),
-            "flag" => {
-                if cur.expect_lbrace() {
-                    while let Some(fk) = cur.next_kv() {
-                        if fk == "colors" {
-                            cur.read_str_list_into(&mut rec.flag_colors);
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "government" => {
-                if cur.expect_lbrace() {
-                    while let Some(gk) = cur.next_kv() {
-                        match gk {
-                            "origin" => rec.origin = cur.read_str_or_skip(),
-                            "authority" => rec.authority = cur.read_str_or_skip(),
-                            "type" => rec.gov_type = cur.read_str_or_skip(),
-                            "civics" => cur.read_str_list_into(&mut rec.civics),
-                            "council_agenda" => rec.council_agenda = cur.read_str_or_skip(),
-                            "council_agenda_cooldowns" => {
-                                // Match Python's `for a in gov_dict.get("council_agenda_cooldowns", [])`:
-                                // repeated key -> list of dicts (included); single occurrence -> single dict
-                                // (Python iterates over its string keys, so a single cooldown is ignored).
-                                let mut ca = "";
-                                let mut sd = "";
-                                cur.for_each_map_or_list(|c| {
-                                    ca = "";
-                                    sd = "";
-                                    while let Some(ck) = c.next_kv() {
-                                        match ck {
-                                            "council_agenda" => {
-                                                if let Some(s) = c.read_str_or_skip() {
-                                                    ca = s;
-                                                }
-                                            }
-                                            "start_date" => {
-                                                if let Some(s) = c.read_str_or_skip() {
-                                                    sd = s;
-                                                }
-                                            }
-                                            _ => c.skip_value(),
-                                        }
-                                    }
-                                    if !ca.is_empty() {
-                                        rec.council_agenda_cooldowns.push((ca, sd));
-                                    }
-                                });
-                            }
-                            _ => cur.skip_value(),
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "preftl_age" => rec.pre_ftl_age = cur.read_str_or_skip(),
-            "personality" => rec.personality = cur.read_str_or_skip(),
-            "ethos" => {
-                if cur.expect_lbrace() {
-                    while let Some(ek) = cur.next_kv() {
-                        if ek == "ethic" {
-                            cur.read_str_list_into(&mut rec.ethos);
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "ruler" => rec.ruler = cur.read_i64_or_skip(),
-            "capital" => rec.capital = cur.read_i64_or_skip(),
-            "overlord" => rec.overlord = cur.read_i64_or_skip(),
-            "subject_date" => rec.subject_date = cur.read_str_or_skip(),
-            "last_changed_country_type" => rec.last_changed_country_type = cur.read_str_or_skip(),
-            "owned_planets" => cur.read_i64_list_into(&mut rec.owned_planets),
-            "owned_leaders" => cur.read_i64_list_into(&mut rec.owned_leaders),
-            "fleets_manager" => {
-                if cur.expect_lbrace() {
-                    while let Some(fk) = cur.next_kv() {
-                        if fk == "owned_fleets" {
-                            cur.for_each_map_or_list(|c| {
-                                while let Some(ofk) = c.next_kv() {
-                                    if ofk == "fleet" {
-                                        if let Some(fid) = c.read_i64_or_skip() {
-                                            rec.owned_fleets.push(fid);
-                                        }
-                                    } else {
-                                        c.skip_value();
-                                    }
-                                }
-                            });
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "sectors" => {
-                if cur.expect_lbrace() {
-                    while let Some(sk) = cur.next_kv() {
-                        if sk == "owned" {
-                            cur.read_i64_list_into(&mut rec.owned_sectors);
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "traditions" => cur.read_str_list_into(&mut rec.traditions),
-            "ascension_perks" => cur.read_str_list_into(&mut rec.ascension_perks),
-            "edicts" => {
-                cur.for_each_map_or_list(|c| {
-                    let mut ed = EdictRec::default();
-                    while let Some(ek) = c.next_kv() {
-                        match ek {
-                            "edict" => {
-                                if let Some(s) = c.read_str_or_skip() {
-                                    ed.edict = s;
-                                }
-                            }
-                            "date" => ed.date = c.read_str_or_skip(),
-                            "perpetual" => ed.perpetual = c.read_str_or_skip() == Some("yes"),
-                            _ => c.skip_value(),
-                        }
-                    }
-                    if !ed.edict.is_empty() {
-                        rec.edicts.push(ed);
-                    }
-                });
-            }
-            "active_policies" => {
-                cur.for_each_map_or_list(|c| {
-                    let mut pol = PolicyRec::default();
-                    while let Some(pk) = c.next_kv() {
-                        match pk {
-                            "policy" => {
-                                if let Some(s) = c.read_str_or_skip() {
-                                    pol.policy = s;
-                                }
-                            }
-                            "selected" => {
-                                if let Some(s) = c.read_str_or_skip() {
-                                    pol.selected = s;
-                                }
-                            }
-                            "date" => pol.date = c.read_str_or_skip(),
-                            _ => c.skip_value(),
-                        }
-                    }
-                    if !pol.policy.is_empty() {
-                        rec.active_policies.push(pol);
-                    }
-                });
-            }
-            "tech_status" => {
-                if cur.expect_lbrace() {
-                    let mut techs: Vec<&'a str> = Vec::new();
-                    let mut levels: Vec<i64> = Vec::new();
-                    while let Some(tk) = cur.next_kv() {
-                        match tk {
-                            "technology" => {
-                                if let Some(s) = cur.read_str_or_skip() {
-                                    techs.push(s);
-                                }
-                            }
-                            "level" => {
-                                if let Some(i) = cur.read_i64_or_skip() {
-                                    levels.push(i);
-                                }
-                            }
-                            "physics_queue" | "society_queue" | "engineering_queue" => {
-                                let mut first_done = false;
-                                cur.for_each_map_or_list(|c| {
-                                    if first_done {
-                                        while c.next_kv().is_some() {
-                                            c.skip_value();
-                                        }
-                                        return;
-                                    }
-                                    first_done = true;
-                                    let mut q = TechQueueRec {
-                                        technology: "",
-                                        level: 1,
-                                        date: None,
-                                    };
-                                    while let Some(qk) = c.next_kv() {
-                                        match qk {
-                                            "technology" => {
-                                                if let Some(s) = c.read_str_or_skip() {
-                                                    q.technology = s;
-                                                }
-                                            }
-                                            "level" => {
-                                                if let Some(i) = c.read_i64_or_skip() {
-                                                    q.level = i;
-                                                }
-                                            }
-                                            "date" => q.date = c.read_str_or_skip(),
-                                            _ => c.skip_value(),
-                                        }
-                                    }
-                                    if !q.technology.is_empty() {
-                                        rec.tech_queues.push(q);
-                                    }
-                                });
-                            }
-                            _ => cur.skip_value(),
-                        }
-                    }
-                    for (i, t) in techs.into_iter().enumerate() {
-                        let lv = levels.get(i).copied().unwrap_or(1);
-                        rec.tech_completed.push((t, lv));
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "victory_rank" => {
-                if let Some(i) = cur.read_i64_or_skip() {
-                    rec.victory_rank = i;
-                }
-            }
-            "victory_score" => {
-                if let Some(f) = cur.read_f64_or_skip() {
-                    rec.victory_score = f;
-                }
-            }
-            "economy_power" => {
-                if let Some(f) = cur.read_f64_or_skip() {
-                    rec.economy_power = f;
-                }
-            }
-            "tech_power" => {
-                if let Some(f) = cur.read_f64_or_skip() {
-                    rec.tech_power = f;
-                }
-            }
-            "military_power" => {
-                if let Some(f) = cur.read_f64_or_skip() {
-                    rec.military_power = f;
-                }
-            }
-            "fleet_size" => {
-                if let Some(f) = cur.read_f64_or_skip() {
-                    rec.fleet_size = f;
-                }
-            }
-            "empire_size" => {
-                if let Some(f) = cur.read_f64_or_skip() {
-                    rec.empire_size = f;
-                }
-            }
-            "empire_cohesion" => {
-                if let Some(f) = cur.read_f64_or_skip() {
-                    rec.empire_cohesion = f;
-                }
-            }
-            "ai" => {
-                if cur.expect_lbrace() {
-                    while let Some(ak) = cur.next_kv() {
-                        if ak == "attitude" {
-                            cur.for_each_map_or_list(|c| {
-                                let mut cid = -1i64;
-                                let mut att = "";
-                                while let Some(tk) = c.next_kv() {
-                                    match tk {
-                                        "country" => {
-                                            if let Some(i) = c.read_i64_or_skip() {
-                                                cid = i;
-                                            }
-                                        }
-                                        "attitude" => {
-                                            if let Some(s) = c.read_str_or_skip() {
-                                                att = s;
-                                            }
-                                        }
-                                        _ => c.skip_value(),
-                                    }
-                                }
-                                if cid >= 0 && !att.is_empty() {
-                                    rec.ai_attitudes.push((cid, att));
-                                }
-                            });
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "budget" => {
-                if cur.expect_lbrace() {
-                    while let Some(bk) = cur.next_kv() {
-                        if bk == "current_month" && cur.expect_lbrace() {
-                            while let Some(mk) = cur.next_kv() {
-                                if mk == "balance" && cur.expect_lbrace() {
-                                    while let Some(cat) = cur.next_kv() {
-                                        if !cur.expect_lbrace() {
-                                            cur.skip_value();
-                                            continue;
-                                        }
-                                        let mut items = Vec::new();
-                                        while let Some(res) = cur.next_kv() {
-                                            if let Some(f) = cur.read_f64_or_skip() {
-                                                items.push((res, f));
-                                            }
-                                        }
-                                        if !items.is_empty() {
-                                            rec.budget_balance.push((cat, items));
-                                        }
-                                    }
-                                } else {
-                                    cur.skip_value();
-                                }
-                            }
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "relations_manager" => {
-                if cur.expect_lbrace() {
-                    while let Some(rk) = cur.next_kv() {
-                        if rk == "relation" {
-                            cur.for_each_map_or_list(|c| {
-                                let mut rel = RelationRec {
-                                    target_country: -1,
-                                    flags: 0,
-                                    truce_id: None,
-                                };
-                                while let Some(fk) = c.next_kv() {
-                                    match fk {
-                                        "country" => {
-                                            if let Some(i) = c.read_i64_or_skip() {
-                                                rel.target_country = i;
-                                            }
-                                        }
-                                        "is_rival" => {
-                                            if c.read_str_or_skip() == Some("yes") {
-                                                rel.flags |= DIPLO_RIVALRY;
-                                            }
-                                        }
-                                        "defensive_pact" => {
-                                            if c.read_str_or_skip() == Some("yes") {
-                                                rel.flags |= DIPLO_DEFENSIVE_PACT;
-                                            }
-                                        }
-                                        "alliance" => {
-                                            if c.read_str_or_skip() == Some("yes") {
-                                                rel.flags |= DIPLO_FEDERATION;
-                                            }
-                                        }
-                                        "non_aggression_pledge" => {
-                                            if c.read_str_or_skip() == Some("yes") {
-                                                rel.flags |= DIPLO_NON_AGGRESSION;
-                                            }
-                                        }
-                                        "closed_borders" => {
-                                            if c.read_str_or_skip() == Some("yes") {
-                                                rel.flags |= DIPLO_CLOSED_BORDERS;
-                                            }
-                                        }
-                                        "communications" => {
-                                            if c.read_str_or_skip() == Some("yes") {
-                                                rel.flags |= DIPLO_COMMUNICATIONS;
-                                            }
-                                        }
-                                        "migration_access" => {
-                                            if c.read_str_or_skip() == Some("yes") {
-                                                rel.flags |= DIPLO_MIGRATION;
-                                            }
-                                        }
-                                        "commercial_pact" => {
-                                            if c.read_str_or_skip() == Some("yes") {
-                                                rel.flags |= DIPLO_COMMERCIAL;
-                                            }
-                                        }
-                                        "borders" => {
-                                            if c.read_str_or_skip() == Some("yes") {
-                                                rel.flags |= DIPLO_NEIGHBOR;
-                                            }
-                                        }
-                                        "research_agreement" => {
-                                            if c.read_str_or_skip() == Some("yes") {
-                                                rel.flags |= DIPLO_RESEARCH;
-                                            }
-                                        }
-                                        "embassy" => {
-                                            if c.read_str_or_skip() == Some("yes") {
-                                                rel.flags |= DIPLO_EMBASSY;
-                                            }
-                                        }
-                                        "truce" => rel.truce_id = c.read_i64_or_skip(),
-                                        _ => c.skip_value(),
-                                    }
-                                }
-                                if rel.target_country >= 0
-                                    && (rel.flags != 0 || rel.truce_id.is_some())
-                                {
-                                    rec.relations.push(rel);
-                                }
-                            });
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "flags" => {
-                if cur.expect_lbrace() {
-                    while let Some(fk) = cur.next_kv() {
-                        if fk == "has_market_access" {
-                            rec.has_market_access = true;
-                            cur.skip_value();
-                        } else if matches!(
-                            fk,
-                            "sleepers_awake_first_sleeper"
-                                | "sleepers_awake_ancient_rival"
-                                | "war_in_heaven_league_leader"
-                                | "fallen_empire_lost_war"
-                                | "declared_crisis"
-                        ) {
-                            let fd = cur.read_flag_date();
-                            rec.flags.push((fk, fd));
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "crisis_progression" => {
-                if cur.expect_lbrace() {
-                    let mut lvls = Vec::new();
-                    while let Some(ck) = cur.next_kv() {
-                        if ck == "level" {
-                            cur.read_str_list_into(&mut lvls);
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                    rec.crisis_levels = Some(lvls);
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "relics" => cur.read_str_list_into(&mut rec.relics),
-            "events" => {
-                if cur.expect_lbrace() {
-                    while let Some(ek) = cur.next_kv() {
-                        if ek == "special_project" {
-                            cur.for_each_map_or_list(|c| {
-                                while let Some(pk) = c.next_kv() {
-                                    if pk == "special_project" {
-                                        if let Some(s) = c.read_str_or_skip() {
-                                            if !s.is_empty() {
-                                                rec.special_projects.push(s);
-                                            }
-                                        }
-                                    } else {
-                                        c.skip_value();
-                                    }
-                                }
-                            });
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "last_completed_special_project" => {
-                rec.last_completed_special_project = cur.read_str_or_skip();
-            }
-            "timeline_events" => {
-                cur.for_each_map_or_list(|c| {
-                    let mut te = TimelineEventRec::default();
-                    while let Some(tk) = c.next_kv() {
-                        match tk {
-                            "definition" => {
-                                if let Some(s) = c.read_str_or_skip() {
-                                    te.definition = s;
-                                }
-                            }
-                            "date" => {
-                                if let Some(s) = c.read_str_or_skip() {
-                                    te.date = s;
-                                }
-                            }
-                            "data" => {
-                                if c.expect_lbrace() {
-                                    loop {
-                                        c.ws();
-                                        if c.peek() == b'}' {
-                                            c.pos += 1;
-                                            break;
-                                        }
-                                        if c.pos >= c.len {
-                                            break;
-                                        }
-                                        if let Some(v) = c.read_i64_or_skip() {
-                                            te.data.push(v);
-                                        } else {
-                                            te.data.push(-1);
-                                        }
-                                    }
-                                } else if let Some(v) = c.read_i64_or_skip() {
-                                    te.data.push(v);
-                                }
-                            }
-                            _ => c.skip_value(),
-                        }
-                    }
-                    if matches!(
-                        te.definition,
-                        "timeline_war_won"
-                            | "timeline_first_war_won"
-                            | "timeline_war_lost"
-                            | "timeline_first_war_lost"
-                            | "timeline_destroyed_leviathan"
-                            | "timeline_megastructure"
-                            | "timeline_first_megastructure"
-                    ) && !te.date.is_empty()
-                    {
-                        rec.timeline_events.push(te);
-                    }
-                });
-            }
-            _ => cur.skip_value(),
+    cur.fields(|cur, k| match k {
+        "type" => rec.ctype = cur.read_str_or_skip(),
+        "name" => rec.name_raw = cur.read_raw_value(),
+        "flag" => {
+            cur.inside("colors", |cur| {
+                cur.read_str_list_into(&mut rec.flag_colors);
+            });
         }
-    }
+        "government" => {
+            cur.block(|cur, gk| match gk {
+                "origin" => rec.origin = cur.read_str_or_skip(),
+                "authority" => rec.authority = cur.read_str_or_skip(),
+                "type" => rec.gov_type = cur.read_str_or_skip(),
+                "civics" => cur.read_str_list_into(&mut rec.civics),
+                "council_agenda" => rec.council_agenda = cur.read_str_or_skip(),
+                "council_agenda_cooldowns" => {
+                    cur.for_each_map_or_list(|c| {
+                        let mut ca = "";
+                        let mut sd = "";
+                        c.fields(|c, ck| match ck {
+                            "council_agenda" => c.set(&mut ca),
+                            "start_date" => c.set(&mut sd),
+                            _ => c.skip_value(),
+                        });
+                        if !ca.is_empty() {
+                            rec.council_agenda_cooldowns.push((ca, sd));
+                        }
+                    });
+                }
+                _ => cur.skip_value(),
+            });
+        }
+        "preftl_age" => rec.pre_ftl_age = cur.read_str_or_skip(),
+        "personality" => rec.personality = cur.read_str_or_skip(),
+        "ethos" => {
+            cur.inside("ethic", |cur| {
+                cur.read_str_list_into(&mut rec.ethos);
+            });
+        }
+        "ruler" => rec.ruler = cur.read_i64_or_skip(),
+        "capital" => rec.capital = cur.read_i64_or_skip(),
+        "overlord" => rec.overlord = cur.read_i64_or_skip(),
+        "subject_date" => rec.subject_date = cur.read_str_or_skip(),
+        "last_changed_country_type" => rec.last_changed_country_type = cur.read_str_or_skip(),
+        "owned_planets" => cur.read_i64_list_into(&mut rec.owned_planets),
+        "owned_leaders" => cur.read_i64_list_into(&mut rec.owned_leaders),
+        "fleets_manager" => {
+            cur.inside("owned_fleets", |cur| {
+                cur.for_each_map_or_list(|c| {
+                    c.only("fleet", |c| {
+                        rec.owned_fleets.extend(c.read_i64_or_skip());
+                    });
+                });
+            });
+        }
+        "sectors" => {
+            cur.inside("owned", |cur| {
+                cur.read_i64_list_into(&mut rec.owned_sectors);
+            });
+        }
+        "traditions" => cur.read_str_list_into(&mut rec.traditions),
+        "ascension_perks" => cur.read_str_list_into(&mut rec.ascension_perks),
+        "edicts" => {
+            cur.for_each_map_or_list(|c| {
+                let mut ed = EdictRec::default();
+                c.fields(|c, ek| match ek {
+                    "edict" => c.set(&mut ed.edict),
+                    "date" => ed.date = c.read_str_or_skip(),
+                    "perpetual" => ed.perpetual = c.read_str_or_skip() == Some("yes"),
+                    _ => c.skip_value(),
+                });
+                if !ed.edict.is_empty() {
+                    rec.edicts.push(ed);
+                }
+            });
+        }
+        "active_policies" => {
+            cur.for_each_map_or_list(|c| {
+                let mut pol = PolicyRec::default();
+                c.fields(|c, pk| match pk {
+                    "policy" => c.set(&mut pol.policy),
+                    "selected" => c.set(&mut pol.selected),
+                    "date" => pol.date = c.read_str_or_skip(),
+                    _ => c.skip_value(),
+                });
+                if !pol.policy.is_empty() {
+                    rec.active_policies.push(pol);
+                }
+            });
+        }
+        "tech_status" => {
+            if cur.expect_lbrace() {
+                let mut techs: Vec<&'a str> = Vec::new();
+                let mut levels: Vec<i64> = Vec::new();
+                cur.fields(|cur, tk| match tk {
+                    "technology" => techs.extend(cur.read_str_or_skip()),
+                    "level" => levels.extend(cur.read_i64_or_skip()),
+                    "physics_queue" | "society_queue" | "engineering_queue" => {
+                        let mut first_done = false;
+                        cur.for_each_map_or_list(|c| {
+                            if first_done {
+                                while c.next_kv().is_some() {
+                                    c.skip_value();
+                                }
+                                return;
+                            }
+                            first_done = true;
+                            let mut q = TechQueueRec {
+                                technology: "",
+                                level: 1,
+                                date: None,
+                            };
+                            c.fields(|c, qk| match qk {
+                                "technology" => c.set(&mut q.technology),
+                                "level" => c.set(&mut q.level),
+                                "date" => q.date = c.read_str_or_skip(),
+                                _ => c.skip_value(),
+                            });
+                            if !q.technology.is_empty() {
+                                rec.tech_queues.push(q);
+                            }
+                        });
+                    }
+                    _ => cur.skip_value(),
+                });
+                for (i, t) in techs.into_iter().enumerate() {
+                    let lv = levels.get(i).copied().unwrap_or(1);
+                    rec.tech_completed.push((t, lv));
+                }
+            } else {
+                cur.skip_value();
+            }
+        }
+        "victory_rank" => cur.set(&mut rec.victory_rank),
+        "victory_score" => cur.set(&mut rec.victory_score),
+        "economy_power" => cur.set(&mut rec.economy_power),
+        "tech_power" => cur.set(&mut rec.tech_power),
+        "military_power" => cur.set(&mut rec.military_power),
+        "fleet_size" => cur.set(&mut rec.fleet_size),
+        "empire_size" => cur.set(&mut rec.empire_size),
+        "empire_cohesion" => cur.set(&mut rec.empire_cohesion),
+        "ai" => {
+            cur.inside("attitude", |cur| {
+                cur.for_each_map_or_list(|c| {
+                    let mut cid = -1i64;
+                    let mut att = "";
+                    c.fields(|c, tk| match tk {
+                        "country" => c.set(&mut cid),
+                        "attitude" => c.set(&mut att),
+                        _ => c.skip_value(),
+                    });
+                    if cid >= 0 && !att.is_empty() {
+                        rec.ai_attitudes.push((cid, att));
+                    }
+                });
+            });
+        }
+        "budget" => {
+            cur.inside("current_month", |cur| {
+                cur.inside("balance", |cur| {
+                    cur.block(|cur, cat| {
+                        if !cur.expect_lbrace() {
+                            cur.skip_value();
+                            return;
+                        }
+                        let mut items = Vec::new();
+                        cur.fields(|cur, res| {
+                            if let Some(f) = cur.read_f64_or_skip() {
+                                items.push((res, f));
+                            }
+                        });
+                        if !items.is_empty() {
+                            rec.budget_balance.push((cat, items));
+                        }
+                    });
+                });
+            });
+        }
+        "relations_manager" => {
+            cur.inside("relation", |cur| {
+                cur.for_each_map_or_list(|c| {
+                    let mut rel = RelationRec {
+                        target_country: -1,
+                        flags: 0,
+                        truce_id: None,
+                    };
+                    c.fields(|c, fk| match fk {
+                        "country" => c.set(&mut rel.target_country),
+                        "truce" => rel.truce_id = c.read_i64_or_skip(),
+                        flag => {
+                            let is_set = c.read_str_or_skip() == Some("yes");
+                            if let (true, Some((_, bit))) = (
+                                is_set,
+                                RELATION_FLAGS.iter().find(|(name, _)| *name == flag),
+                            ) {
+                                rel.flags |= bit;
+                            }
+                        }
+                    });
+                    if rel.target_country >= 0 && (rel.flags != 0 || rel.truce_id.is_some()) {
+                        rec.relations.push(rel);
+                    }
+                });
+            });
+        }
+        "flags" => {
+            cur.block(|cur, fk| {
+                if fk == "has_market_access" {
+                    rec.has_market_access = true;
+                    cur.skip_value();
+                } else if matches!(
+                    fk,
+                    "sleepers_awake_first_sleeper"
+                        | "sleepers_awake_ancient_rival"
+                        | "war_in_heaven_league_leader"
+                        | "fallen_empire_lost_war"
+                        | "declared_crisis"
+                ) {
+                    let fd = cur.read_flag_date();
+                    rec.flags.push((fk, fd));
+                } else {
+                    cur.skip_value();
+                }
+            });
+        }
+        "crisis_progression" => {
+            if cur.expect_lbrace() {
+                let mut lvls = Vec::new();
+                cur.only("level", |cur| {
+                    cur.read_str_list_into(&mut lvls);
+                });
+                rec.crisis_levels = Some(lvls);
+            } else {
+                cur.skip_value();
+            }
+        }
+        "relics" => cur.read_str_list_into(&mut rec.relics),
+        "events" => {
+            cur.inside("special_project", |cur| {
+                cur.for_each_map_or_list(|c| {
+                    c.only("special_project", |c| {
+                        if let Some(s) = c.read_str_or_skip() {
+                            if !s.is_empty() {
+                                rec.special_projects.push(s);
+                            }
+                        }
+                    });
+                });
+            });
+        }
+        "last_completed_special_project" => {
+            rec.last_completed_special_project = cur.read_str_or_skip()
+        }
+        "timeline_events" => {
+            cur.for_each_map_or_list(|c| {
+                let mut te = TimelineEventRec::default();
+                c.fields(|c, tk| match tk {
+                    "definition" => c.set(&mut te.definition),
+                    "date" => c.set(&mut te.date),
+                    "data" => {
+                        if c.expect_lbrace() {
+                            while c.list_continues() {
+                                te.data.push(c.read_i64_or_skip().unwrap_or(-1));
+                            }
+                        } else {
+                            te.data.extend(c.read_i64_or_skip());
+                        }
+                    }
+                    _ => c.skip_value(),
+                });
+                if matches!(
+                    te.definition,
+                    "timeline_war_won"
+                        | "timeline_first_war_won"
+                        | "timeline_war_lost"
+                        | "timeline_first_war_lost"
+                        | "timeline_destroyed_leviathan"
+                        | "timeline_megastructure"
+                        | "timeline_first_megastructure"
+                ) && !te.date.is_empty()
+                {
+                    rec.timeline_events.push(te);
+                }
+            });
+        }
+        _ => cur.skip_value(),
+    });
     gs.countries.push(rec);
 }
 
 #[inline(never)]
-fn extract_one_ship<'a>(cur: &mut Cursor<'a>, id_s: &'a str, gs: &mut SaveData<'a>) {
-    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-        cur.skip_value();
-        return;
-    };
-    if !cur.expect_lbrace() {
-        cur.skip_value();
-        return;
-    }
+fn extract_one_ship<'a>(cur: &mut Cursor<'a>, id: i64, gs: &mut SaveData<'a>) {
     let mut rec = ShipRec::default();
-    while let Some(k) = cur.next_kv() {
-        match k {
-            "fleet" => rec.fleet = cur.read_i64_or_skip(),
-            "leader" => rec.leader = cur.read_i64_or_skip(),
-            "colonize_date" => rec.colonize_date = cur.read_str_or_skip(),
-            "coordinate" => {
-                if cur.expect_lbrace() {
-                    while let Some(ck) = cur.next_kv() {
-                        if ck == "origin" {
-                            rec.coord_origin = cur.read_ref_id();
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "ship_design_implementation" => {
-                if cur.expect_lbrace() {
-                    while let Some(dk) = cur.next_kv() {
-                        match dk {
-                            "design" => rec.design_id = cur.read_ref_id(),
-                            "growth_stage" => {
-                                if let Some(i) = cur.read_i64_or_skip() {
-                                    rec.growth_stage = i as i32;
-                                }
-                            }
-                            _ => cur.skip_value(),
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            _ => cur.skip_value(),
+    cur.fields(|cur, k| match k {
+        "fleet" => rec.fleet = cur.read_i64_or_skip(),
+        "leader" => rec.leader = cur.read_i64_or_skip(),
+        "colonize_date" => rec.colonize_date = cur.read_str_or_skip(),
+        "coordinate" => {
+            cur.inside("origin", |cur| {
+                rec.coord_origin = cur.read_ref_id();
+            });
         }
-    }
+        "ship_design_implementation" => {
+            cur.block(|cur, dk| match dk {
+                "design" => rec.design_id = cur.read_ref_id(),
+                "growth_stage" => {
+                    if let Some(i) = cur.read_i64_or_skip() {
+                        rec.growth_stage = i as i32;
+                    }
+                }
+                _ => cur.skip_value(),
+            });
+        }
+        _ => cur.skip_value(),
+    });
     gs.ships.insert(id, rec);
 }
 
 #[inline(never)]
-fn extract_one_fleet<'a>(cur: &mut Cursor<'a>, id_s: &'a str, gs: &mut SaveData<'a>) {
-    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-        cur.skip_value();
-        return;
-    };
-    if !cur.expect_lbrace() {
-        cur.skip_value();
-        return;
-    }
+fn extract_one_fleet<'a>(cur: &mut Cursor<'a>, id: i64, gs: &mut SaveData<'a>) {
     let mut rec = FleetRec {
         id,
         ..Default::default()
     };
-    while let Some(k) = cur.next_kv() {
-        match k {
-            "name" => rec.name_raw = cur.read_raw_value(),
-            "ships" => cur.read_i64_list_into(&mut rec.ships),
-            "military_power" => {
-                if let Some(f) = cur.read_f64_or_skip() {
-                    rec.military_power = f;
-                }
-            }
-            "movement_manager" => {
-                if cur.expect_lbrace() {
-                    while let Some(mk) = cur.next_kv() {
-                        if mk == "coordinate" && cur.expect_lbrace() {
-                            while let Some(ck) = cur.next_kv() {
-                                if ck == "origin" {
-                                    rec.coord_origin = cur.read_i64_or_skip();
-                                } else {
-                                    cur.skip_value();
-                                }
-                            }
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "current_order" => {
-                cur.for_each_map_or_list(|c| {
-                    while let Some(ok) = c.next_kv() {
-                        if ok == "research_anomaly_order" && c.expect_lbrace() {
-                            while let Some(rk) = c.next_kv() {
-                                if rk == "planet" {
-                                    if let Some(pid) = c.read_i64_or_skip() {
-                                        rec.anomaly_order_planets.push(pid);
-                                    }
-                                } else {
-                                    c.skip_value();
-                                }
-                            }
-                        } else {
-                            c.skip_value();
-                        }
-                    }
+    cur.fields(|cur, k| match k {
+        "name" => rec.name_raw = cur.read_raw_value(),
+        "ships" => cur.read_i64_list_into(&mut rec.ships),
+        "military_power" => cur.set(&mut rec.military_power),
+        "movement_manager" => {
+            cur.inside("coordinate", |cur| {
+                cur.inside("origin", |cur| {
+                    rec.coord_origin = cur.read_i64_or_skip();
                 });
-            }
-            _ => cur.skip_value(),
+            });
         }
-    }
+        "current_order" => {
+            cur.for_each_map_or_list(|c| {
+                c.only("research_anomaly_order", |c| {
+                    c.inside("planet", |c| {
+                        rec.anomaly_order_planets.extend(c.read_i64_or_skip());
+                    });
+                });
+            });
+        }
+        _ => cur.skip_value(),
+    });
     gs.fleets.push(rec);
 }
 
@@ -3027,92 +2021,56 @@ fn extract_one_planet<'a>(cur: &mut Cursor<'a>, id_s: &'a str, gs: &mut SaveData
         return;
     }
     let mut rec = PlanetRec::default();
-    while let Some(k) = cur.next_kv() {
-        match k {
-            "name" => rec.name_raw = cur.read_raw_value(),
-            "planet_class" => rec.planet_class = cur.read_str_or_skip(),
-            "colony" => rec.colony_id = cur.read_ref_id(),
-            "colonize_date" => rec.colonize_date = cur.read_str_or_skip(),
-            "is_under_colonization" => {
-                rec.is_under_colonization = cur.read_str_or_skip() == Some("yes");
-            }
-            "governor" => rec.governor = cur.read_i64_or_skip(),
-            "districts" => cur.read_i64_list_into(&mut rec.districts),
-            "buildings_cache" => {
-                let mut v = Vec::new();
-                cur.read_i64_list_into(&mut v);
-                rec.buildings_cache = Some(v);
-            }
-            "deposits" => cur.read_i64_list_into(&mut rec.deposits),
-            "timed_modifier" => {
-                cur.for_each_map_or_list(|c| {
-                    let mut mname = "no modifier";
-                    let mut days = None;
-                    while let Some(mk) = c.next_kv() {
-                        match mk {
-                            "modifier" => {
-                                if let Some(s) = c.read_str_or_skip() {
-                                    mname = s;
-                                }
-                            }
-                            "days" => {
-                                if let Some(d) = c.read_i64_or_skip() {
-                                    days = if d == -1 { None } else { Some(d) };
-                                }
-                            }
-                            _ => c.skip_value(),
-                        }
-                    }
-                    rec.timed_modifiers.push((mname, days));
-                });
-            }
-            "planet_modifier" => cur.read_str_list_into(&mut rec.planet_modifiers),
-            "terraform_process" => {
-                if cur.expect_lbrace() {
-                    while let Some(tk) = cur.next_kv() {
-                        if tk == "planet_class" {
-                            rec.terraform_target_class = cur.read_str_or_skip();
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "anomaly" => rec.anomaly = cur.read_str_or_skip(),
-            "surveyed_by" => rec.surveyed_by = cur.read_i64_or_skip(),
-            "free_amenities" => {
-                if let Some(f) = cur.read_f64_or_skip() {
-                    rec.free_amenities = f;
-                }
-            }
-            "free_housing" => {
-                if let Some(f) = cur.read_f64_or_skip() {
-                    rec.free_housing = f;
-                }
-            }
-            "stability" => {
-                if let Some(f) = cur.read_f64_or_skip() {
-                    rec.stability = f;
-                }
-            }
-            _ => cur.skip_value(),
+    cur.fields(|cur, k| match k {
+        "name" => rec.name_raw = cur.read_raw_value(),
+        "planet_class" => rec.planet_class = cur.read_str_or_skip(),
+        "colony" => rec.colony_id = cur.read_ref_id(),
+        "colonize_date" => rec.colonize_date = cur.read_str_or_skip(),
+        "is_under_colonization" => {
+            rec.is_under_colonization = cur.read_str_or_skip() == Some("yes")
         }
-    }
+        "governor" => rec.governor = cur.read_i64_or_skip(),
+        "districts" => cur.read_i64_list_into(&mut rec.districts),
+        "buildings_cache" => {
+            let mut v = Vec::new();
+            cur.read_i64_list_into(&mut v);
+            rec.buildings_cache = Some(v);
+        }
+        "deposits" => cur.read_i64_list_into(&mut rec.deposits),
+        "timed_modifier" => {
+            cur.for_each_map_or_list(|c| {
+                let mut mname = "no modifier";
+                let mut days = None;
+                c.fields(|c, mk| match mk {
+                    "modifier" => c.set(&mut mname),
+                    "days" => {
+                        if let Some(d) = c.read_i64_or_skip() {
+                            days = if d == -1 { None } else { Some(d) };
+                        }
+                    }
+                    _ => c.skip_value(),
+                });
+                rec.timed_modifiers.push((mname, days));
+            });
+        }
+        "planet_modifier" => cur.read_str_list_into(&mut rec.planet_modifiers),
+        "terraform_process" => {
+            cur.inside("planet_class", |cur| {
+                rec.terraform_target_class = cur.read_str_or_skip();
+            });
+        }
+        "anomaly" => rec.anomaly = cur.read_str_or_skip(),
+        "surveyed_by" => rec.surveyed_by = cur.read_i64_or_skip(),
+        "free_amenities" => cur.set(&mut rec.free_amenities),
+        "free_housing" => cur.set(&mut rec.free_housing),
+        "stability" => cur.set(&mut rec.stability),
+        _ => cur.skip_value(),
+    });
     gs.planets.insert(id, rec);
 }
 
 #[inline(never)]
-fn extract_one_leader<'a>(cur: &mut Cursor<'a>, id_s: &'a str, gs: &mut SaveData<'a>) {
-    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-        cur.skip_value();
-        return;
-    };
-    if !cur.expect_lbrace() {
-        cur.skip_value();
-        return;
-    }
+fn extract_one_leader<'a>(cur: &mut Cursor<'a>, id: i64, gs: &mut SaveData<'a>) {
     let mut rec = LeaderRec {
         level: -1,
         species: -1,
@@ -3120,229 +2078,145 @@ fn extract_one_leader<'a>(cur: &mut Cursor<'a>, id_s: &'a str, gs: &mut SaveData
         ..Default::default()
     };
     let mut has_planet = false;
-    while let Some(k) = cur.next_kv() {
-        match k {
-            "name" => {
-                if cur.expect_lbrace() {
-                    while let Some(nk) = cur.next_kv() {
-                        if nk == "full_names" {
-                            rec.full_names_raw = cur.read_raw_value();
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
+    cur.fields(|cur, k| match k {
+        "name" => {
+            cur.inside("full_names", |cur| {
+                rec.full_names_raw = cur.read_raw_value();
+            });
+        }
+        "class" => rec.class = cur.read_str_or_skip(),
+        "gender" => rec.gender = cur.read_str_or_skip(),
+        "level" => cur.set(&mut rec.level),
+        "species" => {
+            if let Some(i) = cur.read_ref_id() {
+                rec.species = i;
             }
-            "class" => rec.class = cur.read_str_or_skip(),
-            "gender" => rec.gender = cur.read_str_or_skip(),
-            "level" => {
-                if let Some(i) = cur.read_i64_or_skip() {
-                    rec.level = i;
-                }
+        }
+        "traits" => cur.read_str_list_into(&mut rec.traits),
+        "ethic" => rec.ethic = cur.read_str_or_skip(),
+        "job" => rec.job = cur.read_str_or_skip(),
+        "planet" => {
+            if let Some(i) = cur.read_ref_id() {
+                rec.planet = i;
+                has_planet = true;
             }
-            "species" => {
-                if let Some(i) = cur.read_ref_id() {
-                    rec.species = i;
-                }
-            }
-            "traits" => cur.read_str_list_into(&mut rec.traits),
-            "ethic" => rec.ethic = cur.read_str_or_skip(),
-            "job" => rec.job = cur.read_str_or_skip(),
-            "planet" => {
+        }
+        "background_planet" => {
+            if !has_planet {
                 if let Some(i) = cur.read_ref_id() {
                     rec.planet = i;
-                    has_planet = true;
                 }
+            } else {
+                cur.skip_value();
             }
-            "background_planet" => {
-                if !has_planet {
-                    if let Some(i) = cur.read_ref_id() {
-                        rec.planet = i;
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "creator" => rec.creator = cur.read_i64_or_skip(),
-            "country" => rec.country = cur.read_i64_or_skip(),
-            "age" => {
-                if let Some(f) = cur.read_f64_or_skip() {
-                    rec.age = f;
-                }
-            }
-            "date" => rec.date = cur.read_str_or_skip(),
-            "start" => rec.start = cur.read_str_or_skip(),
-            "date_added" => rec.date_added = cur.read_str_or_skip(),
-            "location" => {
-                if cur.expect_lbrace() {
-                    while let Some(lk) = cur.next_kv() {
-                        match lk {
-                            "assignment" => rec.location_assignment = cur.read_str_or_skip(),
-                            "id" => rec.location_id = cur.read_i64_or_skip(),
-                            _ => cur.skip_value(),
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            _ => cur.skip_value(),
         }
-    }
+        "creator" => rec.creator = cur.read_i64_or_skip(),
+        "country" => rec.country = cur.read_i64_or_skip(),
+        "age" => cur.set(&mut rec.age),
+        "date" => rec.date = cur.read_str_or_skip(),
+        "start" => rec.start = cur.read_str_or_skip(),
+        "date_added" => rec.date_added = cur.read_str_or_skip(),
+        "location" => {
+            cur.block(|cur, lk| match lk {
+                "assignment" => rec.location_assignment = cur.read_str_or_skip(),
+                "id" => rec.location_id = cur.read_i64_or_skip(),
+                _ => cur.skip_value(),
+            });
+        }
+        _ => cur.skip_value(),
+    });
     gs.leaders.insert(id, rec);
 }
 
 #[inline(never)]
-fn extract_one_war<'a>(cur: &mut Cursor<'a>, id_s: &'a str, gs: &mut SaveData<'a>) {
-    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-        cur.skip_value();
-        return;
-    };
-    if !cur.expect_lbrace() {
-        cur.skip_value();
-        return;
-    }
+fn extract_one_war<'a>(cur: &mut Cursor<'a>, id: i64, gs: &mut SaveData<'a>) {
     let mut rec = WarRec {
         id,
         ..Default::default()
     };
-    while let Some(k) = cur.next_kv() {
-        match k {
-            "name" => {
-                let raw = cur.read_raw_value();
-                if raw.starts_with('{') {
-                    rec.name_raw = Some(raw);
-                }
+    cur.fields(|cur, k| match k {
+        "name" => {
+            let raw = cur.read_raw_value();
+            if raw.starts_with('{') {
+                rec.name_raw = Some(raw);
             }
-            "start_date" => rec.start_date = cur.read_str_or_skip(),
-            "attacker_war_exhaustion" => {
-                if let Some(f) = cur.read_f64_or_skip() {
-                    rec.attacker_we = f;
-                }
-            }
-            "defender_war_exhaustion" => {
-                if let Some(f) = cur.read_f64_or_skip() {
-                    rec.defender_we = f;
-                }
-            }
-            "attacker_war_goal" => {
-                if cur.expect_lbrace() {
-                    while let Some(wk) = cur.next_kv() {
-                        if wk == "type" {
-                            rec.attacker_war_goal = cur.read_str_or_skip();
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "defender_war_goal" => {
-                if cur.expect_lbrace() {
-                    while let Some(wk) = cur.next_kv() {
-                        if wk == "type" {
-                            rec.defender_war_goal = cur.read_str_or_skip();
-                        } else {
-                            cur.skip_value();
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "attackers" => {
-                cur.for_each_map_or_list(|c| {
-                    let mut p = WarPartyRec::default();
-                    while let Some(pk) = c.next_kv() {
-                        match pk {
-                            "country" => p.country = c.read_i64_or_skip(),
-                            "caller" => p.caller = c.read_i64_or_skip(),
-                            "call_type" => p.call_type = c.read_str_or_skip(),
-                            _ => c.skip_value(),
-                        }
-                    }
-                    rec.attackers.push(p);
-                });
-            }
-            "defenders" => {
-                cur.for_each_map_or_list(|c| {
-                    let mut p = WarPartyRec::default();
-                    while let Some(pk) = c.next_kv() {
-                        match pk {
-                            "country" => p.country = c.read_i64_or_skip(),
-                            "caller" => p.caller = c.read_i64_or_skip(),
-                            "call_type" => p.call_type = c.read_str_or_skip(),
-                            _ => c.skip_value(),
-                        }
-                    }
-                    rec.defenders.push(p);
-                });
-            }
-            "battles" => {
-                cur.for_each_map_or_list(|c| {
-                    let mut b = BattleRec {
-                        planet: -1,
-                        btype: "other",
-                        ..Default::default()
-                    };
-                    while let Some(bk) = c.next_kv() {
-                        match bk {
-                            "attackers" => c.read_i64_list_into(&mut b.attackers),
-                            "defenders" => c.read_i64_list_into(&mut b.defenders),
-                            "attacker_victory" => {
-                                b.attacker_victory = match c.read_str_or_skip() {
-                                    Some("yes") => Some(true),
-                                    Some("no") => Some(false),
-                                    _ => None,
-                                };
-                            }
-                            "planet" => {
-                                if let Some(i) = c.read_ref_id() {
-                                    b.planet = i;
-                                }
-                            }
-                            "system" => b.system = c.read_i64_or_skip(),
-                            "type" => {
-                                if let Some(s) = c.read_str_or_skip() {
-                                    b.btype = s;
-                                }
-                            }
-                            "date" => b.date = c.read_str_or_skip(),
-                            "attacker_war_exhaustion" => {
-                                if let Some(f) = c.read_f64_or_skip() {
-                                    b.attacker_we = f;
-                                }
-                            }
-                            "defender_war_exhaustion" => {
-                                if let Some(f) = c.read_f64_or_skip() {
-                                    b.defender_we = f;
-                                }
-                            }
-                            _ => c.skip_value(),
-                        }
-                    }
-                    rec.battles.push(b);
-                });
-            }
-            _ => cur.skip_value(),
         }
-    }
+        "start_date" => rec.start_date = cur.read_str_or_skip(),
+        "attacker_war_exhaustion" => cur.set(&mut rec.attacker_we),
+        "defender_war_exhaustion" => cur.set(&mut rec.defender_we),
+        "attacker_war_goal" => {
+            cur.inside("type", |cur| {
+                rec.attacker_war_goal = cur.read_str_or_skip();
+            });
+        }
+        "defender_war_goal" => {
+            cur.inside("type", |cur| {
+                rec.defender_war_goal = cur.read_str_or_skip();
+            });
+        }
+        "attackers" => {
+            cur.for_each_map_or_list(|c| {
+                let mut p = WarPartyRec::default();
+                c.fields(|c, pk| match pk {
+                    "country" => p.country = c.read_i64_or_skip(),
+                    "caller" => p.caller = c.read_i64_or_skip(),
+                    "call_type" => p.call_type = c.read_str_or_skip(),
+                    _ => c.skip_value(),
+                });
+                rec.attackers.push(p);
+            });
+        }
+        "defenders" => {
+            cur.for_each_map_or_list(|c| {
+                let mut p = WarPartyRec::default();
+                c.fields(|c, pk| match pk {
+                    "country" => p.country = c.read_i64_or_skip(),
+                    "caller" => p.caller = c.read_i64_or_skip(),
+                    "call_type" => p.call_type = c.read_str_or_skip(),
+                    _ => c.skip_value(),
+                });
+                rec.defenders.push(p);
+            });
+        }
+        "battles" => {
+            cur.for_each_map_or_list(|c| {
+                let mut b = BattleRec {
+                    planet: -1,
+                    btype: "other",
+                    ..Default::default()
+                };
+                c.fields(|c, bk| match bk {
+                    "attackers" => c.read_i64_list_into(&mut b.attackers),
+                    "defenders" => c.read_i64_list_into(&mut b.defenders),
+                    "attacker_victory" => {
+                        b.attacker_victory = match c.read_str_or_skip() {
+                            Some("yes") => Some(true),
+                            Some("no") => Some(false),
+                            _ => None,
+                        };
+                    }
+                    "planet" => {
+                        if let Some(i) = c.read_ref_id() {
+                            b.planet = i;
+                        }
+                    }
+                    "system" => b.system = c.read_i64_or_skip(),
+                    "type" => c.set(&mut b.btype),
+                    "date" => b.date = c.read_str_or_skip(),
+                    "attacker_war_exhaustion" => c.set(&mut b.attacker_we),
+                    "defender_war_exhaustion" => c.set(&mut b.defender_we),
+                    _ => c.skip_value(),
+                });
+                rec.battles.push(b);
+            });
+        }
+        _ => cur.skip_value(),
+    });
     gs.wars.push(rec);
 }
 
 #[inline(never)]
-fn extract_one_pop_group<'a>(cur: &mut Cursor<'a>, id_s: &'a str, gs: &mut SaveData<'a>) {
-    let Some(id) = parse_i64_ascii(id_s.as_bytes()) else {
-        cur.skip_value();
-        return;
-    };
-    if !cur.expect_lbrace() {
-        cur.skip_value();
-        return;
-    }
+fn extract_one_pop_group<'a>(cur: &mut Cursor<'a>, id: i64, gs: &mut SaveData<'a>) {
     let mut rec = PopGroupRec {
         id,
         planet: -1,
@@ -3350,101 +2224,57 @@ fn extract_one_pop_group<'a>(cur: &mut Cursor<'a>, id_s: &'a str, gs: &mut SaveD
         category: "unknown stratum",
         ..Default::default()
     };
-    while let Some(k) = cur.next_kv() {
-        match k {
-            "planet" => {
-                if let Some(i) = cur.read_ref_id() {
-                    rec.planet = i;
-                }
+    cur.fields(|cur, k| match k {
+        "planet" => {
+            if let Some(i) = cur.read_ref_id() {
+                rec.planet = i;
             }
-            "size" => {
-                if let Some(i) = cur.read_i64_or_skip() {
-                    rec.size = i;
-                }
-            }
-            "crime" => {
-                if let Some(f) = cur.read_f64_or_skip() {
-                    rec.crime = f;
-                }
-            }
-            "happiness" => {
-                if let Some(f) = cur.read_f64_or_skip() {
-                    rec.happiness = f;
-                }
-            }
-            "power" => {
-                if let Some(f) = cur.read_f64_or_skip() {
-                    rec.power = f;
-                }
-            }
-            "key" => {
-                if cur.expect_lbrace() {
-                    while let Some(kk) = cur.next_kv() {
-                        match kk {
-                            "species" => {
-                                if let Some(i) = cur.read_ref_id() {
-                                    rec.species = i;
-                                }
-                            }
-                            "category" => {
-                                if let Some(s) = cur.read_str_or_skip() {
-                                    rec.category = s;
-                                }
-                            }
-                            "ethos" => {
-                                if cur.expect_lbrace() {
-                                    while let Some(ek) = cur.next_kv() {
-                                        if ek == "ethic" {
-                                            rec.key_ethic = cur.read_str_or_skip();
-                                        } else {
-                                            cur.skip_value();
-                                        }
-                                    }
-                                } else {
-                                    cur.skip_value();
-                                }
-                            }
-                            "pop_faction" => {
-                                rec.has_key_pop_faction = true;
-                                rec.key_pop_faction = cur.read_ref_id();
-                            }
-                            _ => cur.skip_value(),
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "ethos" => {
-                if cur.expect_lbrace() {
-                    rec.has_ethos_map = true;
-                    while let Some(ek) = cur.next_kv() {
-                        match ek {
-                            "ethics" => cur.read_str_list_into(&mut rec.ethos_names),
-                            "pops" => cur.read_i64_list_into(&mut rec.ethos_pops),
-                            _ => cur.skip_value(),
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            "factions" => {
-                if cur.expect_lbrace() {
-                    while let Some(fk) = cur.next_kv() {
-                        match fk {
-                            "objects" => cur.read_i64_list_into(&mut rec.faction_ids),
-                            "pops" => cur.read_i64_list_into(&mut rec.faction_pops),
-                            _ => cur.skip_value(),
-                        }
-                    }
-                } else {
-                    cur.skip_value();
-                }
-            }
-            _ => cur.skip_value(),
         }
-    }
+        "size" => cur.set(&mut rec.size),
+        "crime" => cur.set(&mut rec.crime),
+        "happiness" => cur.set(&mut rec.happiness),
+        "power" => cur.set(&mut rec.power),
+        "key" => {
+            cur.block(|cur, kk| match kk {
+                "species" => {
+                    if let Some(i) = cur.read_ref_id() {
+                        rec.species = i;
+                    }
+                }
+                "category" => cur.set(&mut rec.category),
+                "ethos" => {
+                    cur.inside("ethic", |cur| {
+                        rec.key_ethic = cur.read_str_or_skip();
+                    });
+                }
+                "pop_faction" => {
+                    rec.has_key_pop_faction = true;
+                    rec.key_pop_faction = cur.read_ref_id();
+                }
+                _ => cur.skip_value(),
+            });
+        }
+        "ethos" => {
+            if cur.expect_lbrace() {
+                rec.has_ethos_map = true;
+                cur.fields(|cur, ek| match ek {
+                    "ethics" => cur.read_str_list_into(&mut rec.ethos_names),
+                    "pops" => cur.read_i64_list_into(&mut rec.ethos_pops),
+                    _ => cur.skip_value(),
+                });
+            } else {
+                cur.skip_value();
+            }
+        }
+        "factions" => {
+            cur.block(|cur, fk| match fk {
+                "objects" => cur.read_i64_list_into(&mut rec.faction_ids),
+                "pops" => cur.read_i64_list_into(&mut rec.faction_pops),
+                _ => cur.skip_value(),
+            });
+        }
+        _ => cur.skip_value(),
+    });
     gs.pop_groups.push(rec);
 }
 
