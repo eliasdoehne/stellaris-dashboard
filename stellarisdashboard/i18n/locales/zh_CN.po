@@ -3923,14 +3923,13 @@ msgid "Keep copies of failed saves"
 msgstr "保留失败存档的副本"
 
 #: stellarisdashboard/dashboard_app/settings.py:84
-#, fuzzy
 msgid ""
 "Copy saves that fail to import to the failed_saves folder in the output folder, with a record of "
 "the error, so they can be imported again after a fix with \"stellarisdashboardcli reprocess-"
 "failed-saves\"."
 msgstr ""
-"将导入失败（完全或部分失败）的存档连同错误记录复制到输出文件夹中的 failed_saves 文件夹，以便修复后通过“stellarisdashboardcli reprocess-"
-"failed-saves”重新导入。"
+"将导入失败的存档连同错误记录复制到输出文件夹中的 failed_saves 文件夹，以便修复后通过“stellarisdashboardcli reprocess-failed-"
+"saves”重新导入。"
 
 #: stellarisdashboard/dashboard_app/settings.py:87
 msgid "Failed saves folder size limit"
@@ -3953,14 +3952,14 @@ msgstr "将仪表盘读取的每个存档文件复制到输出文件夹中的 sa
 
 #: stellarisdashboard/dashboard_app/settings.py:95
 msgid "CPU cores for bulk imports"
-msgstr ""
+msgstr "批量导入使用的 CPU 核心数"
 
 #: stellarisdashboard/dashboard_app/settings.py:96
 msgid ""
 "Number of saves that are read at the same time when many are imported from the Import Saves page "
 "or the command line. More are faster but need more memory. New saves are always imported one at a"
 " time."
-msgstr ""
+msgstr "从“导入存档”页面或命令行批量导入时，同时读取的存档数量。数量越多速度越快，但需要更多内存。新存档始终逐个导入。"
 
 #: stellarisdashboard/dashboard_app/settings.py:99
 msgid "Dashboard language"
@@ -4647,9 +4646,8 @@ msgid "Failed to load galaxy map."
 msgstr "加载银河地图失败。"
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:13
-#, fuzzy
 msgid "Stop and Save"
-msgstr "存档与游戏"
+msgstr "停止并保存"
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:14
 msgid "Start date must be before end date."
@@ -4657,7 +4655,7 @@ msgstr "开始日期必须早于结束日期。"
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:15
 msgid "This browser cannot record videos."
-msgstr ""
+msgstr "此浏览器无法录制视频。"
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:29
 msgid "Loading galaxy…"
@@ -4701,7 +4699,7 @@ msgstr "导出延时摄影"
 msgid ""
 "Plays the map as you see it here and saves it as a video in your downloads. Keep this tab open "
 "and visible until it is done."
-msgstr ""
+msgstr "按照此处显示的样子播放地图，并将其保存为视频到下载文件夹。完成前请保持此标签页打开且可见。"
 
 #: stellarisdashboard/dashboard_app/templates/game_index.html:8
 #, python-format
@@ -4781,13 +4779,12 @@ msgid "Failed saves"
 msgstr "失败的存档"
 
 #: stellarisdashboard/dashboard_app/templates/import_failed_saves.html:9
-#, fuzzy
 msgid ""
 "Saves that could not be imported are kept in the output folder. Reprocessing imports them again, "
 "e.g. after updating the dashboard: data stored for the same in-game date is replaced, copies that"
 " import cleanly are deleted and the others stay listed. Reprocessing a save older than the newest"
 " imported one can make some events in the history inaccurate."
-msgstr "无法解析或未能完整导入的存档会保留在输出文件夹中。重新处理会再次导入它们，例如在更新仪表盘之后：同一游戏日期已存储的数据将被替换，能够正常导入的副本将被删除，其余副本仍保留在列表中。重新处理比最新已导入存档更早的存档，可能导致历史记录中的某些事件不准确。"
+msgstr "无法导入的存档会保留在输出文件夹中。重新处理会再次导入它们，例如在更新仪表盘之后：同一游戏日期已存储的数据将被替换，能够正常导入的副本将被删除，其余副本仍保留在列表中。重新处理比最新已导入存档更早的存档，可能导致历史记录中的某些事件不准确。"
 
 #: stellarisdashboard/dashboard_app/templates/import_failed_saves.html:17
 #, python-format
@@ -4981,9 +4978,8 @@ msgid "Errors"
 msgstr "错误"
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:39
-#, fuzzy
 msgid "Saves with errors are skipped. The log file has the details."
-msgstr "有错误的存档会被跳过或仅部分导入。详情请见日志文件。"
+msgstr "有错误的存档会被跳过。详情请见日志文件。"
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:44
 msgid "Cancel"

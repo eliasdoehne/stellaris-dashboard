@@ -3929,14 +3929,13 @@ msgid "Keep copies of failed saves"
 msgstr "실패한 세이브의 사본 보관"
 
 #: stellarisdashboard/dashboard_app/settings.py:84
-#, fuzzy
 msgid ""
 "Copy saves that fail to import to the failed_saves folder in the output folder, with a record of "
 "the error, so they can be imported again after a fix with \"stellarisdashboardcli reprocess-"
 "failed-saves\"."
 msgstr ""
-"가져오기에 (전체 또는 일부) 실패한 세이브를 오류 기록과 함께 출력 폴더의 failed_saves 폴더로 복사하여, 문제 수정 후 \"stellarisdashboardcli"
-" reprocess-failed-saves\"로 다시 가져올 수 있게 합니다."
+"가져오기에 실패한 세이브를 오류 기록과 함께 출력 폴더의 failed_saves 폴더로 복사하여, 문제 수정 후 \"stellarisdashboardcli reprocess-"
+"failed-saves\"로 다시 가져올 수 있게 합니다."
 
 #: stellarisdashboard/dashboard_app/settings.py:87
 msgid "Failed saves folder size limit"
@@ -3961,14 +3960,14 @@ msgstr ""
 
 #: stellarisdashboard/dashboard_app/settings.py:95
 msgid "CPU cores for bulk imports"
-msgstr ""
+msgstr "일괄 가져오기에 사용할 CPU 코어 수"
 
 #: stellarisdashboard/dashboard_app/settings.py:96
 msgid ""
 "Number of saves that are read at the same time when many are imported from the Import Saves page "
 "or the command line. More are faster but need more memory. New saves are always imported one at a"
 " time."
-msgstr ""
+msgstr "세이브 가져오기 페이지나 명령줄에서 여러 세이브를 가져올 때 동시에 읽는 세이브 수입니다. 많을수록 빠르지만 더 많은 메모리가 필요합니다. 새 세이브는 항상 하나씩 가져옵니다."
 
 #: stellarisdashboard/dashboard_app/settings.py:99
 msgid "Dashboard language"
@@ -4657,9 +4656,8 @@ msgid "Failed to load galaxy map."
 msgstr "은하 지도를 불러오지 못했습니다."
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:13
-#, fuzzy
 msgid "Stop and Save"
-msgstr "세이브 및 게임"
+msgstr "중지하고 저장"
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:14
 msgid "Start date must be before end date."
@@ -4667,7 +4665,7 @@ msgstr "시작일은 종료일보다 앞서야 합니다."
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:15
 msgid "This browser cannot record videos."
-msgstr ""
+msgstr "이 브라우저에서는 동영상을 녹화할 수 없습니다."
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:29
 msgid "Loading galaxy…"
@@ -4711,7 +4709,7 @@ msgstr "타임랩스 내보내기"
 msgid ""
 "Plays the map as you see it here and saves it as a video in your downloads. Keep this tab open "
 "and visible until it is done."
-msgstr ""
+msgstr "여기에 보이는 그대로 지도를 재생하여 다운로드 폴더에 동영상으로 저장합니다. 완료될 때까지 이 탭을 열어 두고 화면에 보이게 하세요."
 
 #: stellarisdashboard/dashboard_app/templates/game_index.html:8
 #, python-format
@@ -4791,16 +4789,14 @@ msgid "Failed saves"
 msgstr "실패한 세이브"
 
 #: stellarisdashboard/dashboard_app/templates/import_failed_saves.html:9
-#, fuzzy
 msgid ""
 "Saves that could not be imported are kept in the output folder. Reprocessing imports them again, "
 "e.g. after updating the dashboard: data stored for the same in-game date is replaced, copies that"
 " import cleanly are deleted and the others stay listed. Reprocessing a save older than the newest"
 " imported one can make some events in the history inaccurate."
 msgstr ""
-"파싱하지 못했거나 완전히 가져오지 못한 세이브는 출력 폴더에 보관됩니다. 다시 처리하면 이 세이브들을 다시 가져옵니다(예: 대시보드 업데이트 후). 같은 게임 내 날짜로 "
-"저장된 데이터는 교체되고, 문제없이 가져온 사본은 삭제되며, 나머지는 목록에 남습니다. 가장 최근에 가져온 세이브보다 오래된 세이브를 다시 처리하면 기록의 일부 사건이 "
-"부정확해질 수 있습니다."
+"가져오지 못한 세이브는 출력 폴더에 보관됩니다. 다시 처리하면 이 세이브들을 다시 가져옵니다(예: 대시보드 업데이트 후). 같은 게임 내 날짜로 저장된 데이터는 교체되고, "
+"문제없이 가져온 사본은 삭제되며, 나머지는 목록에 남습니다. 가장 최근에 가져온 세이브보다 오래된 세이브를 다시 처리하면 기록의 일부 사건이 부정확해질 수 있습니다."
 
 #: stellarisdashboard/dashboard_app/templates/import_failed_saves.html:17
 #, python-format
@@ -5000,9 +4996,8 @@ msgid "Errors"
 msgstr "오류"
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:39
-#, fuzzy
 msgid "Saves with errors are skipped. The log file has the details."
-msgstr "오류가 있는 세이브는 건너뛰거나 일부만 가져옵니다. 자세한 내용은 로그 파일을 확인하세요."
+msgstr "오류가 있는 세이브는 건너뜁니다. 자세한 내용은 로그 파일을 확인하세요."
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:44
 msgid "Cancel"

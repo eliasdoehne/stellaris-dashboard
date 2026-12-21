@@ -4110,15 +4110,14 @@ msgid "Keep copies of failed saves"
 msgstr "Guardar cópias de saves com falha"
 
 #: stellarisdashboard/dashboard_app/settings.py:84
-#, fuzzy
 msgid ""
 "Copy saves that fail to import to the failed_saves folder in the output folder, with a record of "
 "the error, so they can be imported again after a fix with \"stellarisdashboardcli reprocess-"
 "failed-saves\"."
 msgstr ""
-"Copia os saves cuja importação falha (total ou parcialmente) para a pasta failed_saves dentro da "
-"pasta de saída, com um registro do erro, para que possam ser importados novamente após uma "
-"correção com \"stellarisdashboardcli reprocess-failed-saves\"."
+"Copia os saves cuja importação falha para a pasta failed_saves dentro da pasta de saída, com um "
+"registro do erro, para que possam ser importados novamente após uma correção com "
+"\"stellarisdashboardcli reprocess-failed-saves\"."
 
 #: stellarisdashboard/dashboard_app/settings.py:87
 msgid "Failed saves folder size limit"
@@ -4144,7 +4143,7 @@ msgstr ""
 
 #: stellarisdashboard/dashboard_app/settings.py:95
 msgid "CPU cores for bulk imports"
-msgstr ""
+msgstr "Núcleos de CPU para importações em massa"
 
 #: stellarisdashboard/dashboard_app/settings.py:96
 msgid ""
@@ -4152,6 +4151,9 @@ msgid ""
 "or the command line. More are faster but need more memory. New saves are always imported one at a"
 " time."
 msgstr ""
+"Número de saves lidos ao mesmo tempo quando muitos são importados pela página Importar saves ou "
+"pela linha de comando. Quanto mais, mais rápido, mas é necessária mais memória. Saves novos são "
+"sempre importados um de cada vez."
 
 #: stellarisdashboard/dashboard_app/settings.py:99
 msgid "Dashboard language"
@@ -4868,9 +4870,8 @@ msgid "Failed to load galaxy map."
 msgstr "Falha ao carregar o mapa da galáxia."
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:13
-#, fuzzy
 msgid "Stop and Save"
-msgstr "Save e jogo"
+msgstr "Parar e salvar"
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:14
 msgid "Start date must be before end date."
@@ -4878,7 +4879,7 @@ msgstr "A data inicial deve ser anterior à data final."
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:15
 msgid "This browser cannot record videos."
-msgstr ""
+msgstr "Este navegador não consegue gravar vídeos."
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:29
 msgid "Loading galaxy…"
@@ -4923,6 +4924,8 @@ msgid ""
 "Plays the map as you see it here and saves it as a video in your downloads. Keep this tab open "
 "and visible until it is done."
 msgstr ""
+"Reproduz o mapa como você o vê aqui e o salva como um vídeo nos seus downloads. Mantenha esta aba"
+" aberta e visível até terminar."
 
 #: stellarisdashboard/dashboard_app/templates/game_index.html:8
 #, python-format
@@ -5015,18 +5018,17 @@ msgid "Failed saves"
 msgstr "Saves com falha"
 
 #: stellarisdashboard/dashboard_app/templates/import_failed_saves.html:9
-#, fuzzy
 msgid ""
 "Saves that could not be imported are kept in the output folder. Reprocessing imports them again, "
 "e.g. after updating the dashboard: data stored for the same in-game date is replaced, copies that"
 " import cleanly are deleted and the others stay listed. Reprocessing a save older than the newest"
 " imported one can make some events in the history inaccurate."
 msgstr ""
-"Os saves que não puderam ser lidos ou importados por completo são mantidos na pasta de saída. O "
-"reprocessamento os importa novamente, por exemplo após atualizar o painel: os dados armazenados "
-"para a mesma data do jogo são substituídos, as cópias importadas sem problemas são excluídas e as"
-" demais continuam na lista. Reprocessar um save mais antigo que o mais recente já importado pode "
-"deixar alguns eventos do histórico imprecisos."
+"Os saves que não puderam ser importados são mantidos na pasta de saída. O reprocessamento os "
+"importa novamente, por exemplo após atualizar o painel: os dados armazenados para a mesma data do"
+" jogo são substituídos, as cópias importadas sem problemas são excluídas e as demais continuam na"
+" lista. Reprocessar um save mais antigo que o mais recente já importado pode deixar alguns "
+"eventos do histórico imprecisos."
 
 #: stellarisdashboard/dashboard_app/templates/import_failed_saves.html:17
 #, python-format
@@ -5244,9 +5246,8 @@ msgid "Errors"
 msgstr "Erros"
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:39
-#, fuzzy
 msgid "Saves with errors are skipped. The log file has the details."
-msgstr "Saves com erros são ignorados ou importados parcialmente. O arquivo de log tem os detalhes."
+msgstr "Saves com erros são ignorados. O arquivo de log tem os detalhes."
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:44
 msgid "Cancel"

@@ -4119,15 +4119,14 @@ msgid "Keep copies of failed saves"
 msgstr "Хранить копии неудачных сохранений"
 
 #: stellarisdashboard/dashboard_app/settings.py:84
-#, fuzzy
 msgid ""
 "Copy saves that fail to import to the failed_saves folder in the output folder, with a record of "
 "the error, so they can be imported again after a fix with \"stellarisdashboardcli reprocess-"
 "failed-saves\"."
 msgstr ""
-"Копировать сохранения, которые не удалось импортировать (полностью или частично), в папку "
-"failed_saves внутри папки вывода вместе с записью об ошибке, чтобы их можно было импортировать "
-"повторно после исправления командой «stellarisdashboardcli reprocess-failed-saves»."
+"Копировать сохранения, которые не удалось импортировать, в папку failed_saves внутри папки вывода"
+" вместе с записью об ошибке, чтобы их можно было импортировать повторно после исправления "
+"командой «stellarisdashboardcli reprocess-failed-saves»."
 
 #: stellarisdashboard/dashboard_app/settings.py:87
 msgid "Failed saves folder size limit"
@@ -4153,7 +4152,7 @@ msgstr ""
 
 #: stellarisdashboard/dashboard_app/settings.py:95
 msgid "CPU cores for bulk imports"
-msgstr ""
+msgstr "Ядра процессора для массового импорта"
 
 #: stellarisdashboard/dashboard_app/settings.py:96
 msgid ""
@@ -4161,6 +4160,9 @@ msgid ""
 "or the command line. More are faster but need more memory. New saves are always imported one at a"
 " time."
 msgstr ""
+"Число сохранений, которые читаются одновременно, когда много сохранений импортируется со страницы"
+" «Импорт сохранений» или из командной строки. Чем их больше, тем быстрее, но требуется больше "
+"памяти. Новые сохранения всегда импортируются по одному."
 
 #: stellarisdashboard/dashboard_app/settings.py:99
 msgid "Dashboard language"
@@ -4888,9 +4890,8 @@ msgid "Failed to load galaxy map."
 msgstr "Не удалось загрузить карту галактики."
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:13
-#, fuzzy
 msgid "Stop and Save"
-msgstr "Сохранение и игра"
+msgstr "Остановить и сохранить"
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:14
 msgid "Start date must be before end date."
@@ -4898,7 +4899,7 @@ msgstr "Начальная дата должна быть раньше коне�
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:15
 msgid "This browser cannot record videos."
-msgstr ""
+msgstr "Этот браузер не может записывать видео."
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:29
 msgid "Loading galaxy…"
@@ -4943,6 +4944,8 @@ msgid ""
 "Plays the map as you see it here and saves it as a video in your downloads. Keep this tab open "
 "and visible until it is done."
 msgstr ""
+"Воспроизводит карту в том виде, в каком вы видите её здесь, и сохраняет как видео в папку "
+"загрузок. Не закрывайте эту вкладку и держите её на виду до завершения."
 
 #: stellarisdashboard/dashboard_app/templates/game_index.html:8
 #, python-format
@@ -5034,18 +5037,17 @@ msgid "Failed saves"
 msgstr "Неудачные сохранения"
 
 #: stellarisdashboard/dashboard_app/templates/import_failed_saves.html:9
-#, fuzzy
 msgid ""
 "Saves that could not be imported are kept in the output folder. Reprocessing imports them again, "
 "e.g. after updating the dashboard: data stored for the same in-game date is replaced, copies that"
 " import cleanly are deleted and the others stay listed. Reprocessing a save older than the newest"
 " imported one can make some events in the history inaccurate."
 msgstr ""
-"Сохранения, которые не удалось разобрать или импортировать полностью, хранятся в папке вывода. "
-"Повторная обработка импортирует их заново, например после обновления панели: данные, сохранённые "
-"для той же игровой даты, заменяются, копии, которые импортируются без ошибок, удаляются, а "
-"остальные остаются в списке. Повторная обработка сохранения, которое старше самого нового из "
-"импортированных, может сделать часть событий в истории неточными."
+"Сохранения, которые не удалось импортировать, хранятся в папке вывода. Повторная обработка "
+"импортирует их заново, например после обновления панели: данные, сохранённые для той же игровой "
+"даты, заменяются, копии, которые импортируются без ошибок, удаляются, а остальные остаются в "
+"списке. Повторная обработка сохранения, которое старше самого нового из импортированных, может "
+"сделать часть событий в истории неточными."
 
 #: stellarisdashboard/dashboard_app/templates/import_failed_saves.html:17
 #, python-format
@@ -5276,9 +5278,8 @@ msgid "Errors"
 msgstr "Ошибки"
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:39
-#, fuzzy
 msgid "Saves with errors are skipped. The log file has the details."
-msgstr "Сохранения с ошибками пропускаются или импортируются частично. Подробности есть в файле журнала."
+msgstr "Сохранения с ошибками пропускаются. Подробности есть в файле журнала."
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:44
 msgid "Cancel"
