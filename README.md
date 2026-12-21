@@ -115,16 +115,14 @@ For balance and immersion, only some information about other empires is shown by
 
 ## Timelapse Export
 
-Use the controls on the **Galaxy Map** page to export a gif timelapse of the galaxy map in your game. The timelapse shows the area controlled by each country on the given date. An example can be found here: https://www.youtube.com/watch?v=OoiRCEWs00I 
+Use the controls on the **Galaxy Map** page to save a video of the galaxy map in your game. The video shows the area controlled by each country on the given date. An example can be found here: https://www.youtube.com/watch?v=OoiRCEWs00I
 
-You can either export the timelapse as a single gif file (which can be large and requires more memory), export the individual frames as png images, or both. The export may take several minutes, check the stellaris dashboard console for progress, and for the exact output location.
+Your browser records the map as you see it on the page: zoom in to show only a part of the galaxy, and make the window larger for a larger video. Recording takes as long as the video; keep the tab visible until it is done. The video is then saved in your downloads folder, usually as a `.webm` file. Tools like [FFmpeg](https://ffmpeg.org/) convert it to other formats, for example `ffmpeg -i timelapse.webm timelapse.mp4`.
 
-The form offers some additional parameters to customize the speed of the animation:
-
-- Start date: The in-game date where the animation starts.
-- End date: This will be where the animation ends. It is always included as the last frame.
-- Step size (days): How many days of game time pass between two frames. Increasing this reduces the total number of frames.
-- Frame time (ms): How long each frame is shown in the animation (only applies to the gif)
+- Start date: The in-game date where the video starts.
+- End date: This will be where the video ends. It is always included as the last frame.
+- Step size (days): How many in-game days pass between two frames.
+- Frame time (ms): How long each frame is shown.
 
 ## Market Price Graphs
 

@@ -1,10 +1,11 @@
 /* Galaxy map renderer (Canvas2D).
  *
  * The whole map arrives as one cached JSON payload (see galaxy_payload.py for its layout):
- * geometry, ownership intervals per system and the visible countries. Everything that
+ * geometry, the changes of ownership per system and the visible countries. Everything that
  * depends on the selected date (who owns which system, territory colours, hyperlane
  * colours, borders, empire labels) is resolved here, so moving the date slider needs no
- * network request and only redraws the canvas.
+ * network request and only redraws the canvas. The timelapse export plays the map from one date
+ * to another and records it with the browser's MediaRecorder.
  */
 (function () {
   "use strict";
@@ -20,6 +21,9 @@
       selectedSystem: "Selected system: %(system)s (%(owner)s)",
       unclaimed: "Unclaimed",
       loadFailed: "Failed to load galaxy map.",
+      stopRecording: "Stop and Save",
+      wrongDates: "Start date must be before end date.",
+      notSupported: "This browser cannot record videos.",
     },
     cfg.labels || {}
   );
@@ -117,18 +121,16 @@
     return `${pad(2200 + yearOffset, 4)}.${pad(1 + monthOffset, 2)}.${pad(day, 2)}`;
   }
 
-  // Same rules as resolve_owner in galaxy_payload.py.
-  // Returns the in-game country key, or null for unclaimed.
-  function resolveOwner(own, current, t) {
-    if (own.length === 0 && current === null) return null;
-    for (let j = 0; j < own.length; j += 3) {
-      const rawStart = own[j];
-      const start = rawStart || -Infinity;
-      const end = own[j + 1] || Infinity;
-      if (start <= t && t <= end) return own[j + 2];
-      if (rawStart !== null && rawStart > t) return null;
-    }
-    return current;
+  function dateToDays(date) {
+    const [year, month, day] = date.split(".").map(Number);
+    return 360 * (year - 2200) + 30 * (month - 1) + day - 1;
+  }
+
+  // The key of the country that owns a system at a date, or null. changes: flat (day, key) pairs.
+  function ownerAt(changes, days) {
+    let owner = null;
+    for (let j = 0; j < changes.length && changes[j] <= days; j += 2) owner = changes[j + 1];
+    return owner;
   }
 
   // ---------------------------------------------------------------- per date
@@ -139,14 +141,13 @@
 
   function applyDate(days) {
     currentDays = days;
-    const { own, cur, terr, verts, ridges, lanes } = map;
+    const { owners, terr, verts, ridges, lanes } = map;
     const nc = countryKeys.length;
 
     ownerIdx = new Int32Array(n);
     for (let i = 0; i < n; i++) {
-      const key = resolveOwner(own[i], cur[i], days);
-      const ci = key === null ? undefined : keyToIndex.get(key);
-      ownerIdx[i] = ci === undefined ? -1 : ci;
+      const key = ownerAt(owners[i], days);
+      ownerIdx[i] = key === null ? -1 : keyToIndex.get(key);
     }
 
     fillPaths = new Array(nc);
@@ -580,6 +581,97 @@
       });
     });
   }
+
+  // ---------------------------------------------------------------- timelapse export
+  const VIDEO_TYPES = ["video/webm;codecs=vp9", "video/webm", "video/mp4"];
+  const VIDEO_BITS_PER_SECOND = 10e6;
+
+  // Plays the map and records it with the current section and size. Recording takes as long as the
+  // video. `isStopped` ends it early.
+  async function recordTimelapse(start, end, stepDays, frameMs, isStopped) {
+    const video = document.createElement("canvas");
+    video.width = canvas.width & ~1; // some encoders need even sizes
+    video.height = canvas.height & ~1;
+    const vctx = video.getContext("2d");
+    const background = getComputedStyle(stage).backgroundColor;
+    const drawFrame = (days) => {
+      applyDate(days);
+      slider.value = days;
+      draw();
+      vctx.fillStyle = background;
+      vctx.fillRect(0, 0, video.width, video.height);
+      vctx.drawImage(canvas, 0, 0);
+      vctx.font = `${16 * dpr}px ${fontFamily}`;
+      vctx.fillStyle = SYS_LABEL_COLOR;
+      vctx.fillText(daysToDate(days), 16 * dpr, video.height - 16 * dpr);
+    };
+
+    drawFrame(start);
+    const recorder = new MediaRecorder(video.captureStream(), {
+      mimeType: VIDEO_TYPES.find((type) => MediaRecorder.isTypeSupported(type)),
+      videoBitsPerSecond: VIDEO_BITS_PER_SECOND,
+    });
+    const chunks = [];
+    recorder.ondataavailable = (e) => chunks.push(e.data);
+    const finished = new Promise((resolve, reject) => {
+      recorder.onstop = resolve;
+      recorder.onerror = (e) => reject(e.error);
+    });
+    recorder.start();
+    const startTime = performance.now();
+    for (let frame = 1, days = start; ; frame++) {
+      await new Promise((resolve) => setTimeout(resolve, startTime + frame * frameMs - performance.now()));
+      if (days >= end || isStopped()) break;
+      days = Math.min(days + stepDays, end);
+      drawFrame(days);
+    }
+    recorder.stop();
+    await finished;
+    return new Blob(chunks, { type: recorder.mimeType });
+  }
+
+  function download(blob, name) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  }
+
+  function setUpTimelapse(form) {
+    const { start, end, step, frame_time: frameTime } = form.elements;
+    const button = form.querySelector("button");
+    const buttonLabel = button.textContent;
+    const message = form.querySelector("[role=alert]");
+    let recording = false;
+    let stopped = false;
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (recording) {
+        stopped = true;
+        return;
+      }
+      if (!map) return;
+      const from = dateToDays(start.value);
+      const to = dateToDays(end.value);
+      message.textContent = from < to ? "" : labels.wrongDates;
+      if (from >= to) return;
+      recording = true;
+      stopped = false;
+      button.textContent = labels.stopRecording;
+      try {
+        const video = await recordTimelapse(from, to, Number(step.value), Number(frameTime.value), () => stopped);
+        const extension = video.type.startsWith("video/mp4") ? "mp4" : "webm";
+        download(video, `${cfg.gameName}-${start.value}-${end.value}.${extension}`);
+      } catch (err) {
+        console.error("Timelapse export failed", err);
+        message.textContent = labels.notSupported;
+      }
+      recording = false;
+      button.textContent = buttonLabel;
+    });
+  }
+  setUpTimelapse(document.getElementById("galaxy-timelapse-form"));
 
   // ---------------------------------------------------------------- load
   function prepare(payload) {

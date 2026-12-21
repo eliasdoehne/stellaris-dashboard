@@ -1,8 +1,7 @@
 """The galaxy map payload: everything that is needed to draw the map at any date.
 
-``build_payload`` turns the database into one compact, date-independent structure. The browser
-(``assets/galaxy_map.js``) and the timelapse export draw it, and resolve who owns a system at a date
-from it: ``resolve_owner`` here and ``resolveOwner`` there follow the same rules.
+``build_payload`` turns the database into one compact, date-independent structure, which
+``assets/galaxy_map.js`` draws.
 
 Payload layout (JSON; ``i`` is the index into the sorted-by-in-game-ID systems):
 
@@ -13,22 +12,18 @@ Payload layout (JSON; ``i`` is the index into the sorted-by-in-game-ID systems):
 * ``ridges``: flat quadruples ``(sideA, sideB, v1, v2)``; a side is a system index or -1 for
   the artificial outer ring. A ridge is drawn as a border iff its two sides have different owners.
 * ``lanes``: flat pairs of system indices
-* ``own[i]``: flat triples ``(start, end, countryKey)`` sorted by start; ``cur[i]``: the system's
-  current country key (the fallback), or null
-* ``countries``: ``{countryKey: [name, [r, g, b], database country_id]}`` for the countries that
-  are visible (see ``is_country_shown``); a country without an entry is displayed as unclaimed.
+* ``owners[i]``: flat pairs ``(day, countryKey)`` sorted by day: who owns the system from that day
+  on. The key is null if it is unclaimed, as it is before the first pair.
+* ``countries``: ``{countryKey: [name, [r, g, b], database country_id]}``. The space of a country
+  that is not visible (see ``is_country_shown``) is unclaimed.
 """
 import json
-from typing import Any, Dict, Hashable, List, Optional, Tuple
+from typing import Any, Dict, Hashable, List, Optional, Set, Tuple
 
 import rust_parser
 
 from stellarisdashboard import activity, datamodel, game_info, serving_cache
 from stellarisdashboard.dashboard_app import visualization_data
-
-# the ring around the galaxy, as a side of a ridge
-OUTSIDE = -1
-UNCLAIMED = None
 
 _MAPS = serving_cache.GameCache(8)  # (game ID, state) -> JSON document
 
@@ -65,7 +60,6 @@ def build_payload(game_id: str) -> Dict[str, Any]:
         ).fetchall()
         show_everything = bool(datamodel.effective_show_everything(session))
 
-    n = len(systems)
     sys_idx_by_db_id: Dict[int, int] = {}
     coords: List[Tuple[float, float]] = []
     raw_names: List[str] = []
@@ -97,28 +91,28 @@ def build_payload(game_id: str) -> Dict[str, Any]:
             lanes.append(i2)
 
     key_by_db_id = {db_id: (key if key is not None else 0) for db_id, key, _name, _ip, _fc in countries}
-    own: List[List[Optional[int]]] = [[] for _ in range(n)]
-    referenced = set()
+    own: List[List[tuple]] = [[] for _ in systems]
     for sys_id, start_d, end_d, owner_db_id in ownership:
         i = sys_idx_by_db_id.get(sys_id)
         if i is None:
             continue
         key = key_by_db_id.get(owner_db_id) if owner_db_id is not None else None
-        own[i].extend((start_d, end_d, key))
-        if key is not None:
-            referenced.add(key)
+        own[i].append((start_d, end_d, key))
 
-    cur: List[Optional[int]] = [None] * n
-    for i, (_sys_id, _ig, _name, _x, _y, owner_db_id) in enumerate(systems):
-        key = key_by_db_id.get(owner_db_id) if owner_db_id is not None else None
-        cur[i] = key
-        if key is not None:
-            referenced.add(key)
+    shown = {
+        key_by_db_id[db_id]
+        for db_id, _key, _name, is_player, first_contact in countries
+        if is_country_shown(show_everything, is_player, first_contact)
+    }
+    owners = [
+        _owner_changes(own[i], key_by_db_id.get(system[-1]), shown) for i, system in enumerate(systems)
+    ]
+    referenced = {key for changes in owners for key in changes[1::2]}
 
     country_entries = {}
-    for db_id, raw_key, name, is_player, first_contact in countries:
+    for db_id, raw_key, name, _is_player, _first_contact in countries:
         key = raw_key if raw_key is not None else 0
-        if key not in referenced or not is_country_shown(show_everything, is_player, first_contact):
+        if key not in referenced:
             continue
         r, g, b = visualization_data.get_color_vals(game_id, key)
         country_entries[key] = [
@@ -135,8 +129,7 @@ def build_payload(game_id: str) -> Dict[str, Any]:
         terr=terr,
         ridges=ridges,
         lanes=lanes,
-        own=own,
-        cur=cur,
+        owners=owners,
         countries=country_entries,
     )
     return payload
@@ -155,45 +148,35 @@ def get_map(game_id: str, state: Hashable) -> bytes:
 # --------------------------------------------------------------------------- ownership resolver
 
 
-def resolve_owner(own: List, current: Optional[int], t: float) -> Optional[int]:
+def resolve_owner(own: List[tuple], current: Optional[int], t: float) -> Optional[int]:
     """The country key owning one system at day ``t``: its owner in the interval containing ``t``.
 
-    ``own`` is the flat (start, end, key) list of the system, sorted by start; ``current`` its
+    ``own`` has the (start, end, key) of the system, sorted by start; ``current`` is its
     current country key. A start or end of 0 or null counts as open. The walk stops with
     "unclaimed" at the first interval that starts after ``t`` without containing it. After the last
     interval the system's current country applies."""
     if not own and current is None:
-        return UNCLAIMED
-    for j in range(0, len(own), 3):
-        raw_start, raw_end, key = own[j], own[j + 1], own[j + 2]
+        return None
+    for raw_start, raw_end, key in own:
         start = raw_start or float("-inf")
         end = raw_end or float("inf")
         if start <= t <= end:
             return key
         if raw_start is not None and raw_start > t:
-            return UNCLAIMED
+            return None
     return current
 
 
-def owners_at(payload: Dict[str, Any], t: float) -> List[Optional[int]]:
-    """Country key per system index at day ``t``; None for unclaimed or not shown."""
-    shown = payload["countries"]
-    result = []
-    for own, cur in zip(payload["own"], payload["cur"]):
-        key = resolve_owner(own, cur, t)
-        result.append(key if key in shown else UNCLAIMED)
-    return result
-
-
-def border_ridges(payload: Dict[str, Any], owners: List[Optional[int]]) -> List[Tuple[int, int]]:
-    """(v1, v2) vertex index pairs of the ridges separating different owners."""
-
-    def owner(side):
-        return owners[side] if side != OUTSIDE else UNCLAIMED
-
-    ridges = payload["ridges"]
-    return [
-        (ridges[j + 2], ridges[j + 3])
-        for j in range(0, len(ridges), 4)
-        if owner(ridges[j]) != owner(ridges[j + 1])
-    ]
+def _owner_changes(own: List[tuple], current: Optional[int], shown: Set[int]) -> List[Optional[int]]:
+    """Flat pairs of a day and the owner from that day on, see resolve_owner."""
+    days = {0}
+    for start, end, _key in own:
+        days.update((start or 0, end + 1 if end else 0))
+    changes: List[Optional[int]] = []
+    for day in sorted(days):
+        key = resolve_owner(own, current, day)
+        if key not in shown:
+            key = None
+        if key != (changes[-1] if changes else None):
+            changes += [day, key]
+    return changes

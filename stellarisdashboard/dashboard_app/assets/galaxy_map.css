@@ -139,14 +139,6 @@
   font-family: var(--font-body);
 }
 
-.galaxy-check {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text);
-}
-
 .galaxy-button {
   margin-top: 6px;
   padding: 8px 12px;
@@ -165,6 +157,14 @@
 .galaxy-hint {
   font-size: 11px;
   color: var(--text-faint);
+}
+
+.galaxy-hint[role="alert"] {
+  color: var(--neg);
+}
+
+.galaxy-hint:empty {
+  display: none;
 }
 
 @media (max-width: 880px) {

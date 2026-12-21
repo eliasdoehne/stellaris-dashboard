@@ -10,7 +10,7 @@ sides' CPU and memory count.
 | Galaxy map | `galaxy_payload.py`: `GET /galaxy/<game>/map.json`, the map at every date | `assets/galaxy_map.js` (canvas) |
 | Event ledger | `ledger_index.py` (which rows), `ledger_timeline.py` (the page), `history_ledger.py` (the rows) | Jinja, with htmx fragments |
 | Search, previews | `ledger_search.py`, `entity_preview.py` | Jinja fragments |
-| Timelapse export | the galaxy map payload | `timelapse_exporter.py` (matplotlib) |
+| Timelapse export | the galaxy map payload | `assets/galaxy_map.js` (records the canvas) |
 
 ## One state, one cache
 
@@ -39,8 +39,7 @@ migrations: the importer renames such a database and starts a new one.
 - **The ledger index decides which events are visible** and which of them share a row. `build_item` makes
   one row of the events that it is given.
 - **The payloads do not depend on the date or the view.** The browser resolves owners, stacks and normalizes
-  series without asking the server. `galaxy_payload.resolve_owner` and `resolveOwner` in `galaxy_map.js` must
-  follow the same rules.
+  series without asking the server.
 - **SQLite is read from Python only.** On Linux and macOS, SQLite's locks belong to the process: a second SQLite
   library in it (`rusqlite` brings its own) drops Python's locks on a database when it closes the same file. The
   Rust importer runs in the import worker process; in the serving process, Rust only computes

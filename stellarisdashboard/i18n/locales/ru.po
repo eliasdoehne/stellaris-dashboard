@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-21 21:10+0000\n"
+"POT-Creation-Date: 2026-12-21 21:16+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -3267,57 +3267,6 @@ msgstr "Ситуация «%(situation)s» в империи %(country)s, кас
 msgid "The \"%(situation)s\" situation of the %(country)s"
 msgstr "Ситуация «%(situation)s» в империи %(country)s"
 
-#: stellarisdashboard/dashboard_app/galaxy_map.py:126
-msgid "Step size must be a whole number."
-msgstr "Размер шага должен быть целым числом."
-
-#: stellarisdashboard/dashboard_app/galaxy_map.py:127
-msgid "Step size must be at least 1."
-msgstr "Размер шага должен быть не меньше 1."
-
-#: stellarisdashboard/dashboard_app/galaxy_map.py:132
-msgid "Frame time must be a whole number."
-msgstr "Время кадра должно быть целым числом."
-
-#: stellarisdashboard/dashboard_app/galaxy_map.py:133
-msgid "Frame time must be at least 1."
-msgstr "Время кадра должно быть не меньше 1."
-
-#: stellarisdashboard/dashboard_app/galaxy_map.py:138
-msgid "DPI must be a whole number."
-msgstr "DPI должно быть целым числом."
-
-#: stellarisdashboard/dashboard_app/galaxy_map.py:139
-msgid "DPI must be at least 1."
-msgstr "DPI должно быть не меньше 1."
-
-#. YYYY.MM.DD is the date format the dashboard expects (year.month.day)
-#: stellarisdashboard/dashboard_app/galaxy_map.py:146
-msgid "Invalid date(s). Use YYYY.MM.DD format."
-msgstr "Неверная дата или даты. Используйте формат YYYY.MM.DD."
-
-#: stellarisdashboard/dashboard_app/galaxy_map.py:148
-msgid "Start date must be before end date."
-msgstr "Начальная дата должна быть раньше конечной."
-
-#: stellarisdashboard/dashboard_app/galaxy_map.py:155
-msgid "Select at least one export format (gif, webp, or frames)."
-msgstr "Выберите хотя бы один формат экспорта (gif, webp или кадры)."
-
-#. %(num)s is the number of exports ahead of this one in the queue
-#: stellarisdashboard/dashboard_app/galaxy_map.py:181
-#, python-format
-msgid ""
-"Timelapse export queued (%(num)s already in progress). It will run in the background; check your "
-"output folder when done."
-msgstr ""
-"Экспорт таймлапса поставлен в очередь (уже выполняется: %(num)s). Он будет выполнен в фоновом "
-"режиме; когда он завершится, проверьте папку вывода."
-
-#: stellarisdashboard/dashboard_app/galaxy_map.py:186
-msgid "Timelapse export started in the background. Check your output folder when it finishes."
-msgstr "Экспорт таймлапса запущен в фоновом режиме. Проверьте папку вывода, когда он завершится."
-
 #: stellarisdashboard/dashboard_app/graph_data.py:47
 msgid "Physics"
 msgstr "Физика"
@@ -4481,7 +4430,7 @@ msgid "Save"
 msgstr "Сохранение"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:35
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:34
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:38
 msgid "Date"
 msgstr "Дата"
 
@@ -4938,71 +4887,62 @@ msgstr "Ничья"
 msgid "Failed to load galaxy map."
 msgstr "Не удалось загрузить карту галактики."
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:25
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:13
+#, fuzzy
+msgid "Stop and Save"
+msgstr "Сохранение и игра"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:14
+msgid "Start date must be before end date."
+msgstr "Начальная дата должна быть раньше конечной."
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:15
+msgid "This browser cannot record videos."
+msgstr ""
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:29
 msgid "Loading galaxy…"
 msgstr "Загрузка галактики…"
 
 #. keep the <strong id="galaxy-date-label"> tag around the date, the map updates it
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:28
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:32
 #, python-format
 msgid "Galaxy Map at <strong id=\"galaxy-date-label\">%(date)s</strong>"
 msgstr "Карта галактики на <strong id=\"galaxy-date-label\">%(date)s</strong>"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:37
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:41
 msgid "Click the map to select a system"
 msgstr "Нажмите на карту, чтобы выбрать систему"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:42
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:46
 msgid "Timelapse Export"
 msgstr "Экспорт таймлапса"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:47
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:48
 msgid "Start date"
 msgstr "Начальная дата"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:50
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:51
 msgid "End date"
 msgstr "Конечная дата"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:53
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:54
 msgid "Step size (days)"
 msgstr "Размер шага (дни)"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:56
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:57
 msgid "Frame time (ms)"
 msgstr "Время кадра (мс)"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:59
-msgid "DPI"
-msgstr "DPI"
-
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:62
-msgid "Export gif (large file)"
-msgstr "Экспорт в gif (большой файл)"
-
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:63
-msgid "Export webp (smaller, slow)"
-msgstr "Экспорт в webp (меньше, медленно)"
-
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:64
-msgid "Export frames"
-msgstr "Экспорт кадров"
-
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:65
-msgid "1:1 aspect ratio"
-msgstr "Соотношение сторон 1:1"
-
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:66
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:60
 msgid "Export Timelapse"
 msgstr "Экспортировать таймлапс"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:67
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:62
 msgid ""
-"Export runs in the background (one at a time) and may take a while. Check your output folder when"
-" it finishes."
+"Plays the map as you see it here and saves it as a video in your downloads. Keep this tab open "
+"and visible until it is done."
 msgstr ""
-"Экспорт выполняется в фоновом режиме (по одному за раз) и может занять некоторое время. Проверьте"
-" папку вывода, когда он завершится."
 
 #: stellarisdashboard/dashboard_app/templates/game_index.html:8
 #, python-format

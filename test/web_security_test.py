@@ -97,7 +97,7 @@ def test_other_websites_cannot_post(headers, allowed):
 def test_every_changing_route_is_covered():
     client = flask_app.test_client()
     rules = [rule for rule in flask_app.url_map.iter_rules() if "POST" in rule.methods]
-    assert len(rules) >= 8
+    assert len(rules) >= 7
     for rule in rules:
         url = rule.rule.replace("<game_id>", "game")
         assert client.post(url, headers={"Origin": "https://example.com"}).status_code == 403, url

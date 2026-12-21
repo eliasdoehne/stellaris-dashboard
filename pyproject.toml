@@ -15,11 +15,8 @@ authors = [{ name = "Elias Doehne" }]
 dependencies = [
     "Flask",
     "waitress",
-    "matplotlib",
-    "Pillow",
     "PyYAML",
     "click",
-    "tqdm",
     "SQLAlchemy",
     "rust_parser",
 ]
