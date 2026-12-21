@@ -18,6 +18,14 @@ pub fn as_game_id(v: Option<i64>) -> Option<i64> {
     v.filter(|&x| x >= 0 && x != NO_GAME_ID)
 }
 
+/// The keys in a fixed order. What a save adds to the database must not depend on the order of a hash
+/// map, which differs between a continued import and one that loaded its state from the database.
+pub fn sorted_keys<K: Ord + Clone, V>(map: &FxHashMap<K, V>) -> Vec<K> {
+    let mut keys: Vec<K> = map.keys().cloned().collect();
+    keys.sort_unstable();
+    keys
+}
+
 #[inline]
 pub fn get_or_add_desc(
     state: &mut CampaignState,
@@ -609,7 +617,8 @@ fn proc_system_ownership(
 
     // Crisis fleets by system_id
     let mut crisis_fleet_systems: FxHashMap<i64, i64> = FxHashMap::default();
-    for (&fid, &cid) in &ctx.fleet_owner {
+    for fid in sorted_keys(&ctx.fleet_owner) {
+        let cid = ctx.fleet_owner[&fid];
         let is_crisis = state.countries.get(&cid).map(|c| c.is_crisis(&state.game_meta)).unwrap_or(false);
         if !is_crisis {
             continue;
@@ -659,7 +668,7 @@ fn proc_system_ownership(
     }
 
     // Systems that lost their starbase
-    let all_known_sids: Vec<i64> = state.systems.keys().copied().collect();
+    let all_known_sids = sorted_keys(&state.systems);
     for sid in all_known_sids {
         if starbase_systems.contains(&sid) {
             continue;
@@ -860,7 +869,8 @@ fn proc_diplomatic_relations(
         let Some(targets) = ctx.diplo.get(&c1) else {
             continue;
         };
-        for (&c2, &flags) in targets {
+        for c2 in sorted_keys(targets) {
+            let flags = targets[&c2];
             if c2 == c1 || flags == 0 || state.diplo_relations.contains_key(&(c1, c2)) {
                 continue;
             }
@@ -1744,7 +1754,8 @@ fn proc_leaders(
             let d2 = lrec.start.and_then(date_to_days).unwrap_or(2_808_000);
             let d3 = lrec.date_added.and_then(date_to_days).unwrap_or(2_808_000);
             let date_hired = ctx.today.min(d1).min(d2).min(d3);
-            let jitter = state.next_birth_jitter();
+            // The save only has the age in years: spread the birthdays by up to 15 days, always the same for a leader.
+            let jitter = (hash_bytes(&lid.to_le_bytes()) % 31) as i64 - 15;
             let date_born = date_hired - (360.0 * lrec.age) as i64 + jitter;
 
             let (subclass, traits) = split_leader_traits(&lrec.traits);
@@ -2300,7 +2311,7 @@ fn proc_planet_updates(
     ctx: &SaveContext<'_>,
     db: &Connection,
 ) -> SqlResult<()> {
-    let pids: Vec<i64> = state.planets.keys().copied().collect();
+    let pids = sorted_keys(&state.planets);
     for pid in pids {
         let ps = state.planets.get_mut(&pid).unwrap();
         let mut chg = false;
@@ -3118,7 +3129,7 @@ fn proc_diplomacy_updates(
     db: &Connection,
 ) -> SqlResult<()> {
     // Collect existing pairs for real countries in this save
-    let pairs: Vec<(i64, i64, i64, u16)> = state
+    let mut pairs: Vec<(i64, i64, i64, u16)> = state
         .diplo_relations
         .iter()
         .filter_map(|(&(c1, c2), &(row_id, prev_flags))| {
@@ -3134,6 +3145,7 @@ fn proc_diplomacy_updates(
             Some((c1, c2, row_id, prev_flags))
         })
         .collect();
+    pairs.sort_unstable();
 
     for (c1, c2, row_id, prev_flags) in pairs {
         let now_flags = ctx

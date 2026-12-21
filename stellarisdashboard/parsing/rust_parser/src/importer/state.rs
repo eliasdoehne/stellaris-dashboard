@@ -292,7 +292,6 @@ pub struct CampaignState {
     pub seen_dates: FxHashSet<i64>,
     pub prev_date: Option<i64>,
     pub prev_save_country_ingame_ids: Vec<i64>,
-    pub rng_state: u64,
 
     // Shared descriptions intern pool
     pub descriptions: FxHashMap<String, i64>,
@@ -387,11 +386,6 @@ pub struct CampaignState {
 
 impl CampaignState {
     pub fn new(game_name: String, game_meta: GameInfoMetadata) -> Self {
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        for &b in game_name.as_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0100_0000_01b3);
-        }
         Self {
             ids: IdGen::default(),
             game_id: None,
@@ -400,7 +394,6 @@ impl CampaignState {
             seen_dates: FxHashSet::default(),
             prev_date: None,
             prev_save_country_ingame_ids: Vec::new(),
-            rng_state: h | 1,
             descriptions: FxHashMap::default(),
             systems: FxHashMap::default(),
             countries: FxHashMap::default(),
@@ -455,16 +448,5 @@ impl CampaignState {
             open_subjects: FxHashMap::default(),
             wars: FxHashMap::default(),
         }
-    }
-
-    /// Deterministic fast PRNG in [-15, 15] for leader birth-date jitter.
-    #[inline]
-    pub fn next_birth_jitter(&mut self) -> i64 {
-        let mut x = self.rng_state;
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        self.rng_state = x;
-        (x % 31) as i64 - 15
     }
 }

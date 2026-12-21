@@ -8,7 +8,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::importer::clausewitz_json::*;
 use crate::importer::extract_full::*;
-use crate::importer::proc_core::{as_game_id, emit_event, get_or_add_desc, resolve_colony_to_planet_id, SaveContext};
+use crate::importer::proc_core::{as_game_id, emit_event, get_or_add_desc, resolve_colony_to_planet_id, sorted_keys, SaveContext};
 use crate::importer::sql::*;
 use crate::importer::state::*;
 
@@ -350,7 +350,7 @@ pub fn proc_federations(
     }
 
     // Dissolve federations no longer active
-    let active_fids: Vec<i64> = state.active_federations.keys().copied().collect();
+    let active_fids = sorted_keys(&state.active_federations);
     for fid in active_fids {
         let keep = current
             .get(&fid)
@@ -366,7 +366,8 @@ pub fn proc_federations(
         fed.end_date_days = Some(end);
         ctx.dissolved_fed_ends.insert(fed.db_id, end);
         save_federation(db, &fed)?;
-        for (cid, (mid, c_db, _, mstart)) in fed.open_memberships {
+        for cid in sorted_keys(&fed.open_memberships) {
+            let (mid, c_db, _, mstart) = fed.open_memberships[&cid];
             close_membership(db, mid, mstart.max(yesterday))?;
             let (c_met, c_real) = state
                 .countries
@@ -389,8 +390,7 @@ pub fn proc_federations(
         }
     }
 
-    let mut fids: Vec<i64> = current.keys().copied().collect();
-    fids.sort_unstable();
+    let fids = sorted_keys(&current);
     for fid in fids {
         ctx.save_feds.push(fid);
         let (name, start_opt, roles, leader_opt) = current.remove(&fid).unwrap();
@@ -406,8 +406,7 @@ pub fn proc_federations(
             })?;
             let founded = prev_date.map(|pd| start > pd).unwrap_or(false);
             let mut open_m = FxHashMap::default();
-            let mut r_cids: Vec<i64> = roles.keys().copied().collect();
-            r_cids.sort_unstable();
+            let r_cids = sorted_keys(&roles);
             for cid in r_cids {
                 let is_assoc = roles[&cid];
                 let c_db = state.countries[&cid].db_id;
@@ -490,11 +489,7 @@ pub fn proc_federations(
         }
 
         // Check left members
-        let existing_cids: Vec<i64> = state.active_federations[&fid]
-            .open_memberships
-            .keys()
-            .copied()
-            .collect();
+        let existing_cids = sorted_keys(&state.active_federations[&fid].open_memberships);
         for cid in existing_cids {
             if !roles.contains_key(&cid) {
                 let (mid, c_db, _, mstart) = state
@@ -523,8 +518,7 @@ pub fn proc_federations(
         }
 
         // Check joined or status-changed members
-        let mut r_cids: Vec<i64> = roles.keys().copied().collect();
-        r_cids.sort_unstable();
+        let r_cids = sorted_keys(&roles);
         for cid in r_cids {
             let is_assoc = roles[&cid];
             if let Some(&(mid, _, old_assoc, mstart)) =
@@ -1089,8 +1083,7 @@ pub fn proc_envoy(
     ctx: &SaveContext<'_>,
     db: &Connection,
 ) -> SqlResult<()> {
-    let mut lids: Vec<i64> = save.leaders.keys().copied().collect();
-    lids.sort_unstable();
+    let lids = sorted_keys(&save.leaders);
     let fed_names: FxHashMap<i64, &str> = save.federations.iter().map(|f| (f.id, f.name_raw)).collect();
 
     for lid in lids {
@@ -1287,7 +1280,7 @@ pub fn proc_fleet_info(
     }
 
     // Update leader fleet commands
-    let lids: Vec<i64> = state.leaders.keys().copied().collect();
+    let lids = sorted_keys(&state.leaders);
     for lid in lids {
         let (l_db, cur_fleet, c_db, c_cid) = {
             let l = &state.leaders[&lid];
@@ -1365,8 +1358,7 @@ pub fn proc_anomalies(
         }
     }
 
-    let mut active_pids: Vec<i64> = active.keys().copied().collect();
-    active_pids.sort_unstable();
+    let active_pids = sorted_keys(&active);
     for pid in active_pids {
         if state.open_anomalies.contains_key(&pid) {
             continue;
@@ -1450,12 +1442,13 @@ pub fn proc_anomalies(
     }
 
     // Closed anomalies
-    let closed: Vec<i64> = state
+    let mut closed: Vec<i64> = state
         .open_anomalies
         .keys()
         .copied()
         .filter(|pid| !active.contains_key(pid) && save.planets.contains_key(pid))
         .collect();
+    closed.sort_unstable();
     for pid in closed {
         let oa = state.open_anomalies.remove(&pid).unwrap();
         end_event(db, oa.event_id, ctx.today - 1)?;
@@ -1852,12 +1845,13 @@ pub fn proc_situations(
     }
 
     // Close situations that vanished
-    let gone: Vec<i64> = state
+    let mut gone: Vec<i64> = state
         .open_situations
         .keys()
         .copied()
         .filter(|id| !seen.contains(id))
         .collect();
+    gone.sort_unstable();
     if !gone.is_empty() {
         let prev_day = state.prev_date.unwrap_or(today);
         let months = (today - prev_day) as f64 / 30.0;
@@ -1908,8 +1902,7 @@ pub fn proc_special_projects(
         }
     }
 
-    let mut active_keys: Vec<(i64, String)> = active.keys().cloned().collect();
-    active_keys.sort();
+    let active_keys = sorted_keys(&active);
     for key in active_keys {
         let count = active[&key];
         let (cid, ref pkey) = key;
@@ -1944,7 +1937,7 @@ pub fn proc_special_projects(
         }
     }
 
-    let open_keys: Vec<(i64, String)> = state.open_special_projects.keys().cloned().collect();
+    let open_keys = sorted_keys(&state.open_special_projects);
     for key in open_keys {
         let cur_cnt = active.get(&key).copied().unwrap_or(0);
         let len = state.open_special_projects[&key].len();
@@ -2889,7 +2882,8 @@ pub fn proc_truces(
     let mut resolved: FxHashSet<i64> = FxHashSet::default();
 
     // 1. Match truces of type "war"
-    for (&tid, cids) in &ctx.truce_countries {
+    for tid in sorted_keys(&ctx.truce_countries) {
+        let cids = &ctx.truce_countries[&tid];
         let Some(trec) = save.truces.get(&tid) else {
             continue;
         };

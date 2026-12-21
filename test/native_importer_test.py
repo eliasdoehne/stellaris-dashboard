@@ -10,7 +10,7 @@ import zipfile
 
 import pytest
 
-from importer_helpers import open_importer
+from importer_helpers import import_gamestate_dict, import_gamestates, open_importer
 from stellarisdashboard import activity, cli, config, datamodel, import_worker
 
 
@@ -377,6 +377,43 @@ def test_the_worker_opens_a_new_importer_if_the_metadata_changes(tmp_path, monke
             importer.import_saves([])
     finally:
         import_worker._close_importer()
+
+
+def _content(db_file):
+    """All rows of a database with their IDs, except for the time of the import."""
+    with contextlib.closing(sqlite3.connect(db_file)) as con:
+        con.execute("UPDATE game SET db_last_updated = NULL")
+        return list(con.iterdump())
+
+
+def test_an_import_continued_from_the_database_gives_the_same_result(tmp_path):
+    def gamestate(year, first_project, num_leaders):
+        projects = [{"special_project": f"PROJECT_{i}"} for i in range(first_project, first_project + 10)]
+        return {
+            "date": f"{year}.01.01",
+            "country": {
+                0: {
+                    "name": {"key": "Empire"},
+                    "type": "default",
+                    "owned_leaders": list(range(num_leaders)),
+                    "events": {"special_project": projects},
+                }
+            },
+            "leaders": {
+                i: {"name": {"first_name": {"key": f"Leader {i}"}}, "class": "scientist", "country": 0, "age": 40}
+                for i in range(num_leaders)
+            },
+        }
+
+    gamestates = [gamestate(2210, 0, 5), gamestate(2220, 8, 10), gamestate(2230, 20, 20)]
+    import_gamestates(tmp_path / "continuous.db", gamestates)
+    for gs in gamestates:
+        import_gamestate_dict(tmp_path / "continued.db", gs)
+
+    content = _content(tmp_path / "continuous.db")
+    assert sum(line.startswith('INSERT INTO "leader"') for line in content) == 20
+    assert sum("INSERT INTO" in line and "'special_project'" in line for line in content) == 28
+    assert content == _content(tmp_path / "continued.db")
 
 
 @pytest.mark.skipif(
