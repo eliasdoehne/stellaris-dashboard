@@ -26,7 +26,7 @@ from flask import render_template, request
 from markupsafe import escape
 
 from stellarisdashboard import activity, bulk_import, config, datamodel, import_worker
-from stellarisdashboard.dashboard_app import flask_app
+from stellarisdashboard.dashboard_app import flask_app, utils
 from stellarisdashboard.i18n import gettext as _, ngettext, pgettext
 from stellarisdashboard.parsing import save_copies
 from stellarisdashboard.version import VERSION
@@ -512,24 +512,23 @@ def _games_list() -> List[Dict[str, Any]]:
     return result
 
 
-def _known_game(game_id: str) -> Optional[str]:
-    """Exact match against recorded, active, logged, or available games only (no prefix/glob/path traversal)."""
-    if game_id in activity.STORE.game_ids() or game_id in datamodel.get_available_games_dict():
-        return game_id
+def _is_known_game(game_id: str) -> bool:
+    """Whether the game has a database, or was imported, logged or queued in this run."""
     worker = import_worker.current_import_worker()
-    if worker and any(s.game_id == game_id for s in worker.snapshot()):
-        return game_id
-    if game_id in activity.LOG.game_ids():
-        return game_id
-    return None
+    return (
+        game_id in activity.STORE.game_ids()
+        or game_id in datamodel.get_available_games_dict()
+        or game_id in activity.LOG.game_ids()
+        or (worker is not None and any(s.game_id == game_id for s in worker.snapshot()))
+    )
 
 
-def _resolve_game(game_id: str) -> Optional[str]:
-    """The game ID, also of a game that has no database yet but was imported (or failed) in this run."""
-    if game_id in activity.STORE.game_ids():
-        return game_id
-    matches = datamodel.get_known_games(game_id)
-    return matches[0] if matches else None
+def _requested_game() -> Optional[str]:
+    """The ?game= of the request; None for all games."""
+    game_id = request.args.get("game") or None
+    if game_id is not None and not _is_known_game(game_id):
+        flask.abort(404)
+    return game_id
 
 
 # ----------------------------------------------------------------------------- routes
@@ -542,9 +541,8 @@ def activity_page(game_id=""):
     shell_game = None
     game = None
     if game_id:
-        shell_game = _resolve_game(game_id)
-        if shell_game is None:
-            return render_template("404_page.html", game_not_found=True, missing_game=game_id)
+        # a game that failed to import has no database
+        shell_game = game_id if game_id in activity.STORE.game_ids() else utils.find_game(game_id)["game_id"]
         game = _game_info(shell_game)
     show_all = bool(shell_game and request.args.get("scope") == "all")
     data_scope = None if show_all else shell_game
@@ -579,26 +577,14 @@ def activity_page(game_id=""):
 @flask_app.route("/activity/status")
 def activity_status():
     """The status card, polled while the page is open."""
-    raw_game = request.args.get("game") or ""
-    if raw_game:
-        scope = _known_game(raw_game)
-        if scope is None:
-            return "", 404
-    else:
-        scope = None
+    scope = _requested_game()
     return render_template("_activity_status.html", scope=scope, status=get_status(scope))
 
 
 @flask_app.route("/activity/imports")
 def activity_imports():
     """The imports, polled while the page is open: 204 (keep what is shown) unless there are new ones."""
-    raw_game = request.args.get("game") or ""
-    if raw_game:
-        scope = _known_game(raw_game)
-        if scope is None:
-            return "", 404
-    else:
-        scope = None
+    scope = _requested_game()
     known = request.args.get("known", type=int)
     if known is not None and known == activity.STORE.last_import_seq_for(scope):
         return "", 204
@@ -613,13 +599,7 @@ def _log_context(scope: Optional[str]) -> Dict[str, Any]:
 @flask_app.route("/activity/log")
 def activity_log():
     """Log lines: with `after`, those newer than that sequence number (to append), otherwise the latest."""
-    raw_game = request.args.get("game") or ""
-    if raw_game:
-        scope = _known_game(raw_game)
-        if scope is None:
-            return "", 404
-    else:
-        scope = None
+    scope = _requested_game()
     after = request.args.get("after", type=int) or 0
     entries, last_seq = activity.LOG.entries_with_seq(scope, after=after, limit=MAX_LOG_LINES)
     response = flask_app.make_response(render_template("_activity_log_lines.html", entries=entries, scope=scope))
@@ -630,13 +610,7 @@ def activity_log():
 @flask_app.route("/activity/log.txt")
 def activity_log_text():
     """The whole kept log as text, e.g. to attach to a bug report."""
-    raw_game = request.args.get("game") or ""
-    if raw_game:
-        scope = _known_game(raw_game)
-        if scope is None:
-            return "", 404
-    else:
-        scope = None
+    scope = _requested_game()
     entries, _seq = activity.LOG.entries_with_seq(scope)
     lines = []
     for e in entries:
@@ -653,13 +627,9 @@ def activity_log_text():
 @flask_app.route("/activity/chip")
 def activity_chip():
     """The topbar status chip, polled on every page. New problems since `seen` also show a toast."""
-    raw_game = request.args.get("game") or ""
-    if raw_game:
-        scope = _known_game(raw_game)
-        if scope is None:
-            return "", 204
-    else:
-        scope = None
+    scope = request.args.get("game") or None
+    if scope is not None and not _is_known_game(scope):
+        return "", 204
     chip = run_chip(scope, request.args.get("date") or None, request.args.get("seen", type=int))
     if not chip["problems"] and request.args.get("v") == chip["version"]:
         return "", 204  # the chip on the page already shows this; htmx does not swap on 204

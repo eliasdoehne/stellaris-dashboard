@@ -6,10 +6,9 @@ from stellarisdashboard import config
 def test_obsolete_setting_is_ignored():
     # Settings files written by older versions can still contain removed keys
     config.initialize()
-    settings = dict(config.CONFIG.get_dict(), read_all_countries=False)
-    config.CONFIG.apply_dict(settings)
+    result = config.CONFIG.apply_dict({"read_all_countries": False})
+    assert result.ignored == ["read_all_countries"]
     assert not hasattr(config.CONFIG, "read_all_countries")
-    assert "read_all_countries" not in config.CONFIG.get_dict()
 
 
 # --- registry consistency
@@ -44,7 +43,6 @@ def test_ui_settings_have_a_simple_kind():
     for key, spec in config.SETTINGS.items():
         if spec.in_ui:
             assert spec.kind != config.STRUCTURED, key
-            assert spec.persisted, key
         if spec.kind == config.CHOICE:
             assert spec.get_choices(), key
         if spec.depends_on is not None:
@@ -56,7 +54,6 @@ def test_runtime_state_is_separate_from_settings():
     cfg = config.Config()
     for key, value in config.RUNTIME_STATE_DEFAULTS.items():
         assert getattr(cfg, key) == value
-        assert key not in cfg.get_dict()
 
 
 def test_every_ui_setting_has_a_label_and_description():

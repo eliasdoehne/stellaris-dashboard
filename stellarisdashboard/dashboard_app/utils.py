@@ -3,7 +3,7 @@ import functools
 import hashlib
 import logging
 import itertools as it
-from typing import Optional
+from typing import Dict, Optional
 
 import flask
 from markupsafe import Markup
@@ -40,6 +40,16 @@ def is_old_version(requested_version: str, actual_version=VERSION) -> bool:
         return False
     except Exception:
         return False
+
+
+def find_game(prefix: str) -> Dict[str, str]:
+    """The most recently imported game whose ID starts with the prefix (see datamodel.get_available_games_dict),
+    or the response "Game not found"."""
+    for game_id, game in datamodel.get_available_games_dict().items():
+        if game_id.startswith(prefix):
+            return game
+    logger.warning(f"Could not find a game matching {prefix}")
+    flask.abort(flask.make_response(flask.render_template("404_page.html", missing_game=prefix), 404))
 
 
 def get_most_recent_date(session):

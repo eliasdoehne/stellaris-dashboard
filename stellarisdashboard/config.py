@@ -1,5 +1,6 @@
 import copy
 import dataclasses
+import hashlib
 import itertools
 import json
 import logging
@@ -15,7 +16,7 @@ from typing import Any, Callable, Dict, Iterable, Iterator, List, Mapping, Optio
 
 import yaml
 
-from stellarisdashboard import activity, i18n, legacy_config_defaults
+from stellarisdashboard import activity, i18n
 from stellarisdashboard.i18n import N_
 
 LOG_LEVELS = {
@@ -284,15 +285,13 @@ class SettingSpec:
     advanced: bool = False
     # False for settings that can only be changed in config.yml
     in_ui: bool = True
-    # False for runtime-only state that is never written to config.yml
-    persisted: bool = True
     # UI hint: the setting only matters if this other setting is set
     depends_on: Optional[str] = None
     # PATH settings: the folder must exist
     must_exist: bool = False
-    # Defaults of previous versions. A stored value equal to one of them is treated as
-    # not customized, so that the current default applies.
-    legacy_defaults: Tuple[Any, ...] = ()
+    # Digests of the defaults that older versions wrote to config.yml although they were not
+    # customized, see _is_legacy_default. Defaults are no longer written, so there are no new ones.
+    legacy_defaults: Tuple[str, ...] = ()
     # brings a value into a form in which it can be compared to a default
     comparable: Optional[Callable[[Any], Any]] = None
 
@@ -603,12 +602,12 @@ SETTINGS: Dict[str, SettingSpec] = _settings(
     SettingSpec(
         "tab_layout", STRUCTURED, default=DEFAULT_TAB_LAYOUT, category="interface", in_ui=False,
         validate=_validate_tab_layout, comparable=_comparable_tab_layout,
-        legacy_defaults=legacy_config_defaults.LEGACY_TAB_LAYOUTS,
+        legacy_defaults=("d6c3dec0959b4880", "c6ff6168d3d66c0c", "bbd059e4e8815e57", "3dfbf770e20d4874"),
     ),
     SettingSpec(
         "market_resources", STRUCTURED, default=DEFAULT_MARKET_RESOURCES, category="interface",
         in_ui=False, validate=_validate_market_resources,
-        legacy_defaults=legacy_config_defaults.LEGACY_MARKET_RESOURCES,
+        legacy_defaults=("a2b96284465636f0", "1e122fc8ede1dd97"),
     ),
     SettingSpec(
         "market_fee", STRUCTURED, default=DEFAULT_MARKET_FEE, category="interface",
@@ -657,9 +656,9 @@ def _comparable_setting(key, value):
 
 
 def _is_legacy_default(key, value):
-    """True if value was the default for this setting in some previous version."""
-    value = _comparable_setting(key, value)
-    return any(value == _comparable_setting(key, legacy) for legacy in SETTINGS[key].legacy_defaults)
+    """True if value was the default for this setting in some previous version, so that the current default applies."""
+    text = json.dumps(_comparable_setting(key, value), sort_keys=True, default=str)
+    return hashlib.sha256(text.encode()).hexdigest()[:16] in SETTINGS[key].legacy_defaults
 
 
 def _is_current_default(key, value):
@@ -860,21 +859,9 @@ class Config:
         """The customized settings, as written to config.yml."""
         return {
             key: _to_yaml_value(key, getattr(self, key))
-            for key, spec in SETTINGS.items()
-            if spec.persisted and self.is_customized(key)
+            for key in SETTINGS
+            if self.is_customized(key)
         }
-
-    def get_dict(self) -> Dict[str, Any]:
-        """All persisted settings, as written to config.yml."""
-        return {
-            key: _to_yaml_value(key, getattr(self, key))
-            for key, spec in SETTINGS.items()
-            if spec.persisted
-        }
-
-    def get_adjustable_settings_dict(self) -> Dict[str, Any]:
-        """The current value of every setting."""
-        return {key: getattr(self, key) for key in SETTINGS}
 
     def __str__(self):
         lines = [

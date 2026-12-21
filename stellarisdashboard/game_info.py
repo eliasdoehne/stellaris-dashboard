@@ -82,7 +82,7 @@ class NameRenderer:
             logger.warning(
                 "Failed to resolve a name, please check if you configured localization files."
             )
-            logger.warning(f"Instructions can be found in README.md")
+            logger.warning("Instructions can be found in README.md")
             logger.warning(f"Failed name: {name_json!r}")
         return rendered
 
@@ -263,13 +263,8 @@ class NameRenderer:
         return render_template.strip()
 
     def _fmt_ord_number(self, num: int):
-        if num % 10 == 1:
-            return f"{num}st"
-        if num % 10 == 2:
-            return f"{num}nd"
-        if num % 10 == 3:
-            return f"{num}rd"
-        return f"{num}th"
+        suffixes = {1: "st", 2: "nd", 3: "rd"} if num % 100 not in (11, 12, 13) else {}
+        return f"{num}{suffixes.get(num % 10, 'th')}"
 
     def _fmt_roman_number(self, num: int):
         ONES_SYMBOL     = ("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX")

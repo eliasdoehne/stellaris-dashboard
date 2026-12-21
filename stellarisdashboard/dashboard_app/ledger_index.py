@@ -22,7 +22,7 @@ _ANY_COUNTRY_EVENT_TYPES = (
     datamodel.HistoricalEventType.galactic_crisis,
 )
 
-_SINGLE, _ENVOY, _MIRRORED = 0, 1, 2  # how a type's events form rows
+SINGLE, ENVOY, MIRRORED = 0, 1, 2  # how a type's events form rows
 
 MAX_FOCUS_VIEWS = 96  # focus views (entity, level) kept per game
 
@@ -84,25 +84,21 @@ class _Ev(NamedTuple):
     system_id: Optional[int]
     planet_id: Optional[int]
     tier: int
-    rank: int  # position in the order build_items meets events: (start, event type name, id)
+    rank: int  # position in the order of the events: (start, event type name, id)
     category: Category
-    kind: int  # _SINGLE, _ENVOY or _MIRRORED
+    kind: int  # SINGLE, ENVOY or MIRRORED
 
 
 class RowRef(NamedTuple):
     """One ledger row of a view, as listed in its year."""
     key: str  # row_key of the row's first event or storyline
     category: Category
+    tier: int
     side_keys: tuple  # a storyline row: the keys of all its sides' storylines
     ids: tuple  # ids of the events of the row (a storyline's events that pass the view's filters)
     start: int  # start_date_days of the row, which orders the rows of a year
-    pos: int  # rank of the row's first event: orders rows with the same start, like build_items does
-    mirrored: bool  # a contact event of both directions, whose kept event build_items chooses
-
-    @property
-    def item_keys(self) -> set:
-        """The keys that build_items may give the row."""
-        return {self.key, *self.side_keys, *(row_key(i, None) for i in self.ids if self.mirrored)}
+    pos: int  # rank of the row's first event: orders rows with the same start
+    kind: int  # SINGLE (also storylines), ENVOY or MIRRORED: how the events form the row
 
 
 class View:
@@ -136,7 +132,7 @@ def _shown_event_types() -> Dict[str, tuple]:
     for t in datamodel.HistoricalEventType:
         d = event_registry.REGISTRY.get(t.name)
         if d is not None:
-            kind = _ENVOY if t in datamodel.ENVOY_EVENT_TYPES else _MIRRORED if t in event_grouping.MIRRORED_CONTACT_TYPES else _SINGLE
+            kind = ENVOY if t in datamodel.ENVOY_EVENT_TYPES else MIRRORED if t in event_grouping.MIRRORED_CONTACT_TYPES else SINGLE
             info[t.name] = (t, d.category, int(d.tier), kind)
     return info
 
@@ -209,8 +205,7 @@ class LedgerIndex:
         return cls(ordered, storylines, players)
 
     def _build_view(self, min_tier: int, focus) -> View:
-        """The rows of a level of the galaxy (focus None) or of an entity (focus: (kind, id)), grouped as
-        EventTemplateDictBuilder.build_items groups them."""
+        """The rows of a level of the galaxy (focus None) or of an entity (focus: (kind, id))."""
         players = self.players
         if focus is None:
             others_tier = min(min_tier + 1, int(Tier.HEADLINE))
@@ -235,7 +230,7 @@ class LedgerIndex:
         singles = {}
         story_events = {}  # storyline id -> [first start, [event ids], first rank]
         envoys = []
-        refs = []  # (year, ref) of single events, in rank order
+        refs = []  # (year, event ids, first event) of the rows outside storylines
         for e in self.evs:
             if not passes(e):
                 continue
@@ -251,10 +246,10 @@ class LedgerIndex:
             year = year_of(e.start_date_days)
             keys_by_year[year][category].append("e%d" % e.historical_event_id)
             kind = e.kind
-            if kind == _ENVOY:
+            if kind == ENVOY:
                 envoys.append(e)
                 continue
-            if kind == _MIRRORED and e.country_id is not None and e.target_country_id is not None:
+            if kind == MIRRORED and e.country_id is not None and e.target_country_id is not None:
                 k = (e.event_type, min(e.country_id, e.target_country_id), max(e.country_id, e.target_country_id),
                      e.start_date_days)
                 pair = singles.get(k)
@@ -262,37 +257,31 @@ class LedgerIndex:
                     pair.append(e.historical_event_id)
                     continue
                 singles[k] = ids = [e.historical_event_id]
-                refs.append((year, category, ids, e, True))
+                refs.append((year, ids, e))
             else:
-                refs.append((year, category, (e.historical_event_id,), e, False))
-        for year, category, ids, e, mirrored in refs:
-            listing[year].append(RowRef("e%d" % e.historical_event_id, category, (), tuple(ids), e.start_date_days,
-                                        e.rank, mirrored))
-            rows.counts[(year, category)] += 1
+                refs.append((year, (e.historical_event_id,), e))
+        for group in event_grouping.group_envoy_assignments(envoys):
+            refs.append((year_of(group[0].start_date_days), [e.historical_event_id for e in group], group[0]))
+        for year, ids, first in refs:
+            listing[year].append(RowRef("e%d" % first.historical_event_id, first.category, first.tier, (), tuple(ids),
+                                        first.start_date_days, first.rank, first.kind))
+            rows.counts[(year, first.category)] += 1
 
-        # storylines in the order build_items meets them, so both sides of a first contact merge alike
         ordered = [self.storylines[sid] for sid, entry in
                    sorted(story_events.items(), key=lambda r: (r[1][0], r[0])) if sid in self.storylines]
-        for sides in event_grouping.storyline_rows(ordered):
+        for sides in event_grouping.group_storylines(ordered):
             start = min(s.start_date_days for s in sides)
             year = year_of(start)
-            category = event_registry.STORYLINE_REGISTRY[str(sides[0].storyline_type)].category
+            descriptor = event_registry.STORYLINE_REGISTRY[str(sides[0].storyline_type)]
+            category = descriptor.category
             ids = sorted(i for s in sides for i in story_events[s.storyline_id][1])
             pos = min(story_events[s.storyline_id][2] for s in sides)
             side_keys = tuple("s%d" % s.storyline_id for s in sides)
-            listing[year].append(RowRef(side_keys[0], category, side_keys, tuple(ids), start, pos, False))
+            listing[year].append(RowRef(side_keys[0], category, int(descriptor.tier), side_keys, tuple(ids), start,
+                                        pos, SINGLE))
             rows.counts[(year, category)] += 1
             rows.storylines[year].update((s.storyline_id, category) for s in sides)
 
-        # envoy assignments, merged like build_items merges them
-        for group in event_grouping.group_envoy_assignments(envoys):
-            first = group.events[0]
-            year = year_of(first.start_date_days)
-            category = first.category
-            ids = tuple(x.historical_event_id for x in group.events)
-            listing[year].append(RowRef("e%d" % first.historical_event_id, category, (), ids, first.start_date_days,
-                                        first.rank, False))
-            rows.counts[(year, category)] += 1
         for refs_of_year in listing.values():
             refs_of_year.sort(key=lambda r: (r.start, r.pos))
         return View(rows, dict(listing), _SeenSource(

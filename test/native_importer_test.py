@@ -1,6 +1,7 @@
 import base64
 import contextlib
 import os
+import pathlib
 import sqlite3
 import struct
 import subprocess
@@ -8,7 +9,6 @@ import sys
 import zipfile
 
 import pytest
-import sqlalchemy
 
 from importer_helpers import open_importer
 from stellarisdashboard import activity, cli, config, datamodel, import_worker
@@ -379,6 +379,9 @@ def test_the_worker_opens_a_new_importer_if_the_metadata_changes(tmp_path, monke
         import_worker._close_importer()
 
 
+@pytest.mark.skipif(
+    not any(pathlib.Path("test/saves").glob("**/*.sav")), reason="the private submodule test/saves is not checked out"
+)
 def test_real_save(tmp_path):
     # Test a real save end to end
     config.CONFIG.debug_mode = True

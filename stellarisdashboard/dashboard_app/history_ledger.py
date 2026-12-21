@@ -13,11 +13,12 @@ from stellarisdashboard.dashboard_app import (
     event_grouping,
     event_registry,
     flask_app,
+    ledger_index,
     ledger_search,
     ledger_timeline,
     utils,
 )
-from stellarisdashboard.dashboard_app.ledger_index import row_key
+from stellarisdashboard.dashboard_app.ledger_index import RowRef, row_key, year_of
 from stellarisdashboard.i18n import gettext as _, pgettext
 
 logger = logging.getLogger(__name__)
@@ -61,16 +62,12 @@ _FOCUS_HEADERS = serving_cache.GameCache(256)
 @flask_app.route("/checkversion/<version>/history")
 @flask_app.route("/checkversion/<version>/history/<game_id>")
 def history_page(game_id="", version=None):
-    matches = datamodel.get_known_games(game_id)
-    if not matches:
-        logger.warning(f"Could not find a game matching {game_id}")
-        return render_template("404_page.html", game_not_found=True, missing_game=game_id)
-    game_id = matches[0]
+    game = utils.find_game(game_id)
+    game_id = game["game_id"]
     params = ledger_timeline.LedgerParams.from_request(game_id)
     with datamodel.get_db_session(game_id) as session:
         state = serving_cache.game_state(session, game_id)
         depends_on = [state, game_id, version, request.full_path]
-        games = {}
         if params.part is None:
             # what the layout shows around the ledger
             games = datamodel.get_available_games_dict()
@@ -90,7 +87,7 @@ def history_page(game_id="", version=None):
             body = render_template(
                 "ledger_page.html",
                 game_name=game_id,
-                country=games[game_id]["country_name"],
+                country=game["country_name"],
                 current_date=datamodel.days_to_date(utils.get_most_recent_date(session)),
                 levels=[(key, _(label), tier) for key, label, tier in ledger_timeline.LEVELS],
                 categories=list(event_registry.Category),
@@ -151,49 +148,41 @@ def _rows_by_year(query: ledger_timeline.LedgerQuery, builder: "EventTemplateDic
     """year -> the rows that started in it, in page order. Only rows that were not rendered before for this
     state of the game are loaded and built."""
     listing = query.listing(years)
-    refs = [(year, ref) for year in years for ref in listing[year]]
-    rows = {ref: _ROWS.get((query.game_id, query.state, ref)) for _, ref in refs}
-    missing = {key: (year, ref) for year, ref in refs if rows[ref] is None for key in ref.item_keys}
-    if missing:
-        events = query.events_by_ids(i for _, ref in missing.values() for i in ref.ids)
-        for item in builder.build_items(events):
-            if item["key"] not in missing:
-                logger.error(f"The ledger row {item['key']} is grouped differently than in the index")
-                continue
-            year, ref = missing[item["key"]]
-            rows[ref] = row = _render_row(item, year, builder.links)
-            if not row.is_fallback:
-                _ROWS.put((query.game_id, query.state, ref), row)
+    rows = {ref: _ROWS.get((query.game_id, query.state, ref)) for refs in listing.values() for ref in refs}
+    events = query.events_of(ref for ref, row in rows.items() if row is None)
+    for ref in events:
+        rows[ref] = row = _render_row(ref, events[ref], builder)
+        if not row.is_fallback:
+            _ROWS.put((query.game_id, query.state, ref), row)
     return {year: [rows[ref] for ref in listing[year] if rows[ref] is not None] for year in years}
 
 
-def _render_row(item: dict, year: int, links: dict) -> LedgerRow:
-    """The row of an item of build_items; one that cannot be rendered becomes a plain line."""
-    is_fallback = "fallback" in item
-    if not is_fallback:
-        try:
-            row = _ledger_row(item, year)
-            html = flask_app.jinja_env.get_template("_ledger_row.html").render(row=row, item=item, links=links)
-        except Exception:
-            logger.exception(f"Failed to render the ledger row {item['key']}")
-            is_fallback = True
-    if is_fallback:
-        html = _fallback_html(item)
-    category, tier = event_registry.describe(item)
+def _render_row(ref: RowRef, events: list, builder: "EventTemplateDictBuilder") -> LedgerRow:
+    """A row of the timeline; one that cannot be shown becomes a plain line, so that the page still works."""
+    is_fallback = False
+    try:
+        item = builder.build_item(ref, events)
+        html = flask_app.jinja_env.get_template("_ledger_row.html").render(
+            row=_ledger_row(ref, item), item=item, links=builder.links
+        )
+    except Exception:
+        logger.exception(f"Failed to show the ledger row {ref.key} ({events[0].event_type})")
+        is_fallback = True
+        html = _fallback_html(events[0])
     return LedgerRow(
         html=markupsafe.Markup(html),
-        category=category.name.lower() if category else "other",
-        tier=int(tier) if tier else 2,
-        key=item["key"],
-        keys=frozenset((item["key"], *item.get("side_keys", ()))),
+        category=ref.category.name.lower(),
+        tier=ref.tier,
+        key=ref.key,
+        keys=frozenset((ref.key, *ref.side_keys)),
         is_fallback=is_fallback,
     )
 
 
-def _fallback_html(item) -> str:
-    """A minimal row: the date and the kind of event, for a row whose details cannot be shown."""
-    kind = str(item.get("storyline_type") or item.get("event_type", "")).replace("_", " ").strip().capitalize()
-    date = html_lib.escape(str(item.get("start_date", "")).partition(".")[2])
+def _fallback_html(event: datamodel.HistoricalEvent) -> str:
+    """A minimal row: the date and the kind of event."""
+    kind = str(event.event_type).replace("_", " ").strip().capitalize()
+    date = datamodel.days_to_date(event.start_date_days).partition(".")[2]
     return (
         f'\n            <time class="ledger-date">{date}</time>'
         f'\n            <span class="cat-dot" title=""></span>'
@@ -202,15 +191,14 @@ def _fallback_html(item) -> str:
     )
 
 
-def _ledger_row(item: dict, year: int) -> dict:
+def _ledger_row(ref: RowRef, item: dict) -> dict:
     """What _ledger_row.html shows besides the sentence."""
-    category = event_registry.describe(item)[0]
     start_year, _, month_day = item["start_date"].partition(".")
     row = dict(
-        category_label=category.label if category else "",
+        category_label=ref.category.label,
         date=month_day,
         # only for rows dated outside the year they're listed in
-        date_year=start_year if int(start_year) != year else None,
+        date_year=start_year if int(start_year) != year_of(ref.start) else None,
     )
     if item["event_type"] == "storyline":
         row.update(
@@ -279,69 +267,20 @@ class EventTemplateDictBuilder:
         self._session = db_session
         self._most_recent_date = utils.get_most_recent_date(db_session)
 
-    def build_items(self, events) -> List[dict]:
-        """One item per event, merged envoy assignment or storyline, in the order of their first event.
-
-        Takes events that the ledger shows (see LedgerIndex), in the order of LedgerQuery.events_by_ids. An
-        item that cannot be built is replaced by a plain line, so that it does not take the page down."""
-        items = []
-        storylines = {}  # storyline ID -> its item, which both sides of a first contact share
-        contacts = collections.defaultdict(list)  # contact_pair -> first contact items
-        for group in event_grouping.group_envoy_assignments(event_grouping.drop_mirrored_contacts(events)):
-            event = group.events[0]
-            try:
-                if event.storyline_id is None:
-                    items.append(self._event_item(group))
-                    continue
-                if event.storyline_id not in storylines:
-                    item = event_grouping.find_contact_partner(contacts, event.storyline)
-                    if item is None:
-                        item = self._storyline_item(event.storyline)
-                        items.append(item)
-                        if "sides" in item:
-                            contacts[event_grouping.contact_pair(event.storyline)].append(item)
-                    else:
-                        item["sides"].append(event.storyline)
-                    storylines[event.storyline_id] = item
-                self._add_stage(storylines[event.storyline_id], event)
-            except Exception:
-                logger.exception(f"Failed to build the ledger row of event {event.historical_event_id} ({event.event_type})")
-                if event.storyline_id not in storylines:
-                    item = dict(
-                        event_type=str(event.event_type),
-                        start_date=datamodel.days_to_date(event.start_date_days),
-                        start_date_days=event.start_date_days,
-                        key=row_key(event.historical_event_id, event.storyline_id),
-                        fallback=True,
-                    )
-                    items.append(item)
-                    if event.storyline_id is not None:
-                        storylines[event.storyline_id] = item
-
-        all_sides = self._all_contact_sides([item for item in items if "sides" in item])
-        for item in items:
-            if "stages" not in item:
-                continue
-            try:
-                self._finish_storyline(item, all_sides)
-            except Exception:
-                logger.exception(f"Failed to build the ledger storyline row {item['key']}")
-                shown = ("event_type", "storyline_type", "start_date", "start_date_days", "key", "side_keys")
-                plain = {key: item[key] for key in shown if key in item}
-                item.clear()
-                item.update(plain, fallback=True)
-        return items
-
-    def _event_item(self, group: event_grouping.EventGroup) -> dict:
-        """The item of an event outside storylines, or of a run of envoy assignments."""
-        event = group.events[0]
+    def build_item(self, ref: RowRef, events: list) -> dict:
+        """The item of a row of the ledger index, from its events (see LedgerQuery.events_of)."""
+        if ref.side_keys:
+            return self._storyline_item(ref, events)
+        if ref.kind == ledger_index.MIRRORED:
+            events = [event_grouping.shown_contact(events)]
+        event = events[0]
+        end = event_grouping.envoy_group_end(events) if ref.kind == ledger_index.ENVOY else event.end_date_days
         description = event.description
         if isinstance(description, str):
             if description.startswith("{"):
                 description = game_info.render_name(description)
             else:
                 description = game_info.lookup_key(description)
-        end = group.end_date_days
         system = event.system
         if system is None and event.planet is not None:
             system = event.planet.system  # None for planets carried by ships (nomad arkships)
@@ -368,73 +307,29 @@ class EventTemplateDictBuilder:
             item.update(self._combat_dict(event.combat))
         if event.federation is not None:
             item.update(self._federation_dict(event))
-        if len(group.events) > 1:
-            leaders = list(dict.fromkeys(e.leader for e in group.events if e.leader is not None))
+        if len(events) > 1:
+            leaders = list(dict.fromkeys(e.leader for e in events if e.leader is not None))
             if leaders:
                 item["leaders"] = leaders[:MAX_NAMED_ENVOYS]
                 item["other_envoy_count"] = len(leaders) - MAX_NAMED_ENVOYS
-            item["assignment_count"] = len(group.events)
-        item["start_date_days"] = event.start_date_days
-        item["key"] = row_key(event.historical_event_id, None)
-        for grouped_event in group.events:
+            item["assignment_count"] = len(events)
+        for grouped_event in events:
             self._add_event_links(grouped_event)
         return item
 
-    def _add_stage(self, item: dict, event: datamodel.HistoricalEvent) -> None:
-        """Add an event to the item of its storyline."""
-        if "fallback" in item:
-            return
-        if event.stage_index is not None:
-            stage = self._stage_dict(event, datamodel.days_to_date(event.start_date_days))
-            item["stages"].append(((event.start_date_days, event.stage_index), stage, event.country))
-        self._add_links(
-            event.storyline.country, event.storyline.target_country, event.storyline.leader, event.storyline.system,
-            event.storyline.planet,
+    def _contact_storylines(self, storyline: datamodel.Storyline) -> list:
+        """The first contact storylines of both countries that overlap this one, also those hidden from this view."""
+        S = datamodel.Storyline
+        pair = (storyline.country_id, storyline.target_country_id)
+        storylines = self._session.query(S).filter(
+            S.storyline_type == storyline.storyline_type, S.country_id.in_(pair), S.target_country_id.in_(pair)
         )
-        self._add_event_links(event)
+        return [s for s in storylines if event_grouping.spans_overlap(s, storyline)]
 
-    def _finish_storyline(self, item: dict, all_sides: dict) -> None:
-        """Order the stages, once all events of the storyline were added."""
-        stages = sorted(item["stages"], key=lambda s: s[0])
-        sides = item.pop("sides", None)
-        if sides is None:
-            item["stages"] = [stage for _, stage, _ in stages]
-            # the furthest stage reached, including stages hidden from the player
-            item["stage_count"] = max((stage["index"] for stage in item["stages"]), default=0)
-            return
-        item["side_keys"] = [row_key(None, s.storyline_id) for s in sides]
-        partners = [s for s in all_sides.get(event_grouping.contact_pair(sides[0]), ())
-                    if event_grouping.spans_overlap(s, sides[0])]
-        self._combine_contact_sides(item, sides, partners)
-        if len(sides) > 1:
-            stages = event_grouping.label_contact_stages(stages)
-        item["stages"] = [stage for _, stage, _ in stages]
-        item["stage_count"] = len(stages)
-
-    def _all_contact_sides(self, contact_items) -> dict:
-        """Every first contact storyline of the shown pairs, including sides hidden from this view."""
-        country_ids = {
-            country_id
-            for item in contact_items
-            for s in item["sides"]
-            for country_id in (s.country_id, s.target_country_id)
-            if country_id is not None
-        }
-        if not country_ids:
-            return {}
-        result = collections.defaultdict(list)
-        for storyline in self._session.query(datamodel.Storyline).filter(
-            datamodel.Storyline.storyline_type == datamodel.StorylineType.first_contact,
-            datamodel.Storyline.country_id.in_(country_ids),
-            datamodel.Storyline.target_country_id.in_(country_ids),
-        ):
-            result[event_grouping.contact_pair(storyline)].append(storyline)
-        return result
-
-    def _combine_contact_sides(self, item, sides, partners):
+    def _combine_contact_sides(self, item, sides):
         """One first contact card for both sides: the state and end of the contact as a whole, both envoys,
         and the system where contact was made."""
-        everything = list({s.storyline_id: s for s in [*sides, *partners]}.values())
+        everything = {*sides, *self._contact_storylines(sides[0])}
         state = event_grouping.combined_contact_state([s.state for s in everything])
         item["state"] = str(state)
         item["is_active"] = state == datamodel.StorylineState.active
@@ -449,7 +344,7 @@ class EventTemplateDictBuilder:
             first, second = second, first
         item.update(country=first, target_country=second)
         start = min(s.start_date_days for s in sides)
-        item.update(start_date_days=start, start_date=datamodel.days_to_date(start))
+        item["start_date"] = datamodel.days_to_date(start)
         # the system of the side that got furthest; the envoys in the order of the countries
         system = next((s.system for s in sides if s.system is not None), None)
         leaders = list(dict.fromkeys(
@@ -462,19 +357,9 @@ class EventTemplateDictBuilder:
         if len(leaders) > 1:
             item.update(leaders=leaders, other_envoy_count=0)
 
-    def get_details(self, key) -> Dict[str, str]:
-        if isinstance(key, datamodel.Country):
-            return self.country_details(key)
-        elif isinstance(key, datamodel.System):
-            return self.system_details(key)
-        elif isinstance(key, datamodel.Leader):
-            return self.leader_details(key)
-        elif isinstance(key, datamodel.War):
-            return self.war_details(key)
-        elif isinstance(key, datamodel.Planet):
-            return self.planet_details(key)
-        else:
-            return {}
+    def get_details(self, entity) -> Dict[str, str]:
+        """The facts about an entity that has a ledger page, from the method <kind>_details."""
+        return getattr(self, f"{ledger_timeline.focus_kind(entity)}_details")(entity)
 
     def _add_event_links(self, event) -> None:
         self._add_links(*event.involved_countries(), event.planet, event.leader, event.system, event.war)
@@ -484,13 +369,15 @@ class EventTemplateDictBuilder:
             if entity is not None and entity not in self.links:
                 self.links[entity] = self.get_link(entity)
 
-    def _storyline_item(self, storyline: datamodel.Storyline) -> dict:
+    def _storyline_item(self, ref: RowRef, events: list) -> dict:
+        storylines = {row_key(None, event.storyline_id): event.storyline for event in events}
+        sides = [storylines[key] for key in ref.side_keys]  # one, or both of a first contact
+        storyline = sides[0]
         end_date = None
         if storyline.end_date_days is not None:
             end_date = datamodel.days_to_date(storyline.end_date_days)
         item = dict(
             event_type="storyline",
-            start_date_days=storyline.start_date_days,
             storyline_type=str(storyline.storyline_type),
             state=str(storyline.state),
             title=storyline.rendered_title,
@@ -505,21 +392,33 @@ class EventTemplateDictBuilder:
             progress=storyline.progress,
         )
         item = {k: v for (k, v) in item.items() if v is not None}
-        item["key"] = row_key(None, storyline.storyline_id)
-        item["stages"] = []
+        stages = []
+        for event in events:
+            if event.stage_index is not None:
+                stages.append(((event.start_date_days, event.stage_index), self._stage_dict(event), event.country))
+            s = event.storyline
+            self._add_links(s.country, s.target_country, s.leader, s.system, s.planet)
+            self._add_event_links(event)
+        stages.sort(key=lambda s: s[0])
+        # the furthest stage reached, including stages hidden from the player
+        item["stage_count"] = max((stage["index"] for _, stage, _ in stages), default=0)
         if storyline.storyline_type == datamodel.StorylineType.first_contact:
-            item["sides"] = [storyline]  # each empire's own process; build_items merges the pair
-        elif storyline.storyline_type == datamodel.StorylineType.situation:
+            self._combine_contact_sides(item, sides)
+            if len(sides) > 1:
+                stages = event_grouping.label_contact_stages(stages)
+            item["stage_count"] = len(stages)
+        item["stages"] = [stage for _, stage, _ in stages]
+        if storyline.storyline_type == datamodel.StorylineType.situation:
             definition = game_info.situation_type(storyline.title or "")
             item["negative"] = definition is not None and definition.negative
         return item
 
     @staticmethod
-    def _stage_dict(event: datamodel.HistoricalEvent, start_date: str) -> dict:
+    def _stage_dict(event: datamodel.HistoricalEvent) -> dict:
         """A compact stage line: country and leader only where they differ from the storyline's."""
         storyline = event.storyline
         stage = dict(
-            start_date=start_date,
+            start_date=datamodel.days_to_date(event.start_date_days),
             index=event.stage_index,
             detail=event.stage_detail,
             country=event.country if event.country is not storyline.country else None,
@@ -527,39 +426,14 @@ class EventTemplateDictBuilder:
         )
         return {k: v for (k, v) in stage.items() if v is not None}
 
-    def get_link(self, key) -> markupsafe.Markup:
-        if isinstance(key, datamodel.Country):
-            return utils.preformat_history_url(
-                key.rendered_name,
-                country=key.country_id,
-                game_id=self.game_id,
-            )
-        elif isinstance(key, datamodel.System):
-            return utils.preformat_history_url(
-                key.rendered_name,
-                system=key.system_id,
-                game_id=self.game_id,
-            )
-        elif isinstance(key, datamodel.Leader):
-            return utils.preformat_history_url(
-                key.rendered_name,
-                leader=key.leader_id,
-                game_id=self.game_id,
-            )
-        elif isinstance(key, datamodel.Planet):
-            return utils.preformat_history_url(
-                key.rendered_name,
-                planet=key.planet_id,
-                game_id=self.game_id,
-            )
-        elif isinstance(key, datamodel.War):
-            return utils.preformat_history_url(
-                key.rendered_name,
-                war=key.war_id,
-                game_id=self.game_id,
-            )
-        else:
-            return markupsafe.escape(str(key))
+    def get_link(self, entity) -> markupsafe.Markup:
+        """The name of an entity, linked to its ledger page if it has one."""
+        kind = ledger_timeline.focus_kind(entity)
+        if kind is None:
+            return markupsafe.escape(str(entity))
+        return utils.preformat_history_url(
+            entity.rendered_name, game_id=self.game_id, **{kind: getattr(entity, f"{kind}_id")}
+        )
 
     def system_details(self, system_model: datamodel.System) -> Dict[str, str]:
         star_class = game_info.lookup_id_name(

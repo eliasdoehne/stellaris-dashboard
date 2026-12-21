@@ -47,6 +47,6 @@ def test_warm_up_swallows_failures(monkeypatch):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(game_info, "get_global_renderer", fail)
-    monkeypatch.setattr(datamodel, "get_known_games", fail)
+    monkeypatch.setattr(datamodel, "get_available_games_dict", fail)
 
     warm_up()  # must log and return, not raise

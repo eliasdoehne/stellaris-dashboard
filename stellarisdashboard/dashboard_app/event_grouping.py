@@ -1,6 +1,5 @@
-"""Groups ledger events: repeated envoy assignments per (country, target, activity), and both sides of a first contact."""
+"""Which ledger events share a row: repeated envoy assignments per (country, target, activity), and both sides of a first contact."""
 import collections
-import dataclasses
 from typing import List, Optional, Sequence
 
 from stellarisdashboard import datamodel
@@ -10,14 +9,8 @@ from stellarisdashboard import datamodel
 ENVOY_MAX_GAP_DAYS = 400
 
 
-@dataclasses.dataclass
-class EventGroup:
-    events: list  # chronological; the first event represents the group
-    end_date_days: Optional[int]  # None while the group is ongoing
-
-
 def envoy_end_days(event) -> Optional[int]:
-    """End of an envoy assignment; DBs from before the fix keep assignments of departed leaders open."""
+    """The end of an envoy assignment, None while it is ongoing. That of a departed leader is over."""
     if event.end_date_days is not None:
         return event.end_date_days
     leader = event.leader
@@ -26,38 +19,29 @@ def envoy_end_days(event) -> Optional[int]:
     return None
 
 
-def group_envoy_assignments(
-    events: Sequence, max_gap_days: int = ENVOY_MAX_GAP_DAYS
-) -> List[EventGroup]:
-    """Group chronologically sorted events: envoy assignments with the same country, target and activity
-    merge while they overlap or follow within max_gap_days, whichever envoy holds them; other events stay
-    single. Groups are ordered by their first event."""
+def envoy_group_end(events: Sequence) -> Optional[int]:
+    """The end of a group of envoy assignments, None while one of them is ongoing."""
+    ends = [envoy_end_days(event) for event in events]
+    return None if None in ends else max(ends)
+
+
+def group_envoy_assignments(events: Sequence) -> List[list]:
+    """Group chronologically sorted envoy assignments: those with the same country, target and activity merge
+    while they overlap or follow within ENVOY_MAX_GAP_DAYS, whichever envoy holds them. Groups are ordered by
+    their first event."""
     groups = []
-    latest_group = {}
+    latest = {}
     for event in events:
-        if event.event_type not in datamodel.ENVOY_EVENT_TYPES:
-            groups.append(EventGroup([event], event.end_date_days))
-            continue
-        end = envoy_end_days(event)
-        key = (
-            event.event_type,
-            event.country_id,
-            event.target_country_id,
-            event.description_id,
-        )
-        group = latest_group.get(key)
-        if group is not None and (
-            group.end_date_days is None
-            or event.start_date_days <= group.end_date_days + max_gap_days
-        ):
-            group.events.append(event)
-            if end is None or group.end_date_days is None:
-                group.end_date_days = None
-            else:
-                group.end_date_days = max(group.end_date_days, end)
-            continue
-        latest_group[key] = group = EventGroup([event], end)
-        groups.append(group)
+        key = (event.event_type, event.country_id, event.target_country_id, event.description_id)
+        group = latest.get(key)
+        if group is not None:
+            end = envoy_group_end(group)
+            if end is not None and event.start_date_days > end + ENVOY_MAX_GAP_DAYS:
+                group = None
+        if group is None:
+            latest[key] = group = []
+            groups.append(group)
+        group.append(event)
     return groups
 
 
@@ -92,33 +76,25 @@ def combined_contact_state(states):
     return min(states, key=STATE_RANK.index)
 
 
-def find_contact_partner(contact_items: dict, storyline) -> Optional[dict]:
-    """The item of the other side of this first contact storyline, if already built."""
-    if storyline.storyline_type != datamodel.StorylineType.first_contact:
-        return None
-    for item in contact_items.get(contact_pair(storyline), ()):
-        sides = item["sides"]
-        if all(s.country_id != storyline.country_id for s in sides) and any(
-            spans_overlap(s, storyline) for s in sides
-        ):
-            return item
-    return None
-
-
-def storyline_rows(storylines: Sequence) -> List[list]:
-    """Which of these storylines (in the order of their first shown event) share a ledger row: each its own,
-    except both sides of a first contact, merged as build_items merges them."""
-    rows, contact_items = [], collections.defaultdict(list)
+def group_storylines(storylines: Sequence) -> List[list]:
+    """Which of these storylines share a ledger row: each has its own, except both sides of a first contact."""
+    rows, contacts = [], collections.defaultdict(list)
     for storyline in storylines:
-        item = find_contact_partner(contact_items, storyline)
-        if item is not None:
-            item["sides"].append(storyline)
-            continue
-        item = {"sides": [storyline]}
-        rows.append(item)
+        row = None
         if storyline.storyline_type == datamodel.StorylineType.first_contact:
-            contact_items[contact_pair(storyline)].append(item)
-    return [item["sides"] for item in rows]
+            pair_rows = contacts[contact_pair(storyline)]
+            row = next((sides for sides in pair_rows if _is_other_side(storyline, sides)), None)
+            if row is None:
+                pair_rows.append(row := [])
+                rows.append(row)
+        else:
+            rows.append(row := [])
+        row.append(storyline)
+    return rows
+
+
+def _is_other_side(storyline, sides) -> bool:
+    return all(s.country_id != storyline.country_id for s in sides) and any(spans_overlap(s, storyline) for s in sides)
 
 
 def label_contact_stages(stages: list) -> list:
@@ -146,36 +122,12 @@ def label_contact_stages(stages: list) -> list:
     return result
 
 
-def _mirror_key(event):
-    if (
-        event.event_type not in MIRRORED_CONTACT_TYPES
-        or event.storyline_id is not None
-        or event.country_id is None
-        or event.target_country_id is None
-    ):
-        return None
-    return event.event_type, contact_pair(event), event.start_date_days
+def shown_contact(events: Sequence):
+    """Which of the mirrored contact events (A->B and B->A of the same type on the same day) is shown: the
+    finished process, else the player's side."""
 
+    def rank(event):
+        status = event.db_description.text if event.db_description is not None else None
+        return status != "finished", not (event.country is not None and event.country.is_player)
 
-def _contact_rank(event):
-    status = event.db_description.text if event.db_description is not None else None
-    return status != "finished", not (event.country is not None and event.country.is_player)
-
-
-def drop_mirrored_contacts(events: Sequence) -> list:
-    """Keeps one of each mirrored pair of contact events outside storylines (A->B and B->A of the same
-    type on the same day): the finished process, else the player's side. It takes the first one's place."""
-    best = {}
-    for event in events:
-        key = _mirror_key(event)
-        if key is not None and (key not in best or _contact_rank(event) < _contact_rank(best[key])):
-            best[key] = event
-    result, placed = [], set()
-    for event in events:
-        key = _mirror_key(event)
-        if key is None:
-            result.append(event)
-        elif key not in placed:
-            placed.add(key)
-            result.append(best[key])
-    return result
+    return min(events, key=rank)

@@ -1,4 +1,5 @@
 """The galaxy map payload, its ownership resolver (whose rules the client's JS follows), and the endpoint."""
+import datetime
 import json
 import math
 
@@ -35,6 +36,7 @@ def _seed(game_id=GAME, observer=False):
             db_galaxy_template="medium",
             db_galaxy_shape="elliptical",
             db_difficulty="ensign",
+            db_last_updated=datetime.datetime(2300, 1, 1),
         )
         session.add(game)
         session.flush()

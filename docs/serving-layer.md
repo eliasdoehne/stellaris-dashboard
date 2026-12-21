@@ -36,8 +36,8 @@ migrations: the importer renames such a database and starts a new one.
 
 - **Read columns, not objects.** Queries over all gamestates or events use SQL through the SQLAlchemy connection.
   ORM objects are only loaded for the rows that are shown.
-- **The ledger index decides which events are visible** and how they form rows. `build_items` renders the
-  events that it is given, and has no rules of its own.
+- **The ledger index decides which events are visible** and which of them share a row. `build_item` makes
+  one row of the events that it is given.
 - **The payloads do not depend on the date or the view.** The browser resolves owners, stacks and normalizes
   series without asking the server. `galaxy_payload.resolve_owner` and `resolveOwner` in `galaxy_map.js` must
   follow the same rules.

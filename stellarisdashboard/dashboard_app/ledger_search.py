@@ -251,7 +251,7 @@ def ledger_search(game_id):
     kind = request.args.get("kind")
     kind = kind if kind in _KIND_ORDER else None
     groups = []
-    known = game_id in datamodel.get_known_games(game_id)
+    known = game_id in datamodel.get_available_games_dict()
     if known and query.strip():
         groups = search(get_index(game_id), query, kind)
     elif known and "warm" in request.args:

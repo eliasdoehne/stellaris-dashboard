@@ -68,7 +68,7 @@ def warm_up():
         logger.exception("Failed to warm up game text, it will be loaded on first use")
     t_start = time.perf_counter()
     try:
-        datamodel.get_known_games()
+        datamodel.get_available_games_dict()
         activity.STORE.record_startup_step(activity.STEP_DATABASES, time.perf_counter() - t_start)
     except Exception:
         activity.STORE.record_startup_step(activity.STEP_DATABASES, time.perf_counter() - t_start, ok=False)

@@ -9,7 +9,7 @@ from typing import Optional
 from flask import abort, render_template, url_for
 
 from stellarisdashboard import datamodel, serving_cache
-from stellarisdashboard.dashboard_app import flask_app, history_ledger, ledger_timeline
+from stellarisdashboard.dashboard_app import flask_app, history_ledger, ledger_timeline, utils
 from stellarisdashboard.dashboard_app.ledger_index import year_of
 from stellarisdashboard.i18n import N_, gettext as _, pgettext
 
@@ -43,10 +43,7 @@ _PREVIEWS = serving_cache.GameCache(512)
 def entity_preview(game_id, kind, entity_id):
     if kind not in ledger_timeline.FOCUS_KINDS:
         abort(404)
-    matches = datamodel.get_known_games(game_id)
-    if not matches:
-        abort(404)
-    game_id = matches[0]
+    game_id = utils.find_game(game_id)["game_id"]
     with datamodel.get_db_session(game_id) as session:
         state = serving_cache.game_state(session, game_id)
         key = (game_id, state, kind, entity_id)
@@ -115,10 +112,11 @@ def _recent(session, game_id, state, builder, kind, entity_id) -> list:
             total += year_counts[year]
             if total >= RECENT_EVENTS:
                 break
-        items = builder.build_items(query.events(years))
-        if items:
-            items.sort(key=lambda i: i["start_date_days"], reverse=True)
-            return [(i["start_date"], i) for i in items[:RECENT_EVENTS]]
+        refs = [ref for refs in query.listing(years).values() for ref in refs][:RECENT_EVENTS]
+        if refs:
+            events = query.events_of(refs)
+            items = [builder.build_item(ref, events[ref]) for ref in refs]
+            return [(item["start_date"], item) for item in items]
     return []
 
 

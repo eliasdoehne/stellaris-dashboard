@@ -117,16 +117,13 @@ def test_pure_observer_game_reveals_data_without_mutating_global_setting():
         assert overview._visible_keys(row, c) == {kpi.key for kpi in overview.KPIS}
 
         # history_ledger includes events even though event_is_known_to_player=False
-        events = session.query(datamodel.HistoricalEvent).all()
-        builder = history_ledger.EventTemplateDictBuilder(session, "obs_game")
-        with flask_app.test_request_context():
-            items = builder.build_items(events)
-        assert len(items) == 2
-
-        # ledger_timeline counts include those events too
         state = serving_cache.game_state(session, "obs_game")
         q = ledger_timeline.LedgerQuery(session, "obs_game", ledger_timeline.LedgerParams(), state)
         assert sum(q.rows().counts.values()) == 2
+        builder = history_ledger.EventTemplateDictBuilder(session, "obs_game")
+        with flask_app.test_request_context():
+            rows = history_ledger._rows_by_year(q, builder, list(q.year_counts()))
+        assert sum(map(len, rows.values())) == 2
 
         # entity_preview sparks override visibility
         sparks = entity_preview._sparks(session, c)

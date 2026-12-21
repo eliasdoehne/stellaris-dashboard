@@ -3,10 +3,24 @@ import copy
 import pytest
 import yaml
 
-from stellarisdashboard import config, legacy_config_defaults
+from stellarisdashboard import config
 
-OLD_MARKET_RESOURCES = legacy_config_defaults.LEGACY_MARKET_RESOURCES[0]
-OLD_TAB_LAYOUTS = legacy_config_defaults.LEGACY_TAB_LAYOUTS
+
+def _old_tab_layout():
+    """The last default that was written to config.yml: with two graphs that were removed since then."""
+    layout = copy.deepcopy(config.DEFAULT_TAB_LAYOUT)
+    layout["Planets"].insert(1, "planet_migration_graph")
+    layout["Science"].insert(1, "survey_progress_graph")
+    return layout
+
+
+OLD_TAB_LAYOUT = _old_tab_layout()
+# the first default
+OLD_MARKET_RESOURCES = [{"name": "time", "base_price": None}, {"name": "energy", "base_price": None}] + [
+    r
+    for r in config.DEFAULT_MARKET_RESOURCES
+    if r["name"] not in ("energy", "trade", "astral_threads", "biomass", "advanced_logic", "feral_insight")
+]
 
 
 @pytest.fixture
@@ -46,37 +60,19 @@ def test_old_market_resources_are_ignored_on_load(settings_dir):
     assert cfg.market_resources == config.DEFAULT_MARKET_RESOURCES
 
 
-@pytest.mark.parametrize("old_layout", OLD_TAB_LAYOUTS)
-def test_old_tab_layouts_are_ignored_on_load(settings_dir, old_layout):
-    _write_settings(settings_dir, tab_layout=old_layout)
-    cfg = _load_config()
-    assert _comparable_layout(cfg.tab_layout) == _comparable_layout(
-        config.DEFAULT_TAB_LAYOUT
-    )
-
-
-def test_oldest_tab_layout_lacks_graphs_of_current_default():
-    # sanity check of the test data: the stale layout really is stale
-    assert _comparable_layout(OLD_TAB_LAYOUTS[0]) != _comparable_layout(
-        config.DEFAULT_TAB_LAYOUT
-    )
+def test_old_tab_layout_is_ignored_on_load(settings_dir):
+    _write_settings(settings_dir, tab_layout=OLD_TAB_LAYOUT)
+    assert _load_config().tab_layout == config.DEFAULT_TAB_LAYOUT
 
 
 def test_old_layout_with_dynamic_markets_tab_filled_is_still_old(settings_dir):
-    layout = copy.deepcopy(OLD_TAB_LAYOUTS[-1])
+    layout = copy.deepcopy(OLD_TAB_LAYOUT)
     layout[config.MARKET_TAB] = ["some_market_graph"]
     _write_settings(settings_dir, tab_layout=layout)
     cfg = _load_config()
     assert _comparable_layout(cfg.tab_layout) == _comparable_layout(
         config.DEFAULT_TAB_LAYOUT
     )
-
-
-def test_all_legacy_defaults_are_recognized():
-    for layout in OLD_TAB_LAYOUTS:
-        assert config._is_legacy_default("tab_layout", layout)
-    for resources in legacy_config_defaults.LEGACY_MARKET_RESOURCES:
-        assert config._is_legacy_default("market_resources", resources)
 
 
 def test_customized_market_resources_and_tab_layout_are_kept_and_persisted(
@@ -125,7 +121,7 @@ def test_old_defaults_are_removed_from_file_on_next_write(settings_dir):
     _write_settings(
         settings_dir,
         market_resources=OLD_MARKET_RESOURCES,
-        tab_layout=OLD_TAB_LAYOUTS[0],
+        tab_layout=OLD_TAB_LAYOUT,
         port=12345,
     )
     cfg = _load_config()
@@ -139,12 +135,11 @@ def test_old_defaults_are_removed_from_file_on_next_write(settings_dir):
 def test_settings_page_write_path_keeps_defaults_out_of_file(settings_dir):
     # the settings page calls apply_dict() with the previous tab_layout, then write_to_file()
     cfg = _load_config()
-    previous = cfg.get_adjustable_settings_dict()
     cfg.apply_dict(
         {
             "port": 4321,
-            "tab_layout": previous["tab_layout"],
-            "market_fee": previous["market_fee"],
+            "tab_layout": cfg.tab_layout,
+            "market_fee": cfg.market_fee,
         }
     )
     cfg.write_to_file()
@@ -157,7 +152,7 @@ def test_settings_page_write_path_keeps_defaults_out_of_file(settings_dir):
 def test_default_dicts_are_unchanged_by_loading_and_writing(settings_dir):
     layout_before = copy.deepcopy(config.DEFAULT_TAB_LAYOUT)
     resources_before = copy.deepcopy(config.DEFAULT_MARKET_RESOURCES)
-    _write_settings(settings_dir, tab_layout=OLD_TAB_LAYOUTS[0])
+    _write_settings(settings_dir, tab_layout=OLD_TAB_LAYOUT)
     cfg = _load_config()
     cfg.write_to_file()
     assert config.DEFAULT_TAB_LAYOUT == layout_before

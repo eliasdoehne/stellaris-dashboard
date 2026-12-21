@@ -31,13 +31,8 @@ TIMELAPSE_DEFAULT_DPI = 100
 def galaxy_page(game_id=""):
     """The galaxy map page shell. The actual map is fetched as JSON and rendered
     client-side by assets/galaxy_map.js."""
-    matches = datamodel.get_known_games(game_id)
-    if not matches:
-        logger.warning(f"Could not find a game matching {game_id}")
-        return render_template("404_page.html", game_not_found=True, missing_game=game_id)
-    game_id = matches[0]
-    games_dict = datamodel.get_available_games_dict()
-    country = games_dict[game_id]["country_name"]
+    game = utils.find_game(game_id)
+    game_id = game["game_id"]
 
     with datamodel.get_db_session(game_id) as session:
         max_date = utils.get_most_recent_date(session)
@@ -45,7 +40,7 @@ def galaxy_page(game_id=""):
     return render_template(
         "galaxy_map.html",
         game_name=game_id,
-        country=country,
+        country=game["country_name"],
         current_date=datamodel.days_to_date(max_date),
         max_date=max_date,
         # Pillow 13 dropped the "webp_anim" feature flag: animated WebP is
@@ -64,10 +59,7 @@ def galaxy_page(game_id=""):
 @flask_app.route("/galaxy/<game_id>/map.json")
 def galaxy_map_json(game_id):
     """The map at all dates, see galaxy_payload."""
-    matches = datamodel.get_known_games(game_id)
-    if not matches:
-        return jsonify({"error": "unknown game"}), 404
-    game_id = matches[0]
+    game_id = utils.find_game(game_id)["game_id"]
     with datamodel.get_db_session(game_id) as session:
         state = serving_cache.game_state(session, game_id)
     etag = utils.make_etag(game_id, "map", state)
@@ -113,10 +105,7 @@ def galaxy_timelapse(game_id):
     The export itself is long-running; it runs on a single worker thread (see
     ``timelapse_exporter.export_queue``) so the request returns immediately and
     only one export runs at a time."""
-    matches = datamodel.get_known_games(game_id)
-    if not matches:
-        return jsonify({"error": "unknown game"}), 404
-    game_id = matches[0]
+    game_id = utils.find_game(game_id)["game_id"]
 
     form = request.form
     start_date = form.get("start") or TIMELAPSE_DEFAULT_START

@@ -1,5 +1,6 @@
 """The schema of the game databases, and what happens to databases with another one."""
 
+import datetime
 import sqlite3
 
 import pytest
@@ -45,24 +46,32 @@ def test_the_schema_file_and_the_importer_match_the_models():
 def test_outdated_databases_are_not_shown(caplog):
     _outdated_database()
     with write_session("new") as session:
-        session.add(datamodel.Game(game_name="new"))
+        game = datamodel.Game(
+            game_name="new",
+            player_country_name="Player",
+            db_galaxy_template="medium",
+            db_galaxy_shape="elliptical",
+            db_difficulty="ensign",
+            db_last_updated=datetime.datetime(2300, 1, 1),
+        )
+        session.add(datamodel.GameState(date=0, game=game))
         session.commit()
-    assert datamodel.get_known_games() == ["new"]
-    assert datamodel.get_known_games() == ["new"]
+    for _ in range(2):
+        assert list(datamodel.get_available_games_dict()) == ["new"]
     assert [r.levelname for r in caplog.records if "another version" in r.getMessage()] == ["WARNING"]
 
 
 def test_the_importer_renames_an_outdated_database():
     for n in (1, 2):
         db_file = _outdated_database()
-        assert datamodel.get_known_games() == []  # the dashboard must not keep the file open
+        assert datamodel.get_available_games_dict() == {}  # the dashboard must not keep the file open
         import_gamestate_dict(db_file, {})
         assert _version(db_file) == rust_parser.SCHEMA_VERSION
         connection = sqlite3.connect(db_file.with_name(f"old.db.outdated{n}"))
         assert connection.execute("SELECT x FROM game").fetchone() == (42,)
         connection.close()
         datamodel.invalidate_game("old")
-        assert datamodel.get_known_games() == ["old"]
+        assert list(datamodel.get_available_games_dict()) == ["old"]
         datamodel.dispose_engines()
         db_file.unlink()
 

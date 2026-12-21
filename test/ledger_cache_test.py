@@ -391,7 +391,7 @@ def test_a_failing_row_becomes_a_plain_line(game, caplog, monkeypatch):
     with caplog.at_level(logging.ERROR):
         text = _get(url).get_data(as_text=True)
     assert "Leader recruited" in text  # the minimal line, with the kind of event
-    assert any("Failed to build the ledger row" in r.getMessage() for r in caplog.records)
+    assert any("Failed to show the ledger row" in r.getMessage() for r in caplog.records)
     # the other rows of the year are all there, and the failed one is not cached
     monkeypatch.undo()
     fixed = _get(url).get_data(as_text=True)
@@ -399,14 +399,14 @@ def test_a_failing_row_becomes_a_plain_line(game, caplog, monkeypatch):
     assert text != fixed
 
 
-@pytest.mark.parametrize("method", ["_add_stage", "_finish_storyline"])
-def test_a_failing_storyline_becomes_a_plain_line(game, caplog, monkeypatch, method):
+@pytest.mark.parametrize("method, year", [("_stage_dict", 2240), ("_combine_contact_sides", 2220)])
+def test_a_failing_storyline_becomes_a_plain_line(game, caplog, monkeypatch, method, year):
     def broken(self, *args):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(history_ledger.EventTemplateDictBuilder, method, broken)
     with caplog.at_level(logging.ERROR):
-        response = _get(f"/history/{GAME}?level=everything&year=2240&part=year")
+        response = _get(f"/history/{GAME}?level=everything&year={year}&part=year")
     assert response.status_code == 200 and caplog.records
     assert '<li class="ledger-item' in response.get_data(as_text=True)
 
@@ -414,17 +414,17 @@ def test_a_failing_storyline_becomes_a_plain_line(game, caplog, monkeypatch, met
 def test_a_row_failing_to_render_becomes_a_plain_line(game, caplog, monkeypatch):
     original = history_ledger._ledger_row
 
-    def broken(item, year):
+    def broken(ref, item):
         if item.get("event_type") == "leader_recruited":
             raise ValueError("boom")
-        return original(item, year)
+        return original(ref, item)
 
     monkeypatch.setattr(history_ledger, "_ledger_row", broken)
     with caplog.at_level(logging.ERROR):
         response = _get(f"/history/{GAME}?level=everything")
     assert response.status_code == 200
     assert "Leader recruited" in response.get_data(as_text=True)
-    assert any("Failed to render the ledger row" in r.getMessage() for r in caplog.records)
+    assert any("Failed to show the ledger row" in r.getMessage() for r in caplog.records)
     # a row that failed is not cached: after the fix it renders properly
     monkeypatch.undo()
     fixed = _get(f"/history/{GAME}?level=everything").get_data(as_text=True)

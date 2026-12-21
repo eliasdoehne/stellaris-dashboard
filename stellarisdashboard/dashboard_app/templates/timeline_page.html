@@ -9,13 +9,6 @@
 {% endblock %}
 
 {% block body %}
-{% if game_not_found %}
-<div class="tl-content">
-    <h2>{{ _("Game not found") }}</h2>
-    <p>{{ _('No game matches "%(game)s".', game=missing_game) }}</p>
-    <a href="/">{{ _("Back to game selection") }}</a>
-</div>
-{% else %}
 <div class="tl-app">
     <div class="tl-main">
         <div class="page-head">
@@ -59,5 +52,4 @@
     </div>
     <script type="application/json" id="graphs-meta">{{ graph_meta | tojson }}</script>
 </div>
-{% endif %}
 {% endblock %}

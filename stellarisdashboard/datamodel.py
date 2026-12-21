@@ -520,11 +520,6 @@ class GameIndex:
                 self._versions.pop(stale, None)
             self._next_scan = float("-inf")
 
-    def known_games(self, prefix: str = "") -> List[str]:
-        with self._lock:
-            self._refresh()
-            return [game_id for game_id in self._games if game_id.startswith(prefix)]
-
     def available_games(self) -> Dict[str, Dict[str, str]]:
         with self._lock:
             self._refresh()
@@ -603,11 +598,6 @@ class GameIndex:
 
 
 GAME_INDEX = GameIndex()
-
-
-def get_known_games(game_name_prefix: str = "") -> List[str]:
-    """Ids of the games that have a database, the most recently written first."""
-    return GAME_INDEX.known_games(game_name_prefix)
 
 
 def invalidate_game(game_id: str) -> None:

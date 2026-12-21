@@ -12,7 +12,7 @@ from flask import render_template, request
 from sqlalchemy import func, select
 
 from stellarisdashboard import config, datamodel
-from stellarisdashboard.dashboard_app import flask_app, shell, visualization_data
+from stellarisdashboard.dashboard_app import flask_app, shell, utils, visualization_data
 from stellarisdashboard.i18n import N_, gettext as _, ngettext
 
 logger = logging.getLogger(__name__)
@@ -94,13 +94,8 @@ _VISIBILITY_COLUMNS = [
 @flask_app.route("/overview")
 @flask_app.route("/overview/<game_id>")
 def overview_page(game_id=""):
-    matches = datamodel.get_known_games(game_id)
-    games_dict = datamodel.get_available_games_dict()
-    if not matches or matches[0] not in games_dict:
-        logger.warning(f"Could not find a game matching {game_id}")
-        return render_template("404_page.html", game_not_found=True, missing_game=game_id)
-    game_id = matches[0]
-    game = games_dict[game_id]
+    game = utils.find_game(game_id)
+    game_id = game["game_id"]
     span = request.args.get("span", DEFAULT_SPAN)
     if span not in {key for key, _years, _label in SPANS}:
         span = DEFAULT_SPAN

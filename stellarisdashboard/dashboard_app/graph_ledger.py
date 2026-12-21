@@ -66,14 +66,8 @@ def _perspective_meta(game_id: str) -> List[dict]:
 
 @flask_app.route("/timeline/")
 def timeline_page():
-    game_prefix = flask.request.args.get("game_name", "")
-    matches = datamodel.get_known_games(game_prefix)
-    games = datamodel.get_available_games_dict()
-    game_id = next((m for m in matches if m in games), None)
-    if game_id is None:
-        logger.warning(f"Could not find a game matching {game_prefix}")
-        return flask.render_template("timeline_page.html", section="graphs", game_not_found=True, missing_game=game_prefix), 404
-    game = games[game_id]
+    game = utils.find_game(flask.request.args.get("game_name", ""))
+    game_id = game["game_id"]
     tab = graph_data.resolve_tab(flask.request.args.get("tab"))
     perspective = _parse_perspective(flask.request.args.get("perspective"))
     meta = dict(
@@ -109,7 +103,7 @@ def _json_error(message: str, status: int):
 def graphs_api(game_id: str, tab: str):
     """All plots of a tab of a game as JSON (see graph_data for the format), for the country of
     the ?perspective= (its in-game ID) or, without, from the view of the player."""
-    if game_id not in datamodel.get_known_games(game_id):
+    if game_id not in datamodel.get_available_games_dict():
         return _json_error("Unknown game", 404)
     if tab not in graph_data.tab_names():
         return _json_error("Unknown tab", 404)
