@@ -189,7 +189,7 @@ pub struct OpenFedPresident {
     pub start_date_days: i64,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct StorylineStateRec {
     pub db_id: i64,
     pub state: &'static str,

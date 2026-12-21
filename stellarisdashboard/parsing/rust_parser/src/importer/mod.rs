@@ -9,7 +9,7 @@ pub mod extract_full;
 pub mod hydrate;
 pub mod proc_core;
 pub mod proc_events;
-pub mod sink;
+pub mod sql;
 pub mod state;
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -26,7 +26,6 @@ use crate::importer::clausewitz_json::date_to_days;
 use crate::importer::extract_full::{extract_save, extract_save_from_text, OwnedSave, SaveData};
 use crate::importer::hydrate::hydrate_from_db;
 use crate::importer::proc_core::run_all_processors;
-use crate::importer::sink::SqliteSink;
 use crate::importer::state::{CampaignState, GameInfoMetadata};
 use crate::zip_io::read_zip_entry;
 
@@ -125,6 +124,7 @@ fn open_database(path: &Path) -> Result<Connection, String> {
     let connect = || -> rusqlite::Result<(Connection, bool)> {
         let conn = Connection::open(path)?;
         conn.busy_timeout(Duration::from_secs(30))?;
+        conn.set_prepared_statement_cache_capacity(200); // enough for every statement of the importer
         // In one transaction, so that nobody sees an incomplete database.
         conn.execute_batch("BEGIN IMMEDIATE")?;
         if conn.query_row("SELECT count(*) = 0 FROM sqlite_master", [], |row| row.get(0))? {
@@ -277,7 +277,7 @@ impl Campaign {
                 self.reload()?;
             }
         }
-        run_all_processors(&mut self.state, save, &mut SqliteSink::new(&self.conn))
+        run_all_processors(&mut self.state, save, &self.conn)
     }
 }
 
