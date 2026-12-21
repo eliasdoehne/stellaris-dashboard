@@ -247,7 +247,7 @@ def diplo_relation_label(key: str) -> str:
         "federations": pgettext("diplomatic relation", "Federations"),
         "non_aggression_pacts": pgettext("diplomatic relation", "Non Aggression Pacts"),
         "closed_borders": pgettext("diplomatic relation", "Closed Borders"),
-        "communations": pgettext("diplomatic relation", "Communications"),
+        "communications": pgettext("diplomatic relation", "Communications"),
         "migration_treaties": pgettext("diplomatic relation", "Migration Treaties"),
         "commercial_pacts": pgettext("diplomatic relation", "Commercial Pacts"),
         "neighbors": pgettext("diplomatic relation", "Neighbors"),

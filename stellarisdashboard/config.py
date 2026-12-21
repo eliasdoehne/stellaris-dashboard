@@ -1130,8 +1130,6 @@ def configure_logger():
     logger.setLevel(level)
     for h in logger.handlers:
         h.setLevel(level)
-    # the database migration logs a dozen lines each time a game's database is opened
-    logging.getLogger("alembic").setLevel(logging.NOTSET if level <= logging.DEBUG else logging.WARNING)
     if CONFIG.log_to_file and _log_file_handler is None:
         try:
             CONFIG.base_output_path.mkdir(parents=True, exist_ok=True)

@@ -7,7 +7,7 @@ mod zip_io;
 use pyo3::prelude::*;
 use pyo3::types::PyModule;
 
-use crate::importer::CampaignImporter;
+use crate::importer::{schema_version, CampaignImporter, SCHEMA_SQL};
 
 /// Voronoi cells of the galaxy's systems: (flat vertices, vertex ids per system, flat ridges); see `voronoi`.
 #[pyfunction]
@@ -24,5 +24,7 @@ fn compute_galaxy_voronoi(
 fn rust_parser(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(compute_galaxy_voronoi, m)?)?;
     m.add_class::<CampaignImporter>()?;
+    m.add("SCHEMA_SQL", SCHEMA_SQL)?;
+    m.add("SCHEMA_VERSION", schema_version())?;
     Ok(())
 }

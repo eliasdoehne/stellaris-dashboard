@@ -6,6 +6,7 @@ from sqlalchemy import func
 
 from stellarisdashboard import config, datamodel
 from stellarisdashboard.dashboard_app import overview
+from game_db import write_session
 
 
 def _kpi(style="count", higher_is_better=True):
@@ -81,7 +82,7 @@ def seeded_game(tmp_path, monkeypatch):
     monkeypatch.setattr(config.CONFIG, "base_output_path", tmp_path / "out")
     datamodel.dispose_engines()
     game_id = "overview_game"
-    with datamodel.get_db_session(game_id, write=True) as session:
+    with write_session(game_id) as session:
         game = datamodel.Game(game_name=game_id, player_country_name="United Nations")
         session.add(game)
         session.flush()

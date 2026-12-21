@@ -476,7 +476,7 @@ pub fn hydrate_from_db(
         let mut st = conn.prepare(
             "SELECT diplo_relation_id, country_id, target_country_id, \
                     rivalry, defensive_pact, federation, non_aggression_pact, \
-                    closed_borders, communations, migration_treaty, commercial_pact, \
+                    closed_borders, communications, migration_treaty, commercial_pact, \
                     neighbor, research_agreement, embassy \
              FROM diplomatic_relation",
         )?;

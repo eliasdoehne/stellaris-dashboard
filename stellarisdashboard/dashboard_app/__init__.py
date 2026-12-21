@@ -54,7 +54,7 @@ from stellarisdashboard.dashboard_app import (
 
 
 def warm_up():
-    """Load game text and migrate existing databases, so the first request is fast.
+    """Load game text and the list of games, so the first request is fast.
 
     Requests arriving earlier still work: they use the same lazy, lock-guarded
     initialisers and simply wait for the loading that is already in progress.
@@ -68,7 +68,7 @@ def warm_up():
         logger.exception("Failed to warm up game text, it will be loaded on first use")
     t_start = time.perf_counter()
     try:
-        datamodel.warm_up_databases()
+        datamodel.get_known_games()
         activity.STORE.record_startup_step(activity.STEP_DATABASES, time.perf_counter() - t_start)
     except Exception:
         activity.STORE.record_startup_step(activity.STEP_DATABASES, time.perf_counter() - t_start, ok=False)

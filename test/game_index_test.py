@@ -5,6 +5,7 @@ import threading
 import pytest
 
 from stellarisdashboard import config, datamodel
+from game_db import write_session
 
 
 @pytest.fixture(autouse=True)
@@ -18,7 +19,7 @@ def isolated_env(tmp_path, monkeypatch):
 
 
 def _make_game(game_id, dates=(360,), country="United Nations", mtime=None):
-    with datamodel.get_db_session(game_id, write=True) as session:
+    with write_session(game_id) as session:
         game = datamodel.Game(
             game_name=game_id,
             player_country_name=country,
@@ -37,7 +38,7 @@ def _make_game(game_id, dates=(360,), country="United Nations", mtime=None):
 
 
 def _add_gamestate(game_id, date):
-    with datamodel.get_db_session(game_id, write=True) as session:
+    with write_session(game_id) as session:
         game = session.query(datamodel.Game).one()
         session.add(datamodel.GameState(game_id=game.game_id, date=date))
         session.commit()
@@ -154,7 +155,7 @@ def test_vanished_and_new_games():
 
 def test_database_without_a_game_is_known_but_not_available():
     _make_game("alpha")
-    with datamodel.get_db_session("empty", write=True):
+    with write_session("empty"):
         pass  # creates the schema only
     assert "empty" in datamodel.get_known_games()
     assert set(datamodel.get_available_games_dict()) == {"alpha"}
@@ -269,7 +270,7 @@ def test_concurrent_reader_after_invalidate_waits_for_fresh_data(monkeypatch):
 
 
 def test_empty_zero_save_database_is_cached_as_omitted(monkeypatch):
-    with datamodel.get_db_session("zero", write=True):
+    with write_session("zero"):
         pass
     assert datamodel.get_available_games_dict() == {}
     reads = _count_reads(monkeypatch)

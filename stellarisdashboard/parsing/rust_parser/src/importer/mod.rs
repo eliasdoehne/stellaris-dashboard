@@ -9,14 +9,13 @@ pub mod extract_full;
 pub mod hydrate;
 pub mod proc_core;
 pub mod proc_events;
-pub mod schema;
 pub mod sink;
 pub mod state;
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 use std::sync::{mpsc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
@@ -27,7 +26,6 @@ use crate::importer::clausewitz_json::date_to_days;
 use crate::importer::extract_full::{extract_save, extract_save_from_text, OwnedSave, SaveData};
 use crate::importer::hydrate::hydrate_from_db;
 use crate::importer::proc_core::run_all_processors;
-use crate::importer::schema::{INDEXES_SQL, TABLES_SQL};
 use crate::importer::sink::SqliteSink;
 use crate::importer::state::{CampaignState, GameInfoMetadata};
 use crate::zip_io::read_zip_entry;
@@ -113,6 +111,55 @@ fn catch_panic<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     })
 }
 
+/// Tables and indexes of a game database, generated from the Python models by `schema.py`.
+pub const SCHEMA_SQL: &str = include_str!("schema.sql");
+
+/// Stored in the `user_version` of the databases. Another one means that the tables are different.
+pub fn schema_version() -> i32 {
+    (crc32fast::hash(SCHEMA_SQL.as_bytes()) >> 1) as i32
+}
+
+/// Opens the database of a game, which is created if necessary. A database that was created with
+/// another schema is renamed and replaced by a new one.
+fn open_database(path: &Path) -> Result<Connection, String> {
+    let connect = || -> rusqlite::Result<(Connection, bool)> {
+        let conn = Connection::open(path)?;
+        conn.busy_timeout(Duration::from_secs(30))?;
+        // In one transaction, so that nobody sees an incomplete database.
+        conn.execute_batch("BEGIN IMMEDIATE")?;
+        if conn.query_row("SELECT count(*) = 0 FROM sqlite_master", [], |row| row.get(0))? {
+            conn.execute_batch(SCHEMA_SQL)?;
+            conn.pragma_update(None, "user_version", schema_version())?;
+        }
+        conn.execute_batch("COMMIT")?;
+        let version: i32 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        Ok((conn, version == schema_version()))
+    };
+    let (mut conn, up_to_date) = connect().map_err(|e| e.to_string())?;
+    if !up_to_date {
+        // Move the contents of the write-ahead log into the database, then close it.
+        conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
+            .map_err(|e| e.to_string())?;
+        conn.close().map_err(|(_, e)| e.to_string())?;
+        let renamed = (1..)
+            .map(|n| path.with_extension(format!("db.outdated{n}")))
+            .find(|p| !p.exists())
+            .expect("a free file name");
+        std::fs::rename(path, &renamed)
+            .map_err(|e| format!("could not rename the outdated database: {e}"))?;
+        conn = connect().map_err(|e| e.to_string())?.0;
+    }
+    conn.execute_batch(
+        "PRAGMA journal_mode = WAL;
+         PRAGMA synchronous = NORMAL;
+         PRAGMA cache_size = -64000;
+         PRAGMA temp_store = MEMORY;
+         PRAGMA foreign_keys = OFF;",
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(conn)
+}
+
 /// The open database of a campaign and the state that belongs to it.
 struct Campaign {
     conn: Connection,
@@ -127,24 +174,13 @@ impl Campaign {
         if let Some(folder) = db_path.parent() {
             std::fs::create_dir_all(folder).map_err(|e| format!("could not create {folder:?}: {e}"))?;
         }
-        let open = || -> rusqlite::Result<Self> {
-            let conn = Connection::open(db_path)?;
-            conn.execute_batch(
-                "PRAGMA busy_timeout = 30000;
-                 PRAGMA journal_mode = WAL;
-                 PRAGMA synchronous = NORMAL;
-                 PRAGMA cache_size = -64000;
-                 PRAGMA temp_store = MEMORY;
-                 PRAGMA foreign_keys = OFF;",
-            )?;
-            conn.execute_batch(TABLES_SQL)?;
-            conn.execute_batch(INDEXES_SQL)?;
+        let open = || -> Result<Self, String> {
             let mut campaign = Self {
-                conn,
+                conn: open_database(db_path)?,
                 state: CampaignState::new(game_name, game_meta),
                 data_version: None,
             };
-            campaign.refresh()?;
+            campaign.refresh().map_err(|e| e.to_string())?;
             Ok(campaign)
         };
         open().map_err(|e| format!("could not open the database {db_path:?}: {e}"))

@@ -6,6 +6,7 @@ import pytest
 
 from stellarisdashboard import config, datamodel
 from stellarisdashboard.dashboard_app import flask_app
+from game_db import write_session
 
 GAME = "hostile_names"
 NAME = "<img src=x onerror=alert(1)>"
@@ -20,7 +21,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(config.CONFIG, "base_output_path", tmp_path)
     monkeypatch.setattr(config.CONFIG, "show_everything", True)
     datamodel.dispose_engines()
-    with datamodel.get_db_session(GAME, write=True) as session:
+    with write_session(GAME) as session:
         game = datamodel.Game(
             game_name=GAME, player_country_name=_name(), db_galaxy_template="medium", db_galaxy_shape="spiral",
             db_difficulty="ensign", db_last_updated=datetime.datetime(2026, 1, 1),

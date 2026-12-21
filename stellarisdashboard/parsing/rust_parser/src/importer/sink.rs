@@ -1,4 +1,4 @@
-//! Writes importer rows into the game database (tables of `schema.rs`) with cached prepared statements.
+//! Writes importer rows into the game database (tables of `schema.sql`) with cached prepared statements.
 
 use rusqlite::{params, Connection, Result as SqlResult};
 
@@ -297,7 +297,7 @@ impl<'a> SqliteSink<'a> {
     pub fn insert_country_data(&mut self, r: &CountryDataRow<'_>) -> SqlResult<()> {
         let m = r.player_diplo_mask;
         let mut s = self.conn.prepare_cached(
-            "INSERT INTO country_data (country_data_id, country_id, game_state_id, date, victory_rank, victory_score, economy_power, tech_power, military_power, fleet_size, empire_size, empire_cohesion, tech_count, exploration_progress, owned_planets, controlled_systems, net_energy, net_minerals, net_alloys, net_consumer_goods, net_food, net_unity, net_influence, net_physics_research, net_society_research, net_engineering_research, net_trade, net_biomass, ship_count_frigate, ship_count_corvette, ship_count_destroyer, ship_count_cruiser, ship_count_battleship, ship_count_titan, ship_count_colossus, attitude_towards_player, has_embassy_with_player, has_research_agreement_with_player, has_sensor_link_with_player, has_rivalry_with_player, has_defensive_pact_with_player, has_migration_treaty_with_player, has_federation_with_player, has_non_aggression_pact_with_player, has_closed_borders_with_player, has_communications_with_player, has_commercial_pact_with_player, is_player_neighbor, has_galactic_market_access) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,NULL,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36,?37,?38,?39,?40,?41,?42,?43,?44,?45,?46,?47,?48)",
+            "INSERT INTO country_data (country_data_id, country_id, game_state_id, date, victory_rank, victory_score, economy_power, tech_power, military_power, fleet_size, empire_size, empire_cohesion, tech_count, owned_planets, controlled_systems, net_energy, net_minerals, net_alloys, net_consumer_goods, net_food, net_unity, net_influence, net_physics_research, net_society_research, net_engineering_research, net_trade, net_biomass, ship_count_frigate, ship_count_corvette, ship_count_destroyer, ship_count_cruiser, ship_count_battleship, ship_count_titan, ship_count_colossus, attitude_towards_player, has_embassy_with_player, has_research_agreement_with_player, has_sensor_link_with_player, has_rivalry_with_player, has_defensive_pact_with_player, has_migration_treaty_with_player, has_federation_with_player, has_non_aggression_pact_with_player, has_closed_borders_with_player, has_communications_with_player, has_commercial_pact_with_player, is_player_neighbor, has_galactic_market_access) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36,?37,?38,?39,?40,?41,?42,?43,?44,?45,?46,?47,?48)",
         )?;
         s.execute(params![
             r.id,
@@ -389,7 +389,7 @@ impl<'a> SqliteSink<'a> {
     ) -> SqlResult<()> {
         if is_new {
             let mut s = self.conn.prepare_cached(
-                "INSERT INTO diplomatic_relation (diplo_relation_id, country_id, target_country_id, rivalry, defensive_pact, federation, non_aggression_pact, closed_borders, communations, migration_treaty, commercial_pact, neighbor, research_agreement, embassy) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+                "INSERT INTO diplomatic_relation (diplo_relation_id, country_id, target_country_id, rivalry, defensive_pact, federation, non_aggression_pact, closed_borders, communications, migration_treaty, commercial_pact, neighbor, research_agreement, embassy) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
             )?;
             s.execute(params![
                 id,
@@ -409,7 +409,7 @@ impl<'a> SqliteSink<'a> {
             ])?;
         } else {
             let mut s = self.conn.prepare_cached(
-                "UPDATE diplomatic_relation SET rivalry=?2, defensive_pact=?3, federation=?4, non_aggression_pact=?5, closed_borders=?6, communations=?7, migration_treaty=?8, commercial_pact=?9, neighbor=?10, research_agreement=?11, embassy=?12 WHERE diplo_relation_id=?1",
+                "UPDATE diplomatic_relation SET rivalry=?2, defensive_pact=?3, federation=?4, non_aggression_pact=?5, closed_borders=?6, communications=?7, migration_treaty=?8, commercial_pact=?9, neighbor=?10, research_agreement=?11, embassy=?12 WHERE diplo_relation_id=?1",
             )?;
             s.execute(params![
                 id,
@@ -1111,7 +1111,7 @@ impl<'a> SqliteSink<'a> {
         stability: f64,
     ) -> SqlResult<()> {
         let mut s = self.conn.prepare_cached(
-            "INSERT INTO planetstats (planet_stats_id, countrydata_id, planet_id, pop_count, happiness, power, crime, migration, free_amenities, free_housing, stability) VALUES (?1,?2,?3,?4,?5,?6,?7,NULL,?8,?9,?10)",
+            "INSERT INTO planetstats (planet_stats_id, countrydata_id, planet_id, pop_count, happiness, power, crime, free_amenities, free_housing, stability) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
         )?;
         s.execute(params![
             id, country_data_id, planet_id, pop_count, happiness, power, crime,

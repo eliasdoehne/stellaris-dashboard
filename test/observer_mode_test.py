@@ -9,6 +9,7 @@ from stellarisdashboard.dashboard_app import (
     ledger_timeline,
     overview,
 )
+from game_db import write_session
 
 
 @pytest.fixture(autouse=True)
@@ -28,7 +29,7 @@ def _seed_game(
     countries: list,
     with_event: bool = True,
 ):
-    with datamodel.get_db_session(game_id, write=True) as session:
+    with write_session(game_id) as session:
         game = datamodel.Game(
             game_name=game_id,
             player_country_name=player_country_name,

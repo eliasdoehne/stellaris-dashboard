@@ -98,6 +98,10 @@ After updating the dashboard, import the kept copies again from the `Import Save
 
 The `Back up all saves` setting (off by default) copies every save the dashboard reads to `save_backups/<game>/` in the output folder. This folder has no size limit. To rebuild a game's history from it, delete that game's database from the `db/` folder and run `uv run stellarisdashboardcli parse-saves --save-path <output folder>/save_backups`.
 
+## Updating the Dashboard
+
+It is best to update between two games. A new version of the dashboard may store its data differently. It then does not show the games of the older version: it writes a warning to the log and starts a new database when it imports the next save of a game. Select the game on the **Import Saves** page to add the saves that are still in the save folder (or restore them from `save_backups` first). The old database is kept as `<game>.db.outdated1` in the `db` folder; you can delete it.
+
 ## Language
 
 Names from the game (empires, leaders, systems, technologies, ...) are shown in the language set by the `Stellaris language` setting, using the game's own localisation files. The dashboard's own text (menus, settings, graph titles and the sentences of the event ledger) follows the same language by default; the `Dashboard language` setting can pick a different one. Translations of the dashboard's text are welcome: see [docs/translating.md](docs/translating.md).

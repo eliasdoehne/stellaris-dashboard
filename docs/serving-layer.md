@@ -29,6 +29,8 @@ Pages and APIs answer with an ETag and `Cache-Control: no-cache` (`utils.with_et
 costs a 304. Scripts and styles have content-hashed URLs that the browser keeps (`static_assets.py`).
 
 `datamodel.GameIndex` lists the games. It reads a database again only when its file or WAL changed.
+Databases with another schema than this version's are left out (`stellarisdashboard/schema.py`). There are no
+migrations: the importer renames such a database and starts a new one.
 
 ## Rules
 

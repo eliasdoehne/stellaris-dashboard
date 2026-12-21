@@ -6,6 +6,7 @@ import pytest
 
 from stellarisdashboard import config, datamodel, serving_cache
 from stellarisdashboard.dashboard_app import flask_app, galaxy_payload, timelapse_exporter
+from game_db import write_session
 
 GAME = "galaxy_game"
 N_SYSTEMS = 14
@@ -27,7 +28,7 @@ def isolated_env(tmp_path, monkeypatch):
 def _seed(game_id=GAME, observer=False):
     """A ring of systems with every ownership quirk: open starts/ends (0 and null), gaps, the
     current country as a fallback, a system without history, and a country that is not shown."""
-    with datamodel.get_db_session(game_id, write=True) as session:
+    with write_session(game_id) as session:
         game = datamodel.Game(
             game_name=game_id,
             player_country_name="Observer Mode" if observer else "Player",
@@ -201,7 +202,7 @@ def test_the_map_is_built_once_per_state(monkeypatch):
     second = etag()
     assert second != first and len(builds) == 2
     # a gamestate imported by another process
-    with datamodel.get_db_session(GAME, write=True) as session:
+    with write_session(GAME) as session:
         game = session.query(datamodel.Game).one()
         session.add(datamodel.GameState(date=900, game_id=game.game_id))
         session.commit()
@@ -216,7 +217,7 @@ def test_no_dead_outer_outer_ridges_and_empty_galaxy():
     for j in range(0, len(ridges), 4):
         assert not (ridges[j] == -1 and ridges[j + 1] == -1)
 
-    with datamodel.get_db_session("empty_galaxy", write=True) as session:
+    with write_session("empty_galaxy") as session:
         session.add(datamodel.Game(game_name="empty_galaxy", player_country_name="Nobody"))
         session.commit()
     empty = galaxy_payload.build_payload("empty_galaxy")
@@ -224,7 +225,7 @@ def test_no_dead_outer_outer_ridges_and_empty_galaxy():
 
 
 def test_duplicate_system_coordinates_do_not_crash_payload_or_timelapse():
-    with datamodel.get_db_session("dup_galaxy", write=True) as session:
+    with write_session("dup_galaxy") as session:
         game = datamodel.Game(game_name="dup_galaxy", player_country_name="Alpha")
         session.add(game)
         session.flush()

@@ -340,43 +340,6 @@ def test_get_import_worker_makes_one_worker(monkeypatch):
     assert import_worker.get_import_worker() is not worker
 
 
-def test_opening_a_new_database_in_two_processes_at_once(tmp_path):
-    """The dashboard's warm-up and the import worker can both migrate a database that is new to them."""
-    code = (
-        "import sys, time, pathlib\n"
-        "from stellarisdashboard import activity, config, datamodel\n"
-        "config.CONFIG.base_output_path = pathlib.Path(sys.argv[1])\n"
-        "start = pathlib.Path(sys.argv[2])\n"
-        "(start.parent / sys.argv[3]).write_text('')\n"
-        "while not start.exists():\n"
-        "    time.sleep(0.001)\n"
-        "datamodel._get_or_create_sessionmaker('g')\n"
-        "with datamodel.get_db_session('g') as s:\n"
-        "    s.query(datamodel.Game).count()\n"
-    )
-    root = str(pathlib.Path(stellarisdashboard.__file__).parent.parent)
-    env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, [root, os.environ.get("PYTHONPATH")])))
-    start = tmp_path / "start"
-    procs = [
-        subprocess.Popen(
-            [sys.executable, "-c", code, str(tmp_path / "out"), str(start), f"ready{i}"],
-            env=env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        for i in range(3)
-    ]
-    deadline = time.time() + 60
-    while not all((tmp_path / f"ready{i}").exists() for i in range(3)):  # the modules are imported
-        assert time.time() < deadline
-        time.sleep(0.01)
-    start.write_text("")
-    for p in procs:
-        _, err = p.communicate(timeout=120)
-        assert p.returncode == 0, err[-3000:]
-
-
 def test_log_records_of_a_job_name_its_game(output, tmp_path, caplog):
     caplog.set_level(logging.INFO)
     pool = import_worker.ImportWorker("spawn")

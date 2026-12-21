@@ -13,6 +13,7 @@ import pytest
 
 from stellarisdashboard import config, datamodel, serving_cache
 from stellarisdashboard.dashboard_app import flask_app, history_ledger, ledger_index, ledger_timeline as lt
+from game_db import write_session
 
 ET = datamodel.HistoricalEventType
 GAME = "ledgercachegame"
@@ -29,7 +30,7 @@ def game():
     """A synthetic game with some 1,800 events over 70 years, in the test output folder."""
     datamodel.dispose_engines()
     rng = random.Random(7)
-    with datamodel.get_db_session(GAME, write=True) as s:
+    with write_session(GAME) as s:
         g, = _add(s, datamodel.Game(game_name=GAME, player_country_name="Alpha", db_galaxy_template="medium", db_galaxy_shape="elliptical", db_difficulty="normal", db_last_updated=datetime.datetime(2300, 1, 1)))
         for i in range(3):
             _add(s, datamodel.GameState(game_id=g.game_id, date=i * 360 * 30 + 100))
@@ -284,7 +285,7 @@ def test_a_new_gamestate_or_event_makes_a_new_index(game, monkeypatch):
     builds = _count_builds(monkeypatch)
     _get(f"/history/{GAME}")
     assert len(_states()) == 1
-    with datamodel.get_db_session(GAME, write=True) as s:
+    with write_session(GAME) as s:
         s.add(datamodel.GameState(game_id=s.query(datamodel.Game).one().game_id, date=71 * 360))
         s.commit()
     try:
@@ -293,7 +294,7 @@ def test_a_new_gamestate_or_event_makes_a_new_index(game, monkeypatch):
         # the rows of the old state are not reused: the key holds the state
         assert len(_states()) == 2
     finally:
-        with datamodel.get_db_session(GAME, write=True) as s:
+        with write_session(GAME) as s:
             s.query(datamodel.GameState).filter(datamodel.GameState.date == 71 * 360).delete()
             s.commit()
 
@@ -360,13 +361,13 @@ def test_the_etag_follows_the_database_and_the_settings(game):
         assert _get(url, headers={"If-None-Match": etag}).status_code == 200
     finally:
         config.CONFIG.hide_other_players = old
-    with datamodel.get_db_session(GAME, write=True) as s:
+    with write_session(GAME) as s:
         s.add(datamodel.GameState(game_id=s.query(datamodel.Game).one().game_id, date=72 * 360))
         s.commit()
     try:
         assert _get(url, headers={"If-None-Match": etag}).status_code == 200
     finally:
-        with datamodel.get_db_session(GAME, write=True) as s:
+        with write_session(GAME) as s:
             s.query(datamodel.GameState).filter(datamodel.GameState.date == 72 * 360).delete()
             s.commit()
         datamodel.invalidate_game(GAME)

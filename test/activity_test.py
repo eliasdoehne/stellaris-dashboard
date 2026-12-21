@@ -58,20 +58,6 @@ def test_log_capture_of_a_game():
     assert log.problem_counts("g2") == (0, 0)
 
 
-def test_migration_messages_are_only_logged_at_debug(monkeypatch):
-    alembic = logging.getLogger("alembic.runtime.migration")
-    try:
-        monkeypatch.setattr(config.CONFIG, "log_level", "INFO")
-        config.configure_logger()
-        assert not alembic.isEnabledFor(logging.INFO) and alembic.isEnabledFor(logging.WARNING)
-        monkeypatch.setattr(config.CONFIG, "log_level", "DEBUG")
-        config.configure_logger()
-        assert alembic.isEnabledFor(logging.INFO)
-    finally:
-        monkeypatch.undo()
-        config.configure_logger()
-
-
 def test_timings_are_kept_per_game_and_logged_at_debug(caplog):
     with caplog.at_level(logging.DEBUG, logger="stellarisdashboard.activity"):
         with activity.timed(activity.TIMING_GRAPHS, "g1"):
@@ -171,7 +157,6 @@ def test_watcher_state(tmp_path):
 
 def test_short_logger_name():
     assert activity.short_logger_name("stellarisdashboard.parsing.save_parser") == "parsing.save_parser"
-    assert activity.short_logger_name("alembic.runtime.migration") == "alembic.runtime.migration"
 
 
 def test_strip_game_prefix():
