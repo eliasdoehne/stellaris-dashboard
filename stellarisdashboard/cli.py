@@ -107,7 +107,8 @@ def _handle_monitor_result(future: concurrent.futures.Future) -> None:
     timings = ", ".join(f"{stage} {seconds:.1f} s" for stage, seconds in result.timings.items())
     extra = activity.game_extra(result.game_id)
     if result.imported:
-        logger.info(f"Imported {result.save_file.name} of {result.game_id} ({result.game_date}): {timings}", extra=extra)
+        logger.info(f"Imported {result.save_file.name} of {result.game_id} ({result.game_date})", extra=extra)
+        logger.debug(f"Timings of {result.save_file.name}: {timings}", extra=extra)
     elif result.parsed and not result.failures and not result.error:
         logger.info(
             f"Did not import {result.save_file.name} of {result.game_id} ({result.game_date}), it is already imported",

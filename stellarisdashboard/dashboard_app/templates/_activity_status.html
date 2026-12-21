@@ -55,10 +55,10 @@
             {% if status.errors or status.warnings %}
             <div class="act-status-flags">
                 {% if status.errors %}
-                <a class="act-flag act-flag--neg" href="#activity-log" data-log-show-problems title="{{ _('Filter log to problems') }}">{{ ngettext("%(num)s error", "%(num)s errors", status.errors) }}</a>
+                <a class="act-flag act-flag--neg" href="#activity-log">{{ ngettext("%(num)s error", "%(num)s errors", status.errors) }}</a>
                 {% endif %}
                 {% if status.warnings %}
-                <a class="act-flag act-flag--warn" href="#activity-log" data-log-show-problems title="{{ _('Filter log to problems') }}">{{ ngettext("%(num)s warning", "%(num)s warnings", status.warnings) }}</a>
+                <a class="act-flag act-flag--warn" href="#activity-log">{{ ngettext("%(num)s warning", "%(num)s warnings", status.warnings) }}</a>
                 {% endif %}
             </div>
             {% endif %}

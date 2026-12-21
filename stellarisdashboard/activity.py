@@ -11,6 +11,7 @@ before anything else is imported.
 """
 
 import collections
+import contextlib
 import dataclasses
 import logging
 import pathlib
@@ -19,11 +20,10 @@ import threading
 import time
 from typing import Any, Deque, Dict, Iterable, List, Optional, Tuple
 
+logger = logging.getLogger(__name__)
+
 # log records may name the game they are about with this attribute, e.g. extra={GAME_ATTR: game_id}
 GAME_ATTR = "game_id"
-# per-step progress records, hidden from the log by default
-DETAIL_ATTR = "activity_detail"
-DETAIL = {DETAIL_ATTR: True}
 
 MAX_LOG_ENTRIES = 5000
 MAX_IMPORTS = 2000
@@ -32,6 +32,12 @@ _MAX_DETAIL_CHARS = 12000
 # ActivityStore.startup_steps
 STEP_GAME_TEXT = "game_text"
 STEP_DATABASES = "databases"
+
+# ActivityStore.timings: what is computed for the pages of a game
+TIMING_GRAPHS = "graphs"
+TIMING_GALAXY_MAP = "galaxy map"
+TIMING_LEDGER = "event ledger"
+TIMING_SEARCH = "search"
 
 # ImportRecord.source
 SOURCE_WATCHER = "watcher"
@@ -73,7 +79,6 @@ class LogEntry:
     message: str  # the first line
     detail: str  # further lines, e.g. a traceback
     game_id: Optional[str]
-    is_detail: bool
 
     @property
     def is_problem(self) -> bool:
@@ -114,7 +119,6 @@ class LogCapture(logging.Handler):
                     message=first,
                     detail=rest.rstrip(),
                     game_id=str(game_id) if game_id is not None else None,
-                    is_detail=bool(getattr(record, DETAIL_ATTR, False)) or _is_routine(record),
                 )
             )
 
@@ -123,60 +127,23 @@ class LogCapture(logging.Handler):
         return self._seq
 
     def entries_with_seq(
-        self,
-        game_id: Optional[str] = None,
-        after: int = 0,
-        min_level: int = logging.NOTSET,
-        include_details: bool = False,
-        include_general: bool = True,
-        query: str = "",
-        limit: Optional[int] = None,
+        self, game_id: Optional[str] = None, after: int = 0, limit: Optional[int] = None
     ) -> Tuple[List[LogEntry], int]:
         """
-        Snapshot entries with ``after < seq <= snapshot_seq`` atomically under the lock so callers
-        never miss a record logged between reading entries and reading ``last_seq``.
+        Entries after the sequence number `after`, oldest first, and the latest sequence number.
+
+        Both are read under the lock, so callers never miss a record logged in between.
+
+        :param game_id: Only entries about this game.
+        :param limit: Only the most recent ones.
         """
-        query = query.casefold()
         with self._entries_lock:
             seq = self._seq
             entries = list(self._entries)
-        result = [
-            e
-            for e in entries
-            if after < e.seq <= seq
-            and e.level >= min_level
-            and (include_details or not e.is_detail or e.is_problem)
-            and (game_id is None or e.game_id == game_id or (include_general and e.game_id is None))
-            and (not query or query in e.message.casefold() or query in e.logger.casefold())
-        ]
+        result = [e for e in entries if e.seq > after and (game_id is None or e.game_id == game_id)]
         if limit is not None:
             result = result[-limit:]
         return result, seq
-
-    def entries(
-        self,
-        game_id: Optional[str] = None,
-        after: int = 0,
-        min_level: int = logging.NOTSET,
-        include_details: bool = False,
-        include_general: bool = True,
-        query: str = "",
-        limit: Optional[int] = None,
-    ) -> List[LogEntry]:
-        """
-        Entries after the sequence number `after`, oldest first; with `limit`, the most recent ones.
-
-        :param game_id: Only entries about this game and, with include_general, about no game.
-        """
-        return self.entries_with_seq(
-            game_id=game_id,
-            after=after,
-            min_level=min_level,
-            include_details=include_details,
-            include_general=include_general,
-            query=query,
-            limit=limit,
-        )[0]
 
     def problem_counts(self, game_id: Optional[str] = None) -> Tuple[int, int]:
         """(warnings, errors) in the kept entries, of the game if given."""
@@ -254,6 +221,12 @@ class WatcherState:
     stopped: bool = False
 
 
+@dataclasses.dataclass(frozen=True)
+class Timing:
+    last: float  # seconds
+    slowest: float
+
+
 class ActivityStore:
     def __init__(self):
         self.started_at = time.time()
@@ -266,6 +239,7 @@ class ActivityStore:
         self.watcher = WatcherState()
         # what the startup did: (step, seconds, ok), e.g. loading the game's text
         self.startup_steps: List[Tuple[str, float, bool]] = []
+        self._timings: Dict[Tuple[Optional[str], str], Timing] = {}  # (game ID or None for all, TIMING_*)
 
     # ---- imports
 
@@ -359,6 +333,19 @@ class ActivityStore:
         with self._lock:
             self.startup_steps.append((step, seconds, ok))
 
+    # ---- timings
+
+    def record_timing(self, step: str, game_id: str, seconds: float) -> None:
+        with self._lock:
+            for key in ((game_id, step), (None, step)):
+                previous = self._timings.get(key)
+                self._timings[key] = Timing(seconds, max(seconds, previous.slowest) if previous else seconds)
+
+    def timing(self, step: str, game_id: Optional[str] = None) -> Optional[Timing]:
+        """How long a step took for the game, or for any game."""
+        with self._lock:
+            return self._timings.get((game_id, step))
+
     def reset(self) -> None:
         """Forget everything (for the tests)."""
         with self._lock:
@@ -367,6 +354,7 @@ class ActivityStore:
             self._outcome_counts.clear()
             self._game_outcome_counts.clear()
             self.startup_steps = []
+            self._timings.clear()
         self.watcher = WatcherState()
         self.started_at = time.time()
         LOG.clear()
@@ -383,15 +371,6 @@ def summarize_timings(records: Iterable[ImportRecord]) -> Dict[str, Any]:
         slowest=max(totals) if totals else None,
         last=totals[-1] if totals else None,
     )
-
-
-def _is_routine(record: logging.LogRecord) -> bool:
-    if record.levelno >= logging.WARNING:
-        return False
-    # the database migration (alembic) logs a dozen lines each time a game's database is opened
-    if record.name.startswith("alembic"):
-        return True
-    return False
 
 
 def _is_access_log(record: logging.LogRecord) -> bool:
@@ -416,6 +395,16 @@ def _drop_polling_requests(record: logging.LogRecord) -> bool:
 
 LOG = LogCapture()
 STORE = ActivityStore()
+
+
+@contextlib.contextmanager
+def timed(step: str, game_id: str):
+    """Record how long a step (TIMING_*) takes, for the Activity page and the debug log."""
+    start = time.perf_counter()
+    yield
+    seconds = time.perf_counter() - start
+    STORE.record_timing(step, game_id, seconds)
+    logger.debug(f"Prepared the {step} of {game_id} in {seconds:.3f} s", extra=game_extra(game_id))
 
 
 def install_log_capture(logger: Optional[logging.Logger] = None) -> None:

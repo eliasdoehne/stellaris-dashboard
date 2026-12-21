@@ -7,16 +7,12 @@ rows are built and rendered from those events by history_ledger.
 """
 import collections
 import dataclasses
-import logging
 import threading
-import time
 from typing import Dict, List, NamedTuple, Optional
 
-from stellarisdashboard import config, datamodel, game_info, serving_cache
+from stellarisdashboard import activity, config, datamodel, game_info, serving_cache
 from stellarisdashboard.dashboard_app import event_grouping, event_registry
 from stellarisdashboard.dashboard_app.event_registry import Category, Tier
-
-logger = logging.getLogger(__name__)
 
 DAYS_PER_YEAR = 360
 
@@ -128,11 +124,8 @@ def get_index(session, game_id: str, state) -> "LedgerIndex":
     """The index of a state of the game (see serving_cache.game_state), built now if there is none."""
 
     def build():
-        start = time.perf_counter()
-        index = LedgerIndex.build(session)
-        logger.info(f"Built the ledger index of {game_id}: {len(index.evs)} events in "
-                    f"{time.perf_counter() - start:.2f}s")
-        return index
+        with activity.timed(activity.TIMING_LEDGER, game_id):
+            return LedgerIndex.build(session)
 
     return _INDEXES.get_or_build((game_id, state), build)
 

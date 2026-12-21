@@ -366,7 +366,7 @@ def test_log_records_of_a_job_name_its_game(output, tmp_path, caplog):
     finally:
         pool.shutdown()
     assert getattr(records[0], activity.GAME_ATTR) == "game7"
-    assert [e for e in activity.LOG.entries(game_id="game7", include_general=False) if "Error while reading" in e.message]
+    assert [e for e in activity.LOG.entries_with_seq("game7")[0] if "Error while reading" in e.message]
 
 
 def test_pool_failed_tags_log_record_with_game(output, tmp_path):
@@ -378,7 +378,7 @@ def test_pool_failed_tags_log_record_with_game(output, tmp_path):
     bad.write_bytes(b"x")
     result = import_worker.ImportWorkerPool._failed("game9", bad, "worker crashed")
     assert result.error == "worker crashed"
-    entries = activity.LOG.entries(game_id="game9", include_general=False)
+    entries = activity.LOG.entries_with_seq("game9")[0]
     assert any("worker crashed" in e.message for e in entries)
 
 

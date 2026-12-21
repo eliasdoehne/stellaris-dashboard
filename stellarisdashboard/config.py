@@ -11,7 +11,7 @@ import re
 import shutil
 import sys
 import tempfile
-from typing import Any, Callable, Dict, Iterable, Iterator, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Mapping, Optional, Set, Tuple
 
 import yaml
 
@@ -925,8 +925,7 @@ class Config:
                     if mod_data_path is not None
                 ]
         except Exception as e:
-            logger.warning(f"Failed to read enabled mods from {dlc_load_path}. Using only base game data.")
-            logger.warning(e)
+            _warn_once(f"Failed to read enabled mods from {dlc_load_path}. Using only base game data. ({e})")
             return [self.stellaris_install_path]
 
     @property
@@ -1102,6 +1101,16 @@ def settings_file_path() -> pathlib.Path:
     return pathlib.Path.cwd() / "config.yml"
 
 
+_warned: Set[str] = set()
+
+
+def _warn_once(message: str) -> None:
+    """Log a warning about something that is checked again and again, e.g. for every page."""
+    if message not in _warned:
+        _warned.add(message)
+        logger.warning(message)
+
+
 def initialize():
     """Load the settings into CONFIG (once). Reads config.yml, but never writes files or creates folders."""
     global CONFIG, LOAD_RESULT
@@ -1129,6 +1138,8 @@ def configure_logger():
     logger.setLevel(level)
     for h in logger.handlers:
         h.setLevel(level)
+    # the database migration logs a dozen lines each time a game's database is opened
+    logging.getLogger("alembic").setLevel(logging.NOTSET if level <= logging.DEBUG else logging.WARNING)
     if CONFIG.log_to_file and _log_file_handler is None:
         try:
             CONFIG.base_output_path.mkdir(parents=True, exist_ok=True)

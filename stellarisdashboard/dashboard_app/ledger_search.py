@@ -6,19 +6,16 @@ each state of the game (see serving_cache). The topbar search box (assets/search
 results as an HTML fragment while the user types.
 """
 import dataclasses
-import logging
-import time
 import unicodedata
 from typing import Dict, List, Optional, Tuple
 
 from flask import render_template, request, url_for
 from sqlalchemy.orm import load_only, selectinload
 
-from stellarisdashboard import config, datamodel, game_info, serving_cache
+from stellarisdashboard import activity, config, datamodel, game_info, serving_cache
 from stellarisdashboard.dashboard_app import event_registry, flask_app
 from stellarisdashboard.i18n import N_, gettext as _, ngettext, pgettext
 
-logger = logging.getLogger(__name__)
 
 # (kind, group label), in display order for groups that match equally well; the labels are translated where shown
 KINDS = [
@@ -141,10 +138,8 @@ def get_index(game_id: str) -> List[Entry]:
     with datamodel.get_db_session(game_id) as session:
 
         def build():
-            start = time.perf_counter()
-            entries = _build_index(session)
-            logger.info(f"Built the search index for {game_id}: {len(entries)} names in {time.perf_counter() - start:.2f}s")
-            return entries
+            with activity.timed(activity.TIMING_SEARCH, game_id):
+                return _build_index(session)
 
         return _INDEXES.get_or_build((game_id, serving_cache.game_state(session, game_id)), build)
 

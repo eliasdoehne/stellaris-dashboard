@@ -329,3 +329,12 @@ def test_settings_view_shows_a_modded_language(monkeypatch):
     assert language["value"] == "l_klingon"
     assert ("l_klingon", "l_klingon") in language["choices"]
     assert not language["is_default"]
+
+
+def test_unreadable_mod_list_is_logged_once(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(config, "_warned", set())
+    c = config.Config()
+    monkeypatch.setattr(c, "stellaris_user_data_path", tmp_path)
+    for _ in range(3):
+        assert c.game_data_dirs == [c.stellaris_install_path]
+    assert [r.levelname for r in caplog.records if "dlc_load.json" in r.getMessage()] == ["WARNING"]

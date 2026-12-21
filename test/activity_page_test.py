@@ -158,8 +158,6 @@ def test_log_lines_after_a_sequence_number(client):
     text = response.get_data(as_text=True)
     assert "new line" in text and "old line" not in text
     assert response.headers["X-Log-Seq"] == str(activity.LOG.last_seq)
-    problems = client.get("/activity/log?level=problems").get_data(as_text=True)
-    assert "new line" not in problems
 
 
 def test_log_download_keeps_full_message_and_logger(client):
@@ -170,6 +168,16 @@ def test_log_download_keeps_full_message_and_logger(client):
     text = response.get_data(as_text=True)
     assert "stellarisdashboard.test - WARNING - game1 2210.01.01 about game1" in text
     assert "general line" not in text
+
+
+def test_preparation_times_of_the_pages(client):
+    assert "act-performance-title" not in client.get("/activity/").get_data(as_text=True)
+    record()
+    activity.STORE.record_timing(activity.TIMING_GRAPHS, "game1", 2.0)
+    activity.STORE.record_timing(activity.TIMING_GRAPHS, "game1", 0.5)
+    record("game2")
+    for url, shown in (("/activity/", True), ("/activity/game1", True), ("/activity/game2", False)):
+        assert ("last 500 ms · max 2.00 s" in client.get(url).get_data(as_text=True)) == shown, url
 
 
 def test_chip_on_every_page(client):

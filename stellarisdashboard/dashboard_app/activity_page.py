@@ -42,8 +42,6 @@ STATE_PROBLEM = "problem"
 STATE_IDLE = "idle"  # watching, nothing to do
 STATE_OFF = "off"  # not watching for saves
 
-_LEVELS = {"all": logging.NOTSET, "problems": logging.WARNING}
-
 
 # ----------------------------------------------------------------------------- formatting
 
@@ -419,6 +417,22 @@ def _imports_context(
     )
 
 
+def _performance_facts(game_id: Optional[str]) -> List[Dict[str, Any]]:
+    """How long it took to prepare the data of the pages opened so far, of one game or of all."""
+    facts = []
+    for step, label in (
+        (activity.TIMING_GRAPHS, _("Graphs")),
+        (activity.TIMING_GALAXY_MAP, _("Galaxy Map")),
+        (activity.TIMING_LEDGER, _("Event Ledger")),
+        (activity.TIMING_SEARCH, _("Search")),
+    ):
+        timing = activity.STORE.timing(step, game_id)
+        if timing is not None:
+            last, slowest = format_duration(timing.last), format_duration(timing.slowest)
+            facts.append(dict(label=label, value=_("last %(last)s · max %(slowest)s", last=last, slowest=slowest)))
+    return facts
+
+
 def _dashboard_facts() -> List[Dict[str, Any]]:
     c = config.CONFIG
     log_file = c.base_output_path / "log.txt"
@@ -553,6 +567,7 @@ def activity_page(game_id=""):
         game_db_facts=game_db_facts,
         game_save_facts=game_save_facts,
         games=_games_list() if data_scope is None else [],
+        performance=_performance_facts(data_scope),
         log=_log_context(data_scope),
         **_imports_context(data_scope, db=db, saves=saves),
     )
@@ -594,39 +609,9 @@ def activity_imports():
     return render_template("_activity_imports.html", scope=scope, **_imports_context(scope))
 
 
-def _log_filters(scope: Optional[str] = None):
-    args = request.args
-    return dict(
-        game_id=scope,
-        level=args.get("level") if args.get("level") in _LEVELS else "all",
-        details=args.get("details") == "1",
-        general=args.get("general", "0" if scope else "1") == "1",
-        query=args.get("q", "").strip()[:200],
-    )
-
-
-def _log_entries_with_seq(filters, after: int = 0, limit: Optional[int] = MAX_LOG_LINES):
-    return activity.LOG.entries_with_seq(
-        game_id=filters["game_id"],
-        after=after,
-        min_level=_LEVELS[filters["level"]],
-        include_details=filters["details"],
-        include_general=filters["general"],
-        query=filters["query"],
-        limit=limit,
-    )
-
-
 def _log_context(scope: Optional[str]) -> Dict[str, Any]:
-    # a game's page starts with the game's own messages; the whole dashboard's with all
-    filters = dict(game_id=scope, level="all", details=False, general=scope is None, query="")
-    entries, last_seq = _log_entries_with_seq(filters)
-    return dict(
-        entries=entries,
-        last_seq=last_seq,
-        max_lines=MAX_LOG_LINES,
-        capacity=activity.MAX_LOG_ENTRIES,
-    )
+    entries, last_seq = activity.LOG.entries_with_seq(scope, limit=MAX_LOG_LINES)
+    return dict(entries=entries, last_seq=last_seq)
 
 
 @flask_app.route("/activity/log")
@@ -639,19 +624,16 @@ def activity_log():
             return "", 404
     else:
         scope = None
-    filters = _log_filters(scope)
-    after = request.args.get("after", type=int)
-    entries, last_seq = _log_entries_with_seq(filters, after=after or 0)
-    response = flask_app.make_response(
-        render_template("_activity_log_lines.html", entries=entries, scope=filters["game_id"])
-    )
+    after = request.args.get("after", type=int) or 0
+    entries, last_seq = activity.LOG.entries_with_seq(scope, after=after, limit=MAX_LOG_LINES)
+    response = flask_app.make_response(render_template("_activity_log_lines.html", entries=entries, scope=scope))
     response.headers["X-Log-Seq"] = str(last_seq)
     return response
 
 
 @flask_app.route("/activity/log.txt")
 def activity_log_text():
-    """The log as text, with the filters of the page, e.g. to attach to a bug report."""
+    """The whole kept log as text, e.g. to attach to a bug report."""
     raw_game = request.args.get("game") or ""
     if raw_game:
         scope = _known_game(raw_game)
@@ -659,8 +641,7 @@ def activity_log_text():
             return "", 404
     else:
         scope = None
-    filters = _log_filters(scope)
-    entries, _ = _log_entries_with_seq(filters, limit=None)
+    entries, _seq = activity.LOG.entries_with_seq(scope)
     lines = []
     for e in entries:
         stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(e.time))

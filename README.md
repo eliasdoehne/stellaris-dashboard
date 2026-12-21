@@ -83,11 +83,12 @@ The **Activity** page (`localhost:28053/activity/`, in the sidebar, or the `A` k
 
 - whether it is watching the save files folder, and the save it is importing right now (also from the **Import Saves** page);
 - each save imported during this session with its in-game date, the result (imported, partly imported, already imported or failed) and how long reading and importing it took; open a row for its errors, timings and file path;
-- the log, which updates as messages are logged. It can be filtered by level and text, copied, or downloaded as a text file, e.g. for a bug report.
+- how long it took to prepare the graphs, galaxy map, event ledger and search of the pages you opened;
+- the log, which updates as messages are logged. Download it as a text file to attach it to a bug report. Set the log level to `DEBUG` in the settings for more detail, such as the timing of every step.
 
 Opened from a game, **Activity** stays inside the game's sidebar and shows that game by default, with an *All games* toggle that keeps your current game selected. The small chip at the top right of every page shows the latest save date and import status dot (green: up to date, amber: importing, red: last import failed, hollow: not watching) and links straight to Activity. Failed imports for the open game also show a toast.
 
-Everything is kept in memory for the current run (up to the most recent 5,000 log messages and 2,000 imports), with no extra tables in the game databases. The terminal output and `log.txt` are unchanged.
+Everything is kept in memory for the current run (up to the most recent 5,000 log messages and 2,000 imports), with no extra tables in the game databases. The terminal and `log.txt` show the same messages.
 
 ## Failed Saves and Backups
 

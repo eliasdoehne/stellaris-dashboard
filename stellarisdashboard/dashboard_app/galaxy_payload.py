@@ -19,16 +19,12 @@ Payload layout (JSON; ``i`` is the index into the sorted-by-in-game-ID systems):
   are visible (see ``is_country_shown``); a country without an entry is displayed as unclaimed.
 """
 import json
-import logging
-import time
 from typing import Any, Dict, Hashable, List, Optional, Tuple
 
 import rust_parser
 
-from stellarisdashboard import datamodel, game_info, serving_cache
+from stellarisdashboard import activity, datamodel, game_info, serving_cache
 from stellarisdashboard.dashboard_app import visualization_data
-
-logger = logging.getLogger(__name__)
 
 # the ring around the galaxy, as a side of a ridge
 OUTSIDE = -1
@@ -49,7 +45,6 @@ def _round1(v: float) -> float:
 
 def build_payload(game_id: str) -> Dict[str, Any]:
     """The map of a game, see the top of this file."""
-    start = time.perf_counter()
     with datamodel.get_db_session(game_id) as session:
         conn = session.connection()
         systems = conn.exec_driver_sql(
@@ -144,15 +139,17 @@ def build_payload(game_id: str) -> Dict[str, Any]:
         cur=cur,
         countries=country_entries,
     )
-    logger.debug(f"Built the galaxy map payload in {time.perf_counter() - start:.3f} seconds.")
     return payload
 
 
 def get_map(game_id: str, state: Hashable) -> bytes:
     """The payload as JSON, built on the first use of a state of the game (see serving_cache.game_state)."""
-    return _MAPS.get_or_build(
-        (game_id, state), lambda: json.dumps(build_payload(game_id), separators=(",", ":")).encode()
-    )
+
+    def build():
+        with activity.timed(activity.TIMING_GALAXY_MAP, game_id):
+            return json.dumps(build_payload(game_id), separators=(",", ":")).encode()
+
+    return _MAPS.get_or_build((game_id, state), build)
 
 
 # --------------------------------------------------------------------------- ownership resolver
