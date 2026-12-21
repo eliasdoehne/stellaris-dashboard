@@ -2,9 +2,9 @@
 The Activity page: what the dashboard did since it started, so nobody needs its terminal.
 
 /activity/<game_id> shows one game: whether its saves are being imported, saves imported during
-this session with their parse/import timings, the game's log messages and where its data is.
+this session with their timings, the game's log messages and where its data is.
 /activity/ shows the same for the whole dashboard since it started, plus the save watcher, the
-import workers and startup timings. The topbar of every page has a small status chip that links here.
+settings and startup timings. The topbar of every page has a small status chip that links here.
 
 All Activity data lives in memory (stellarisdashboard.activity) with no extra database tables or
 per-processor coupling, so it stays clean alongside the native Rust importer.
@@ -129,8 +129,6 @@ def outcome_label(outcome: str) -> str:
     return {
         # Translators: result of importing a save, shown in the list of imports on the Activity page
         activity.OUTCOME_IMPORTED: pgettext("import result", "Imported"),
-        # Translators: result of importing a save: imported, but some of its data could not be read
-        activity.OUTCOME_PARTIAL: pgettext("import result", "Partly imported"),
         # Translators: result of importing a save whose date was already imported
         activity.OUTCOME_SKIPPED: pgettext("import result", "Already imported"),
         activity.OUTCOME_FAILED: pgettext("import result", "Failed"),
@@ -162,8 +160,8 @@ def inject_activity_helpers():
 @dataclasses.dataclass
 class Status:
     state: str
-    running: List[import_worker.QueuedJob]
-    waiting: List[import_worker.QueuedJob]
+    running: List[import_worker.QueuedSave]
+    waiting: List[import_worker.QueuedSave]
     job: Optional[bulk_import.ImportJob]  # the Import Saves job, if it concerns this scope
     last: Optional[activity.ImportRecord]
     watcher: activity.WatcherState
@@ -200,10 +198,10 @@ def _job_concerns(job: Optional[bulk_import.ImportJob], game_id: Optional[str]) 
 
 
 def get_status(game_id: Optional[str] = None) -> Status:
-    pool = import_worker.current_import_worker()
-    jobs = [j for j in (pool.snapshot() if pool else []) if game_id is None or j.game_id == game_id]
-    running = [j for j in jobs if j.state == import_worker.QueuedJob.RUNNING]
-    waiting = [j for j in jobs if j.state != import_worker.QueuedJob.RUNNING]
+    worker = import_worker.current_import_worker()
+    saves = [s for s in (worker.snapshot() if worker else []) if game_id is None or s.game_id == game_id]
+    running = [s for s in saves if s.running_since is not None]
+    waiting = [s for s in saves if s.running_since is None]
     job = bulk_import.get_current_job()
     if not _job_concerns(job, game_id):
         job = None
@@ -233,7 +231,7 @@ def run_chip(game_id: Optional[str] = None, date: Optional[str] = None, seen: Op
     fresh = problems = []
     if seen is not None and seq > seen:
         new = [r for r in activity.STORE.imports(game_id or None) if r.seq > seen]
-        fresh = [r for r in new if r.outcome in (activity.OUTCOME_IMPORTED, activity.OUTCOME_PARTIAL)]
+        fresh = [r for r in new if r.outcome == activity.OUTCOME_IMPORTED]
         problems = [r for r in new if r.is_problem]
     labels = {
         STATE_IMPORTING: _("Importing"),
@@ -341,11 +339,11 @@ def _kpis(
     db: Optional[Dict[str, Any]] = None,
     saves: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
-    imported, partial = counts.get(activity.OUTCOME_IMPORTED, 0), counts.get(activity.OUTCOME_PARTIAL, 0)
+    imported = counts.get(activity.OUTCOME_IMPORTED, 0)
     failed, skipped = counts.get(activity.OUTCOME_FAILED, 0), counts.get(activity.OUTCOME_SKIPPED, 0)
     meta = []
-    if partial or failed:
-        meta.append(ngettext("%(num)s with errors", "%(num)s with errors", partial + failed))
+    if failed:
+        meta.append(ngettext("%(num)s with errors", "%(num)s with errors", failed))
     if skipped:
         meta.append(ngettext("%(num)s already imported", "%(num)s already imported", skipped))
     tiles = []
@@ -379,9 +377,9 @@ def _kpis(
         ))
     tiles.append(dict(
         label=_("Session imports"),
-        value=str(imported + partial),
+        value=str(imported),
         meta=" · ".join(meta),
-        tone="neg" if partial or failed else "",
+        tone="neg" if failed else "",
     ))
     tiles.append(dict(
         # Translators: the median time to import a save, a tile on the Activity page
@@ -444,12 +442,10 @@ def _dashboard_facts() -> List[Dict[str, Any]]:
         (steps.get(step, step), format_duration(seconds) if ok else _("failed (%(duration)s)", duration=format_duration(seconds)))
         for step, seconds, ok in activity.STORE.startup_steps
     ]
-    pool = import_worker.current_import_worker()
     return [
         dict(label=_("Version"), value=VERSION),
         dict(label=_("Running since"), value=f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(activity.STORE.started_at))} ({format_duration(time.time() - activity.STORE.started_at)})"),
         *[dict(label=label, value=value) for label, value in startup],
-        dict(label=_("Import workers"), value=str(pool.size if pool else c.threads)),
         dict(label=_("Log level"), value=c.log_level, href="/settings/#setting-log_level"),
         dict(label=_("Log file"), value=str(log_file) if c.log_to_file else _("Off"), path=c.log_to_file, href="/settings/#setting-log_to_file"),
         dict(label=_("Settings file"), value=str(config.settings_file_path()), path=True),
@@ -509,7 +505,7 @@ def _games_list() -> List[Dict[str, Any]]:
             game_id=game_id,
             name=game["country_name"] if game else game_id,
             date=game["game_date"] if game else "",
-            imported=sum(1 for r in records if r.outcome in (activity.OUTCOME_IMPORTED, activity.OUTCOME_PARTIAL)),
+            imported=sum(1 for r in records if r.outcome == activity.OUTCOME_IMPORTED),
             problems=sum(1 for r in records if r.is_problem),
             href=flask.url_for("activity_page", game_id=game_id),
         ))
@@ -520,8 +516,8 @@ def _known_game(game_id: str) -> Optional[str]:
     """Exact match against recorded, active, logged, or available games only (no prefix/glob/path traversal)."""
     if game_id in activity.STORE.game_ids() or game_id in datamodel.get_available_games_dict():
         return game_id
-    pool = import_worker.current_import_worker()
-    if pool and any(j.game_id == game_id for j in pool.snapshot()):
+    worker = import_worker.current_import_worker()
+    if worker and any(s.game_id == game_id for s in worker.snapshot()):
         return game_id
     if game_id in activity.LOG.game_ids():
         return game_id

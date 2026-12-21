@@ -24,9 +24,6 @@
             · {{ ngettext("%(num)s error", "%(num)s errors", job.num_errors) }}
             · {{ "%d:%02d"|format(job.elapsed_seconds // 60, job.elapsed_seconds % 60) }}
         </p>
-        {% if job.num_deferred_by_watcher and job.status in ("running", "cancelling") %}
-            <p class="import-meta">{{ _("New saves of this game written during the import are imported after the others.") }}</p>
-        {% endif %}
         {% if job.status == "cancelled" %}
             <p class="import-meta">{% if job.is_reprocess %}{{ _("Already processed saves are kept. Start the reprocessing again to continue.") }}{% else %}{{ _("Already processed saves are kept. Start the import again to continue.") }}{% endif %}</p>
         {% endif %}
@@ -39,7 +36,7 @@
                 <ul>
                     {% for e in job.errors %}<li><code>{{ e }}</code></li>{% endfor %}
                 </ul>
-                <p class="import-meta">{{ _("Saves with errors are skipped or imported partially. The log file has the details.") }}</p>
+                <p class="import-meta">{{ _("Saves with errors are skipped. The log file has the details.") }}</p>
             </details>
         {% endif %}
         {% if job.is_active %}

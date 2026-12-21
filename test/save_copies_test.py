@@ -1,16 +1,14 @@
-import contextlib
 import json
 import os
 import pathlib
+import sqlite3
 import time
 import zipfile
 
 import pytest
-import sqlalchemy
-
-import rust_parser
 from stellarisdashboard import config, datamodel, import_worker
 from stellarisdashboard.parsing import save_copies
+from importer_helpers import open_importer
 
 GAMESTATE_TEXT = 'date="2300.01.01"\ngalaxy={}\ncountry={}\n'
 
@@ -23,24 +21,6 @@ def settings(tmp_path, monkeypatch):
     monkeypatch.setattr(config.CONFIG, "failed_saves_max_size_mb", 1000)
     monkeypatch.setattr(config.CONFIG, "debug_mode", False)
     return config.CONFIG
-
-
-@pytest.fixture
-def db(tmp_path, monkeypatch, settings):
-    engine = sqlalchemy.create_engine(f"sqlite:///{tmp_path / 'g.db'}")
-    datamodel.Base.metadata.create_all(engine)
-    session_factory = sqlalchemy.orm.sessionmaker(bind=engine)
-
-    @contextlib.contextmanager
-    def get_db_session(game_id, write=False):
-        session = session_factory()
-        try:
-            yield session
-        finally:
-            session.close()
-
-    monkeypatch.setattr(datamodel, "get_db_session", get_db_session)
-    return session_factory
 
 
 @pytest.fixture
@@ -60,7 +40,7 @@ def _make_save(path: pathlib.Path, size=10, mtime=None):
     return path
 
 
-FAILURES = [save_copies.failure(save_copies.STAGE_PARSE, "bad parse")]
+FAILURE = (save_copies.STAGE_PARSE, "bad parse")
 
 
 def test_copy_name():
@@ -74,16 +54,16 @@ def test_copy_name():
     assert save_copies.copy_name(pathlib.Path("a/ironman.sav"), None, mtime) == f"ironman_{stamp}.sav"
 
 
-def test_read_save_date(tmp_path):
+def test_read_save_meta(tmp_path):
     path = tmp_path / "x.sav"
     with zipfile.ZipFile(path, "w") as z:
         z.writestr("meta", 'version="Test"\ndate="2312.05.01"\nname="x"\n')
         z.writestr("gamestate", "")
-    assert save_copies.read_save_date(path) == "2312.05.01"
+    assert save_copies.read_save_meta(path) == ("2312.05.01", "x")
 
     not_zip = tmp_path / "y.sav"
     not_zip.write_bytes(b"nope")
-    assert save_copies.read_save_date(not_zip) is None
+    assert save_copies.read_save_meta(not_zip) == (None, "")
 
 
 def test_select_copies_to_delete_oldest_first():
@@ -119,8 +99,7 @@ def test_enforce_size_limit(tmp_path):
 
 
 def test_keep_failed_save_copies_and_writes_record(settings, save):
-    failures = [save_copies.failure(save_copies.STAGE_PROCESSOR, "err", processor="bad")]
-    dest = save_copies.keep_failed_save(save, "game", failures, "2300.01.01")
+    dest = save_copies.keep_failed_save(save, "game", "import", "err", "2300.01.01")
 
     assert dest == settings.base_output_path / "failed_saves" / "game" / "autosave.sav"
     assert dest.read_bytes() == b"save content"
@@ -128,36 +107,32 @@ def test_keep_failed_save_copies_and_writes_record(settings, save):
     assert record["save_file"] == str(save)
     assert record["game_id"] == "game"
     assert record["game_date"] == "2300.01.01"
-    assert record["failures"] == failures
-    assert record["failures"][0]["stage"] == "processor"
-    assert record["failures"][0]["processor"] == "bad"
+    assert (record["stage"], record["error"]) == ("import", "err")
 
 
-def test_keep_failed_save_disabled_or_no_failures(settings, save, monkeypatch):
-    assert save_copies.keep_failed_save(save, "game", []) is None
+def test_keep_failed_save_disabled(settings, save, monkeypatch):
     monkeypatch.setattr(settings, "keep_failed_saves", False)
-    assert save_copies.keep_failed_save(save, "game", FAILURES) is None
+    assert save_copies.keep_failed_save(save, "game", *FAILURE) is None
     assert not save_copies.failed_saves_path().exists()
 
 
 def test_keep_failed_save_on_kept_copy_refreshes_record(settings, save):
-    dest = save_copies.keep_failed_save(save, "game", FAILURES, "2300.01.01")
-    new_failures = [save_copies.failure(save_copies.STAGE_IMPORT, "second")]
-    again = save_copies.keep_failed_save(dest, "game", new_failures, "2300.01.01")
+    dest = save_copies.keep_failed_save(save, "game", *FAILURE, "2300.01.01")
+    again = save_copies.keep_failed_save(dest, "game", "import", "second", "2300.01.01")
 
     assert again == dest
     assert list(dest.parent.glob("*.sav")) == [dest]
     record = json.loads(dest.with_suffix(".json").read_text())
     assert record["save_file"] == str(save)
-    assert record["failures"] == new_failures
+    assert (record["stage"], record["error"]) == ("import", "second")
 
 
 def test_keep_failed_save_missing_source_does_not_raise(settings, tmp_path):
-    assert save_copies.keep_failed_save(tmp_path / "missing.sav", "game", FAILURES) is None
+    assert save_copies.keep_failed_save(tmp_path / "missing.sav", "game", *FAILURE) is None
 
 
 def test_remove_kept_copy(settings, save):
-    dest = save_copies.keep_failed_save(save, "game", FAILURES)
+    dest = save_copies.keep_failed_save(save, "game", *FAILURE)
     assert save_copies.is_kept_copy(dest)
     assert not save_copies.is_kept_copy(save)
     save_copies.remove_kept_copy(dest)
@@ -180,7 +155,7 @@ def test_back_up_save(settings, save, monkeypatch):
 
 
 def test_back_up_save_skips_kept_copies(settings, save, monkeypatch):
-    kept = save_copies.keep_failed_save(save, "game", FAILURES)
+    kept = save_copies.keep_failed_save(save, "game", *FAILURE)
     monkeypatch.setattr(settings, "backup_saves", True)
     assert save_copies.back_up_save(kept, "game") is None
     assert not save_copies.backup_saves_path().exists()
@@ -188,11 +163,12 @@ def test_back_up_save_skips_kept_copies(settings, save, monkeypatch):
 
 def test_replace_existing_replaces_gamestate(tmp_path):
     db_path = tmp_path / "g.db"
-    with rust_parser.CampaignImporter(str(db_path), "g") as imp:
+    with open_importer(db_path, "g") as imp:
         assert imp.import_gamestate_str(GAMESTATE_TEXT, replace_existing=False)["imported"] is True
         assert imp.import_gamestate_str(GAMESTATE_TEXT, replace_existing=False)["imported"] is False
         assert imp.import_gamestate_str(GAMESTATE_TEXT, replace_existing=True)["imported"] is True
-        assert imp.num_imported == 1
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM gamestate").fetchone() == (1,)
 
 
 def test_worker_keeps_failed_copy_and_removes_on_clean_reprocess(settings, tmp_path):
@@ -200,24 +176,23 @@ def test_worker_keeps_failed_copy_and_removes_on_clean_reprocess(settings, tmp_p
     bad_save.parent.mkdir(parents=True)
     bad_save.write_bytes(b"corrupt save")
 
-    res = import_worker._run_job(bad_save, "game", False, import_worker.settings_snapshot())
-    assert len(res.failures) == 1
-    assert res.failures[0]["stage"] == save_copies.STAGE_PARSE
+    res = import_worker._import_saves([bad_save], "game", False, import_worker.settings_snapshot())[0]
+    assert res.error and res.failed_stage == save_copies.STAGE_PARSE
 
     kept = settings.base_output_path / "failed_saves" / "game" / "autosave.sav"
     assert kept.exists()
     record = json.loads(kept.with_suffix(".json").read_text())
-    assert record["failures"][0]["stage"] == save_copies.STAGE_PARSE
+    assert record["stage"] == save_copies.STAGE_PARSE and record["error"] == res.error
 
     # Replace the kept file with a valid save and reprocess it with replace_existing=True
     with zipfile.ZipFile(kept, "w") as zf:
         zf.writestr("meta", 'version="Test"\ndate="2300.01.01"\nname="x"\n')
         zf.writestr("gamestate", GAMESTATE_TEXT)
 
-    res2 = import_worker._run_job(kept, "game", True, import_worker.settings_snapshot())
-    assert not res2.failures
+    res2 = import_worker._import_saves([kept], "game", True, import_worker.settings_snapshot())[0]
+    assert res2.error is None
     assert res2.imported is True
     assert not kept.exists()
     assert not kept.with_suffix(".json").exists()
-    import_worker._close_importers()
+    import_worker._close_importer()
     datamodel.dispose_engines()

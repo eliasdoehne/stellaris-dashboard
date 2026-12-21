@@ -19,7 +19,7 @@ import tomllib
 
 import rust_parser
 
-from stellarisdashboard import game_info
+from stellarisdashboard import game_info, import_worker
 
 REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 
@@ -50,7 +50,7 @@ def main():
     db_dir = out / "db"
     db_dir.mkdir(parents=True)
 
-    metadata = game_info.importer_metadata().as_kwargs()
+    metadata = game_info.importer_metadata()
 
     game_dirs = sorted(p for p in corpus.iterdir() if p.is_dir())
     if args.games:
@@ -68,23 +68,12 @@ def main():
             continue
         db_file = db_dir / f"{gdir.name}.db"
         t0 = time.perf_counter()
-        if args.mode == "bulk":
-            outcomes = rust_parser.import_campaign_to_sqlite(
-                str(db_file),
-                gdir.name,
-                [str(s) for s in saves],
-                workers=args.workers,
-                **metadata,
-            )
-        else:
-            outcomes = []
-            with rust_parser.CampaignImporter(
-                str(db_file),
-                gdir.name,
-                **metadata,
-            ) as imp:
-                for s in saves:
-                    outcomes.append(imp.import_save(str(s)))
+        chunk = import_worker.CHUNK_SIZE if args.mode == "bulk" else 1
+        outcomes = []
+        with rust_parser.CampaignImporter(str(db_file), gdir.name, metadata) as importer:
+            for i in range(0, len(saves), chunk):
+                paths = [str(s) for s in saves[i : i + chunk]]
+                outcomes += importer.import_saves(paths, threads=args.workers)
         wall = time.perf_counter() - t0
         total_wall += wall
         total_saves += len(saves)

@@ -10,7 +10,7 @@
                     {% set r = status.running[0] %}
                     <p class="act-status-title">{{ _("Importing %(save)s", save=r.save_file.name) }}{% if not scope %} <span class="act-status-game">{{ r.game_id }}</span>{% endif %}</p>
                     <p class="act-status-meta">
-                        {% if r.since %}{{ _("%(duration)s elapsed", duration=format_duration(now() - r.since, whole=True)) }}{% endif %}
+                        {{ _("%(duration)s elapsed", duration=format_duration(now() - r.running_since, whole=True)) }}
                         {% if status.running|length > 1 %} · {{ ngettext("%(num)s more running", "%(num)s more running", status.running|length - 1) }}{% endif %}
                         {% if status.waiting %} · {{ ngettext("%(num)s queued", "%(num)s queued", status.waiting|length) }}{% endif %}
                     </p>
@@ -70,7 +70,7 @@
 
         {% if status.state == "problem" and not status.running and not status.waiting and not (job and job.is_active) %}
             {% set last = status.last %}
-            <ul class="act-errors">{% for e in last.errors[:3] %}<li><code>{{ e }}</code></li>{% endfor %}</ul>
+            <p class="act-error"><code>{{ last.error }}</code></p>
             {% if status.keep_failed_saves %}
             <p class="act-status-meta">{% trans trimmed %}Failed copy kept — reprocess on <a class="textlink" href="/import/#failed-saves">Import Saves</a>.{% endtrans %}</p>
             {% endif %}

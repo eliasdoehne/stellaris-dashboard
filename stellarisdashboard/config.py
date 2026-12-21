@@ -589,10 +589,7 @@ SETTINGS: Dict[str, SettingSpec] = _settings(
         advanced=True, depends_on="keep_failed_saves",
     ),
     SettingSpec("backup_saves", BOOL, default=False, category="import"),
-    SettingSpec(
-        "threads", INT, default=1, category="import", min_value=1,
-        requires_restart=True, advanced=True,
-    ),
+    SettingSpec("threads", INT, default=4, category="import", min_value=1, advanced=True),
     # --- interface
     SettingSpec(
         "dashboard_language", CHOICE, default=i18n.AUTO, category="interface",
@@ -723,11 +720,6 @@ class ApplyResult:
     rejected: List[RejectedSetting] = dataclasses.field(default_factory=list)
     # unknown or removed keys
     ignored: List[str] = dataclasses.field(default_factory=list)
-
-    @property
-    def restart_required(self) -> List[str]:
-        """Changed settings that only take effect after restarting the dashboard."""
-        return [key for key in self.changed if SETTINGS[key].requires_restart]
 
     @property
     def ok(self) -> bool:

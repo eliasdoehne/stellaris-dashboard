@@ -118,11 +118,9 @@ def test_capture_is_installed_on_the_root_logger():
 @pytest.mark.parametrize(
     "fields, outcome",
     [
-        (dict(parsed=True, imported=True), activity.OUTCOME_IMPORTED),
-        (dict(parsed=True, imported=True, failures=[{"stage": "processor"}]), activity.OUTCOME_PARTIAL),
-        (dict(parsed=True), activity.OUTCOME_SKIPPED),
-        (dict(failures=[{"stage": "parse", "error": "x"}]), activity.OUTCOME_FAILED),
-        (dict(parsed=True, error="worker died"), activity.OUTCOME_FAILED),
+        (dict(imported=True), activity.OUTCOME_IMPORTED),
+        (dict(), activity.OUTCOME_SKIPPED),
+        (dict(failed_stage="import", error="worker died"), activity.OUTCOME_FAILED),
     ],
 )
 def test_outcome(fields, outcome):
@@ -133,24 +131,21 @@ def test_record_import_and_timing_summary():
     store = activity.STORE
     store.record_import(
         result(
-            parsed=True, imported=True, game_date="2200.02.01", timings={"parse": 1.0, "import": 3.0},
-            started_at=100.0, finished_at=104.0, save_size=1234,
+            imported=True, game_date="2200.02.01", parse_seconds=1.0, import_seconds=3.0, save_size=1234,
         ),
         activity.SOURCE_IMPORT,
     )
     store.record_import(
-        result(
-            save="b.sav", parsed=True, imported=True, timings={"parse": 2.0, "import": 1.0},
-            failures=[{"stage": "processor", "processor": "wars", "error": "KeyError: 'x'"}],
-        )
+        result(save="b.sav", imported=True, parse_seconds=2.0, import_seconds=1.0)
     )
-    store.record_import(result("game2", parsed=True))
-    first, second, third = store.imports()
+    store.record_import(result("game2"))
+    store.record_import(result("game2", failed_stage="parse", error="broken"))
+    first, second, third, fourth = store.imports()
     assert (first.source, first.outcome, first.total_seconds) == ("import", "imported", 4.0)
-    assert (first.save_size, first.started_at, first.finished_at) == (1234, 100.0, 104.0)
+    assert first.save_size == 1234 and first.error is None
     assert first.key == f"run-{first.seq}"
-    assert second.outcome == activity.OUTCOME_PARTIAL and second.errors == ("wars failed: KeyError: 'x'",)
     assert third.outcome == activity.OUTCOME_SKIPPED
+    assert fourth.outcome == activity.OUTCOME_FAILED and fourth.error == "parse: broken"
     assert [r.game_id for r in store.imports("game1")] == ["game1", "game1"]
     assert store.last_import("game1") is second
     assert store.game_ids() == ["game2", "game1"]
@@ -159,7 +154,7 @@ def test_record_import_and_timing_summary():
 
 
 def test_after_import_records_the_result():
-    import_worker.after_import(result(parsed=True, imported=True), activity.SOURCE_REPROCESS)
+    import_worker.after_import(result(imported=True), activity.SOURCE_REPROCESS)
     assert [(r.game_id, r.source) for r in activity.STORE.imports()] == [("game1", "reprocess")]
 
 
@@ -214,9 +209,9 @@ def test_per_game_import_seq():
 def test_outcome_counts_survive_ring_buffer_eviction():
     store = activity.ActivityStore()
     store._imports = activity.collections.deque(maxlen=2)
-    store.record_import(result("game1", save="a.sav", parsed=True, imported=True))
-    store.record_import(result("game1", save="b.sav", parsed=True, imported=True))
-    store.record_import(result("game1", save="c.sav", failures=[{"stage": "parse", "error": "x"}]))
+    store.record_import(result("game1", save="a.sav", imported=True))
+    store.record_import(result("game1", save="b.sav", imported=True))
+    store.record_import(result("game1", save="c.sav", failed_stage="parse", error="x"))
     assert len(store.imports("game1")) == 2
     assert store.outcome_counts("game1") == {activity.OUTCOME_IMPORTED: 2, activity.OUTCOME_FAILED: 1}
     assert store.outcome_counts() == {activity.OUTCOME_IMPORTED: 2, activity.OUTCOME_FAILED: 1}

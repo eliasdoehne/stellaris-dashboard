@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from stellarisdashboard import activity, bulk_import, cli, config, import_worker
+from stellarisdashboard import activity, cli, config, import_worker
 from stellarisdashboard.parsing import save_parser
 
 
@@ -16,16 +16,14 @@ class FakeWorker:
     def __init__(self, auto_complete=True):
         self.auto_complete = auto_complete
         self.jobs = []  # (save_file, game_id, future)
-        self.started = False
-
-    def start(self):
-        self.started = True
+        self.shutdowns = []
 
     @property
     def num_waiting(self):
         return sum(not future.done() for _, _, future in self.jobs)
 
-    def submit(self, save_file, game_id, replace_existing=False):
+    def submit(self, save_file, game_id, source):
+        assert source == activity.SOURCE_WATCHER
         future = concurrent.futures.Future()
         self.jobs.append((save_file, game_id, future))
         if self.auto_complete:
@@ -39,9 +37,7 @@ class FakeWorker:
                 game_id=game_id,
                 save_file=save_file,
                 game_date="2200.01.01",
-                parsed=True,
                 imported=True,
-                timings={"parse": 1.0, "import": 2.0},
             )
         )
 
@@ -52,15 +48,9 @@ def monitor_env(tmp_path, monkeypatch):
     saves = tmp_path / "saves"
     saves.mkdir()
     fake = FakeWorker()
-    handled = []  # save names, in the order after_import saw the results
+    activity.STORE.reset()
     monkeypatch.setattr(import_worker, "get_import_worker", lambda: fake)
-    monkeypatch.setattr(import_worker, "shutdown_import_worker", lambda timeout=0: handled.append("shutdown"))
-    def after_import(result, source):
-        # a wrong source shows up in the list the tests compare (saves found by the watcher)
-        handled.append(result.save_file.name if source == activity.SOURCE_WATCHER else f"wrong source: {source}")
-
-    monkeypatch.setattr(import_worker, "after_import", after_import)
-    monkeypatch.setattr(bulk_import, "defer_to_running_import", lambda game_id: False)
+    monkeypatch.setattr(import_worker, "shutdown_import_worker", lambda timeout=0: fake.shutdowns.append(timeout))
     monkeypatch.setattr(config.CONFIG, "skip_saves", 0)
     monkeypatch.setattr(cli, "POLLING_INTERVAL", 0.02)
     stop = threading.Event()
@@ -70,7 +60,7 @@ def monitor_env(tmp_path, monkeypatch):
         pass
 
     env = Env()
-    env.saves, env.fake, env.handled, env.stop, env.thread = saves, fake, handled, stop, thread
+    env.saves, env.fake, env.stop, env.thread = saves, fake, stop, thread
 
     def add(game, name):
         path = saves / game / name
@@ -97,7 +87,7 @@ def monitor_env(tmp_path, monkeypatch):
 def start_monitor(env):
     """Start the monitor and wait until it has noted the saves that exist at startup."""
     env.thread.start()
-    env.wait_for(lambda: env.fake.started)  # starts the worker after that
+    env.wait_for(lambda: activity.STORE.watcher.last_scan_at)
 
 
 def test_new_saves_are_all_submitted_in_order(monitor_env):
@@ -109,9 +99,6 @@ def test_new_saves_are_all_submitted_in_order(monitor_env):
     env.wait_for(lambda: len(env.fake.jobs) == 5)
     assert [job[0].name for job in env.fake.jobs] == [f"2200.01.0{i + 1}.sav" for i in range(5)]
     assert [job[1] for job in env.fake.jobs] == ["game1"] * 5
-    for i in range(5):
-        env.fake.complete(i)
-    assert env.handled == [f"2200.01.0{i + 1}.sav" for i in range(5)]
 
 
 def test_existing_saves_are_ignored(monitor_env):
@@ -119,31 +106,8 @@ def test_existing_saves_are_ignored(monitor_env):
     env.add("game1", "old.sav")
     start_monitor(env)
     env.add("game1", "new.sav")
-    env.wait_for(lambda: env.handled == ["new.sav"])
+    env.wait_for(lambda: env.fake.jobs)
     assert [job[0].name for job in env.fake.jobs] == ["new.sav"]
-
-
-def test_a_game_with_a_running_import_is_left_to_it(monitor_env, monkeypatch):
-    env = monitor_env
-    deferred = []
-
-    def defer(game_id):
-        if game_id == "game2":
-            deferred.append(game_id)
-            return True
-        return False
-
-    monkeypatch.setattr(bulk_import, "defer_to_running_import", defer)
-    start_monitor(env)
-    env.add("game1", "a.sav")
-    env.add("game2", "b.sav")
-    env.add("game1", "c.sav")
-    # c.sav can be found in the same scan as b.sav and sorts before it, so wait for both
-    env.wait_for(lambda: len(env.handled) == 2 and deferred)
-    assert [job[0].name for job in env.fake.jobs] == ["a.sav", "c.sav"]
-    assert deferred == ["game2"]
-    time.sleep(0.2)
-    assert len(env.fake.jobs) == 2  # and not looked at again
 
 
 def test_the_monitor_stops_the_worker(monitor_env):
@@ -151,7 +115,7 @@ def test_the_monitor_stops_the_worker(monitor_env):
     start_monitor(env)
     env.stop.set()
     env.thread.join(10)
-    assert env.handled[-1] == "shutdown"
+    assert len(env.fake.shutdowns) == 1
 
 
 def test_a_failing_job_does_not_stop_the_monitor(monitor_env):
@@ -162,8 +126,8 @@ def test_a_failing_job_does_not_stop_the_monitor(monitor_env):
     env.add("game1", "b.sav")
     env.wait_for(lambda: len(env.fake.jobs) == 2)
     env.fake.jobs[0][2].set_exception(import_worker.ImportWorkerError("shut down"))
-    env.fake.complete(1)
-    env.wait_for(lambda: env.handled == ["b.sav"])
+    env.add("game1", "c.sav")
+    env.wait_for(lambda: len(env.fake.jobs) == 3)
 
 
 def test_the_monitor_reports_every_new_save_once(tmp_path, monkeypatch):
@@ -256,7 +220,7 @@ def test_a_skipped_save_is_counted_once_by_the_batch_monitor(tmp_path, monkeypat
     monkeypatch.setattr(config.CONFIG, "skip_saves", 1)
     for name in ("a.sav", "b.sav", "c.sav"):
         _write(tmp_path / "g" / name)
-    monitor = save_parser.BatchSavePathMonitor(tmp_path)
+    monitor = save_parser.SavePathMonitor(tmp_path)
     assert [p.name for p in monitor.get_new_savefiles()] == ["b.sav"]
     assert monitor.num_encountered_saves == 3
     assert monitor.get_new_savefiles() == []

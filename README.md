@@ -82,7 +82,7 @@ Check that the save file location is correctly configured in the dashboard setti
 The **Activity** page (`localhost:28053/activity/`, in the sidebar, or the `A` key) shows what the dashboard did since it started, so you never need its terminal window:
 
 - whether it is watching the save files folder, and the save it is importing right now (also from the **Import Saves** page);
-- each save imported during this session with its in-game date, the result (imported, partly imported, already imported or failed) and how long reading and importing it took; open a row for its errors, timings and file path;
+- each save imported during this session with its in-game date, the result (imported, already imported or failed) and how long reading and importing it took; open a row for its errors, timings and file path;
 - how long it took to prepare the graphs, galaxy map, event ledger and search of the pages you opened;
 - the log, which updates as messages are logged. Download it as a text file to attach it to a bug report. Set the log level to `DEBUG` in the settings for more detail, such as the timing of every step.
 
@@ -92,9 +92,9 @@ Everything is kept in memory for the current run (up to the most recent 5,000 lo
 
 ## Failed Saves and Backups
 
-Stellaris deletes old autosaves, so a save that the dashboard cannot read is normally lost for good. When the `Keep copies of failed saves` setting is enabled (the default), the dashboard copies such saves to `failed_saves/<game>/` in the output folder, next to a `.json` record of the error. This covers saves that cannot be parsed, saves whose import fails, and saves where a single part of the import failed while the rest was stored. When the folder grows beyond `Failed saves folder size limit (MB)` (default 1000), the oldest copies are deleted.
+Stellaris deletes old autosaves, so a save that the dashboard cannot read is normally lost for good. When the `Keep copies of failed saves` setting is enabled (the default), the dashboard copies such saves to `failed_saves/<game>/` in the output folder, next to a `.json` record of the error. This covers saves that cannot be parsed and saves whose import fails. Nothing of such a save is stored in the database. When the folder grows beyond `Failed saves folder size limit (MB)` (default 1000), the oldest copies are deleted.
 
-After updating the dashboard, import the kept copies again from the `Import Saves` page of the dashboard, which lists them with the reason for each failure and can reprocess all of them or those of one game. Data already stored for the same in-game date is replaced, copies that now import cleanly are deleted, and the records of the others are updated. Plots pick up the new data without restarting the dashboard. From a source checkout, `uv run stellarisdashboardcli reprocess-failed-saves` (optionally with `--game-name`) does the same while the dashboard is closed.
+After updating the dashboard, import the kept copies again from the `Import Saves` page of the dashboard, which lists them with the reason for each failure and can reprocess all of them or those of one game. Data already stored for the same in-game date is replaced, copies that can now be imported are deleted, and the records of the others are updated. Plots pick up the new data without restarting the dashboard. From a source checkout, `uv run stellarisdashboardcli reprocess-failed-saves` (optionally with `--game-name`) does the same while the dashboard is closed.
 
 The `Back up all saves` setting (off by default) copies every save the dashboard reads to `save_backups/<game>/` in the output folder. This folder has no size limit. To rebuild a game's history from it, delete that game's database from the `db/` folder and run `uv run stellarisdashboardcli parse-saves --save-path <output folder>/save_backups`.
 
@@ -201,7 +201,7 @@ If you find that the dashboard is too slow to browse, you can try some of these 
 - The dashboard graphs can be rearranged into tabs with some manual editing of the configuration file. [See instructions here.](configure_layout.md) This means you can improve the performance by removing some of the graphs that you may not care about. 
 - Increase the autosave interval to generate less data and/or increase the "Skip saves" parameter in the dashboard settings. Both of these mean that less data is generated that has to be handled by the dashboard.
 - Decrease the `Initial graph resolution` setting. This loads less data into memory when the dashboard starts up and makes the graphs more responsive. Any newly generated data is still fully loaded.
-- If you find that the dashboard uses too much memory or CPU, you can reduce the number of import processes (the `threads` setting) in the dashboard settings. Saves are parsed and imported in separate worker processes, and more than one only helps when saves of several games are imported at the same time.
+- Saves are imported in a separate process. New saves use one CPU core for a fraction of a second each. Importing many saves at once uses up to `CPU cores for bulk imports` (the `threads` setting, 4 by default); reduce it if that slows down your game or needs too much memory.
 
 ## Game Modes
 

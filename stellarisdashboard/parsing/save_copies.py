@@ -1,9 +1,8 @@
 """
 Copies of save files kept in the output folder, so they can be imported again later.
 
-- Failed saves: saves that failed to parse or import, or where a single data processor
-  failed, are copied to <base_output_path>/failed_saves/<game_id>/ together with a JSON
-  record of the errors. Oldest copies are deleted once the folder exceeds
+- Failed saves: saves that failed to parse or import are copied to
+  <base_output_path>/failed_saves/<game_id>/ together with a JSON record of the error. Oldest copies are deleted once the folder exceeds
   failed_saves_max_size_mb. The import page (or `stellarisdashboardcli
   reprocess-failed-saves`) imports them again and deletes the copies that now import cleanly.
 - Backups: with backup_saves enabled, every save read by the dashboard is copied to
@@ -21,27 +20,22 @@ import pathlib
 import re
 import shutil
 import time
-import traceback
 import zipfile
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from stellarisdashboard import config
-from stellarisdashboard.i18n import gettext as _
 
 logger = logging.getLogger(__name__)
 
 FAILED_SAVES_DIR = "failed_saves"
 BACKUP_SAVES_DIR = "save_backups"
 
-# failure stages, in the order in which they can happen
+# the stage in which a save failed, as reported by the importer
 STAGE_PARSE = "parse"
 STAGE_IMPORT = "import"
-STAGE_PROCESSOR = "processor"
 
-# keeps records readable when an error repeats for many objects
-MAX_ERROR_CHARS = 20_000
-
-_DATE_RE = re.compile(rb'^date="(\d+\.\d+\.\d+)"', re.MULTILINE)
+_META_DATE_RE = re.compile(r'^date="(\d+\.\d+\.\d+)"', re.MULTILINE)
+_META_NAME_RE = re.compile(r'^name="(.*)"', re.MULTILINE)
 
 
 def failed_saves_path() -> pathlib.Path:
@@ -52,26 +46,15 @@ def backup_saves_path() -> pathlib.Path:
     return config.CONFIG.base_output_path / BACKUP_SAVES_DIR
 
 
-def failure(stage: str, error: str, processor: Optional[str] = None) -> Dict[str, Any]:
-    result = dict(stage=stage)
-    if processor is not None:
-        result["processor"] = processor
-    result["error"] = error[-MAX_ERROR_CHARS:]
-    return result
-
-
-def format_exception(e: BaseException) -> str:
-    return "".join(traceback.format_exception(type(e), e, e.__traceback__))
-
-
-def read_save_date(save_file: pathlib.Path) -> Optional[str]:
-    """Read the in-game date from the save's meta file, None if it cannot be read."""
+def read_save_meta(save_file: pathlib.Path) -> Tuple[Optional[str], str]:
+    """The in-game date and the empire name from the save's small meta file; None and "" if it cannot be read."""
     try:
         with zipfile.ZipFile(save_file) as z:
-            match = _DATE_RE.search(z.read("meta"))
-        return match.group(1).decode() if match else None
-    except Exception:
-        return None
+            meta = z.read("meta").decode("utf-8", errors="replace")
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return None, ""
+    date, name = _META_DATE_RE.search(meta), _META_NAME_RE.search(meta)
+    return date.group(1) if date else None, name.group(1) if name else ""
 
 
 def copy_name(save_file: pathlib.PurePath, game_date: Optional[str], mtime: float) -> str:
@@ -104,7 +87,7 @@ def _copy_destination(
     save_file: pathlib.Path, game_id: str, base_dir: pathlib.Path, game_date: Optional[str]
 ) -> pathlib.Path:
     if save_file.stem == "ironman" and game_date is None:
-        game_date = read_save_date(save_file)
+        game_date = read_save_meta(save_file)[0]
     name = copy_name(save_file, game_date, save_file.stat().st_mtime)
     return base_dir / game_id / name
 
@@ -112,14 +95,15 @@ def _copy_destination(
 def keep_failed_save(
     save_file: pathlib.Path,
     game_id: str,
-    failures: List[Dict[str, Any]],
+    stage: str,
+    error: str,
     game_date: Optional[str] = None,
 ) -> Optional[pathlib.Path]:
     """
     Copy a save that failed to parse or import to the failed saves folder and write
-    a record of the errors next to it. Never raises, returns the path of the copy.
+    a record of the error next to it. Never raises, returns the path of the copy.
     """
-    if not config.CONFIG.keep_failed_saves or not failures:
+    if not config.CONFIG.keep_failed_saves:
         return None
     try:
         if is_kept_copy(save_file):
@@ -135,15 +119,15 @@ def keep_failed_save(
         record = dict(
             save_file=source,
             game_id=game_id,
-            game_date=game_date or read_save_date(dest),
+            game_date=game_date or read_save_meta(dest)[0],
             failed_at=datetime.datetime.now().isoformat(timespec="seconds"),
             dashboard_version=_dashboard_version(),
-            failures=failures,
+            stage=stage,
+            error=error,
         )
         with open(record_path(dest), "w", encoding="utf-8") as f:
             json.dump(record, f, indent=2)
-        stages = ", ".join(sorted({f["stage"] for f in failures}))
-        logger.warning(f"Kept a copy of {save_file.name} ({stages} failed) at {dest}")
+        logger.warning(f"Kept a copy of {save_file.name} at {dest}")
         enforce_size_limit(
             failed_saves_path(), config.CONFIG.failed_saves_max_size_mb * 2**20, keep=dest
         )
@@ -170,13 +154,7 @@ class KeptCopy:
     game_id: str
     game_date: Optional[str]
     failed_at: str
-    reasons: List[str]  # one line per failure, e.g. "import: ValueError: ..."
-
-
-def _summarize_failure(f: Dict[str, Any]) -> str:
-    lines = [line.strip() for line in str(f.get("error", "")).splitlines() if line.strip()]
-    prefix = f["stage"] + (f" ({f['processor']})" if f.get("processor") else "")
-    return f"{prefix}: {lines[-1][:300] if lines else _('unknown error')}"
+    reason: str  # e.g. "parse: missing or invalid date"
 
 
 def list_kept_copies(game_id: Optional[str] = None) -> List[KeptCopy]:
@@ -192,9 +170,9 @@ def list_kept_copies(game_id: Optional[str] = None) -> List[KeptCopy]:
             KeptCopy(
                 path=path,
                 game_id=path.parent.name,
-                game_date=record.get("game_date") or read_save_date(path),
+                game_date=record.get("game_date") or read_save_meta(path)[0],
                 failed_at=str(record.get("failed_at", "")),
-                reasons=[_summarize_failure(f) for f in record.get("failures", [])],
+                reason=f"{record['stage']}: {record['error']}" if "error" in record else "",
             )
         )
     return sorted(copies, key=lambda c: (c.game_id, _date_key(c.game_date), c.path.name))

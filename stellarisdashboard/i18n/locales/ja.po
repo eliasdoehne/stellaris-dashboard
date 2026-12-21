@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-21 20:14+0000\n"
+"POT-Creation-Date: 2026-12-21 20:49+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ja\n"
@@ -18,30 +18,30 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
-#: stellarisdashboard/bulk_import.py:178
+#: stellarisdashboard/bulk_import.py:158
 #, python-format
 msgid "No save files found for game %(game_id)s in %(save_path)s."
 msgstr "%(save_path)s に、ゲーム %(game_id)s のセーブファイルが見つかりません。"
 
-#: stellarisdashboard/bulk_import.py:253
+#: stellarisdashboard/bulk_import.py:224
 msgid "all games"
 msgstr "すべてのゲーム"
 
-#: stellarisdashboard/bulk_import.py:370
+#: stellarisdashboard/bulk_import.py:292
 #, python-format
 msgid "The save files folder %(save_path)s does not exist. Check the settings."
 msgstr "セーブファイルのフォルダー %(save_path)s が存在しません。設定を確認してください。"
 
-#: stellarisdashboard/bulk_import.py:375
+#: stellarisdashboard/bulk_import.py:297
 #, python-format
 msgid "All saves of %(game_id)s are already imported."
 msgstr "%(game_id)s のセーブはすべてインポート済みです。"
 
-#: stellarisdashboard/bulk_import.py:393 stellarisdashboard/bulk_import.py:401
+#: stellarisdashboard/bulk_import.py:314 stellarisdashboard/bulk_import.py:322
 msgid "There are no kept copies of failed saves to reprocess."
 msgstr "再処理できる、失敗したセーブの保存済みコピーはありません。"
 
-#: stellarisdashboard/bulk_import.py:424
+#: stellarisdashboard/bulk_import.py:344
 #, python-format
 msgid "An import of %(game_id)s is already running. Wait for it to finish or cancel it."
 msgstr "%(game_id)s のインポートはすでに実行中です。完了を待つか、キャンセルしてください。"
@@ -186,261 +186,251 @@ msgctxt "import result"
 msgid "Imported"
 msgstr "インポート済み"
 
-#. result of importing a save: imported, but some of its data could not be read
-#: stellarisdashboard/dashboard_app/activity_page.py:133
-msgctxt "import result"
-msgid "Partly imported"
-msgstr "一部インポート済み"
-
 #. result of importing a save whose date was already imported
-#: stellarisdashboard/dashboard_app/activity_page.py:135
+#: stellarisdashboard/dashboard_app/activity_page.py:133
 msgctxt "import result"
 msgid "Already imported"
 msgstr "既にインポート済み"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:136
+#: stellarisdashboard/dashboard_app/activity_page.py:134
 msgctxt "import result"
 msgid "Failed"
 msgstr "失敗"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:178
+#: stellarisdashboard/dashboard_app/activity_page.py:176
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:11
 #, python-format
 msgid "Importing %(save)s"
 msgstr "%(save)sをインポート中"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:180
+#: stellarisdashboard/dashboard_app/activity_page.py:178
 #, python-format
 msgid "Importing %(done)s/%(total)s"
 msgstr "インポート中 %(done)s/%(total)s"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:182
+#: stellarisdashboard/dashboard_app/activity_page.py:180
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:15
 #, python-format
 msgid "%(num)s queued"
 msgid_plural "%(num)s queued"
 msgstr[0] "%(num)s件が待機中"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:184
+#: stellarisdashboard/dashboard_app/activity_page.py:182
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:23
 msgid "Last import failed"
 msgstr "前回のインポートに失敗"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:187
+#: stellarisdashboard/dashboard_app/activity_page.py:185
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:95
 msgid "Save folder not found"
 msgstr "セーブフォルダーが見つかりません"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:188
-#: stellarisdashboard/dashboard_app/activity_page.py:243
+#: stellarisdashboard/dashboard_app/activity_page.py:186
+#: stellarisdashboard/dashboard_app/activity_page.py:241
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:26
 msgid "Not watching"
 msgstr "監視していません"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:190
+#: stellarisdashboard/dashboard_app/activity_page.py:188
 #, python-format
 msgid "Up to date (%(ago)s)"
 msgstr "最新の状態（%(ago)s）"
 
 #. status in the topbar: the dashboard waits for new saves
-#: stellarisdashboard/dashboard_app/activity_page.py:191
-#: stellarisdashboard/dashboard_app/activity_page.py:242
+#: stellarisdashboard/dashboard_app/activity_page.py:189
+#: stellarisdashboard/dashboard_app/activity_page.py:240
 msgid "Watching"
 msgstr "監視中"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:239
+#: stellarisdashboard/dashboard_app/activity_page.py:237
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:68
 msgid "Importing"
 msgstr "インポート中"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:240
+#: stellarisdashboard/dashboard_app/activity_page.py:238
 msgid "Import errors"
 msgstr "インポートエラー"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:328
+#: stellarisdashboard/dashboard_app/activity_page.py:326
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:24
 msgid "Parse"
 msgstr "解析"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:329
+#: stellarisdashboard/dashboard_app/activity_page.py:327
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:25
 msgid "Import"
 msgstr "インポート"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:348
+#: stellarisdashboard/dashboard_app/activity_page.py:346
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:93
 #, python-format
 msgid "%(num)s with errors"
 msgid_plural "%(num)s with errors"
 msgstr[0] "%(num)s件でエラー"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:350
+#: stellarisdashboard/dashboard_app/activity_page.py:348
 #, python-format
 msgid "%(num)s already imported"
 msgid_plural "%(num)s already imported"
 msgstr[0] "%(num)s件はインポート済み"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:354
+#: stellarisdashboard/dashboard_app/activity_page.py:352
 msgid "Gamestates"
 msgstr "ゲームステート"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:362
+#: stellarisdashboard/dashboard_app/activity_page.py:360
 #, python-format
 msgid "%(num)s save not imported"
 msgid_plural "%(num)s saves not imported"
 msgstr[0] "未インポートのセーブ %(num)s件"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:366
+#: stellarisdashboard/dashboard_app/activity_page.py:364
 msgid "Database"
 msgstr "データベース"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:376 stellarisdashboard/dashboard_app/shell.py:21
+#: stellarisdashboard/dashboard_app/activity_page.py:374 stellarisdashboard/dashboard_app/shell.py:21
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:84
 #: stellarisdashboard/dashboard_app/templates/game_index.html:7
 msgid "Games"
 msgstr "ゲーム"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:378
+#: stellarisdashboard/dashboard_app/activity_page.py:376
 #, python-format
 msgid "%(num)s active"
 msgid_plural "%(num)s active"
 msgstr[0] "%(num)s件がアクティブ"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:381
+#: stellarisdashboard/dashboard_app/activity_page.py:379
 msgid "Session imports"
 msgstr "このセッションのインポート"
 
 #. the median time to import a save, a tile on the Activity page
-#: stellarisdashboard/dashboard_app/activity_page.py:388
+#: stellarisdashboard/dashboard_app/activity_page.py:386
 msgid "Import time"
 msgstr "インポート時間"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:390
-#: stellarisdashboard/dashboard_app/activity_page.py:432
+#: stellarisdashboard/dashboard_app/activity_page.py:388
+#: stellarisdashboard/dashboard_app/activity_page.py:430
 #, python-format
 msgid "last %(last)s · max %(slowest)s"
 msgstr "直近 %(last)s · 最長 %(slowest)s"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:424 stellarisdashboard/dashboard_app/shell.py:11
+#: stellarisdashboard/dashboard_app/activity_page.py:422 stellarisdashboard/dashboard_app/shell.py:11
 msgid "Graphs"
 msgstr "グラフ"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:425 stellarisdashboard/dashboard_app/shell.py:12
+#: stellarisdashboard/dashboard_app/activity_page.py:423 stellarisdashboard/dashboard_app/shell.py:12
 msgid "Galaxy Map"
 msgstr "銀河マップ"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:426 stellarisdashboard/dashboard_app/shell.py:13
-#: stellarisdashboard/dashboard_app/templates/import_status.html:52
+#: stellarisdashboard/dashboard_app/activity_page.py:424 stellarisdashboard/dashboard_app/shell.py:13
+#: stellarisdashboard/dashboard_app/templates/import_status.html:49
 #: stellarisdashboard/dashboard_app/templates/ledger_page.html:11
 msgid "Event Ledger"
 msgstr "イベント記録"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:427
+#: stellarisdashboard/dashboard_app/activity_page.py:425
 #: stellarisdashboard/dashboard_app/templates/layout.html:114
 msgid "Search"
 msgstr "検索"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:440
+#: stellarisdashboard/dashboard_app/activity_page.py:438
 msgid "Load game text"
 msgstr "ゲームテキストの読み込み"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:441
+#: stellarisdashboard/dashboard_app/activity_page.py:439
 msgid "Open databases"
 msgstr "データベースを開く"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:444
+#: stellarisdashboard/dashboard_app/activity_page.py:442
 #, python-format
 msgid "failed (%(duration)s)"
 msgstr "失敗（%(duration)s）"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:449
+#: stellarisdashboard/dashboard_app/activity_page.py:446
 msgid "Version"
 msgstr "バージョン"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:450
+#: stellarisdashboard/dashboard_app/activity_page.py:447
 msgid "Running since"
 msgstr "稼働開始"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:452
-msgid "Import workers"
-msgstr "インポートワーカー数"
-
-#: stellarisdashboard/dashboard_app/activity_page.py:453
+#: stellarisdashboard/dashboard_app/activity_page.py:449
 #: stellarisdashboard/dashboard_app/settings.py:127
 msgid "Log level"
 msgstr "ログレベル"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:454
+#: stellarisdashboard/dashboard_app/activity_page.py:450
 msgid "Log file"
 msgstr "ログファイル"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:454
+#: stellarisdashboard/dashboard_app/activity_page.py:450
 msgid "Off"
 msgstr "オフ"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:455
+#: stellarisdashboard/dashboard_app/activity_page.py:451
 #: stellarisdashboard/dashboard_app/templates/_settings_content.html:160
 msgid "Settings file"
 msgstr "設定ファイル"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:456
+#: stellarisdashboard/dashboard_app/activity_page.py:452
 #: stellarisdashboard/dashboard_app/templates/_settings_content.html:162
 msgid "Output folder"
 msgstr "出力フォルダー"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:457
-#: stellarisdashboard/dashboard_app/activity_page.py:478
-#: stellarisdashboard/dashboard_app/activity_page.py:489
+#: stellarisdashboard/dashboard_app/activity_page.py:453
+#: stellarisdashboard/dashboard_app/activity_page.py:474
+#: stellarisdashboard/dashboard_app/activity_page.py:485
 msgid "Save folder"
 msgstr "セーブフォルダー"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:458
+#: stellarisdashboard/dashboard_app/activity_page.py:454
 msgid "Stellaris install"
 msgstr "Stellarisのインストール先"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:459
+#: stellarisdashboard/dashboard_app/activity_page.py:455
 msgid "Stellaris user data"
 msgstr "Stellarisのユーザーデータ"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:460
+#: stellarisdashboard/dashboard_app/activity_page.py:456
 msgid "Python"
 msgstr "Python"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:470
+#: stellarisdashboard/dashboard_app/activity_page.py:466
 msgid "Game ID"
 msgstr "ゲームID"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:472
+#: stellarisdashboard/dashboard_app/activity_page.py:468
 msgid "Galaxy"
 msgstr "銀河"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:473
+#: stellarisdashboard/dashboard_app/activity_page.py:469
 msgid "Last written"
 msgstr "最終書き込み"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:474
+#: stellarisdashboard/dashboard_app/activity_page.py:470
 msgid "Database file"
 msgstr "データベースファイル"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:481
+#: stellarisdashboard/dashboard_app/activity_page.py:477
 msgid "Files in folder"
 msgstr "フォルダー内のファイル"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:483
+#: stellarisdashboard/dashboard_app/activity_page.py:479
 #, python-format
 msgid "%(num)s not imported"
 msgid_plural "%(num)s not imported"
 msgstr[0] "未インポート %(num)s件"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:489
+#: stellarisdashboard/dashboard_app/activity_page.py:485
 msgid "Not found"
 msgstr "見つかりません"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:492
+#: stellarisdashboard/dashboard_app/activity_page.py:488
 msgid "Failed save copies"
 msgstr "失敗したセーブのコピー"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:673
+#: stellarisdashboard/dashboard_app/activity_page.py:669
 #, python-format
 msgid "%(save)s of %(game)s: %(result)s"
 msgstr "%(game)sの%(save)s：%(result)s"
@@ -461,19 +451,19 @@ msgid "System"
 msgstr "星系"
 
 #: stellarisdashboard/dashboard_app/entity_preview.py:69
-#: stellarisdashboard/dashboard_app/history_ledger.py:587
+#: stellarisdashboard/dashboard_app/history_ledger.py:597
 msgctxt "ledger detail"
 msgid "Owner"
 msgstr "所有者"
 
 #: stellarisdashboard/dashboard_app/entity_preview.py:180
-#: stellarisdashboard/dashboard_app/history_ledger.py:751
+#: stellarisdashboard/dashboard_app/history_ledger.py:761
 msgctxt "ledger detail"
 msgid "Attackers"
 msgstr "攻撃側"
 
 #: stellarisdashboard/dashboard_app/entity_preview.py:181
-#: stellarisdashboard/dashboard_app/history_ledger.py:755
+#: stellarisdashboard/dashboard_app/history_ledger.py:765
 msgctxt "ledger detail"
 msgid "Defenders"
 msgstr "防衛側"
@@ -3241,334 +3231,334 @@ msgid "The graphs could not be loaded."
 msgstr "グラフを読み込めませんでした。"
 
 #. something and how many there are, e.g. "Mining Station: 3"
-#: stellarisdashboard/dashboard_app/history_ledger.py:229
+#: stellarisdashboard/dashboard_app/history_ledger.py:239
 #, python-format
 msgid "%(name)s: %(count)s"
 msgstr "%(name)s：%(count)s"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:235
+#: stellarisdashboard/dashboard_app/history_ledger.py:245
 msgctxt "diplomatic relation"
 msgid "Rivalries"
 msgstr "ライバル関係"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:236
+#: stellarisdashboard/dashboard_app/history_ledger.py:246
 msgctxt "diplomatic relation"
 msgid "Defensive Pacts"
 msgstr "防衛協定"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:237
+#: stellarisdashboard/dashboard_app/history_ledger.py:247
 msgctxt "diplomatic relation"
 msgid "Federations"
 msgstr "連邦"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:238
+#: stellarisdashboard/dashboard_app/history_ledger.py:248
 msgctxt "diplomatic relation"
 msgid "Non Aggression Pacts"
 msgstr "不可侵条約"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:239
+#: stellarisdashboard/dashboard_app/history_ledger.py:249
 msgctxt "diplomatic relation"
 msgid "Closed Borders"
 msgstr "国境閉鎖"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:240
+#: stellarisdashboard/dashboard_app/history_ledger.py:250
 msgctxt "diplomatic relation"
 msgid "Communications"
 msgstr "通信"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:241
+#: stellarisdashboard/dashboard_app/history_ledger.py:251
 msgctxt "diplomatic relation"
 msgid "Migration Treaties"
 msgstr "移住条約"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:242
+#: stellarisdashboard/dashboard_app/history_ledger.py:252
 msgctxt "diplomatic relation"
 msgid "Commercial Pacts"
 msgstr "通商協定"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:243
+#: stellarisdashboard/dashboard_app/history_ledger.py:253
 msgctxt "diplomatic relation"
 msgid "Neighbors"
 msgstr "隣接国"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:244
+#: stellarisdashboard/dashboard_app/history_ledger.py:254
 msgctxt "diplomatic relation"
 msgid "Research Agreements"
 msgstr "研究協定"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:245
+#: stellarisdashboard/dashboard_app/history_ledger.py:255
 msgctxt "diplomatic relation"
 msgid "Embassies"
 msgstr "大使館"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:253
+#: stellarisdashboard/dashboard_app/history_ledger.py:263
 msgctxt "war call type"
 msgid "primary"
 msgstr "主要参戦国"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:254
+#: stellarisdashboard/dashboard_app/history_ledger.py:264
 msgctxt "war call type"
 msgid "overlord"
 msgstr "宗主の召集"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:255
+#: stellarisdashboard/dashboard_app/history_ledger.py:265
 msgctxt "war call type"
 msgid "offensive"
 msgstr "攻撃"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:256
+#: stellarisdashboard/dashboard_app/history_ledger.py:266
 msgctxt "war call type"
 msgid "defensive"
 msgstr "防衛"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:257
+#: stellarisdashboard/dashboard_app/history_ledger.py:267
 msgctxt "war call type"
 msgid "alliance"
 msgstr "同盟"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:559
+#: stellarisdashboard/dashboard_app/history_ledger.py:569
 msgctxt "ledger detail"
 msgid "Star Class"
 msgstr "恒星クラス"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:564
+#: stellarisdashboard/dashboard_app/history_ledger.py:574
 msgctxt "ledger detail"
 msgid "Hyperlanes"
 msgstr "ハイパーレーン"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:584
+#: stellarisdashboard/dashboard_app/history_ledger.py:594
 msgctxt "ledger detail"
 msgid "Unknown Bypasses"
 msgstr "未知のバイパス"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:589
+#: stellarisdashboard/dashboard_app/history_ledger.py:599
 msgctxt "ledger detail"
 msgid "Planets"
 msgstr "惑星"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:599
-#: stellarisdashboard/dashboard_app/history_ledger.py:721
+#: stellarisdashboard/dashboard_app/history_ledger.py:609
+#: stellarisdashboard/dashboard_app/history_ledger.py:731
 msgctxt "ledger detail"
 msgid "Resource Deposits"
 msgstr "資源鉱床"
 
 #. class of a leader and the empire they serve, e.g. "Scientist in the United Nations of Earth".
 #. %(leader_class)s is the leader class, %(country)s is the name of the empire (a link)
-#: stellarisdashboard/dashboard_app/history_ledger.py:611
+#: stellarisdashboard/dashboard_app/history_ledger.py:621
 #, python-format
 msgid "%(leader_class)s in the %(country)s"
 msgstr "%(country)sの%(leader_class)s"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:616
+#: stellarisdashboard/dashboard_app/history_ledger.py:626
 msgctxt "ledger detail"
 msgid "Leader Name"
 msgstr "指導者名"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:617
+#: stellarisdashboard/dashboard_app/history_ledger.py:627
 msgctxt "ledger detail"
 msgid "Class"
 msgstr "クラス"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:618
+#: stellarisdashboard/dashboard_app/history_ledger.py:628
 msgctxt "ledger detail"
 msgid "Subclass"
 msgstr "サブクラス"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:618
-#: stellarisdashboard/dashboard_app/history_ledger.py:624
+#: stellarisdashboard/dashboard_app/history_ledger.py:628
+#: stellarisdashboard/dashboard_app/history_ledger.py:634
 msgid "None"
 msgstr "なし"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:619
+#: stellarisdashboard/dashboard_app/history_ledger.py:629
 msgctxt "ledger detail"
 msgid "Traits"
 msgstr "特性"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:620
+#: stellarisdashboard/dashboard_app/history_ledger.py:630
 msgctxt "ledger detail"
 msgid "Species"
 msgstr "種族"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:621
+#: stellarisdashboard/dashboard_app/history_ledger.py:631
 msgctxt "ledger detail"
 msgid "Gender"
 msgstr "性別"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:622
+#: stellarisdashboard/dashboard_app/history_ledger.py:632
 msgctxt "ledger detail"
 msgid "Ethic"
 msgstr "倫理観"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:623
+#: stellarisdashboard/dashboard_app/history_ledger.py:633
 msgctxt "ledger detail"
 msgid "Previous Position"
 msgstr "前職"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:625
+#: stellarisdashboard/dashboard_app/history_ledger.py:635
 msgctxt "ledger detail"
 msgid "Home Planet"
 msgstr "母星"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:626
+#: stellarisdashboard/dashboard_app/history_ledger.py:636
 msgctxt "ledger detail"
 msgid "Country of Origin"
 msgstr "出身国"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:627
+#: stellarisdashboard/dashboard_app/history_ledger.py:637
 msgctxt "ledger detail"
 msgid "Born"
 msgstr "誕生"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:628
+#: stellarisdashboard/dashboard_app/history_ledger.py:638
 msgctxt "ledger detail"
 msgid "Hired"
 msgstr "雇用"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:629
+#: stellarisdashboard/dashboard_app/history_ledger.py:639
 msgctxt "ledger detail"
 msgid "Last active"
 msgstr "最終活動"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:634
+#: stellarisdashboard/dashboard_app/history_ledger.py:644
 msgctxt "ledger detail"
 msgid "Status"
 msgstr "状態"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:634
+#: stellarisdashboard/dashboard_app/history_ledger.py:644
 msgid "Active"
 msgstr "現役"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:634
+#: stellarisdashboard/dashboard_app/history_ledger.py:644
 msgid "Dead or retired"
 msgstr "死亡または引退"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:640
+#: stellarisdashboard/dashboard_app/history_ledger.py:650
 msgctxt "ledger detail"
 msgid "Country Type"
 msgstr "国家タイプ"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:646
+#: stellarisdashboard/dashboard_app/history_ledger.py:656
 msgctxt "ledger detail"
 msgid "Personality"
 msgstr "性格"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:647
+#: stellarisdashboard/dashboard_app/history_ledger.py:657
 msgctxt "ledger detail"
 msgid "Government Type"
 msgstr "政府形態"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:648
+#: stellarisdashboard/dashboard_app/history_ledger.py:658
 msgctxt "ledger detail"
 msgid "Authority"
 msgstr "権威"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:649
+#: stellarisdashboard/dashboard_app/history_ledger.py:659
 msgctxt "ledger detail"
 msgid "Ethics"
 msgstr "倫理観"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:652
+#: stellarisdashboard/dashboard_app/history_ledger.py:662
 msgctxt "ledger detail"
 msgid "Civics"
 msgstr "シビック"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:655
+#: stellarisdashboard/dashboard_app/history_ledger.py:665
 msgctxt "ledger detail"
 msgid "Origin"
 msgstr "起源"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:656
+#: stellarisdashboard/dashboard_app/history_ledger.py:666
 msgctxt "ledger detail"
 msgid "Ruler"
 msgstr "統治者"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:663
+#: stellarisdashboard/dashboard_app/history_ledger.py:673
 msgctxt "ledger detail"
 msgid "Council"
 msgstr "評議会"
 
 #. a council position and the leader holding it, e.g. "Chancellor <leader name>".
 #. %(position)s is the position, %(leader)s is the name of the leader (a link)
-#: stellarisdashboard/dashboard_app/history_ledger.py:671
+#: stellarisdashboard/dashboard_app/history_ledger.py:681
 #, python-format
 msgid "%(position)s %(leader)s"
 msgstr "%(position)s %(leader)s"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:693
+#: stellarisdashboard/dashboard_app/history_ledger.py:703
 msgid "Destroyed (no trace remains)"
 msgstr "破壊（痕跡なし）"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:693
-#: stellarisdashboard/dashboard_app/history_ledger.py:695
+#: stellarisdashboard/dashboard_app/history_ledger.py:703
+#: stellarisdashboard/dashboard_app/history_ledger.py:705
 msgctxt "ledger detail"
 msgid "Planet Class"
 msgstr "惑星クラス"
 
 #. a planet modifier that runs out; %(modifier)s is its name, %(date)s the date it expires
-#: stellarisdashboard/dashboard_app/history_ledger.py:703
+#: stellarisdashboard/dashboard_app/history_ledger.py:713
 #, python-format
 msgid "%(modifier)s (expires %(date)s)"
 msgstr "%(modifier)s（%(date)sに失効）"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:711
+#: stellarisdashboard/dashboard_app/history_ledger.py:721
 msgctxt "ledger detail"
 msgid "Modifiers"
 msgstr "修正効果"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:723
+#: stellarisdashboard/dashboard_app/history_ledger.py:733
 msgctxt "ledger detail"
 msgid "Blockers and Features"
 msgstr "障害物と特徴"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:729
+#: stellarisdashboard/dashboard_app/history_ledger.py:739
 msgctxt "ledger detail"
 msgid "Districts"
 msgstr "区画"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:737
+#: stellarisdashboard/dashboard_app/history_ledger.py:747
 msgctxt "ledger detail"
 msgid "Buildings"
 msgstr "建造物"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:749
+#: stellarisdashboard/dashboard_app/history_ledger.py:759
 msgctxt "ledger detail"
 msgid "Start date"
 msgstr "開始日"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:750
-#: stellarisdashboard/dashboard_app/history_ledger.py:765
+#: stellarisdashboard/dashboard_app/history_ledger.py:760
+#: stellarisdashboard/dashboard_app/history_ledger.py:775
 msgctxt "ledger detail"
 msgid "End date"
 msgstr "終了日"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:754
+#: stellarisdashboard/dashboard_app/history_ledger.py:764
 msgctxt "ledger detail"
 msgid "Attacker War Goal"
 msgstr "攻撃側の戦争目標"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:758
+#: stellarisdashboard/dashboard_app/history_ledger.py:768
 msgctxt "ledger detail"
 msgid "Defender War Goal"
 msgstr "防衛側の戦争目標"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:759
+#: stellarisdashboard/dashboard_app/history_ledger.py:769
 msgctxt "ledger detail"
 msgid "Outcome"
 msgstr "結果"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:762
+#: stellarisdashboard/dashboard_app/history_ledger.py:772
 msgctxt "ledger detail"
 msgid "Attacker exhaustion"
 msgstr "攻撃側の疲弊度"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:763
+#: stellarisdashboard/dashboard_app/history_ledger.py:773
 msgctxt "ledger detail"
 msgid "Defender exhaustion"
 msgstr "防衛側の疲弊度"
 
 #. an empire in a war and how it joined, e.g. "United Nations of Earth (primary)".
 #. %(country)s is the name of the empire (a link), %(call_type)s how it entered the war
-#: stellarisdashboard/dashboard_app/history_ledger.py:773
+#: stellarisdashboard/dashboard_app/history_ledger.py:783
 #, python-format
 msgid "%(country)s (%(call_type)s)"
 msgstr "%(country)s（%(call_type)s）"
@@ -3936,10 +3926,11 @@ msgid "Keep copies of failed saves"
 msgstr "失敗したセーブのコピーを保持"
 
 #: stellarisdashboard/dashboard_app/settings.py:84
+#, fuzzy
 msgid ""
-"Copy saves that fail to import (fully or partially) to the failed_saves folder in the output "
-"folder, with a record of the error, so they can be imported again after a fix with "
-"\"stellarisdashboardcli reprocess-failed-saves\"."
+"Copy saves that fail to import to the failed_saves folder in the output folder, with a record of "
+"the error, so they can be imported again after a fix with \"stellarisdashboardcli reprocess-"
+"failed-saves\"."
 msgstr ""
 "インポートに失敗（完全または部分的に）したセーブを、エラーの記録とともに出力フォルダー内のfailed_savesフォルダーにコピーします。修正後に「stellarisdashboardcli "
 "reprocess-failed-saves」で再インポートできます。"
@@ -3964,15 +3955,15 @@ msgid ""
 msgstr "ダッシュボードが読み込むすべてのセーブファイルを出力フォルダー内のsave_backupsフォルダーにコピーし、後で全履歴を再インポートできるようにします。警告：このフォルダーにはサイズ制限がなく、オートセーブのたびにセーブファイルが1つ増えます。"
 
 #: stellarisdashboard/dashboard_app/settings.py:95
-msgid "Number of import processes"
-msgstr "インポートプロセスの数"
+msgid "CPU cores for bulk imports"
+msgstr ""
 
 #: stellarisdashboard/dashboard_app/settings.py:96
 msgid ""
-"Number of processes that import saves of different games at the same time. The saves of one game "
-"are always imported one after the other, so more than one only helps when saves of several games "
-"are imported at once. Each process needs extra memory."
-msgstr "異なるゲームのセーブデータを同時にインポートするプロセスの数です。1つのゲームのセーブデータは常に順番にインポートされるため、複数のプロセスが役立つのは、複数のゲームのセーブデータを同時にインポートする場合だけです。各プロセスは追加のメモリを必要とします。"
+"Number of saves that are read at the same time when many are imported from the Import Saves page "
+"or the command line. More are faster but need more memory. New saves are always imported one at a"
+" time."
+msgstr ""
 
 #: stellarisdashboard/dashboard_app/settings.py:99
 msgid "Dashboard language"
@@ -4803,11 +4794,12 @@ msgid "Failed saves"
 msgstr "失敗したセーブ"
 
 #: stellarisdashboard/dashboard_app/templates/import_failed_saves.html:9
+#, fuzzy
 msgid ""
-"Saves that could not be parsed or imported completely are kept in the output folder. Reprocessing"
-" imports them again, e.g. after updating the dashboard: data stored for the same in-game date is "
-"replaced, copies that import cleanly are deleted and the others stay listed. Reprocessing a save "
-"older than the newest imported one can make some events in the history inaccurate."
+"Saves that could not be imported are kept in the output folder. Reprocessing imports them again, "
+"e.g. after updating the dashboard: data stored for the same in-game date is replaced, copies that"
+" import cleanly are deleted and the others stay listed. Reprocessing a save older than the newest"
+" imported one can make some events in the history inaccurate."
 msgstr "解析またはインポートを完全に行えなかったセーブは出力フォルダーに保管されます。再処理を行うと、ダッシュボードの更新後などにそれらを再度インポートできます。同じゲーム内日付の保存データは置き換えられ、正常にインポートできたコピーは削除され、それ以外は一覧に残ります。最新のインポート済みセーブより古いセーブを再処理すると、履歴の一部のイベントが不正確になる場合があります。"
 
 #: stellarisdashboard/dashboard_app/templates/import_failed_saves.html:17
@@ -4979,41 +4971,38 @@ msgid "current date %(date)s"
 msgstr "現在の日付：%(date)s"
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:28
-msgid "New saves of this game written during the import are imported after the others."
-msgstr "インポート中に書き込まれたこのゲームの新しいセーブは、ほかのセーブの後にインポートされます。"
-
-#: stellarisdashboard/dashboard_app/templates/import_status.html:31
 msgid "Already processed saves are kept. Start the reprocessing again to continue."
 msgstr "処理済みのセーブは保持されます。再処理をもう一度開始すると続行できます。"
 
-#: stellarisdashboard/dashboard_app/templates/import_status.html:31
+#: stellarisdashboard/dashboard_app/templates/import_status.html:28
 msgid "Already processed saves are kept. Start the import again to continue."
 msgstr "処理済みのセーブは保持されます。インポートをもう一度開始すると続行できます。"
 
-#: stellarisdashboard/dashboard_app/templates/import_status.html:34
+#: stellarisdashboard/dashboard_app/templates/import_status.html:31
 msgid ""
 "Copies that imported cleanly were deleted; the others are still listed below. Plots show the new "
 "data without restarting the dashboard."
 msgstr "正常にインポートできたコピーは削除されました。それ以外は下に残っています。グラフはダッシュボードを再起動しなくても新しいデータを表示します。"
 
-#: stellarisdashboard/dashboard_app/templates/import_status.html:38
+#: stellarisdashboard/dashboard_app/templates/import_status.html:35
 #, python-format
 msgid "Errors (first %(shown)s of %(total)s)"
 msgstr "エラー（%(total)s件中、最初の%(shown)s件）"
 
-#: stellarisdashboard/dashboard_app/templates/import_status.html:38
+#: stellarisdashboard/dashboard_app/templates/import_status.html:35
 msgid "Errors"
 msgstr "エラー"
 
-#: stellarisdashboard/dashboard_app/templates/import_status.html:42
-msgid "Saves with errors are skipped or imported partially. The log file has the details."
+#: stellarisdashboard/dashboard_app/templates/import_status.html:39
+#, fuzzy
+msgid "Saves with errors are skipped. The log file has the details."
 msgstr "エラーのあるセーブはスキップされるか、部分的にインポートされます。詳細はログファイルを参照してください。"
 
-#: stellarisdashboard/dashboard_app/templates/import_status.html:47
+#: stellarisdashboard/dashboard_app/templates/import_status.html:44
 msgid "Cancel"
 msgstr "キャンセル"
 
-#: stellarisdashboard/dashboard_app/templates/import_status.html:51
+#: stellarisdashboard/dashboard_app/templates/import_status.html:48
 msgid "Timeline Graphs"
 msgstr "タイムライングラフ"
 
@@ -5546,7 +5535,7 @@ msgid "%(resource)s market price"
 msgstr "%(resource)sの市場価格"
 
 #. separates the items of a list of names, e.g. "A, B, C"
-#: stellarisdashboard/dashboard_app/history_ledger.py:32 stellarisdashboard/datamodel.py:33
+#: stellarisdashboard/dashboard_app/history_ledger.py:34 stellarisdashboard/datamodel.py:33
 msgctxt "list separator"
 msgid ", "
 msgstr "、"
@@ -5645,8 +5634,8 @@ msgstr "%(name)s（%(attackers)s vs %(defenders)s）"
 msgid "%(attackers)s vs %(defenders)s"
 msgstr "%(attackers)s vs %(defenders)s"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:754
-#: stellarisdashboard/dashboard_app/history_ledger.py:758 stellarisdashboard/datamodel.py:1745
+#: stellarisdashboard/dashboard_app/history_ledger.py:764
+#: stellarisdashboard/dashboard_app/history_ledger.py:768 stellarisdashboard/datamodel.py:1745
 msgid "Unknown"
 msgstr "不明"
 
@@ -5726,8 +5715,4 @@ msgstr "連邦「%(name)s」"
 #: stellarisdashboard/datamodel.py:2617
 msgid "Unknown Event"
 msgstr "不明なイベント"
-
-#: stellarisdashboard/parsing/save_copies.py:179
-msgid "unknown error"
-msgstr "不明なエラー"
 

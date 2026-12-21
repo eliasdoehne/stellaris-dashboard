@@ -104,7 +104,6 @@ pub fn proc_first_contact(
                 sink,
                 Some(o_real),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "first_contact_process",
                     start_date_days: start_day,
                     end_date_days: end_day,
@@ -114,14 +113,7 @@ pub fn proc_first_contact(
                     leader_id: leader_db,
                     system_id: sys_db,
                     description_id: Some(status_desc),
-                    war_id: None,
-                    combat_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )?
             .unwrap();
@@ -246,10 +238,8 @@ pub fn proc_first_contact(
                 sink,
                 Some(o_real),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "first_contact_stage",
                     start_date_days: stage_day,
-                    end_date_days: None,
                     is_known: o_met,
                     country_id: Some(o_db),
                     target_country_id: Some(t_db),
@@ -258,12 +248,7 @@ pub fn proc_first_contact(
                     description_id: Some(sdesc),
                     storyline_id: Some(sl_db_id),
                     stage_index: Some(index),
-                    war_id: None,
-                    combat_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    fleet_id: None,
-                    federation_id: None,
+                    ..Default::default()
                 },
             )?;
             state.known_fc_stages.insert((sl_db_id, index));
@@ -338,24 +323,12 @@ pub fn proc_federations(
                 sink,
                 Some(c_real),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "dissolved_federation",
                     start_date_days: today,
-                    end_date_days: None,
                     is_known: c_met,
                     country_id: Some(c_db),
                     federation_id: Some(fed.db_id),
-                    leader_id: None,
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    description_id: None,
-                    target_country_id: None,
-                    fleet_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )?;
         }
@@ -390,28 +363,16 @@ pub fn proc_federations(
                         sink,
                         Some(true),
                         HistoricalEventRow {
-                            id: 0,
                             event_type: if is_assoc {
                                 "joined_federation"
                             } else {
                                 "founded_federation"
                             },
                             start_date_days: start,
-                            end_date_days: None,
                             is_known: c_met,
                             country_id: Some(c_db),
                             federation_id: Some(fdb),
-                            leader_id: None,
-                            war_id: None,
-                            combat_id: None,
-                            system_id: None,
-                            planet_id: None,
-                            faction_id: None,
-                            description_id: None,
-                            target_country_id: None,
-                            fleet_id: None,
-                            storyline_id: None,
-                            stage_index: None,
+                            ..Default::default()
                         },
                     )?;
                 }
@@ -447,24 +408,13 @@ pub fn proc_federations(
                     sink,
                     Some(true),
                     HistoricalEventRow {
-                        id: 0,
                         event_type: "federation_renamed",
                         start_date_days: today,
-                        end_date_days: None,
                         is_known: p_met,
                         country_id: Some(p_db),
                         federation_id: Some(fdb),
                         description_id: Some(desc),
-                        leader_id: None,
-                        war_id: None,
-                        combat_id: None,
-                        system_id: None,
-                        planet_id: None,
-                        faction_id: None,
-                        target_country_id: None,
-                        fleet_id: None,
-                        storyline_id: None,
-                        stage_index: None,
+                        ..Default::default()
                     },
                 )?;
             }
@@ -495,24 +445,12 @@ pub fn proc_federations(
                     sink,
                     Some(true),
                     HistoricalEventRow {
-                        id: 0,
                         event_type: "left_federation",
                         start_date_days: today,
-                        end_date_days: None,
                         is_known: c_met,
                         country_id: Some(c_db),
                         federation_id: Some(fdb),
-                        leader_id: None,
-                        war_id: None,
-                        combat_id: None,
-                        system_id: None,
-                        planet_id: None,
-                        faction_id: None,
-                        description_id: None,
-                        target_country_id: None,
-                        fleet_id: None,
-                        storyline_id: None,
-                        stage_index: None,
+                        ..Default::default()
                     },
                 )?;
             }
@@ -547,24 +485,12 @@ pub fn proc_federations(
                 sink,
                 Some(true),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "joined_federation",
                     start_date_days: today,
-                    end_date_days: None,
                     is_known: c_met,
                     country_id: Some(c_db),
                     federation_id: Some(fdb),
-                    leader_id: None,
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    description_id: None,
-                    target_country_id: None,
-                    fleet_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )?;
         }
@@ -642,24 +568,12 @@ pub fn proc_federation_progress(
                 sink,
                 Some(p_real),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "federation_president",
                     start_date_days: start,
-                    end_date_days: None,
                     is_known: p_met,
                     country_id: Some(p_db),
                     federation_id: Some(fdb),
-                    leader_id: None,
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    description_id: None,
-                    target_country_id: None,
-                    fleet_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )? {
                 state.open_fed_presidents.insert(
@@ -684,24 +598,13 @@ pub fn proc_federation_progress(
                         sink,
                         Some(p_real),
                         HistoricalEventRow {
-                            id: 0,
                             event_type: "federation_level_up",
                             start_date_days: today,
-                            end_date_days: None,
                             is_known: p_met,
                             country_id: Some(p_db),
                             federation_id: Some(fdb),
                             description_id: Some(desc),
-                            leader_id: None,
-                            war_id: None,
-                            combat_id: None,
-                            system_id: None,
-                            planet_id: None,
-                            faction_id: None,
-                            target_country_id: None,
-                            fleet_id: None,
-                            storyline_id: None,
-                            stage_index: None,
+                            ..Default::default()
                         },
                     )?;
                 }
@@ -772,24 +675,12 @@ pub fn proc_crisis_progress(
                 sink,
                 Some(c_real),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "crisis_level_up",
                     start_date_days: ctx.today,
-                    end_date_days: None,
                     is_known: c_met,
                     country_id: Some(c_db),
                     description_id: Some(desc),
-                    leader_id: None,
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    target_country_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )?;
         }
@@ -859,24 +750,13 @@ pub fn proc_galactic_community(
             sink,
             Some(p_real),
             HistoricalEventRow {
-                id: 0,
                 event_type: "galactic_resolution_passed",
                 start_date_days: dday,
-                end_date_days: None,
                 is_known: p_met,
                 country_id: Some(p_db),
                 target_country_id: t_db,
                 description_id: Some(desc),
-                leader_id: None,
-                war_id: None,
-                combat_id: None,
-                system_id: None,
-                planet_id: None,
-                faction_id: None,
-                fleet_id: None,
-                federation_id: None,
-                storyline_id: None,
-                stage_index: None,
+                ..Default::default()
             },
         )?;
     }
@@ -957,24 +837,12 @@ pub fn proc_galactic_community(
             sink,
             Some(real),
             HistoricalEventRow {
-                id: 0,
                 event_type: "galactic_custodian",
                 start_date_days: start,
-                end_date_days: None,
                 is_known: met,
                 country_id: Some(ldb),
                 description_id: Some(desc),
-                leader_id: None,
-                war_id: None,
-                combat_id: None,
-                system_id: None,
-                planet_id: None,
-                faction_id: None,
-                target_country_id: None,
-                fleet_id: None,
-                federation_id: None,
-                storyline_id: None,
-                stage_index: None,
+                ..Default::default()
             },
         )? {
             state.open_custodian = Some((eid, ldb, role.to_string(), start));
@@ -1042,24 +910,12 @@ fn apply_galcom_member(
         sink,
         Some(c_real),
         HistoricalEventRow {
-            id: 0,
             event_type: et,
             start_date_days: start_day,
-            end_date_days: None,
             is_known: c_met,
             country_id: Some(c_db),
             leader_id: ctx.rulers.get(&cid).copied(),
-            war_id: None,
-            combat_id: None,
-            system_id: None,
-            planet_id: None,
-            faction_id: None,
-            description_id: None,
-            target_country_id: None,
-            fleet_id: None,
-            federation_id: None,
-            storyline_id: None,
-            stage_index: None,
+            ..Default::default()
         },
     )? {
         state
@@ -1107,24 +963,12 @@ pub fn proc_scientist(
                     sink,
                     Some(c_real),
                     HistoricalEventRow {
-                        id: 0,
                         event_type: "researched_technology",
                         start_date_days: sday,
-                        end_date_days: None,
                         is_known: c_met,
                         country_id: Some(c_db),
                         description_id: Some(desc),
-                        leader_id: None,
-                        war_id: None,
-                        combat_id: None,
-                        system_id: None,
-                        planet_id: None,
-                        faction_id: None,
-                        target_country_id: None,
-                        fleet_id: None,
-                        federation_id: None,
-                        storyline_id: None,
-                        stage_index: None,
+                        ..Default::default()
                     },
                 )?;
                 state
@@ -1241,24 +1085,14 @@ pub fn proc_envoy(
                     sink,
                     Some(c_real),
                     HistoricalEventRow {
-                        id: 0,
                         event_type: et,
                         start_date_days: ctx.today,
-                        end_date_days: None,
                         is_known: known,
                         country_id: Some(c_db),
                         leader_id: Some(l_db),
                         target_country_id: target_db,
                         description_id: desc_id,
-                        war_id: None,
-                        combat_id: None,
-                        system_id: None,
-                        planet_id: None,
-                        faction_id: None,
-                        fleet_id: None,
-                        federation_id: None,
-                        storyline_id: None,
-                        stage_index: None,
+                        ..Default::default()
                     },
                 )? {
                     state
@@ -1339,7 +1173,7 @@ pub fn proc_fleet_info(
                     (*fdb, *civ)
                 } else {
                     let civ = sz
-                        .map(|s| state.game_meta.is_science_ship(s))
+                        .map(|s| state.game_meta.science_ship_sizes.contains(s))
                         .unwrap_or(false);
                     state.ids.fleet += 1;
                     let fdb = state.ids.fleet;
@@ -1349,7 +1183,7 @@ pub fn proc_fleet_info(
                 };
                 new_cmd.insert(lid, (f_db, is_civ));
             }
-            if let Some(hidx) = sz.and_then(|s| state.game_meta.fleet_composition_hull_idx(s)) {
+            if let Some(hidx) = sz.and_then(|s| state.game_meta.hull_idx(s)) {
                 compos.entry(owner_cid).or_insert([0; 7])[hidx] += 1;
             }
         }
@@ -1403,24 +1237,13 @@ pub fn proc_fleet_info(
                 sink,
                 is_real,
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "fleet_command",
                     start_date_days: ctx.today,
-                    end_date_days: None,
                     is_known: known,
                     country_id: c_db,
                     leader_id: Some(l_db),
                     fleet_id: Some(fdb),
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    description_id: None,
-                    target_country_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )? {
                 state.latest_fleet_cmd_events.insert(l_db, (eid, fdb));
@@ -1477,24 +1300,14 @@ pub fn proc_anomalies(
             sink,
             Some(c_real),
             HistoricalEventRow {
-                id: 0,
                 event_type: "discovered_anomaly",
                 start_date_days: ctx.today,
-                end_date_days: None,
                 is_known: c_met,
                 country_id: Some(c_db),
                 planet_id: Some(p_db),
                 system_id: s_db,
                 description_id: Some(desc),
-                leader_id: None,
-                war_id: None,
-                combat_id: None,
-                faction_id: None,
-                target_country_id: None,
-                fleet_id: None,
-                federation_id: None,
-                storyline_id: None,
-                stage_index: None,
+                ..Default::default()
             },
         )? {
             state.open_anomalies.insert(
@@ -1566,24 +1379,15 @@ pub fn proc_anomalies(
                 sink,
                 Some(c_real),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "researched_anomaly",
                     start_date_days: ctx.today,
-                    end_date_days: None,
                     is_known: c_met,
                     country_id: Some(c_db),
                     leader_id: Some(l_db),
                     planet_id: Some(oa.planet_db_id),
                     system_id: oa.system_db_id,
                     description_id: Some(oa.desc_id),
-                    war_id: None,
-                    combat_id: None,
-                    faction_id: None,
-                    target_country_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )?;
         }
@@ -1760,10 +1564,8 @@ pub fn proc_archaeology(
                     sink,
                     Some(c_real),
                     HistoricalEventRow {
-                        id: 0,
                         event_type: "excavated_dig_site",
                         start_date_days: sday,
-                        end_date_days: None,
                         is_known: c_met,
                         country_id: Some(c_db),
                         leader_id: excavator_db,
@@ -1772,12 +1574,7 @@ pub fn proc_archaeology(
                         description_id: Some(desc),
                         storyline_id: Some(sl_db),
                         stage_index: Some(chap),
-                        war_id: None,
-                        combat_id: None,
-                        faction_id: None,
-                        target_country_id: None,
-                        fleet_id: None,
-                        federation_id: None,
+                        ..Default::default()
                     },
                 )? {
                     state.known_dig_chapters.insert(key, (eid, Some(sl_db), Some(chap)));
@@ -1928,10 +1725,8 @@ pub fn proc_astral_rifts(
                     sink,
                     Some(c_real),
                     HistoricalEventRow {
-                        id: 0,
                         event_type: "explored_astral_rift",
                         start_date_days: sday,
-                        end_date_days: None,
                         is_known: c_met,
                         country_id: Some(c_db),
                         leader_id: leader_db,
@@ -1939,13 +1734,7 @@ pub fn proc_astral_rifts(
                         description_id: Some(desc),
                         storyline_id: Some(sl_db),
                         stage_index: Some(pos),
-                        war_id: None,
-                        combat_id: None,
-                        planet_id: None,
-                        faction_id: None,
-                        target_country_id: None,
-                        fleet_id: None,
-                        federation_id: None,
+                        ..Default::default()
                     },
                 )? {
                     state.known_rift_steps.insert(key, (eid, Some(sl_db), Some(pos)));
@@ -1974,7 +1763,7 @@ pub fn proc_situations(
         let (Some(stage), Some(cid)) = (sit.stage, as_game_id(sit.country)) else {
             continue;
         };
-        if sit.stype.is_empty() || state.game_meta.is_hidden_situation(sit.stype) {
+        if sit.stype.is_empty() || state.game_meta.hidden_situations.contains(sit.stype) {
             continue;
         }
         let Some(cs) = state.countries.get(&cid) else {
@@ -2058,10 +1847,8 @@ pub fn proc_situations(
                 sink,
                 Some(true),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "situation",
                     start_date_days: today,
-                    end_date_days: None,
                     is_known: c_met,
                     country_id: Some(c_db),
                     target_country_id: tc_db,
@@ -2069,13 +1856,7 @@ pub fn proc_situations(
                     planet_id: p_db,
                     description_id: Some(desc),
                     storyline_id: Some(sid),
-                    leader_id: None,
-                    war_id: None,
-                    combat_id: None,
-                    faction_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )?;
             state.open_situations.insert(
@@ -2107,10 +1888,8 @@ pub fn proc_situations(
                 sink,
                 Some(true),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "situation_stage",
                     start_date_days: today,
-                    end_date_days: None,
                     is_known: c_met,
                     country_id: Some(c_db),
                     target_country_id: sl_tgt,
@@ -2119,12 +1898,7 @@ pub fn proc_situations(
                     description_id: Some(desc),
                     storyline_id: Some(sl_db),
                     stage_index: Some(index),
-                    leader_id: None,
-                    war_id: None,
-                    combat_id: None,
-                    faction_id: None,
-                    fleet_id: None,
-                    federation_id: None,
+                    ..Default::default()
                 },
             )?;
             state.known_situation_stages.insert((sl_db, index));
@@ -2220,24 +1994,12 @@ pub fn proc_special_projects(
                     sink,
                     Some(true),
                     HistoricalEventRow {
-                        id: 0,
                         event_type: "special_project",
                         start_date_days: ctx.today,
-                        end_date_days: None,
                         is_known: c_met,
                         country_id: Some(c_db),
                         description_id: Some(desc),
-                        leader_id: None,
-                        war_id: None,
-                        combat_id: None,
-                        system_id: None,
-                        planet_id: None,
-                        faction_id: None,
-                        target_country_id: None,
-                        fleet_id: None,
-                        federation_id: None,
-                        storyline_id: None,
-                        stage_index: None,
+                        ..Default::default()
                     },
                 )? {
                     state.open_special_projects.entry(key.clone()).or_default().push(eid);
@@ -2301,24 +2063,12 @@ pub fn proc_relics(
                 sink,
                 Some(c_real),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "acquired_relic",
                     start_date_days: ctx.today,
-                    end_date_days: None,
                     is_known: c_met,
                     country_id: Some(c_db),
                     description_id: Some(desc),
-                    leader_id: None,
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    target_country_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )?;
         }
@@ -2363,24 +2113,12 @@ pub fn proc_leviathans(
             sink,
             Some(c_real),
             HistoricalEventRow {
-                id: 0,
                 event_type: "destroyed_leviathan",
                 start_date_days: dd,
-                end_date_days: None,
                 is_known: c_met,
                 country_id: Some(c_db),
                 target_country_id: t_db,
-                leader_id: None,
-                war_id: None,
-                combat_id: None,
-                system_id: None,
-                planet_id: None,
-                faction_id: None,
-                description_id: None,
-                fleet_id: None,
-                federation_id: None,
-                storyline_id: None,
-                stage_index: None,
+                ..Default::default()
             },
         )?;
     }
@@ -2453,7 +2191,6 @@ pub fn proc_megastructures(
             sink,
             Some(c_real),
             HistoricalEventRow {
-                id: 0,
                 event_type: "megastructure_construction",
                 start_date_days: dd,
                 end_date_days: if finished { Some(dd) } else { None },
@@ -2461,16 +2198,7 @@ pub fn proc_megastructures(
                 country_id: Some(c_db),
                 system_id: sys_db,
                 description_id: Some(desc),
-                leader_id: None,
-                war_id: None,
-                combat_id: None,
-                planet_id: None,
-                faction_id: None,
-                target_country_id: None,
-                fleet_id: None,
-                federation_id: None,
-                storyline_id: None,
-                stage_index: None,
+                ..Default::default()
             },
         )? {
             state
@@ -2558,24 +2286,14 @@ pub fn proc_espionage(
                 sink,
                 Some(o_real),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "espionage_operation",
                     start_date_days: sday,
-                    end_date_days: None,
                     is_known: o_met,
                     country_id: Some(o_db),
                     target_country_id: Some(t_db),
                     leader_id: leader_db,
                     description_id: Some(desc),
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )? {
                 state
@@ -2619,24 +2337,14 @@ pub fn proc_espionage(
                 sink,
                 Some(o_real),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "completed_espionage_operation",
                     start_date_days: cday,
-                    end_date_days: None,
                     is_known: o_met,
                     country_id: Some(o_db),
                     target_country_id: Some(t_db),
                     leader_id: leader_db,
                     description_id: Some(desc),
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )?;
         }
@@ -2842,7 +2550,7 @@ pub fn proc_galaxy_events(
                 .find(|&cid| {
                     ctx.country_rec_map[&cid]
                         .ctype
-                        .map(|ct| state.game_meta.is_end_game_crisis(ct))
+                        .map(|ct| state.game_meta.end_game_crisis_types.contains(ct))
                         .unwrap_or(false)
                 });
             if matched.is_none() {
@@ -2852,7 +2560,7 @@ pub fn proc_galaxy_events(
                     .filter(|c| {
                         c.country_type
                             .as_deref()
-                            .map(|ct| state.game_meta.is_end_game_crisis(ct))
+                            .map(|ct| state.game_meta.end_game_crisis_types.contains(ct))
                             .unwrap_or(false)
                     })
                     .map(|c| c.ingame_id)
@@ -2920,24 +2628,12 @@ fn record_galaxy_event(
         sink,
         Some(c_real),
         HistoricalEventRow {
-            id: 0,
             event_type: "galactic_crisis",
             start_date_days: date_days,
-            end_date_days: None,
             is_known,
             country_id: Some(c_db),
             description_id: Some(desc),
-            leader_id: None,
-            war_id: None,
-            combat_id: None,
-            system_id: None,
-            planet_id: None,
-            faction_id: None,
-            target_country_id: None,
-            fleet_id: None,
-            federation_id: None,
-            storyline_id: None,
-            stage_index: None,
+            ..Default::default()
         },
     )?;
     Ok(())
@@ -3070,7 +2766,6 @@ pub fn proc_wars(
                     sink,
                     Some(c_real),
                     HistoricalEventRow {
-                        id: 0,
                         event_type: "war",
                         start_date_days: ctx.today,
                         end_date_days: Some(ctx.today),
@@ -3080,14 +2775,7 @@ pub fn proc_wars(
                         leader_id: ctx.rulers.get(&cid).copied(),
                         war_id: Some(war_db),
                         description_id: Some(desc),
-                        combat_id: None,
-                        system_id: None,
-                        planet_id: None,
-                        faction_id: None,
-                        fleet_id: None,
-                        federation_id: None,
-                        storyline_id: None,
-                        stage_index: None,
+                        ..Default::default()
                     },
                 )?;
             }
@@ -3186,24 +2874,14 @@ pub fn proc_wars(
                 sink,
                 None,
                 HistoricalEventRow {
-                    id: 0,
                     event_type: ev_type,
                     start_date_days: bday,
-                    end_date_days: None,
                     is_known: known,
                     combat_id: Some(cid_db),
                     system_id: Some(s_db),
                     planet_id: p_db,
                     war_id: Some(war_db),
-                    country_id: None,
-                    leader_id: None,
-                    faction_id: None,
-                    description_id: None,
-                    target_country_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )?;
         }
@@ -3391,24 +3069,13 @@ fn finish_war(
             sink,
             Some(c_real),
             HistoricalEventRow {
-                id: 0,
                 event_type: "peace",
                 start_date_days: end_days,
-                end_date_days: None,
                 is_known: c_met,
                 war_id: Some(war_db),
                 country_id: Some(wp.country_db_id),
                 leader_id: ctx.rulers.get(&wp.country_ingame_id).copied(),
-                combat_id: None,
-                system_id: None,
-                planet_id: None,
-                faction_id: None,
-                description_id: None,
-                target_country_id: None,
-                fleet_id: None,
-                federation_id: None,
-                storyline_id: None,
-                stage_index: None,
+                ..Default::default()
             },
         )?;
     }
@@ -3481,24 +3148,13 @@ pub fn proc_country_destroyed(
             sink,
             Some(true),
             HistoricalEventRow {
-                id: 0,
                 event_type: "country_destroyed",
                 start_date_days: date_days,
-                end_date_days: None,
                 is_known: c_met,
                 country_id: Some(c_db),
                 target_country_id: target_db,
                 description_id: desc,
-                leader_id: None,
-                war_id: None,
-                combat_id: None,
-                system_id: None,
-                planet_id: None,
-                faction_id: None,
-                fleet_id: None,
-                federation_id: None,
-                storyline_id: None,
-                stage_index: None,
+                ..Default::default()
             },
         )?;
     }
@@ -3558,24 +3214,13 @@ pub fn proc_subjects(
                 sink,
                 Some(true),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "became_subject",
                     start_date_days: sday,
-                    end_date_days: None,
                     is_known: known,
                     country_id: Some(sub_db),
                     target_country_id: Some(ov_db),
                     description_id: desc,
-                    leader_id: None,
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )? {
                 state.open_subjects.insert(sub_id, (eid, ov_db, sday));
@@ -3595,24 +3240,13 @@ pub fn proc_subjects(
                 sink,
                 Some(true),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "became_subject",
                     start_date_days: sday,
-                    end_date_days: None,
                     is_known: known,
                     country_id: Some(sub_db),
                     target_country_id: Some(ov_db),
                     description_id: desc,
-                    leader_id: None,
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )? {
                 state.open_subjects.insert(sub_id, (eid, ov_db, sday));

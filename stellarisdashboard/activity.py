@@ -3,7 +3,7 @@ What the dashboard did since it started, for the Activity page: the log, the sav
 (with their parse/import timings), the state of the save watcher and how long startup took.
 
 Everything here is kept in memory, bounded, and lost when the dashboard stops. The import worker
-processes send their log records and ImportResults to the dashboard process (import_worker), which
+sends its log records and ImportResults to the dashboard process (import_worker), which
 records them here — with zero database writes from the Activity layer.
 
 This module only depends on the standard library, so that config can install the log capture
@@ -46,7 +46,6 @@ SOURCE_REPROCESS = "reprocess"
 
 # ImportRecord.outcome
 OUTCOME_IMPORTED = "imported"
-OUTCOME_PARTIAL = "partial"  # imported, but some data processors failed
 OUTCOME_SKIPPED = "skipped"  # a gamestate of the same date was already in the database
 OUTCOME_FAILED = "failed"
 
@@ -178,12 +177,11 @@ class ImportRecord:
     game_date: Optional[str]
     source: str
     outcome: str
-    started_at: Optional[float]  # wall clock, when the worker took the job
     finished_at: float
     save_size: Optional[int]  # bytes
-    parse_seconds: Optional[float]
-    import_seconds: Optional[float]
-    errors: Tuple[str, ...]  # one line per failure
+    parse_seconds: float
+    import_seconds: float
+    error: Optional[str]
 
     @property
     def key(self) -> str:
@@ -191,22 +189,19 @@ class ImportRecord:
         return f"run-{self.seq}"
 
     @property
-    def total_seconds(self) -> Optional[float]:
-        parts = [s for s in (self.parse_seconds, self.import_seconds) if s is not None]
-        return sum(parts) if parts else None
+    def total_seconds(self) -> float:
+        return self.parse_seconds + self.import_seconds
 
     @property
     def is_problem(self) -> bool:
-        return self.outcome in (OUTCOME_FAILED, OUTCOME_PARTIAL)
+        return self.outcome == OUTCOME_FAILED
 
 
 def outcome_of(result) -> str:
     """The outcome of an import_worker.ImportResult."""
-    if result.imported:
-        return OUTCOME_PARTIAL if result.failures else OUTCOME_IMPORTED
-    if result.parsed and not result.failures and not result.error:
-        return OUTCOME_SKIPPED
-    return OUTCOME_FAILED
+    if result.error is not None:
+        return OUTCOME_FAILED
+    return OUTCOME_IMPORTED if result.imported else OUTCOME_SKIPPED
 
 
 @dataclasses.dataclass
@@ -245,7 +240,6 @@ class ActivityStore:
 
     def record_import(self, result, source: str = SOURCE_WATCHER) -> ImportRecord:
         """Record an import_worker.ImportResult."""
-        timings = getattr(result, "timings", {}) or {}
         save_file = pathlib.Path(result.save_file)
         with self._lock:
             self._import_seq += 1
@@ -258,12 +252,11 @@ class ActivityStore:
                 game_date=result.game_date,
                 source=source,
                 outcome=outcome,
-                started_at=getattr(result, "started_at", None),
-                finished_at=getattr(result, "finished_at", None) or time.time(),
-                save_size=getattr(result, "save_size", None),
-                parse_seconds=timings.get("parse"),
-                import_seconds=timings.get("import"),
-                errors=tuple(result.error_messages()),
+                finished_at=time.time(),
+                save_size=result.save_size,
+                parse_seconds=result.parse_seconds,
+                import_seconds=result.import_seconds,
+                error=f"{result.failed_stage}: {result.error}" if result.error is not None else None,
             )
             self._imports.append(record)
             self._game_import_seq[record.game_id] = self._import_seq
@@ -362,8 +355,8 @@ class ActivityStore:
 
 def summarize_timings(records: Iterable[ImportRecord]) -> Dict[str, Any]:
     """Typical timings of the imported saves among `records`."""
-    imported = [r for r in records if r.outcome in (OUTCOME_IMPORTED, OUTCOME_PARTIAL)]
-    totals = [r.total_seconds for r in imported if r.total_seconds is not None]
+    imported = [r for r in records if r.outcome == OUTCOME_IMPORTED]
+    totals = [r.total_seconds for r in imported]
     return dict(
         count=len(imported),
         median=statistics.median(totals) if totals else None,

@@ -48,6 +48,7 @@ pub struct BudgetItemRow {
     //        physics_research, society_research, engineering_research, unity, influence
 }
 
+#[derive(Default)]
 pub struct HistoricalEventRow<'a> {
     pub id: i64,
     pub event_type: &'a str,

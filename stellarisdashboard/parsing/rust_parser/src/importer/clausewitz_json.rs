@@ -430,38 +430,6 @@ fn write_py_json(val: &CwVal<'_>, out: &mut String) {
 // ===========================================================================
 
 #[inline]
-pub fn is_real_country(country_type: &str) -> bool {
-    matches!(
-        country_type,
-        "default" | "fallen_empire" | "awakened_fallen_empire"
-    )
-}
-
-#[inline]
-pub fn is_end_game_crisis_country(country_type: &str) -> bool {
-    matches!(
-        country_type,
-        "swarm"
-            | "extradimensional"
-            | "extradimensional_2"
-            | "extradimensional_3"
-            | "ai_empire"
-            | "synth_queen"
-            | "awakened_synth_queen"
-            | "synth_queen_storm"
-    )
-}
-
-#[inline]
-pub fn is_crisis_country(country_type: &str) -> bool {
-    is_end_game_crisis_country(country_type)
-        || matches!(
-            country_type,
-            "gray_goo" | "awakened_marauders" | "voidworms_crisis"
-        )
-}
-
-#[inline]
 pub fn is_skipped_special_country_event(event_type: &str) -> bool {
     matches!(
         event_type,
@@ -599,71 +567,6 @@ pub fn fleet_composition_hull_idx(ship_size: &str) -> Option<usize> {
 }
 
 #[inline]
-pub fn is_colonizable_planet(pc: &str) -> bool {
-    matches!(
-        pc,
-        "pc_desert"
-            | "pc_arid"
-            | "pc_savannah"
-            | "pc_tropical"
-            | "pc_continental"
-            | "pc_ocean"
-            | "pc_tundra"
-            | "pc_arctic"
-            | "pc_alpine"
-            | "pc_volcanic"
-            | "pc_gaia"
-            | "pc_nuked"
-            | "pc_machine"
-            | "pc_ringworld_habitable"
-            | "pc_shattered_ring_habitable"
-            | "pc_habitat"
-            | "pc_crystal_habitat"
-            | "pc_warden_guardian"
-            | "pc_city"
-            | "pc_relic"
-            | "pc_hive"
-            | "pc_nanotech"
-            | "pc_cosmogenesis_world"
-            | "pc_ark"
-            | "pc_antarctic"
-            | "pc_deadcity"
-            | "pc_retinal"
-            | "pc_irradiated_terrestrial"
-            | "pc_lush"
-            | "pc_geocrystalline"
-            | "pc_marginal"
-            | "pc_irradiated_marginal"
-            | "pc_marginal_cold"
-            | "pc_crystal"
-            | "pc_floating"
-            | "pc_graveyard"
-            | "pc_mushroom"
-            | "pc_archive"
-            | "pc_biolumen"
-            | "pc_technoorganic"
-            | "pc_tidallylocked"
-            | "pc_glacial"
-            | "pc_frozen_desert"
-            | "pc_steppe"
-            | "pc_hadesert"
-            | "pc_boreal"
-            | "pc_sandsea"
-            | "pc_subarctic"
-            | "pc_geothermal"
-            | "pc_cascadian"
-            | "pc_swamp"
-            | "pc_mangrove"
-            | "pc_desertislands"
-            | "pc_mesa"
-            | "pc_oasis"
-            | "pc_hajungle"
-            | "pc_methane"
-            | "pc_ammonia"
-    )
-}
-
-#[inline]
 pub fn is_destroyed_planet(pc: &str) -> bool {
     matches!(
         pc,
@@ -698,87 +601,6 @@ pub fn hash_i64s(s: &[i64]) -> u64 {
     }
     h
 }
-
-#[inline]
-pub fn is_hidden_situation(s: &str) -> bool {
-    matches!(
-        s,
-        "pre_ftl_tech_progress_situation"
-            | "fallen_empires_situation"
-            | "mercenary_dividends"
-            | "mindwardens_dividends"
-            | "voidworm_country_situation"
-            | "situation_nomad_economy"
-    )
-}
-
-#[inline]
-pub fn megastructure_stage(ms_type: &str) -> Option<(&'static str, bool)> {
-    // Returns (family_final_key, is_finished)
-    Some(match ms_type {
-        "dyson_sphere_0" | "dyson_sphere_1" | "dyson_sphere_2" | "dyson_sphere_3"
-        | "dyson_sphere_4" => ("dyson_sphere_5", false),
-        "dyson_sphere_5" => ("dyson_sphere_5", true),
-
-        "ring_world_1" | "ring_world_2_intermediate" | "ring_world_2" => {
-            ("ring_world_3_intermediate", false)
-        }
-        "ring_world_3_intermediate" => ("ring_world_3_intermediate", true),
-
-        "think_tank_0" | "think_tank_1" | "think_tank_2" => ("think_tank_3", false),
-        "think_tank_3" | "think_tank_4" => ("think_tank_3", true),
-
-        "spy_orb_0" | "spy_orb_1" | "spy_orb_2" | "spy_orb_3" => ("spy_orb_4", false),
-        "spy_orb_4" => ("spy_orb_4", true),
-
-        "matter_decompressor_0"
-        | "matter_decompressor_1"
-        | "matter_decompressor_2"
-        | "matter_decompressor_3" => ("matter_decompressor_4", false),
-        "matter_decompressor_4" => ("matter_decompressor_4", true),
-
-        "mega_art_installation_0" | "mega_art_installation_1" | "mega_art_installation_2" => {
-            ("mega_art_installation_3", false)
-        }
-        "mega_art_installation_3" | "mega_art_installation_4" => ("mega_art_installation_3", true),
-
-        "interstellar_assembly_0"
-        | "interstellar_assembly_1"
-        | "interstellar_assembly_2"
-        | "interstellar_assembly_3" => ("interstellar_assembly_4", false),
-        "interstellar_assembly_4" => ("interstellar_assembly_4", true),
-
-        "quantum_catapult_0" | "quantum_catapult_1" | "quantum_catapult_2" => {
-            ("quantum_catapult_3", false)
-        }
-        "quantum_catapult_3" => ("quantum_catapult_3", true),
-
-        "strategic_coordination_center_0"
-        | "strategic_coordination_center_1"
-        | "strategic_coordination_center_2" => ("strategic_coordination_center_3", false),
-        "strategic_coordination_center_3" => ("strategic_coordination_center_3", true),
-
-        "mega_shipyard_0" | "mega_shipyard_1" | "mega_shipyard_2" => ("mega_shipyard_3", false),
-        "mega_shipyard_3" => ("mega_shipyard_3", true),
-
-        "dyson_gun_0" | "dyson_gun_1" | "dyson_gun_2" => ("dyson_gun_3", false),
-        "dyson_gun_3" => ("dyson_gun_3", true),
-
-        "galactic_crucible_0"
-        | "galactic_crucible_1"
-        | "galactic_crucible_2"
-        | "galactic_crucible_3" => ("galactic_crucible_4", false),
-        "galactic_crucible_4" | "galactic_crucible_5" => ("galactic_crucible_4", true),
-
-        "crisis_sphere_0" | "crisis_sphere_1" | "crisis_sphere_2" | "crisis_sphere_3" => {
-            ("crisis_sphere_4", false)
-        }
-        "crisis_sphere_4" => ("crisis_sphere_4", true),
-
-        _ => return None,
-    })
-}
-
 
 #[cfg(test)]
 mod tests {

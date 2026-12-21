@@ -115,9 +115,8 @@
 .act-empty { margin: 0.25rem 0; font-size: 0.88rem; color: var(--text-faint); font-style: italic; }
 .act-tone--neg { color: var(--act-neg-text); }
 .act-tone--warn { color: var(--warn); }
-.act-errors { margin: 0.4rem 0; padding-left: 1.1rem; }
-.act-errors li { margin: 0.15rem 0; color: var(--act-neg-text); }
-.act-errors code { font-family: var(--font-mono); font-size: 0.8rem; color: inherit; overflow-wrap: anywhere; }
+.act-error { margin: 0.4rem 0; color: var(--act-neg-text); }
+.act-error code { font-family: var(--font-mono); font-size: 0.8rem; color: inherit; overflow-wrap: anywhere; }
 .act-detail-hint { margin: 0.3rem 0 0.6rem; font-size: 0.82rem; color: var(--text-dim); }
 .act-detail code, .act-watcher code {
     font-family: var(--font-mono);
@@ -278,7 +277,6 @@ a.act-flag:hover { border-color: var(--amber-deep); text-decoration: none; }
     border-left: 3px solid transparent;
 }
 .act-item--failed { border-left-color: var(--neg); }
-.act-item--partial { border-left-color: var(--warn); }
 .act-item > summary {
     list-style: none;
     cursor: pointer;
@@ -298,8 +296,6 @@ a.act-flag:hover { border-color: var(--amber-deep); text-decoration: none; }
     white-space: nowrap;
 }
 .act-badge::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--pos); }
-.act-badge--partial::before { background: var(--warn); }
-.act-badge--partial { color: var(--text); }
 .act-badge--failed::before { background: var(--neg); }
 .act-badge--failed { color: var(--text); }
 .act-badge--skipped::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-faint); }

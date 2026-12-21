@@ -337,7 +337,6 @@ dependencies = [
  "rustc-hash",
  "simdutf8",
  "zip",
- "zlib-rs",
 ]
 
 [[package]]

@@ -248,13 +248,6 @@ def test_tab_layout_items_are_cleaned_up():
     assert cfg.tab_layout == {"Budget": ["energy_budget"], config.MARKET_TAB: []}
 
 
-def test_restart_required():
-    cfg = config.Config()
-    result = cfg.apply_dict({"threads": 2, "show_everything": True, "port": 4321})
-    assert result.changed == ["threads", "show_everything", "port"]
-    assert result.restart_required == ["threads", "port"]
-
-
 def test_settings_from_form():
     form = {"threads": "2", "show_everything": "on", "tab_layout": "{}", "production": "on", "junk": "x"}
     settings = config.settings_from_form(form)
@@ -271,7 +264,7 @@ def test_reset_to_defaults():
     cfg.apply_dict({"threads": 3, "port": 4321, "show_everything": True})
     result = cfg.reset_to_defaults(["threads", "show_everything"])
     assert result.changed == ["threads", "show_everything"]
-    assert cfg.threads == 1 and cfg.show_everything is False
+    assert cfg.threads == config.DEFAULT_SETTINGS["threads"] and cfg.show_everything is False
     assert cfg.port == 4321
     cfg.reset_to_defaults()
     assert cfg.port == config.DEFAULT_SETTINGS["port"]

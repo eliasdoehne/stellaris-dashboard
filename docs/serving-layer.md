@@ -41,7 +41,7 @@ costs a 304. Scripts and styles have content-hashed URLs that the browser keeps 
   follow the same rules.
 - **SQLite is read from Python only.** On Linux and macOS, SQLite's locks belong to the process: a second SQLite
   library in it (`rusqlite` brings its own) drops Python's locks on a database when it closes the same file. The
-  Rust importer runs in the import worker processes; in the serving process, Rust only computes
+  Rust importer runs in the import worker process; in the serving process, Rust only computes
   (`compute_galaxy_voronoi`).
 
 ## Measuring

@@ -56,8 +56,8 @@
                     </span>
                 </summary>
                 <div class="act-detail">
-                    {% if r.errors %}
-                    <ul class="act-errors">{% for e in r.errors %}<li><code>{{ e }}</code></li>{% endfor %}</ul>
+                    {% if r.error %}
+                    <p class="act-error"><code>{{ r.error }}</code></p>
                     {% if r.outcome == "failed" and keep_failed_saves %}<p class="act-detail-hint">{% trans trimmed %}Reprocess on <a class="textlink" href="/import/#failed-saves">Import Saves</a>.{% endtrans %}</p>{% endif %}
                     {% endif %}
                     <dl class="act-facts act-facts--inline">

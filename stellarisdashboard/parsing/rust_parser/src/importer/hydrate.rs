@@ -82,8 +82,12 @@ fn static_governing_event_type(s: &str) -> Option<&'static str> {
 
 /// Populate `CampaignState` completely from an existing SQLite database.
 /// If the database has no `game` row yet, returns a fresh `CampaignState`.
-pub fn hydrate_from_db(conn: &Connection, game_name: &str) -> SqlResult<CampaignState> {
-    let mut state = CampaignState::new(game_name.to_string());
+pub fn hydrate_from_db(
+    conn: &Connection,
+    game_name: &str,
+    game_meta: GameInfoMetadata,
+) -> SqlResult<CampaignState> {
+    let mut state = CampaignState::new(game_name.to_string(), game_meta);
 
     // 1. Check for existing Game row
     let game_id: Option<i64> = {

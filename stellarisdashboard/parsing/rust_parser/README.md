@@ -13,7 +13,7 @@ PyO3 extension that imports Stellaris `.sav` files into the game databases and c
 | `importer/hydrate.rs` | Rebuilds the `CampaignState` from an existing database. |
 | `voronoi.rs` | System territories and borders of the galaxy map. |
 
-Python API: `CampaignImporter` (live imports, keeps the state between saves), `import_campaign_to_sqlite` (bulk imports) and `compute_galaxy_voronoi`. All release the GIL while they work.
+Python API: `CampaignImporter` (imports saves of one game and keeps the state between them, see [docs/import-worker.md](../../../docs/import-worker.md)) and `compute_galaxy_voronoi`. All release the GIL while they work.
 
 ## Things to know
 
