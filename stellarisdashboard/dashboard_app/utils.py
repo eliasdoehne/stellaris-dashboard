@@ -2,9 +2,11 @@
 import functools
 import hashlib
 import logging
-import flask
 import itertools as it
 from typing import Optional
+
+import flask
+from markupsafe import Markup
 
 from stellarisdashboard import datamodel
 from stellarisdashboard.version import VERSION
@@ -69,6 +71,7 @@ def with_etag(body, etag: str, **kwargs) -> flask.Response:
 
 
 @functools.lru_cache(maxsize=8192)
-def preformat_history_url(text, game_id, **kwargs):
+def preformat_history_url(text, game_id, **kwargs) -> Markup:
     href = flask.url_for("history_page", game_id=game_id, **kwargs)
-    return f'<a class="textlink" href={href}>{text}</a>'
+    # the text is a name from a save file, which can contain anything: format() escapes it
+    return Markup('<a class="textlink" href="{}">{}</a>').format(href, text)

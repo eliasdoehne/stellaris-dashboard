@@ -24,14 +24,14 @@
         {% for key, value in focus.details.items() %}
         {% if value | striptags | length > 70 %}{% set _ = long_facts.append((key, value)) %}
         {% elif value | striptags | trim %}
-        <div class="ledger-fact"><dt>{{ key }}</dt><dd>{{ value | safe }}</dd></div>
+        <div class="ledger-fact"><dt>{{ key }}</dt><dd>{{ value }}</dd></div>
         {% endif %}
         {% endfor %}
     </dl>
     {% if long_facts %}
     <div class="ledger-lists">
         {% for key, value in long_facts %}
-        <details class="ledger-list-fact"><summary>{{ key }} <span class="cat-count">{{ value.count(list_separator()) + 1 }}</span></summary><p>{{ value | safe }}</p></details>
+        <details class="ledger-list-fact"><summary>{{ key }} <span class="cat-count">{{ value.count(list_separator()) + 1 }}</span></summary><p>{{ value }}</p></details>
         {% endfor %}
     </div>
     {% endif %}

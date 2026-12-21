@@ -3,6 +3,7 @@
 import logging
 import threading
 import time
+import urllib.parse
 
 import flask
 
@@ -14,6 +15,25 @@ logger = logging.getLogger(__name__)
 flask_app = flask.Flask(__name__, static_folder="assets")
 flask_app.logger.setLevel(logging.DEBUG)
 i18n.install_jinja(flask_app.jinja_env)
+
+
+@flask_app.before_request
+def reject_requests_of_other_sites():
+    """Only the dashboard's own pages may change something. Any website open in the player's browser can send
+    a form to localhost, but the browser says where it came from."""
+    if flask.request.method in ("GET", "HEAD", "OPTIONS"):
+        return
+    headers = flask.request.headers
+    site = headers.get("Sec-Fetch-Site")
+    if site is not None:
+        allowed = site in ("same-origin", "none")
+    else:  # not sent by old browsers, or over http to another computer
+        origin = headers.get("Origin")
+        allowed = origin is None or urllib.parse.urlsplit(origin).netloc == flask.request.host
+    if not allowed:
+        logger.warning(f"Rejected a request to {flask.request.path} from another website")
+        flask.abort(403)
+
 
 from stellarisdashboard.dashboard_app import (
     history_ledger,

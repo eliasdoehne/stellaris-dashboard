@@ -2,7 +2,7 @@
 import collections
 import html as html_lib
 import logging
-from typing import Dict, List, NamedTuple, Optional
+from typing import Dict, Iterable, List, NamedTuple, Optional
 
 import markupsafe
 from flask import render_template, request
@@ -18,7 +18,6 @@ from stellarisdashboard.dashboard_app import (
     utils,
 )
 from stellarisdashboard.dashboard_app.ledger_index import row_key
-from stellarisdashboard.datamodel import join_comma
 from stellarisdashboard.i18n import gettext as _, pgettext
 
 logger = logging.getLogger(__name__)
@@ -28,8 +27,19 @@ MAX_NAMED_ENVOYS = 3
 
 flask_app.jinja_env.globals["render_sentence"] = event_registry.render_sentence
 flask_app.jinja_env.globals["render_stage"] = event_registry.render_stage
-# the separator of lists of names (see datamodel.join_comma), to count their items
-flask_app.jinja_env.globals["list_separator"] = lambda: pgettext("list separator", ", ")
+
+
+def list_separator() -> str:
+    # Translators: separates the items of a list of names, e.g. "A, B, C"
+    return pgettext("list separator", ", ")
+
+
+flask_app.jinja_env.globals["list_separator"] = list_separator  # to count the items of a list
+
+
+def join_comma(items: Iterable[str]) -> markupsafe.Markup:
+    """A list of names and links as HTML: everything that is not markup is escaped."""
+    return markupsafe.Markup(list_separator()).join(items)
 
 
 class LedgerRow(NamedTuple):
@@ -517,7 +527,7 @@ class EventTemplateDictBuilder:
         )
         return {k: v for (k, v) in stage.items() if v is not None}
 
-    def get_link(self, key) -> str:
+    def get_link(self, key) -> markupsafe.Markup:
         if isinstance(key, datamodel.Country):
             return utils.preformat_history_url(
                 key.rendered_name,
@@ -549,7 +559,7 @@ class EventTemplateDictBuilder:
                 game_id=self.game_id,
             )
         else:
-            return str(key)
+            return markupsafe.escape(str(key))
 
     def system_details(self, system_model: datamodel.System) -> Dict[str, str]:
         star_class = game_info.lookup_id_name(
@@ -607,7 +617,7 @@ class EventTemplateDictBuilder:
         subclass = game_info.lookup_key(leader_model.subclass)
         # Translators: class of a leader and the empire they serve, e.g. "Scientist in the United Nations of Earth".
         # %(leader_class)s is the leader class, %(country)s is the name of the empire (a link)
-        class_and_country = _(
+        class_and_country = event_registry.sentence_gettext(
             "%(leader_class)s in the %(country)s",
             leader_class=event_registry.leader_class_label(leader_model.leader_class),
             country=country_url,
@@ -667,7 +677,7 @@ class EventTemplateDictBuilder:
             if event.description == event.leader.rendered_name
             # Translators: a council position and the leader holding it, e.g. "Chancellor <leader name>".
             # %(position)s is the position, %(leader)s is the name of the leader (a link)
-            else _(
+            else event_registry.sentence_gettext(
                 "%(position)s %(leader)s",
                 position=event.description,
                 leader=self.get_link(event.leader),
@@ -769,7 +779,7 @@ class EventTemplateDictBuilder:
     def _participant_with_call_type(self, participant: datamodel.WarParticipant) -> str:
         # Translators: an empire in a war and how it joined, e.g. "United Nations of Earth (primary)".
         # %(country)s is the name of the empire (a link), %(call_type)s how it entered the war
-        return _(
+        return event_registry.sentence_gettext(
             "%(country)s (%(call_type)s)",
             country=self.get_link(participant.country),
             call_type=war_call_type_label(participant.call_type),
