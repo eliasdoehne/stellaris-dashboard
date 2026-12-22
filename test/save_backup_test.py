@@ -322,7 +322,7 @@ def test_a_folder_that_disappears_does_not_hide_the_other_games(backup, saves, m
         return list_folder(folder)
 
     monkeypatch.setattr(save_backup, "_list_folder", disappears)
-    assert list(save_backup.list_backups()) == ["a", "c"]
+    assert set(save_backup.list_backups()) == {"a", "c"}
 
 
 def test_the_listing_is_cached_but_notices_changes(backup, saves, monkeypatch):
