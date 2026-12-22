@@ -177,8 +177,8 @@ class CountryInfo:
 
 
 def _country_infos(conn: sqlite3.Connection, settings: GraphSettings) -> Dict[int, CountryInfo]:
-    # fallen empires are so strong that the other lines of a graph would be flat
-    shown_types = game_info.real_country_types() - {"fallen_empire", "awakened_fallen_empire"}
+    # these are so strong, or so deep in debt, that the other lines of a graph would be flat
+    shown_types = game_info.real_country_types() - {"fallen_empire", "awakened_fallen_empire", "awakened_marauders"}
     infos = {}
     for (cid, id_in_game, name, ctype, is_player, is_other, contact) in conn.execute(
         "SELECT country_id, country_id_in_game, country_name, country_type, is_player, is_other_player,"

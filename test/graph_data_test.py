@@ -8,6 +8,7 @@ import pytest
 
 from stellarisdashboard import config, datamodel, game_info, serving_cache
 from stellarisdashboard.dashboard_app import graph_data, visualization_data
+from game_db import write_session
 from graph_game import GAME_ID, load_tab, seed_graph_game
 
 GOLDEN = json.loads(gzip.decompress((pathlib.Path(__file__).parent / "data" / "graph_golden.json.gz").read_bytes()))
@@ -102,3 +103,16 @@ def test_every_known_plot_can_be_computed(monkeypatch):
         specs = graph_data.tab_specs(tab)
         shown = {plot["id"] for plot in json.loads(load_tab(GAME_ID, tab))["plots"]}
         assert specs and shown <= {spec.plot_id for spec in specs}
+
+
+@pytest.mark.parametrize("country_type", ["fallen_empire", "awakened_fallen_empire", "awakened_marauders"])
+def test_countries_out_of_scale_are_only_compared_on_request(country_type, monkeypatch):
+    with write_session(GAME_ID) as session:
+        session.query(datamodel.Country).filter_by(country_id_in_game=1).one().country_type = country_type
+        session.commit()
+    for show_all in (False, True):
+        monkeypatch.setattr(config.CONFIG, "show_all_country_types", show_all)
+        serving_cache.clear_all()
+        keys = {trace["key"] for trace in _plots(GAME_ID)["fleet-size"]["traces"]}
+        assert (1 in keys) == show_all
+        assert 0 in keys
