@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from stellarisdashboard import activity, cli, config, import_worker
+from stellarisdashboard import activity, bulk_import, cli, config, import_worker
 from stellarisdashboard.parsing import save_parser
 
 
@@ -287,3 +287,11 @@ def test_the_game_name_prefix_is_applied(tmp_path, monkeypatch):
     _write(tmp_path / "other" / "a.sav")
     wanted = _write(tmp_path / "united_1" / "a.sav")
     assert monitor.get_new_savefiles() == [wanted]
+
+
+def test_the_name_of_a_game_folder_may_contain_a_dot(tmp_path):
+    save_file = tmp_path / "my.empire_1" / "autosave_2200.01.01.sav"
+    save_file.parent.mkdir()
+    save_file.touch()
+    assert save_parser.SavePathMonitor(tmp_path, "my.empire").get_new_savefiles() == [save_file]
+    assert list(bulk_import._save_files_by_game(tmp_path)) == ["my.empire_1"]

@@ -62,7 +62,7 @@ class SavePathMonitor:
         """
         new_files = []
         for save_file in self.save_parent_dir.glob("**/*.sav"):
-            if save_file in self.processed_saves or not str(save_file.parent.stem).startswith(
+            if save_file in self.processed_saves or not save_file.parent.name.startswith(
                 self.game_name_prefix
             ):
                 continue

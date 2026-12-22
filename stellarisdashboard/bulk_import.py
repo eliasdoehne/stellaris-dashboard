@@ -74,7 +74,7 @@ def _save_files_by_game(save_path: pathlib.Path) -> Dict[str, List[pathlib.Path]
     # same file discovery and game ID as the save watcher (SavePathMonitor)
     games: Dict[str, List[pathlib.Path]] = {}
     for f in save_path.glob("**/*.sav"):
-        games.setdefault(f.parent.stem, []).append(f)
+        games.setdefault(f.parent.name, []).append(f)
     return games
 
 
@@ -214,7 +214,7 @@ class ImportJob:
         worker = import_worker.get_import_worker()
         source = activity.SOURCE_REPROCESS if self.is_reprocess else activity.SOURCE_IMPORT
         self._futures = [
-            worker.submit(s.path, s.path.parent.stem, source, replace_existing=self.is_reprocess)
+            worker.submit(s.path, s.path.parent.name, source, replace_existing=self.is_reprocess)
             for s in plan.to_import
         ]
         self._thread = threading.Thread(target=self._run, name=f"bulk-import-{self.game_id}", daemon=True)
