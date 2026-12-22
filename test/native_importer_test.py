@@ -267,7 +267,6 @@ def test_cli_parse_saves(tmp_path, monkeypatch):
 
     out_dir = tmp_path / "out"
     monkeypatch.setattr(config.CONFIG, "base_output_path", out_dir)
-    monkeypatch.setattr(config.CONFIG, "backup_saves", False)
     monkeypatch.setattr(config.CONFIG, "keep_failed_saves", True)
     activity.STORE.reset()
     cli.f_parse_saves(save_path=save_dir)

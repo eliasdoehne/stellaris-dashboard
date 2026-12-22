@@ -35,7 +35,7 @@ def isolated_state(monkeypatch, tmp_path, tmp_path_factory):
     # outside the save folder, so kept copies of failed saves are not picked up as saves
     monkeypatch.setattr(config.CONFIG, "base_output_path", tmp_path_factory.mktemp("output"))
     monkeypatch.setattr(config.CONFIG, "keep_failed_saves", True)
-    monkeypatch.setattr(config.CONFIG, "backup_saves", False)
+    monkeypatch.setattr(config.CONFIG, "backup_path", None)
     yield
     bulk_import._save_info_cache.clear()
 
@@ -188,7 +188,7 @@ class FakeWorker:
         self.auto_complete = auto_complete
         self.jobs = []  # (save_file, game_id, source, replace_existing, future)
 
-    def submit(self, save_file, game_id, source, replace_existing=False):
+    def submit(self, save_file, game_id, source, replace_existing=False, new_database=False):
         future = concurrent.futures.Future()
         self.jobs.append((save_file, game_id, source, replace_existing, future))
         if self.auto_complete:

@@ -96,11 +96,28 @@ Stellaris deletes old autosaves, so a save that the dashboard cannot read is nor
 
 After updating the dashboard, import the kept copies again from the `Import Saves` page of the dashboard, which lists them with the reason for each failure and can reprocess all of them or those of one game. Data already stored for the same in-game date is replaced, copies that can now be imported are deleted, and the records of the others are updated. Plots pick up the new data without restarting the dashboard. From a source checkout, `uv run stellarisdashboardcli reprocess-failed-saves` (optionally with `--game-name`) does the same while the dashboard is closed.
 
-The `Back up all saves` setting (off by default) copies every save the dashboard reads to `save_backups/<game>/` in the output folder. This folder has no size limit. To rebuild a game's history from it, delete that game's database from the `db/` folder and run `uv run stellarisdashboardcli parse-saves --save-path <output folder>/save_backups`.
+### Save backups
+
+Stellaris keeps only a few autosaves per game, so without copies the history of a game cannot be imported again. Turn on `Back up saves` on the **Import Saves** page or in the settings (it is off by default) to copy every new save to a backup folder while the dashboard runs, whether or not the save is imported.
+
+- `Saves to back up`: every save, or one save every 3 or 6 months, 1, 5 or 10 years of the game. The newest save is always kept as well. 100 years of monthly autosaves take about 5 GB, one save per year about 0.4 GB.
+- `Backup folder`: `save_backups` in the output folder by default; it can be on another disk. There is a folder per game, like in the save folder. There is no size limit, but nothing is copied when the disk is almost full.
+
+The **Import Saves** page uses the backups together with the saves in the save folder. When you select a game there, you can also
+
+- *rebuild its history*: import all its saves again into a new database, for example to use what a new version of the dashboard reads from them;
+- delete a part of its backups to free space, after seeing how many and how large they are. The dashboard never deletes backups you did not confirm, except the newest save of a sampled backup, which a newer one replaces.
+
+Details are in [docs/save-backups.md](docs/save-backups.md).
 
 ## Updating the Dashboard
 
-It is best to update between two games. A new version of the dashboard may store its data differently. It then does not show the games of the older version: it writes a warning to the log and starts a new database when it imports the next save of a game. Select the game on the **Import Saves** page to add the saves that are still in the save folder (or restore them from `save_backups` first). The old database is kept as `<game>.db.outdated1` in the `db` folder; you can delete it.
+A new version of the dashboard may store its data differently. It then does not show the games of the older version until their saves are imported again:
+
+- Select a game on the **Import Saves** page to import the saves in the save folder and in the [save backups](#save-backups).
+- If you just continue to play a game, the dashboard does this by itself when it finds the next save.
+
+Only saves that still exist can be imported, so turn on the save backups before you update. The old database is kept as `<game>.db.outdated1` in the `db` folder; you can delete it.
 
 ## Language
 

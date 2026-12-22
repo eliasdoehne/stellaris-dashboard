@@ -6,23 +6,25 @@
             <h1 class="page-title">{{ _("Import Saves") }}</h1>
             <p class="page-subtitle">
                 {% trans trimmed %}The dashboard picks up new saves while it runs. Here you can import the saves a game already has
-                in the save files folder <code>{{ save_path }}</code>. Saves that are already imported are skipped.{% endtrans %}
+                in the save files folder <code>{{ save_path }}</code> and in the save backups. Saves that are already imported are skipped.{% endtrans %}
             </p>
         </div>
     </div>
 
     {% include "import_status.html" %}
 
+    {% set has_backups = games|sum(attribute="num_backups") > 0 %}
     {% if games %}
         <table class="import-games">
             <thead>
-                <tr><th>{{ _("Game") }}</th><th>{{ _("Saves") }}</th><th>{{ _("Imported") }}</th><th></th></tr>
+                <tr><th>{{ _("Game") }}</th><th>{{ _("Saves") }}</th>{% if has_backups %}<th>{{ _("Backups") }}</th>{% endif %}<th>{{ _("Imported") }}</th><th></th></tr>
             </thead>
             <tbody>
             {% for game in games %}
                 <tr>
                     <td><code>{{ game.game_id }}</code></td>
                     <td>{{ game.num_saves }}</td>
+                    {% if has_backups %}<td>{% if game.num_backups %}{{ game.num_backups }} <span class="import-meta">({{ format_bytes(game.backup_size) }})</span>{% else %}–{% endif %}</td>{% endif %}
                     <td>{{ game.num_imported }}</td>
                     <td>
                         {# Translators: button to choose a game whose saves are then shown for import #}
@@ -31,7 +33,7 @@
                            hx-target="#plan-{{ loop.index }}">{{ pgettext("import page button", "Select") }}</a>
                     </td>
                 </tr>
-                <tr class="import-plan-row"><td colspan="4" id="plan-{{ loop.index }}"></td></tr>
+                <tr class="import-plan-row"><td colspan="{{ 5 if has_backups else 4 }}" id="plan-{{ loop.index }}"></td></tr>
             {% endfor %}
             </tbody>
         </table>
@@ -45,6 +47,7 @@
         </ul>
     {% endif %}
 
+    {{ backup|safe }}
     {{ failed_saves|safe }}
 </div>
 {% endblock %}

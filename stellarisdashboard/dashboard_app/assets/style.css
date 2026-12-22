@@ -1260,3 +1260,16 @@ a.textlink {
     color: var(--amber-bright);
     margin: 0.25rem 0;
 }
+
+.import-more {
+    margin-top: 0.75rem;
+}
+
+.import-more summary {
+    color: var(--text-dim);
+    cursor: pointer;
+}
+
+.save-backup {
+    margin: 2rem 0;
+}

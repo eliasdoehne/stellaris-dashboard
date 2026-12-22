@@ -1,0 +1,30 @@
+{# Deletes a part of the backups of a game, after showing how many. Replaces itself. #}
+{% if plan.num_backups %}
+{% set url = url_for("thin_out_backups", game_id=plan.game_id) %}
+<details class="import-more import-thin-out" {% if plan.interval or error or deleted %}open{% endif %}>
+    <summary>{{ ngettext("%(num)s backup, %(size)s", "%(num)s backups, %(size)s", plan.num_backups, size=total_size) }}</summary>
+    {% if error %}<p class="import-error" role="alert">{{ error }}</p>{% endif %}
+    {% if deleted %}<p role="status">{{ _("Backups deleted, %(size)s freed.", size=deleted) }}</p>{% endif %}
+    <p>{{ _("To free space, keep only some of the backups of this game. A history imported from them later has less detail. The data that is already imported does not change.") }}</p>
+    <form action="{{ url }}" method="GET" hx-get="{{ url }}" hx-target="closest .import-thin-out" hx-swap="outerHTML">
+        <select name="interval" aria-label="{{ _('Saves to keep') }}">
+            {% for key, label in intervals.items() %}
+            <option value="{{ key }}" {% if key == selected %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="button">{{ _("Show what would be deleted") }}</button>
+    </form>
+    {% if plan.interval %}
+        {% if plan.to_delete %}
+        <form action="{{ url }}" method="POST" hx-post="{{ url }}" hx-target="closest .import-thin-out" hx-swap="outerHTML">
+            <input type="hidden" name="interval" value="{{ plan.interval }}">
+            <input type="hidden" name="num" value="{{ plan.to_delete|length }}">
+            <p class="import-warning">{{ ngettext("This deletes %(num)s of %(total)s backups for good (%(size)s).", "This deletes %(num)s of %(total)s backups for good (%(size)s).", plan.to_delete|length, total=plan.num_backups, size=size) }}</p>
+            <button type="submit" class="button button--danger">{{ ngettext("Delete %(num)s backup", "Delete %(num)s backups", plan.to_delete|length) }}</button>
+        </form>
+        {% else %}
+        <p>{{ _("There is nothing to delete: the game has no more backups than that.") }}</p>
+        {% endif %}
+    {% endif %}
+</details>
+{% endif %}

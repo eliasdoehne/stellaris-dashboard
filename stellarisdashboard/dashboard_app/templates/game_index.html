@@ -36,7 +36,7 @@
     {% if outdated_games %}
         <li class="info">
             <h2>ℹ️ {{ _("Some games are not shown") }}</h2>
-            <p>{% trans trimmed %}The data of these games was stored by another version of the dashboard. To see them again, <a href="/import/">import their saves</a>, before you continue to play them.{% endtrans %}</p>
+            <p>{% trans trimmed %}The data of these games was stored by another version of the dashboard. To see them again, <a href="/import/">import their saves</a>. This also happens by itself when you continue to play one of them.{% endtrans %}</p>
             <p><small>{{ outdated_games|join(", ") }}</small></p>
         </li>
     {% elif games|length == 0 %}

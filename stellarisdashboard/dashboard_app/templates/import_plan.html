@@ -12,9 +12,9 @@
         {% set date_range = "" %}
     {% endif %}
     <p>
-        {# Translators: %(num)s is the number of saves in the folder, %(imported)s the number of those already imported, %(to_import)s the number still to import. %(date_range)s is empty or the dates of the saves to import in parentheses. #}
-        {{ ngettext("%(num)s save in the folder, %(imported)s already imported, <strong>%(to_import)s to import</strong>%(date_range)s.",
-                    "%(num)s saves in the folder, %(imported)s already imported, <strong>%(to_import)s to import</strong>%(date_range)s.",
+        {# Translators: %(num)s is the number of saves in the save folder and the backups, %(imported)s the number of those already imported, %(to_import)s the number still to import. %(date_range)s is empty or the dates of the saves to import in parentheses. #}
+        {{ ngettext("%(num)s save found, %(imported)s already imported, <strong>%(to_import)s to import</strong>%(date_range)s.",
+                    "%(num)s saves found, %(imported)s already imported, <strong>%(to_import)s to import</strong>%(date_range)s.",
                     plan.num_saves, imported=plan.num_imported, to_import=plan.to_import|length, date_range=date_range) }}
     </p>
     {% if plan.num_filtered_out %}
@@ -34,5 +34,22 @@
             <button type="submit" class="button">{{ ngettext("Import %(num)s save", "Import %(num)s saves", plan.to_import|length) }}</button>
         </form>
     {% endif %}
+    {% if plan.can_rebuild %}
+        <details class="import-more">
+            <summary>{{ _("Rebuild the history from the saves") }}</summary>
+            <p>{{ _("This imports all saves of the game again into a new database, for example to use what a new version of the dashboard reads from them. The present database is kept as a file in the output folder.") }}</p>
+            {% if plan.num_only_imported %}
+                <p class="import-warning">
+                    {% trans trimmed num=plan.num_only_imported %}{{ num }} imported date has no save anymore. It will be missing in the new history.{% pluralize num %}{{ num }} imported dates have no save anymore. They will be missing in the new history.{% endtrans %}
+                </p>
+            {% endif %}
+            <form action="/import/rebuild" method="POST"
+                  hx-post="/import/rebuild" hx-target="#import-status" hx-swap="outerHTML">
+                <input type="hidden" name="game_id" value="{{ plan.game_id }}">
+                <button type="submit" class="button">{{ _("Rebuild the history") }}</button>
+            </form>
+        </details>
+    {% endif %}
+    {{ thin_out|safe }}
 {% endif %}
 </div>

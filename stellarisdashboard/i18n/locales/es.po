@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-22 21:29+0100\n"
+"POT-Creation-Date: 2026-12-22 23:21+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -18,30 +18,25 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
-#: stellarisdashboard/bulk_import.py:161
+#: stellarisdashboard/bulk_import.py:206 stellarisdashboard/bulk_import.py:383
 #, python-format
 msgid "No save files found for game %(game_id)s in %(save_path)s."
 msgstr "No se encontraron archivos de guardado de la partida %(game_id)s en %(save_path)s."
 
-#: stellarisdashboard/bulk_import.py:227
+#: stellarisdashboard/bulk_import.py:293
 msgid "all games"
 msgstr "todas las partidas"
 
-#: stellarisdashboard/bulk_import.py:295
-#, python-format
-msgid "The save files folder %(save_path)s does not exist. Check the settings."
-msgstr "La carpeta de guardados %(save_path)s no existe. Revisa los ajustes."
-
-#: stellarisdashboard/bulk_import.py:300
+#: stellarisdashboard/bulk_import.py:366
 #, python-format
 msgid "All saves of %(game_id)s are already imported."
 msgstr "Todos los guardados de %(game_id)s ya están importados."
 
-#: stellarisdashboard/bulk_import.py:317 stellarisdashboard/bulk_import.py:325
+#: stellarisdashboard/bulk_import.py:453 stellarisdashboard/bulk_import.py:461
 msgid "There are no kept copies of failed saves to reprocess."
 msgstr "No hay copias conservadas de guardados fallidos que reprocesar."
 
-#: stellarisdashboard/bulk_import.py:347
+#: stellarisdashboard/bulk_import.py:483
 #, python-format
 msgid "An import of %(game_id)s is already running. Wait for it to finish or cancel it."
 msgstr "Ya se está ejecutando una importación de %(game_id)s. Espera a que termine o cancélala."
@@ -115,11 +110,16 @@ msgstr "%(value)s no es un nombre de host ni una dirección válidos."
 msgid "Expected a mapping of tab names to lists of graph IDs."
 msgstr "Se esperaba una correspondencia entre nombres de pestañas y listas de ID de gráficos."
 
-#: stellarisdashboard/config.py:514
+#: stellarisdashboard/config.py:529 stellarisdashboard/save_backup.py:248
+#, python-format
+msgid "The backup folder %(folder)s is inside of the save files folder. Choose another one."
+msgstr "La carpeta de copias de seguridad %(folder)s está dentro de la carpeta de guardados. Elige otra."
+
+#: stellarisdashboard/config.py:541
 msgid "Expected a list of resources."
 msgstr "Se esperaba una lista de recursos."
 
-#: stellarisdashboard/config.py:523
+#: stellarisdashboard/config.py:550
 #, python-format
 msgid ""
 "Every resource needs a name and a base_price (a number, or null if it cannot be traded), got "
@@ -128,11 +128,11 @@ msgstr ""
 "Cada recurso necesita un nombre y un base_price (un número, o null si no se puede comerciar), se "
 "obtuvo %(value)s."
 
-#: stellarisdashboard/config.py:534
+#: stellarisdashboard/config.py:561
 msgid "Expected a list of market fees."
 msgstr "Se esperaba una lista de comisiones de mercado."
 
-#: stellarisdashboard/config.py:542
+#: stellarisdashboard/config.py:569
 #, python-format
 msgid "Every market fee needs a date (like 2200.01.01) and a fee (like 0.3), got %(value)s."
 msgstr ""
@@ -369,7 +369,7 @@ msgid "Running since"
 msgstr "En ejecución desde"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:452
-#: stellarisdashboard/dashboard_app/settings.py:127
+#: stellarisdashboard/dashboard_app/settings.py:137
 msgid "Log level"
 msgstr "Nivel de registro"
 
@@ -3652,6 +3652,14 @@ msgstr "Agotamiento del defensor"
 msgid "%(country)s (%(call_type)s)"
 msgstr "%(country)s (%(call_type)s)"
 
+#: stellarisdashboard/dashboard_app/import_page.py:146
+msgid "Saves are being imported. Try again when this is finished."
+msgstr "Se están importando guardados. Vuelve a intentarlo cuando haya terminado."
+
+#: stellarisdashboard/dashboard_app/import_page.py:154
+msgid "The backups changed meanwhile. Check the number again."
+msgstr "Las copias de seguridad han cambiado entretanto. Comprueba el número de nuevo."
+
 #: stellarisdashboard/dashboard_app/ledger_search.py:23
 #: stellarisdashboard/dashboard_app/templates/codex_page.html:13
 msgid "Empires"
@@ -3888,42 +3896,57 @@ msgid "Import Saves"
 msgstr "Importar guardados"
 
 #: stellarisdashboard/dashboard_app/settings.py:22
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:4
+msgid "Save Backups"
+msgstr "Copias de seguridad de guardados"
+
+#: stellarisdashboard/dashboard_app/settings.py:23
 msgid "Interface"
 msgstr "Interfaz"
 
-#: stellarisdashboard/dashboard_app/settings.py:23
+#: stellarisdashboard/dashboard_app/settings.py:24
 msgid "Server"
 msgstr "Servidor"
 
-#: stellarisdashboard/dashboard_app/settings.py:30
+#: stellarisdashboard/dashboard_app/settings.py:31
 msgid "Where the dashboard finds your saves and the files of the game."
 msgstr "Dónde encuentra el panel tus guardados y los archivos del juego."
 
-#: stellarisdashboard/dashboard_app/settings.py:31
+#: stellarisdashboard/dashboard_app/settings.py:32
 msgid "How much the dashboard shows about other empires."
 msgstr "Cuánta información muestra el panel sobre otros imperios."
 
-#: stellarisdashboard/dashboard_app/settings.py:32
+#: stellarisdashboard/dashboard_app/settings.py:33
 msgid "Keep the empires of other players hidden in multiplayer games."
 msgstr "Mantener ocultos los imperios de otros jugadores en las partidas multijugador."
 
-#: stellarisdashboard/dashboard_app/settings.py:33
+#: stellarisdashboard/dashboard_app/settings.py:34
 msgid "How the dashboard reads new saves while you play."
 msgstr "Cómo lee el panel los guardados nuevos mientras juegas."
 
-#: stellarisdashboard/dashboard_app/settings.py:34
+#: stellarisdashboard/dashboard_app/settings.py:35
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:17
+msgid ""
+"Stellaris keeps only a few autosaves per game. With copies of them, the history of a game can be "
+"imported again later, for example after an update of the dashboard."
+msgstr ""
+"Stellaris conserva solo unos pocos autoguardados por partida. Con copias de ellos, el historial "
+"de una partida se puede volver a importar más adelante, por ejemplo tras una actualización del "
+"panel."
+
+#: stellarisdashboard/dashboard_app/settings.py:36
 msgid "Language, graphs and other display options."
 msgstr "Idioma, gráficos y otras opciones de visualización."
 
-#: stellarisdashboard/dashboard_app/settings.py:35
+#: stellarisdashboard/dashboard_app/settings.py:37
 msgid "Network and logging options of the dashboard app."
 msgstr "Opciones de red y de registro de la aplicación del panel."
 
-#: stellarisdashboard/dashboard_app/settings.py:43
+#: stellarisdashboard/dashboard_app/settings.py:45
 msgid "Save files folder"
 msgstr "Carpeta de guardados"
 
-#: stellarisdashboard/dashboard_app/settings.py:44
+#: stellarisdashboard/dashboard_app/settings.py:46
 msgid ""
 "Where the dashboard will look for new Stellaris save files. It should contain a folder for each "
 "game, and each of those folders should contain one or more .sav files. Leave blank to reset to "
@@ -3933,11 +3956,11 @@ msgstr ""
 "por cada partida, y cada una de esas carpetas debe contener uno o más archivos .sav. Déjalo en "
 "blanco para restablecer el valor predeterminado."
 
-#: stellarisdashboard/dashboard_app/settings.py:47
+#: stellarisdashboard/dashboard_app/settings.py:49
 msgid "Stellaris user data folder"
 msgstr "Carpeta de datos de usuario de Stellaris"
 
-#: stellarisdashboard/dashboard_app/settings.py:48
+#: stellarisdashboard/dashboard_app/settings.py:50
 msgid ""
 "Where the dashboard will look for user data such as enabled mods. It should contain the "
 "dlc_load.json file. Leave blank to reset to default."
@@ -3945,21 +3968,21 @@ msgstr ""
 "Dónde buscará el panel los datos de usuario, como los mods activados. Debe contener el archivo "
 "dlc_load.json. Déjalo en blanco para restablecer el valor por defecto."
 
-#: stellarisdashboard/dashboard_app/settings.py:51
+#: stellarisdashboard/dashboard_app/settings.py:53
 msgid "Stellaris install folder"
 msgstr "Carpeta de instalación de Stellaris"
 
-#: stellarisdashboard/dashboard_app/settings.py:52
+#: stellarisdashboard/dashboard_app/settings.py:54
 msgid "Where the dashboard will look for Stellaris game data. Leave blank to reset to default."
 msgstr ""
 "Dónde buscará el panel los datos del juego Stellaris. Déjalo en blanco para restablecer el valor "
 "por defecto."
 
-#: stellarisdashboard/dashboard_app/settings.py:55
+#: stellarisdashboard/dashboard_app/settings.py:57
 msgid "Stellaris language"
 msgstr "Idioma de Stellaris"
 
-#: stellarisdashboard/dashboard_app/settings.py:56
+#: stellarisdashboard/dashboard_app/settings.py:58
 msgid ""
 "The language to use for the names of empires, technologies and other text from the game. Use the "
 "same language as in the game."
@@ -3967,27 +3990,27 @@ msgstr ""
 "El idioma que se usará para los nombres de imperios, tecnologías y otros textos del juego. Usa el"
 " mismo idioma que en el juego."
 
-#: stellarisdashboard/dashboard_app/settings.py:59
+#: stellarisdashboard/dashboard_app/settings.py:61
 msgid "Show information for all countries"
 msgstr "Mostrar información de todos los países"
 
-#: stellarisdashboard/dashboard_app/settings.py:60
+#: stellarisdashboard/dashboard_app/settings.py:62
 msgid "Show information for all countries, including unknown ones."
 msgstr "Mostrar información de todos los países, incluidos los desconocidos."
 
-#: stellarisdashboard/dashboard_app/settings.py:63
+#: stellarisdashboard/dashboard_app/settings.py:65
 msgid "Show all country types"
 msgstr "Mostrar todos los tipos de país"
 
-#: stellarisdashboard/dashboard_app/settings.py:64
+#: stellarisdashboard/dashboard_app/settings.py:66
 msgid "Check to include special countries like enclaves, leviathans or the shroud."
 msgstr "Márcalo para incluir países especiales como enclaves, leviatanes o el Velo."
 
-#: stellarisdashboard/dashboard_app/settings.py:67
+#: stellarisdashboard/dashboard_app/settings.py:69
 msgid "Filter history ledger by event type"
 msgstr "Filtrar el registro histórico por tipo de evento"
 
-#: stellarisdashboard/dashboard_app/settings.py:68
+#: stellarisdashboard/dashboard_app/settings.py:70
 msgid ""
 "If enabled, only a selection of relevant historical events are shown in the event ledger, "
 "depending on the page."
@@ -3995,11 +4018,11 @@ msgstr ""
 "Si se activa, el registro de eventos solo muestra una selección de eventos históricos relevantes,"
 " según la página."
 
-#: stellarisdashboard/dashboard_app/settings.py:71
+#: stellarisdashboard/dashboard_app/settings.py:73
 msgid "Your multiplayer username"
 msgstr "Tu nombre de usuario multijugador"
 
-#: stellarisdashboard/dashboard_app/settings.py:72
+#: stellarisdashboard/dashboard_app/settings.py:74
 msgid ""
 "By default, data for countries controlled by players with any other username are hidden (see "
 "below setting). This setting does not affect single-player games."
@@ -4008,11 +4031,11 @@ msgstr ""
 "cualquier otro nombre de usuario (véase el ajuste siguiente). Este ajuste no afecta a las "
 "partidas de un jugador."
 
-#: stellarisdashboard/dashboard_app/settings.py:75
+#: stellarisdashboard/dashboard_app/settings.py:77
 msgid "Hide other players"
 msgstr "Ocultar a otros jugadores"
 
-#: stellarisdashboard/dashboard_app/settings.py:76
+#: stellarisdashboard/dashboard_app/settings.py:78
 msgid ""
 "If enabled, hides information for countries controlled by players that do not match the above "
 "multiplayer Username"
@@ -4020,11 +4043,11 @@ msgstr ""
 "Si se activa, oculta la información de los países controlados por jugadores cuyo nombre no "
 "coincide con el nombre de usuario multijugador indicado arriba."
 
-#: stellarisdashboard/dashboard_app/settings.py:79
+#: stellarisdashboard/dashboard_app/settings.py:81
 msgid "Skip saves after processing"
 msgstr "Omitir guardados tras procesar"
 
-#: stellarisdashboard/dashboard_app/settings.py:80
+#: stellarisdashboard/dashboard_app/settings.py:82
 msgid ""
 "After processing a save, the next X saves are skipped. Use this if the dashboard cannot keep up "
 "with autosaves."
@@ -4032,11 +4055,11 @@ msgstr ""
 "Tras procesar un guardado, se omiten los X guardados siguientes. Úsalo si el panel no puede "
 "seguir el ritmo de los autoguardados."
 
-#: stellarisdashboard/dashboard_app/settings.py:83
+#: stellarisdashboard/dashboard_app/settings.py:85
 msgid "Keep copies of failed saves"
 msgstr "Conservar copias de los guardados fallidos"
 
-#: stellarisdashboard/dashboard_app/settings.py:84
+#: stellarisdashboard/dashboard_app/settings.py:86
 msgid ""
 "Copy saves that fail to import to the failed_saves folder in the output folder, with a record of "
 "the error, so they can be imported again after a fix with \"stellarisdashboardcli reprocess-"
@@ -4046,33 +4069,60 @@ msgstr ""
 "junto con un registro del error, para poder importarlos de nuevo tras una corrección con "
 "«stellarisdashboardcli reprocess-failed-saves»."
 
-#: stellarisdashboard/dashboard_app/settings.py:87
+#: stellarisdashboard/dashboard_app/settings.py:89
 msgid "Failed saves folder size limit"
 msgstr "Límite de tamaño de la carpeta de guardados fallidos"
 
-#: stellarisdashboard/dashboard_app/settings.py:88
+#: stellarisdashboard/dashboard_app/settings.py:90
 msgid "When the failed_saves folder grows beyond this size, the oldest copies are deleted."
 msgstr "Cuando la carpeta failed_saves supera este tamaño, se eliminan las copias más antiguas."
 
-#: stellarisdashboard/dashboard_app/settings.py:91
-msgid "Back up all saves"
-msgstr "Respaldar todos los guardados"
+#: stellarisdashboard/dashboard_app/settings.py:93
+msgid "Back up saves"
+msgstr "Hacer copias de seguridad de los guardados"
 
-#: stellarisdashboard/dashboard_app/settings.py:92
-msgid ""
-"Copy every save file the dashboard reads to the save_backups folder in the output folder, so the "
-"full history can be imported again later. WARNING: This folder has no size limit and grows by one"
-" save file per autosave."
+#: stellarisdashboard/dashboard_app/settings.py:94
+msgid "Copy new saves to the backup folder while the dashboard runs, before the game deletes them."
 msgstr ""
-"Copia cada archivo de guardado que lee el panel a la carpeta save_backups de la carpeta de "
-"salida, para poder importar todo el historial más adelante. ADVERTENCIA: esta carpeta no tiene "
-"límite de tamaño y crece un archivo de guardado por cada autoguardado."
+"Copia los guardados nuevos a la carpeta de copias de seguridad mientras el panel está en "
+"ejecución, antes de que el juego los elimine."
 
-#: stellarisdashboard/dashboard_app/settings.py:95
+#: stellarisdashboard/dashboard_app/settings.py:97
+msgid "Saves to back up"
+msgstr "Guardados que se copian"
+
+#: stellarisdashboard/dashboard_app/settings.py:98
+msgid ""
+"Fewer saves need less space, but a history imported from them has less detail: 100 years of "
+"monthly autosaves take about 5 GB, one save per year about 0.4 GB. The newest save of each game "
+"is always kept as well. Backups you already have are not deleted; to do that, select the game on "
+"the Import Saves page."
+msgstr ""
+"Con menos guardados se necesita menos espacio, pero un historial importado desde ellos tiene "
+"menos detalle: 100 años de autoguardados mensuales ocupan unos 5 GB; un guardado por año, unos "
+"0,4 GB. Además, siempre se conserva el guardado más reciente de cada partida. Las copias de "
+"seguridad que ya tienes no se eliminan; para hacerlo, selecciona la partida en la página Importar"
+" guardados."
+
+#: stellarisdashboard/dashboard_app/settings.py:101
+msgid "Backup folder"
+msgstr "Carpeta de copias de seguridad"
+
+#: stellarisdashboard/dashboard_app/settings.py:102
+msgid ""
+"Where the backups are stored, in a folder for each game. It can be on another disk. The folder "
+"has no size limit, but nothing is copied when its disk is almost full. Leave blank to use the "
+"save_backups folder in the output folder."
+msgstr ""
+"Dónde se guardan las copias de seguridad, en una carpeta por cada partida. Puede estar en otro "
+"disco. La carpeta no tiene límite de tamaño, pero no se copia nada cuando su disco está casi "
+"lleno. Déjalo en blanco para usar la carpeta save_backups dentro de la carpeta de salida."
+
+#: stellarisdashboard/dashboard_app/settings.py:105
 msgid "CPU cores for bulk imports"
 msgstr "Núcleos de CPU para importaciones masivas"
 
-#: stellarisdashboard/dashboard_app/settings.py:96
+#: stellarisdashboard/dashboard_app/settings.py:106
 msgid ""
 "Number of saves that are read at the same time when many are imported from the Import Saves page "
 "or the command line. More are faster but need more memory. New saves are always imported one at a"
@@ -4082,37 +4132,37 @@ msgstr ""
 "Importar guardados o la línea de comandos. Cuantos más, más rápido, pero se necesita más memoria."
 " Los guardados nuevos siempre se importan de uno en uno."
 
-#: stellarisdashboard/dashboard_app/settings.py:99
+#: stellarisdashboard/dashboard_app/settings.py:109
 msgid "Dashboard language"
 msgstr "Idioma del panel"
 
-#: stellarisdashboard/dashboard_app/settings.py:100
+#: stellarisdashboard/dashboard_app/settings.py:110
 msgid "The language of the dashboard's own text. By default, the same language as the game."
 msgstr "El idioma del texto propio del panel. De forma predeterminada, el mismo idioma que el juego."
 
-#: stellarisdashboard/dashboard_app/settings.py:103
+#: stellarisdashboard/dashboard_app/settings.py:113
 msgid "Graph height"
 msgstr "Alto de los gráficos"
 
-#: stellarisdashboard/dashboard_app/settings.py:104
+#: stellarisdashboard/dashboard_app/settings.py:114
 msgid "Height of graphs in pixels."
 msgstr "Alto de los gráficos en píxeles."
 
-#: stellarisdashboard/dashboard_app/settings.py:107
+#: stellarisdashboard/dashboard_app/settings.py:117
 msgid "Initial graph resolution"
 msgstr "Resolución inicial de los gráficos"
 
-#: stellarisdashboard/dashboard_app/settings.py:108
+#: stellarisdashboard/dashboard_app/settings.py:118
 msgid "Number of points used when first loading the graphs. Set to 0 to load full data."
 msgstr ""
 "Número de puntos que se usan al cargar los gráficos por primera vez. Pon 0 para cargar todos los "
 "datos."
 
-#: stellarisdashboard/dashboard_app/settings.py:111
+#: stellarisdashboard/dashboard_app/settings.py:121
 msgid "Check for new versions"
 msgstr "Buscar versiones nuevas"
 
-#: stellarisdashboard/dashboard_app/settings.py:112
+#: stellarisdashboard/dashboard_app/settings.py:122
 msgid ""
 "When using the Workshop mod for in-game access, a message will be displayed if a newer version of"
 " the separate dashboard app is available."
@@ -4120,19 +4170,19 @@ msgstr ""
 "Al usar el mod del Workshop para acceder desde el juego, se mostrará un mensaje si hay una "
 "versión más reciente de la aplicación independiente del panel."
 
-#: stellarisdashboard/dashboard_app/settings.py:115
+#: stellarisdashboard/dashboard_app/settings.py:125
 msgid "Open in browser on start"
 msgstr "Abrir en el navegador al iniciar"
 
-#: stellarisdashboard/dashboard_app/settings.py:116
+#: stellarisdashboard/dashboard_app/settings.py:126
 msgid "Open the dashboard in your default web browser when the dashboard app starts."
 msgstr "Abre el panel en tu navegador web predeterminado cuando se inicia la aplicación del panel."
 
-#: stellarisdashboard/dashboard_app/settings.py:119
+#: stellarisdashboard/dashboard_app/settings.py:129
 msgid "Host"
 msgstr "Host"
 
-#: stellarisdashboard/dashboard_app/settings.py:120
+#: stellarisdashboard/dashboard_app/settings.py:130
 msgid ""
 "The network address the dashboard listens on. The default, 127.0.0.1, only allows access from "
 "this computer. Use 0.0.0.0 to allow access from other devices in your network."
@@ -4141,63 +4191,87 @@ msgstr ""
 "el acceso desde este equipo. Usa 0.0.0.0 para permitir el acceso desde otros dispositivos de tu "
 "red."
 
-#: stellarisdashboard/dashboard_app/settings.py:123
+#: stellarisdashboard/dashboard_app/settings.py:133
 msgid "Port"
 msgstr "Puerto"
 
-#: stellarisdashboard/dashboard_app/settings.py:124
+#: stellarisdashboard/dashboard_app/settings.py:134
 msgid "The port the dashboard listens on, as in http://localhost:28053/."
 msgstr "El puerto en el que escucha el panel, como en http://localhost:28053/."
 
-#: stellarisdashboard/dashboard_app/settings.py:128
+#: stellarisdashboard/dashboard_app/settings.py:138
 msgid "How much detail is written to the console log. Use DEBUG when reporting a problem."
 msgstr "Cuánto detalle se escribe en el registro de la consola. Usa DEBUG al informar de un problema."
 
-#: stellarisdashboard/dashboard_app/settings.py:131
+#: stellarisdashboard/dashboard_app/settings.py:141
 msgid "Write log to file"
 msgstr "Escribir el registro en un archivo"
 
-#: stellarisdashboard/dashboard_app/settings.py:132
+#: stellarisdashboard/dashboard_app/settings.py:142
 msgid "Also write the log to log.txt in the output folder."
 msgstr "Escribe también el registro en log.txt, en la carpeta de salida."
 
 #. unit after a number input, short for megabytes
-#: stellarisdashboard/dashboard_app/settings.py:143
+#: stellarisdashboard/dashboard_app/settings.py:153
 msgid "MB"
 msgstr "MB"
 
 #. unit after a number input, short for pixels
-#: stellarisdashboard/dashboard_app/settings.py:145
+#: stellarisdashboard/dashboard_app/settings.py:155
 msgid "px"
 msgstr "px"
 
 #. unit after a number input: "Skip saves after processing: [3] saves"
-#: stellarisdashboard/dashboard_app/settings.py:147
+#: stellarisdashboard/dashboard_app/settings.py:157
 msgid "saves"
 msgstr "guardados"
 
 #. unit after a number input: the number of data points loaded per graph
-#: stellarisdashboard/dashboard_app/settings.py:149
+#: stellarisdashboard/dashboard_app/settings.py:159
 msgid "points"
 msgstr "puntos"
 
-#: stellarisdashboard/dashboard_app/settings.py:156
+#: stellarisdashboard/dashboard_app/settings.py:165
+msgid "Every save"
+msgstr "Todos los guardados"
+
+#: stellarisdashboard/dashboard_app/settings.py:166
+msgid "One save every 3 months"
+msgstr "Un guardado cada 3 meses"
+
+#: stellarisdashboard/dashboard_app/settings.py:167
+msgid "One save every 6 months"
+msgstr "Un guardado cada 6 meses"
+
+#: stellarisdashboard/dashboard_app/settings.py:168
+msgid "One save every year"
+msgstr "Un guardado al año"
+
+#: stellarisdashboard/dashboard_app/settings.py:169
+msgid "One save every 5 years"
+msgstr "Un guardado cada 5 años"
+
+#: stellarisdashboard/dashboard_app/settings.py:170
+msgid "One save every 10 years"
+msgstr "Un guardado cada 10 años"
+
+#: stellarisdashboard/dashboard_app/settings.py:178
 msgid "Same as Stellaris language"
 msgstr "Igual que el idioma de Stellaris"
 
-#: stellarisdashboard/dashboard_app/settings.py:162
+#: stellarisdashboard/dashboard_app/settings.py:184
 msgid "Save files found in this folder."
 msgstr "Se encontraron archivos de guardado en esta carpeta."
 
-#: stellarisdashboard/dashboard_app/settings.py:163
+#: stellarisdashboard/dashboard_app/settings.py:185
 msgid "The Stellaris game files are in this folder."
 msgstr "Los archivos del juego Stellaris están en esta carpeta."
 
-#: stellarisdashboard/dashboard_app/settings.py:164
+#: stellarisdashboard/dashboard_app/settings.py:186
 msgid "The dlc_load.json file is in this folder."
 msgstr "El archivo dlc_load.json está en esta carpeta."
 
-#: stellarisdashboard/dashboard_app/settings.py:170
+#: stellarisdashboard/dashboard_app/settings.py:192
 msgid ""
 "No save files found. This folder should contain a folder for each game, which each contain .sav "
 "files."
@@ -4205,7 +4279,7 @@ msgstr ""
 "No se encontraron archivos de guardado. Esta carpeta debe contener una carpeta por cada partida, "
 "y cada una debe contener archivos .sav."
 
-#: stellarisdashboard/dashboard_app/settings.py:171
+#: stellarisdashboard/dashboard_app/settings.py:193
 msgid ""
 "The Stellaris game files were not found. This folder should contain the localisation and flags "
 "folders."
@@ -4213,39 +4287,39 @@ msgstr ""
 "No se encontraron los archivos del juego Stellaris. Esta carpeta debe contener las carpetas "
 "localisation y flags."
 
-#: stellarisdashboard/dashboard_app/settings.py:172
+#: stellarisdashboard/dashboard_app/settings.py:194
 msgid "This folder should contain the dlc_load.json file."
 msgstr "Esta carpeta debe contener el archivo dlc_load.json."
 
-#: stellarisdashboard/dashboard_app/settings.py:192
+#: stellarisdashboard/dashboard_app/settings.py:214
 msgid "This folder does not exist."
 msgstr "Esta carpeta no existe."
 
-#: stellarisdashboard/dashboard_app/settings.py:362
+#: stellarisdashboard/dashboard_app/settings.py:390
 #, python-format
 msgid "Only applies when “%(setting)s” is turned on."
 msgstr "Solo se aplica cuando “%(setting)s” está activado."
 
-#: stellarisdashboard/dashboard_app/settings.py:364
+#: stellarisdashboard/dashboard_app/settings.py:392
 #, python-format
 msgid "Only applies when “%(setting)s” is filled in."
 msgstr "Solo se aplica cuando “%(setting)s” está rellenado."
 
-#: stellarisdashboard/dashboard_app/settings.py:423
+#: stellarisdashboard/dashboard_app/settings.py:451
 msgid "Some settings were not applied:"
 msgstr "Algunos ajustes no se aplicaron:"
 
-#: stellarisdashboard/dashboard_app/settings.py:432
+#: stellarisdashboard/dashboard_app/settings.py:460
 #: stellarisdashboard/dashboard_app/templates/_settings_content.html:109
 #, python-format
 msgid "Restart the dashboard to apply: %(settings)s"
 msgstr "Reinicia el panel para aplicarlos: %(settings)s"
 
-#: stellarisdashboard/dashboard_app/settings.py:475
+#: stellarisdashboard/dashboard_app/settings.py:503
 msgid "Settings saved."
 msgstr "Ajustes guardados."
 
-#: stellarisdashboard/dashboard_app/settings.py:487
+#: stellarisdashboard/dashboard_app/settings.py:515
 msgid "All settings were reset to their defaults."
 msgstr "Todos los ajustes se restablecieron a sus valores predeterminados."
 
@@ -4371,7 +4445,7 @@ msgid "Reprocess on <a class=\"textlink\" href=\"/import/#failed-saves\">Import 
 msgstr "Reprocésalo en <a class=\"textlink\" href=\"/import/#failed-saves\">Importar guardados</a>."
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:64
-#: stellarisdashboard/dashboard_app/templates/import_page.html:19
+#: stellarisdashboard/dashboard_app/templates/import_page.html:20
 msgid "Game"
 msgstr "Partida"
 
@@ -4932,10 +5006,12 @@ msgstr "Algunas partidas no se muestran"
 #: stellarisdashboard/dashboard_app/templates/game_index.html:39
 msgid ""
 "The data of these games was stored by another version of the dashboard. To see them again, <a "
-"href=\"/import/\">import their saves</a>, before you continue to play them."
+"href=\"/import/\">import their saves</a>. This also happens by itself when you continue to play "
+"one of them."
 msgstr ""
 "Los datos de estas partidas los guardó otra versión del panel. Para volver a verlas, <a "
-"href=\"/import/\">importa sus guardados</a> antes de seguir jugándolas."
+"href=\"/import/\">importa sus guardados</a>. Esto también ocurre solo cuando sigues jugando una "
+"de ellas."
 
 #: stellarisdashboard/dashboard_app/templates/game_index.html:44
 msgid "No games available"
@@ -4964,6 +5040,37 @@ msgid "%(num)s save · updated %(last_updated)s"
 msgid_plural "%(num)s saves · updated %(last_updated)s"
 msgstr[0] "%(num)s guardado · actualizado: %(last_updated)s"
 msgstr[1] "%(num)s guardados · actualizado: %(last_updated)s"
+
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:9
+#, python-format
+msgid "New saves are copied to <code>%(folder)s</code> while the dashboard runs."
+msgstr "Los guardados nuevos se copian a <code>%(folder)s</code> mientras el panel está en ejecución."
+
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:12
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:19
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:5
+#, python-format
+msgid "%(num)s backup, %(size)s"
+msgid_plural "%(num)s backups, %(size)s"
+msgstr[0] "%(num)s copia de seguridad, %(size)s"
+msgstr[1] "%(num)s copias de seguridad, %(size)s"
+
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:13
+#, python-format
+msgid "last copied: %(name)s, %(time)s"
+msgstr "última copia: %(name)s, %(time)s"
+
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:15
+msgid "Change the backup settings"
+msgstr "Cambiar los ajustes de las copias de seguridad"
+
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:22
+msgid "Turn on save backups"
+msgstr "Activar las copias de seguridad de guardados"
+
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:23
+msgid "Choose the folder and how many saves are kept"
+msgstr "Elegir la carpeta y cuántos guardados se conservan"
 
 #: stellarisdashboard/dashboard_app/templates/import_failed_saves.html:7
 msgid "Failed saves"
@@ -5016,31 +5123,36 @@ msgstr "sin registro"
 #, python-format
 msgid ""
 "The dashboard picks up new saves while it runs. Here you can import the saves a game already has "
-"in the save files folder <code>%(save_path)s</code>. Saves that are already imported are skipped."
+"in the save files folder <code>%(save_path)s</code> and in the save backups. Saves that are "
+"already imported are skipped."
 msgstr ""
 "El panel detecta los guardados nuevos mientras se ejecuta. Aquí puedes importar los guardados que"
-" una partida ya tiene en la carpeta de guardados <code>%(save_path)s</code>. Los guardados ya "
-"importados se omiten."
+" una partida ya tiene en la carpeta de guardados <code>%(save_path)s</code> y en las copias de "
+"seguridad. Los guardados ya importados se omiten."
 
-#: stellarisdashboard/dashboard_app/templates/import_page.html:19
+#: stellarisdashboard/dashboard_app/templates/import_page.html:20
 msgid "Saves"
 msgstr "Guardados"
 
-#: stellarisdashboard/dashboard_app/templates/import_page.html:19
+#: stellarisdashboard/dashboard_app/templates/import_page.html:20
+msgid "Backups"
+msgstr "Copias de seguridad"
+
+#: stellarisdashboard/dashboard_app/templates/import_page.html:20
 msgid "Imported"
 msgstr "Importados"
 
 #. button to choose a game whose saves are then shown for import
-#: stellarisdashboard/dashboard_app/templates/import_page.html:31
+#: stellarisdashboard/dashboard_app/templates/import_page.html:33
 msgctxt "import page button"
 msgid "Select"
 msgstr "Seleccionar"
 
-#: stellarisdashboard/dashboard_app/templates/import_page.html:41
+#: stellarisdashboard/dashboard_app/templates/import_page.html:43
 msgid "No saves found"
 msgstr "No se encontraron guardados"
 
-#: stellarisdashboard/dashboard_app/templates/import_page.html:42
+#: stellarisdashboard/dashboard_app/templates/import_page.html:44
 msgid ""
 "The save files folder should contain a folder for each game, which each contain <code>.sav</code>"
 " files."
@@ -5048,7 +5160,7 @@ msgstr ""
 "La carpeta de guardados debe contener una carpeta por cada partida, y cada una de ellas debe "
 "contener archivos <code>.sav</code>."
 
-#: stellarisdashboard/dashboard_app/templates/import_page.html:43
+#: stellarisdashboard/dashboard_app/templates/import_page.html:45
 msgid "Check the save files folder in the Settings."
 msgstr "Revisa la carpeta de guardados en los Ajustes."
 
@@ -5062,22 +5174,22 @@ msgstr "(de %(first)s a %(last)s)"
 msgid "(%(date)s)"
 msgstr "(%(date)s)"
 
-#. %(num)s is the number of saves in the folder, %(imported)s the number of those already imported,
-#. %(to_import)s the number still to import. %(date_range)s is empty or the dates of the saves to
-#. import in parentheses.
+#. %(num)s is the number of saves in the save folder and the backups, %(imported)s the number of those
+#. already imported, %(to_import)s the number still to import. %(date_range)s is empty or the dates of
+#. the saves to import in parentheses.
 #: stellarisdashboard/dashboard_app/templates/import_plan.html:16
 #, python-format
 msgid ""
-"%(num)s save in the folder, %(imported)s already imported, <strong>%(to_import)s to "
+"%(num)s save found, %(imported)s already imported, <strong>%(to_import)s to "
 "import</strong>%(date_range)s."
 msgid_plural ""
-"%(num)s saves in the folder, %(imported)s already imported, <strong>%(to_import)s to "
+"%(num)s saves found, %(imported)s already imported, <strong>%(to_import)s to "
 "import</strong>%(date_range)s."
 msgstr[0] ""
-"%(num)s guardado en la carpeta; ya importados: %(imported)s; <strong>por importar: "
+"%(num)s guardado encontrado; ya importados: %(imported)s; <strong>por importar: "
 "%(to_import)s</strong>%(date_range)s."
 msgstr[1] ""
-"%(num)s guardados en la carpeta; ya importados: %(imported)s; <strong>por importar: "
+"%(num)s guardados encontrados; ya importados: %(imported)s; <strong>por importar: "
 "%(to_import)s</strong>%(date_range)s."
 
 #: stellarisdashboard/dashboard_app/templates/import_plan.html:22
@@ -5118,6 +5230,31 @@ msgid "Import %(num)s save"
 msgid_plural "Import %(num)s saves"
 msgstr[0] "Importar %(num)s guardado"
 msgstr[1] "Importar %(num)s guardados"
+
+#: stellarisdashboard/dashboard_app/templates/import_plan.html:39
+msgid "Rebuild the history from the saves"
+msgstr "Reconstruir el historial a partir de los guardados"
+
+#: stellarisdashboard/dashboard_app/templates/import_plan.html:40
+msgid ""
+"This imports all saves of the game again into a new database, for example to use what a new "
+"version of the dashboard reads from them. The present database is kept as a file in the output "
+"folder."
+msgstr ""
+"Esto vuelve a importar todos los guardados de la partida en una base de datos nueva, por ejemplo "
+"para aprovechar lo que una nueva versión del panel lee de ellos. La base de datos actual se "
+"conserva como archivo en la carpeta de salida."
+
+#: stellarisdashboard/dashboard_app/templates/import_plan.html:43
+#, python-format
+msgid "%(num)s imported date has no save anymore. It will be missing in the new history."
+msgid_plural "%(num)s imported dates have no save anymore. They will be missing in the new history."
+msgstr[0] "%(num)s fecha importada ya no tiene ningún guardado. Faltará en el nuevo historial."
+msgstr[1] "%(num)s fechas importadas ya no tienen ningún guardado. Faltarán en el nuevo historial."
+
+#: stellarisdashboard/dashboard_app/templates/import_plan.html:49
+msgid "Rebuild the history"
+msgstr "Reconstruir el historial"
 
 #. heading of the import status, %(name)s is the name of the empire (or the game)
 #: stellarisdashboard/dashboard_app/templates/import_status.html:11
@@ -5211,6 +5348,46 @@ msgstr "Cancelar"
 #: stellarisdashboard/dashboard_app/templates/import_status.html:48
 msgid "Timeline Graphs"
 msgstr "Gráficos de línea temporal"
+
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:7
+#, python-format
+msgid "Backups deleted, %(size)s freed."
+msgstr "Copias de seguridad eliminadas; se han liberado %(size)s."
+
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:8
+msgid ""
+"To free space, keep only some of the backups of this game. A history imported from them later has"
+" less detail. The data that is already imported does not change."
+msgstr ""
+"Para liberar espacio, conserva solo algunas de las copias de seguridad de esta partida. Un "
+"historial importado desde ellas más adelante tiene menos detalle. Los datos ya importados no "
+"cambian."
+
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:10
+msgid "Saves to keep"
+msgstr "Guardados que se conservan"
+
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:15
+msgid "Show what would be deleted"
+msgstr "Mostrar lo que se eliminaría"
+
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:22
+#, python-format
+msgid "This deletes %(num)s of %(total)s backups for good (%(size)s)."
+msgid_plural "This deletes %(num)s of %(total)s backups for good (%(size)s)."
+msgstr[0] "Esto elimina definitivamente %(num)s de %(total)s copias de seguridad (%(size)s)."
+msgstr[1] "Esto elimina definitivamente %(num)s de %(total)s copias de seguridad (%(size)s)."
+
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:23
+#, python-format
+msgid "Delete %(num)s backup"
+msgid_plural "Delete %(num)s backups"
+msgstr[0] "Eliminar %(num)s copia de seguridad"
+msgstr[1] "Eliminar %(num)s copias de seguridad"
+
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:26
+msgid "There is nothing to delete: the game has no more backups than that."
+msgstr "No hay nada que eliminar: la partida no tiene más copias de seguridad que esas."
 
 #: stellarisdashboard/dashboard_app/templates/layout.html:22
 msgid "Navigation"
@@ -5752,172 +5929,182 @@ msgstr ", "
 msgid "%(others)s and %(last)s"
 msgstr "%(others)s y %(last)s"
 
-#: stellarisdashboard/datamodel.py:188
+#: stellarisdashboard/datamodel.py:197
 msgctxt "war outcome"
 msgid "In Progress"
 msgstr "En curso"
 
-#: stellarisdashboard/datamodel.py:189
+#: stellarisdashboard/datamodel.py:198
 msgctxt "war outcome"
 msgid "Truce"
 msgstr "Tregua"
 
-#: stellarisdashboard/datamodel.py:190
+#: stellarisdashboard/datamodel.py:199
 msgctxt "war outcome"
 msgid "Resolution Unknown"
 msgstr "Resolución desconocida"
 
-#: stellarisdashboard/datamodel.py:191
+#: stellarisdashboard/datamodel.py:200
 msgctxt "war outcome"
 msgid "Attacker Victory"
 msgstr "Victoria del atacante"
 
-#: stellarisdashboard/datamodel.py:192
+#: stellarisdashboard/datamodel.py:201
 msgctxt "war outcome"
 msgid "Defender Victory"
 msgstr "Victoria del defensor"
 
 #. a bypass (wormhole, gateway, ...) that is not working; %(bypass)s is its name
-#: stellarisdashboard/datamodel.py:798
+#: stellarisdashboard/datamodel.py:807
 #, python-format
 msgid "%(bypass)s (inactive)"
 msgstr "%(bypass)s (inactivo)"
 
 #. the type of a regular country, as opposed to e.g. "Fallen Empire" or "Primitive"
-#: stellarisdashboard/datamodel.py:910
+#: stellarisdashboard/datamodel.py:919
 msgctxt "country type"
 msgid "Empire"
 msgstr "Imperio"
 
 #. %(old)s and %(new)s are government types
-#: stellarisdashboard/datamodel.py:1054
+#: stellarisdashboard/datamodel.py:1063
 #, python-format
 msgid "Type changed from \"%(old)s\" to \"%(new)s\"."
 msgstr "Tipo cambiado de «%(old)s» a «%(new)s»."
 
 #. %(old)s and %(new)s are authorities, e.g. "Democratic"
-#: stellarisdashboard/datamodel.py:1064
+#: stellarisdashboard/datamodel.py:1073
 #, python-format
 msgid "Authority changed from %(old)s to %(new)s."
 msgstr "Autoridad cambiada de %(old)s a %(new)s."
 
 #. %(civics)s is a comma-separated list of civics
-#: stellarisdashboard/datamodel.py:1078
+#: stellarisdashboard/datamodel.py:1087
 #, python-format
 msgid "Removed civics %(civics)s."
 msgstr "Cívicas eliminadas: %(civics)s."
 
 #. %(civics)s is a comma-separated list of civics
-#: stellarisdashboard/datamodel.py:1082
+#: stellarisdashboard/datamodel.py:1091
 #, python-format
 msgid "Adopted civics %(civics)s."
 msgstr "Cívicas adoptadas: %(civics)s."
 
 #. %(ethics)s is a comma-separated list of ethics
-#: stellarisdashboard/datamodel.py:1086
+#: stellarisdashboard/datamodel.py:1095
 #, python-format
 msgid "Abandoned ethics %(ethics)s."
 msgstr "Éticas abandonadas: %(ethics)s."
 
 #. %(ethics)s is a comma-separated list of ethics
-#: stellarisdashboard/datamodel.py:1090
+#: stellarisdashboard/datamodel.py:1099
 #, python-format
 msgid "Embraced ethics %(ethics)s."
 msgstr "Éticas adoptadas: %(ethics)s."
 
 #. name of a war that several wars share, followed by the main
 #. empires of both sides, e.g. "War in Heaven (Empire A vs Empire B)".
-#: stellarisdashboard/datamodel.py:1518
+#: stellarisdashboard/datamodel.py:1527
 #, python-format
 msgid "%(name)s (%(attackers)s vs %(defenders)s)"
 msgstr "%(name)s (%(attackers)s vs %(defenders)s)"
 
 #. name of a war without a name in the game: the empires on both sides,
 #. e.g. "Empire A, Empire B vs Empire C". %(attackers)s and %(defenders)s are lists of empires.
-#: stellarisdashboard/datamodel.py:1526
+#: stellarisdashboard/datamodel.py:1535
 #, python-format
 msgid "%(attackers)s vs %(defenders)s"
 msgstr "%(attackers)s vs %(defenders)s"
 
 #: stellarisdashboard/dashboard_app/history_ledger.py:655
-#: stellarisdashboard/dashboard_app/history_ledger.py:659 stellarisdashboard/datamodel.py:1596
+#: stellarisdashboard/dashboard_app/history_ledger.py:659 stellarisdashboard/datamodel.py:1605
 msgid "Unknown"
 msgstr "Desconocido"
 
 #. a dig site and the chapter of its excavation, e.g. "Under the Ice (chapter 3)"
-#: stellarisdashboard/datamodel.py:2018
+#: stellarisdashboard/datamodel.py:2027
 #, python-format
 msgid "%(name)s (chapter %(chapter)s)"
 msgstr "%(name)s (capítulo %(chapter)s)"
 
 #. an astral rift and the name of the event of its exploration, e.g. "The Corridors: Rift Anomaly"
-#: stellarisdashboard/datamodel.py:2047
+#: stellarisdashboard/datamodel.py:2056
 #, python-format
 msgid "%(name)s: %(title)s"
 msgstr "%(name)s: %(title)s"
 
-#: stellarisdashboard/datamodel.py:2079
+#: stellarisdashboard/datamodel.py:2088
 msgid "contact detected"
 msgstr "contacto detectado"
 
-#: stellarisdashboard/datamodel.py:2080
+#: stellarisdashboard/datamodel.py:2089
 msgid "investigation progressed"
 msgstr "la investigación avanzó"
 
-#: stellarisdashboard/datamodel.py:2081
+#: stellarisdashboard/datamodel.py:2090
 msgid "complications arose"
 msgstr "surgieron complicaciones"
 
-#: stellarisdashboard/datamodel.py:2082
+#: stellarisdashboard/datamodel.py:2091
 msgid "communications established"
 msgstr "comunicaciones establecidas"
 
-#: stellarisdashboard/datamodel.py:2083
+#: stellarisdashboard/datamodel.py:2092
 msgid "communications failed"
 msgstr "comunicaciones fallidas"
 
-#: stellarisdashboard/datamodel.py:2086
+#: stellarisdashboard/datamodel.py:2095
 msgid "hostile"
 msgstr "hostil"
 
-#: stellarisdashboard/datamodel.py:2087
+#: stellarisdashboard/datamodel.py:2096
 msgid "proactive"
 msgstr "proactivo"
 
-#: stellarisdashboard/datamodel.py:2088
+#: stellarisdashboard/datamodel.py:2097
 msgid "cautious"
 msgstr "cauteloso"
 
 #. a stage of a first contact and the approach taken, e.g. "communications established (cautious)"
-#: stellarisdashboard/datamodel.py:2102
+#: stellarisdashboard/datamodel.py:2111
 #, python-format
 msgid "%(stage)s (%(approach)s)"
 msgstr "%(stage)s (%(approach)s)"
 
 #. a country that is subject of another one, as in "The X became a subject of the Y."
-#: stellarisdashboard/datamodel.py:2120
+#: stellarisdashboard/datamodel.py:2129
 msgid "subject"
 msgstr "súbdito"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "..."-rank Defender of the Galaxy."
-#: stellarisdashboard/datamodel.py:2151
+#: stellarisdashboard/datamodel.py:2160
 #, python-format
 msgid "\"%(name)s\"-rank Defender of the Galaxy"
 msgstr "Defensor de la Galaxia de rango «%(name)s»"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "Risk"-level threat to the galaxy."
-#: stellarisdashboard/datamodel.py:2153
+#: stellarisdashboard/datamodel.py:2162
 #, python-format
 msgid "\"%(name)s\"-level threat to the galaxy"
 msgstr "amenaza de nivel «%(name)s» para la galaxia"
 
 #. %(name)s is the name of a federation
-#: stellarisdashboard/datamodel.py:2279
+#: stellarisdashboard/datamodel.py:2288
 #, python-format
 msgid "\"%(name)s\" federation"
 msgstr "federación «%(name)s»"
 
-#: stellarisdashboard/datamodel.py:2465
+#: stellarisdashboard/datamodel.py:2474
 msgid "Unknown Event"
 msgstr "Evento desconocido"
+
+#: stellarisdashboard/save_backup.py:221
+#, python-format
+msgid "The disk of the backup folder %(folder)s is almost full."
+msgstr "El disco de la carpeta de copias de seguridad %(folder)s está casi lleno."
+
+#: stellarisdashboard/save_backup.py:371 stellarisdashboard/save_backup.py:376
+#, python-format
+msgid "Saves could not be copied to %(folder)s: %(error)s"
+msgstr "No se pudieron copiar los guardados a %(folder)s: %(error)s"
 

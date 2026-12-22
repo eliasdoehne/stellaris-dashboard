@@ -83,6 +83,15 @@ def dispose_engines():
     GAME_INDEX.reset()
 
 
+def dispose_engine(game_id: str) -> None:
+    """Close the database of a game; it is opened again on use."""
+    with _ENGINES_LOCK:
+        engine = _ENGINES.pop(game_id, None)
+    if engine is not None:
+        engine.dispose()
+    GAME_INDEX.invalidate(game_id)
+
+
 @contextlib.contextmanager
 def get_db_session(game_id: str) -> Iterator[sqlalchemy.orm.Session]:
     """A session for reading the database of a game."""

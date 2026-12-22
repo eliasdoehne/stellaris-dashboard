@@ -43,7 +43,6 @@ def make_save(folder: pathlib.Path, name: str, game_id="game1", gamestate=TINY_G
 def output(tmp_path, monkeypatch):
     monkeypatch.setattr(config.CONFIG, "base_output_path", tmp_path / "out")
     monkeypatch.setattr(config.CONFIG, "keep_failed_saves", True)
-    monkeypatch.setattr(config.CONFIG, "backup_saves", False)
     monkeypatch.setattr(config.CONFIG, "failed_saves_max_size_mb", 1000)
     monkeypatch.setattr(config.CONFIG, "debug_mode", False)
     return tmp_path / "out"
@@ -125,10 +124,6 @@ def test_import_of_a_tiny_save(worker, output, tmp_path):
 def test_settings_of_each_job_reach_the_worker(worker, output, tmp_path, monkeypatch):
     save = make_save(tmp_path / "saves", "tiny.sav")
     worker.submit(save, "game1", IMPORT).result(60)
-    assert not (output / "save_backups").exists()
-    monkeypatch.setattr(config.CONFIG, "backup_saves", True)
-    worker.submit(save, "game1", IMPORT).result(60)
-    assert (output / "save_backups" / "game1" / "tiny.sav").exists()
     monkeypatch.setattr(config.CONFIG, "keep_failed_saves", False)
     other = make_save(tmp_path / "saves", "tiny2.sav", date="2200.01.06")
     worker.submit(other, "game1", IMPORT).result(60)

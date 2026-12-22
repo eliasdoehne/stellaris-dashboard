@@ -17,7 +17,6 @@ GAMESTATE_TEXT = 'date="2300.01.01"\ngalaxy={}\ncountry={}\n'
 def settings(tmp_path, monkeypatch):
     monkeypatch.setattr(config.CONFIG, "base_output_path", tmp_path / "out")
     monkeypatch.setattr(config.CONFIG, "keep_failed_saves", True)
-    monkeypatch.setattr(config.CONFIG, "backup_saves", False)
     monkeypatch.setattr(config.CONFIG, "failed_saves_max_size_mb", 1000)
     monkeypatch.setattr(config.CONFIG, "debug_mode", False)
     return config.CONFIG
@@ -139,26 +138,6 @@ def test_remove_kept_copy(settings, save):
     assert not dest.exists()
     assert not dest.with_suffix(".json").exists()
     assert not dest.parent.exists()
-
-
-def test_back_up_save(settings, save, monkeypatch):
-    assert save_copies.back_up_save(save, "game") is None
-    assert not save_copies.backup_saves_path().exists()
-
-    monkeypatch.setattr(settings, "backup_saves", True)
-    dest = save_copies.back_up_save(save, "game")
-    assert dest == settings.base_output_path / "save_backups" / "game" / "autosave.sav"
-    assert dest.read_bytes() == b"save content"
-
-    assert save_copies.back_up_save(save, "game") == dest
-    assert list(dest.parent.iterdir()) == [dest]
-
-
-def test_back_up_save_skips_kept_copies(settings, save, monkeypatch):
-    kept = save_copies.keep_failed_save(save, "game", *FAILURE)
-    monkeypatch.setattr(settings, "backup_saves", True)
-    assert save_copies.back_up_save(kept, "game") is None
-    assert not save_copies.backup_saves_path().exists()
 
 
 def test_replace_existing_replaces_gamestate(tmp_path):
