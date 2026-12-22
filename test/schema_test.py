@@ -2,6 +2,7 @@
 
 import datetime
 import sqlite3
+import threading
 
 import pytest
 import rust_parser
@@ -9,7 +10,7 @@ import rust_parser
 from game_db import write_session
 from importer_helpers import import_gamestate_dict
 from stellarisdashboard import bulk_import, config, datamodel, schema
-from stellarisdashboard.dashboard_app import flask_app
+from stellarisdashboard.dashboard_app import activity_page, flask_app
 
 
 @pytest.fixture(autouse=True)
@@ -101,3 +102,45 @@ def test_reading_does_not_create_a_database():
         with datamodel.get_db_session("missing") as session:
             session.query(datamodel.Game).all()
     assert not (config.CONFIG.db_path / "missing.db").exists()
+
+
+def test_the_importer_waits_for_readers_of_an_outdated_database():
+    db_file = _outdated_database()
+    reader = sqlite3.connect(db_file, check_same_thread=False)
+    reader.execute("SELECT x FROM game").fetchone()
+    timer = threading.Timer(0.5, reader.close)  # until then, Windows does not rename the file
+    timer.start()
+    import_gamestate_dict(db_file, {})
+    timer.join()
+    assert _version(db_file) == rust_parser.SCHEMA_VERSION
+    assert db_file.with_name("old.db.outdated1").exists()
+
+
+def test_the_home_page_names_games_with_an_outdated_database(monkeypatch):
+    monkeypatch.setattr(datamodel.GameIndex, "_SCAN_INTERVAL", 0.0)
+    client = flask_app.test_client()
+    assert "first time" in client.get("/").text
+    db_file = _outdated_database("old_game")
+    for _ in range(2):  # also when the file is not read again
+        page = client.get("/").text
+        assert "Some games are not shown" in page and "old_game" in page
+        assert "first time" not in page
+    import_gamestate_dict(db_file, {})
+    assert "Some games are not shown" not in client.get("/").text
+
+
+def test_the_activity_page_expects_outdated_databases(caplog):
+    _outdated_database()
+    facts = activity_page._database_facts("old")
+    assert facts["db_size"] is None and facts["num_gamestates"] == 0
+    assert not caplog.records
+
+
+def test_unreadable_databases_are_closed():
+    db_file = config.CONFIG.db_path / "broken.db"
+    db_file.parent.mkdir(parents=True, exist_ok=True)
+    db_file.write_bytes(b"not a database" * 100)
+    with pytest.raises(sqlite3.DatabaseError) as error:
+        datamodel._connect(db_file)
+    db_file.unlink()  # fails on Windows if it is open; `error` keeps the frame of _connect alive
+    assert error.value

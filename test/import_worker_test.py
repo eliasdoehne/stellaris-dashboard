@@ -259,6 +259,7 @@ def test_shutdown_terminates_a_stuck_worker_and_fails_waiting_jobs(output, tmp_p
         time.sleep(0.01)
     processes = list(pool._executor._processes.values())
     pool.shutdown(timeout=0.5)
+    assert pool.num_waiting == 0
     for p in processes:
         p.join(5)
     assert not any(p.is_alive() for p in processes)

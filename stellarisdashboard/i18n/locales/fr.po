@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-22 18:00+0100\n"
+"POT-Creation-Date: 2026-12-22 21:29+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: fr\n"
@@ -18,30 +18,30 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
-#: stellarisdashboard/bulk_import.py:158
+#: stellarisdashboard/bulk_import.py:161
 #, python-format
 msgid "No save files found for game %(game_id)s in %(save_path)s."
 msgstr "Aucune sauvegarde trouvée pour la partie %(game_id)s dans %(save_path)s."
 
-#: stellarisdashboard/bulk_import.py:224
+#: stellarisdashboard/bulk_import.py:227
 msgid "all games"
 msgstr "toutes les parties"
 
-#: stellarisdashboard/bulk_import.py:292
+#: stellarisdashboard/bulk_import.py:295
 #, python-format
 msgid "The save files folder %(save_path)s does not exist. Check the settings."
 msgstr "Le dossier de sauvegardes %(save_path)s n'existe pas. Vérifiez les paramètres."
 
-#: stellarisdashboard/bulk_import.py:297
+#: stellarisdashboard/bulk_import.py:300
 #, python-format
 msgid "All saves of %(game_id)s are already imported."
 msgstr "Toutes les sauvegardes de %(game_id)s sont déjà importées."
 
-#: stellarisdashboard/bulk_import.py:314 stellarisdashboard/bulk_import.py:322
+#: stellarisdashboard/bulk_import.py:317 stellarisdashboard/bulk_import.py:325
 msgid "There are no kept copies of failed saves to reprocess."
 msgstr "Il n'y a aucune copie conservée de sauvegardes en échec à retraiter."
 
-#: stellarisdashboard/bulk_import.py:344
+#: stellarisdashboard/bulk_import.py:347
 #, python-format
 msgid "An import of %(game_id)s is already running. Wait for it to finish or cancel it."
 msgstr "Un import de %(game_id)s est déjà en cours. Attendez qu'il se termine ou annulez-le."
@@ -260,17 +260,17 @@ msgstr "Import en cours"
 msgid "Import errors"
 msgstr "Erreurs d'import"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:327
+#: stellarisdashboard/dashboard_app/activity_page.py:329
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:24
 msgid "Parse"
 msgstr "Analyse"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:328
+#: stellarisdashboard/dashboard_app/activity_page.py:330
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:25
 msgid "Import"
 msgstr "Import"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:347
+#: stellarisdashboard/dashboard_app/activity_page.py:349
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:93
 #, python-format
 msgid "%(num)s with errors"
@@ -278,173 +278,173 @@ msgid_plural "%(num)s with errors"
 msgstr[0] "%(num)s avec erreur"
 msgstr[1] "%(num)s avec erreurs"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:349
+#: stellarisdashboard/dashboard_app/activity_page.py:351
 #, python-format
 msgid "%(num)s already imported"
 msgid_plural "%(num)s already imported"
 msgstr[0] "%(num)s déjà importée"
 msgstr[1] "%(num)s déjà importées"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:353
+#: stellarisdashboard/dashboard_app/activity_page.py:355
 msgid "Gamestates"
 msgstr "États de jeu"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:361
+#: stellarisdashboard/dashboard_app/activity_page.py:363
 #, python-format
 msgid "%(num)s save not imported"
 msgid_plural "%(num)s saves not imported"
 msgstr[0] "%(num)s sauvegarde non importée"
 msgstr[1] "%(num)s sauvegardes non importées"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:365
+#: stellarisdashboard/dashboard_app/activity_page.py:367
 msgid "Database"
 msgstr "Base de données"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:375 stellarisdashboard/dashboard_app/shell.py:21
+#: stellarisdashboard/dashboard_app/activity_page.py:377 stellarisdashboard/dashboard_app/shell.py:21
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:84
 #: stellarisdashboard/dashboard_app/templates/game_index.html:7
 msgid "Games"
 msgstr "Parties"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:377
+#: stellarisdashboard/dashboard_app/activity_page.py:379
 #, python-format
 msgid "%(num)s active"
 msgid_plural "%(num)s active"
 msgstr[0] "%(num)s active"
 msgstr[1] "%(num)s actives"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:380
+#: stellarisdashboard/dashboard_app/activity_page.py:382
 msgid "Session imports"
 msgstr "Imports de la session"
 
 #. the median time to import a save, a tile on the Activity page
-#: stellarisdashboard/dashboard_app/activity_page.py:387
+#: stellarisdashboard/dashboard_app/activity_page.py:389
 msgid "Import time"
 msgstr "Durée d'import"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:389
-#: stellarisdashboard/dashboard_app/activity_page.py:431
+#: stellarisdashboard/dashboard_app/activity_page.py:391
+#: stellarisdashboard/dashboard_app/activity_page.py:433
 #, python-format
 msgid "last %(last)s · max %(slowest)s"
 msgstr "dernière %(last)s · max. %(slowest)s"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:423 stellarisdashboard/dashboard_app/shell.py:11
+#: stellarisdashboard/dashboard_app/activity_page.py:425 stellarisdashboard/dashboard_app/shell.py:11
 msgid "Graphs"
 msgstr "Graphiques"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:424 stellarisdashboard/dashboard_app/shell.py:12
+#: stellarisdashboard/dashboard_app/activity_page.py:426 stellarisdashboard/dashboard_app/shell.py:12
 msgid "Galaxy Map"
 msgstr "Carte galactique"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:425 stellarisdashboard/dashboard_app/shell.py:13
+#: stellarisdashboard/dashboard_app/activity_page.py:427 stellarisdashboard/dashboard_app/shell.py:13
 #: stellarisdashboard/dashboard_app/templates/import_status.html:49
 #: stellarisdashboard/dashboard_app/templates/ledger_page.html:11
 msgid "Event Ledger"
 msgstr "Journal des événements"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:426
+#: stellarisdashboard/dashboard_app/activity_page.py:428
 #: stellarisdashboard/dashboard_app/templates/layout.html:114
 msgid "Search"
 msgstr "Rechercher"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:439
+#: stellarisdashboard/dashboard_app/activity_page.py:441
 msgid "Load game text"
 msgstr "Chargement des textes du jeu"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:440
+#: stellarisdashboard/dashboard_app/activity_page.py:442
 msgid "Open databases"
 msgstr "Ouverture des bases de données"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:443
+#: stellarisdashboard/dashboard_app/activity_page.py:445
 #, python-format
 msgid "failed (%(duration)s)"
 msgstr "échec (%(duration)s)"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:447
+#: stellarisdashboard/dashboard_app/activity_page.py:449
 msgid "Version"
 msgstr "Version"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:448
+#: stellarisdashboard/dashboard_app/activity_page.py:450
 msgid "Running since"
 msgstr "En cours depuis"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:450
+#: stellarisdashboard/dashboard_app/activity_page.py:452
 #: stellarisdashboard/dashboard_app/settings.py:127
 msgid "Log level"
 msgstr "Niveau de journalisation"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:451
+#: stellarisdashboard/dashboard_app/activity_page.py:453
 msgid "Log file"
 msgstr "Fichier journal"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:451
+#: stellarisdashboard/dashboard_app/activity_page.py:453
 msgid "Off"
 msgstr "Désactivé"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:452
+#: stellarisdashboard/dashboard_app/activity_page.py:454
 #: stellarisdashboard/dashboard_app/templates/_settings_content.html:160
 msgid "Settings file"
 msgstr "Fichier de paramètres"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:453
+#: stellarisdashboard/dashboard_app/activity_page.py:455
 #: stellarisdashboard/dashboard_app/templates/_settings_content.html:162
 msgid "Output folder"
 msgstr "Dossier de sortie"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:454
-#: stellarisdashboard/dashboard_app/activity_page.py:475
-#: stellarisdashboard/dashboard_app/activity_page.py:486
+#: stellarisdashboard/dashboard_app/activity_page.py:456
+#: stellarisdashboard/dashboard_app/activity_page.py:477
+#: stellarisdashboard/dashboard_app/activity_page.py:488
 msgid "Save folder"
 msgstr "Dossier de sauvegardes"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:455
+#: stellarisdashboard/dashboard_app/activity_page.py:457
 msgid "Stellaris install"
 msgstr "Installation de Stellaris"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:456
+#: stellarisdashboard/dashboard_app/activity_page.py:458
 msgid "Stellaris user data"
 msgstr "Données utilisateur de Stellaris"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:457
+#: stellarisdashboard/dashboard_app/activity_page.py:459
 msgid "Python"
 msgstr "Python"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:467
+#: stellarisdashboard/dashboard_app/activity_page.py:469
 msgid "Game ID"
 msgstr "ID de la partie"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:469
+#: stellarisdashboard/dashboard_app/activity_page.py:471
 msgid "Galaxy"
 msgstr "Galaxie"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:470
+#: stellarisdashboard/dashboard_app/activity_page.py:472
 msgid "Last written"
 msgstr "Dernière écriture"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:471
+#: stellarisdashboard/dashboard_app/activity_page.py:473
 msgid "Database file"
 msgstr "Fichier de la base de données"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:478
+#: stellarisdashboard/dashboard_app/activity_page.py:480
 msgid "Files in folder"
 msgstr "Fichiers dans le dossier"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:480
+#: stellarisdashboard/dashboard_app/activity_page.py:482
 #, python-format
 msgid "%(num)s not imported"
 msgid_plural "%(num)s not imported"
 msgstr[0] "%(num)s non importée"
 msgstr[1] "%(num)s non importées"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:486
+#: stellarisdashboard/dashboard_app/activity_page.py:488
 msgid "Not found"
 msgstr "Introuvable"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:489
+#: stellarisdashboard/dashboard_app/activity_page.py:491
 msgid "Failed save copies"
 msgstr "Copies de sauvegardes en échec"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:640
+#: stellarisdashboard/dashboard_app/activity_page.py:642
 #, python-format
 msgid "%(save)s of %(game)s: %(result)s"
 msgstr "%(save)s de %(game)s : %(result)s"
@@ -465,19 +465,19 @@ msgid "System"
 msgstr "Système"
 
 #: stellarisdashboard/dashboard_app/entity_preview.py:72
-#: stellarisdashboard/dashboard_app/history_ledger.py:484
+#: stellarisdashboard/dashboard_app/history_ledger.py:488
 msgctxt "ledger detail"
 msgid "Owner"
 msgstr "Propriétaire"
 
-#: stellarisdashboard/dashboard_app/entity_preview.py:190
-#: stellarisdashboard/dashboard_app/history_ledger.py:648
+#: stellarisdashboard/dashboard_app/entity_preview.py:176
+#: stellarisdashboard/dashboard_app/history_ledger.py:652
 msgctxt "ledger detail"
 msgid "Attackers"
 msgstr "Attaquants"
 
-#: stellarisdashboard/dashboard_app/entity_preview.py:191
-#: stellarisdashboard/dashboard_app/history_ledger.py:652
+#: stellarisdashboard/dashboard_app/entity_preview.py:177
+#: stellarisdashboard/dashboard_app/history_ledger.py:656
 msgctxt "ledger detail"
 msgid "Defenders"
 msgstr "Défenseurs"
@@ -3307,73 +3307,73 @@ msgstr "Situation « %(situation)s » de l'empire %(country)s, concernant l'em
 msgid "The \"%(situation)s\" situation of the %(country)s"
 msgstr "Situation « %(situation)s » de l'empire %(country)s"
 
-#: stellarisdashboard/dashboard_app/graph_data.py:49
+#: stellarisdashboard/dashboard_app/graph_data.py:52
 msgid "Physics"
 msgstr "Physique"
 
-#: stellarisdashboard/dashboard_app/graph_data.py:50
+#: stellarisdashboard/dashboard_app/graph_data.py:53
 msgid "Society"
 msgstr "Société"
 
-#: stellarisdashboard/dashboard_app/graph_data.py:51
+#: stellarisdashboard/dashboard_app/graph_data.py:54
 msgid "Engineering"
 msgstr "Ingénierie"
 
-#: stellarisdashboard/dashboard_app/graph_data.py:54
+#: stellarisdashboard/dashboard_app/graph_data.py:57
 msgid "Frigates"
 msgstr "Frégates"
 
-#: stellarisdashboard/dashboard_app/graph_data.py:55
+#: stellarisdashboard/dashboard_app/graph_data.py:58
 msgid "Corvettes"
 msgstr "Corvettes"
 
-#: stellarisdashboard/dashboard_app/graph_data.py:56
+#: stellarisdashboard/dashboard_app/graph_data.py:59
 msgid "Destroyers"
 msgstr "Destroyers"
 
-#: stellarisdashboard/dashboard_app/graph_data.py:57
+#: stellarisdashboard/dashboard_app/graph_data.py:60
 msgid "Cruisers"
 msgstr "Croiseurs"
 
-#: stellarisdashboard/dashboard_app/graph_data.py:58
+#: stellarisdashboard/dashboard_app/graph_data.py:61
 msgid "Battleships"
 msgstr "Cuirassés"
 
-#: stellarisdashboard/dashboard_app/graph_data.py:59
+#: stellarisdashboard/dashboard_app/graph_data.py:62
 msgid "Titans"
 msgstr "Titans"
 
-#: stellarisdashboard/dashboard_app/graph_data.py:60
+#: stellarisdashboard/dashboard_app/graph_data.py:63
 msgid "Colossi"
 msgstr "Colosses"
 
 #. legend label of the market price graph, price without market fee
-#: stellarisdashboard/dashboard_app/graph_data.py:660
+#: stellarisdashboard/dashboard_app/graph_data.py:678
 #, python-format
 msgid "%(resource)s base price"
 msgstr "%(resource)s : prix de base"
 
 #. legend label of the market price graph, price to buy the resource (includes the market fee)
-#: stellarisdashboard/dashboard_app/graph_data.py:663
+#: stellarisdashboard/dashboard_app/graph_data.py:681
 #, python-format
 msgid "%(resource)s buy price"
 msgstr "%(resource)s : prix d'achat"
 
 #. legend label of the market price graph, price to sell the resource (after the market fee)
-#: stellarisdashboard/dashboard_app/graph_data.py:666
+#: stellarisdashboard/dashboard_app/graph_data.py:684
 #, python-format
 msgid "%(resource)s sell price"
 msgstr "%(resource)s : prix de vente"
 
 #. legend label of the market price graph, marks the period in which the player could trade on the
 #. galactic market
-#: stellarisdashboard/dashboard_app/graph_data.py:669
+#: stellarisdashboard/dashboard_app/graph_data.py:687
 msgid "Traded on galactic market"
 msgstr "Échangé sur le marché galactique"
 
 #. legend label of the market price graph, marks the period in which the player could only trade on
 #. their internal market
-#: stellarisdashboard/dashboard_app/graph_data.py:672
+#: stellarisdashboard/dashboard_app/graph_data.py:690
 msgid "Traded on internal market"
 msgstr "Échangé sur le marché interne"
 
@@ -3437,334 +3437,334 @@ msgid "The graphs could not be loaded."
 msgstr "Impossible de charger les graphiques."
 
 #. something and how many there are, e.g. "Mining Station: 3"
-#: stellarisdashboard/dashboard_app/history_ledger.py:232
+#: stellarisdashboard/dashboard_app/history_ledger.py:234
 #, python-format
 msgid "%(name)s: %(count)s"
 msgstr "%(name)s : %(count)s"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:238
+#: stellarisdashboard/dashboard_app/history_ledger.py:240
 msgctxt "diplomatic relation"
 msgid "Rivalries"
 msgstr "Rivalités"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:239
+#: stellarisdashboard/dashboard_app/history_ledger.py:241
 msgctxt "diplomatic relation"
 msgid "Defensive Pacts"
 msgstr "Pactes défensifs"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:240
+#: stellarisdashboard/dashboard_app/history_ledger.py:242
 msgctxt "diplomatic relation"
 msgid "Federations"
 msgstr "Fédérations"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:241
+#: stellarisdashboard/dashboard_app/history_ledger.py:243
 msgctxt "diplomatic relation"
 msgid "Non Aggression Pacts"
 msgstr "Pactes de non-agression"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:242
+#: stellarisdashboard/dashboard_app/history_ledger.py:244
 msgctxt "diplomatic relation"
 msgid "Closed Borders"
 msgstr "Frontières fermées"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:243
+#: stellarisdashboard/dashboard_app/history_ledger.py:245
 msgctxt "diplomatic relation"
 msgid "Communications"
 msgstr "Communications"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:244
+#: stellarisdashboard/dashboard_app/history_ledger.py:246
 msgctxt "diplomatic relation"
 msgid "Migration Treaties"
 msgstr "Traités de migration"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:245
+#: stellarisdashboard/dashboard_app/history_ledger.py:247
 msgctxt "diplomatic relation"
 msgid "Commercial Pacts"
 msgstr "Pactes commerciaux"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:246
+#: stellarisdashboard/dashboard_app/history_ledger.py:248
 msgctxt "diplomatic relation"
 msgid "Neighbors"
 msgstr "Voisins"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:247
+#: stellarisdashboard/dashboard_app/history_ledger.py:249
 msgctxt "diplomatic relation"
 msgid "Research Agreements"
 msgstr "Accords de recherche"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:248
+#: stellarisdashboard/dashboard_app/history_ledger.py:250
 msgctxt "diplomatic relation"
 msgid "Embassies"
 msgstr "Ambassades"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:256
+#: stellarisdashboard/dashboard_app/history_ledger.py:258
 msgctxt "war call type"
 msgid "primary"
 msgstr "principal"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:257
+#: stellarisdashboard/dashboard_app/history_ledger.py:259
 msgctxt "war call type"
 msgid "overlord"
 msgstr "suzerain"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:258
+#: stellarisdashboard/dashboard_app/history_ledger.py:260
 msgctxt "war call type"
 msgid "offensive"
 msgstr "offensif"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:259
+#: stellarisdashboard/dashboard_app/history_ledger.py:261
 msgctxt "war call type"
 msgid "defensive"
 msgstr "défensif"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:260
+#: stellarisdashboard/dashboard_app/history_ledger.py:262
 msgctxt "war call type"
 msgid "alliance"
 msgstr "alliance"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:456
+#: stellarisdashboard/dashboard_app/history_ledger.py:460
 msgctxt "ledger detail"
 msgid "Star Class"
 msgstr "Classe stellaire"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:461
+#: stellarisdashboard/dashboard_app/history_ledger.py:465
 msgctxt "ledger detail"
 msgid "Hyperlanes"
 msgstr "Hyperroutes"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:481
+#: stellarisdashboard/dashboard_app/history_ledger.py:485
 msgctxt "ledger detail"
 msgid "Unknown Bypasses"
 msgstr "Contournements inconnus"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:486
+#: stellarisdashboard/dashboard_app/history_ledger.py:490
 msgctxt "ledger detail"
 msgid "Planets"
 msgstr "Planètes"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:496
-#: stellarisdashboard/dashboard_app/history_ledger.py:618
+#: stellarisdashboard/dashboard_app/history_ledger.py:500
+#: stellarisdashboard/dashboard_app/history_ledger.py:622
 msgctxt "ledger detail"
 msgid "Resource Deposits"
 msgstr "Gisements de ressources"
 
 #. class of a leader and the empire they serve, e.g. "Scientist in the United Nations of Earth".
 #. %(leader_class)s is the leader class, %(country)s is the name of the empire (a link)
-#: stellarisdashboard/dashboard_app/history_ledger.py:508
+#: stellarisdashboard/dashboard_app/history_ledger.py:512
 #, python-format
 msgid "%(leader_class)s in the %(country)s"
 msgstr "%(leader_class)s dans l'empire %(country)s"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:513
+#: stellarisdashboard/dashboard_app/history_ledger.py:517
 msgctxt "ledger detail"
 msgid "Leader Name"
 msgstr "Nom du dirigeant"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:514
+#: stellarisdashboard/dashboard_app/history_ledger.py:518
 msgctxt "ledger detail"
 msgid "Class"
 msgstr "Classe"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:515
+#: stellarisdashboard/dashboard_app/history_ledger.py:519
 msgctxt "ledger detail"
 msgid "Subclass"
 msgstr "Sous-classe"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:515
-#: stellarisdashboard/dashboard_app/history_ledger.py:521
+#: stellarisdashboard/dashboard_app/history_ledger.py:519
+#: stellarisdashboard/dashboard_app/history_ledger.py:525
 msgid "None"
 msgstr "Aucun"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:516
+#: stellarisdashboard/dashboard_app/history_ledger.py:520
 msgctxt "ledger detail"
 msgid "Traits"
 msgstr "Traits"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:517
+#: stellarisdashboard/dashboard_app/history_ledger.py:521
 msgctxt "ledger detail"
 msgid "Species"
 msgstr "Espèce"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:518
+#: stellarisdashboard/dashboard_app/history_ledger.py:522
 msgctxt "ledger detail"
 msgid "Gender"
 msgstr "Genre"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:519
+#: stellarisdashboard/dashboard_app/history_ledger.py:523
 msgctxt "ledger detail"
 msgid "Ethic"
 msgstr "Éthique"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:520
+#: stellarisdashboard/dashboard_app/history_ledger.py:524
 msgctxt "ledger detail"
 msgid "Previous Position"
 msgstr "Poste précédent"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:522
+#: stellarisdashboard/dashboard_app/history_ledger.py:526
 msgctxt "ledger detail"
 msgid "Home Planet"
 msgstr "Planète natale"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:523
+#: stellarisdashboard/dashboard_app/history_ledger.py:527
 msgctxt "ledger detail"
 msgid "Country of Origin"
 msgstr "Empire d'origine"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:524
+#: stellarisdashboard/dashboard_app/history_ledger.py:528
 msgctxt "ledger detail"
 msgid "Born"
 msgstr "Naissance"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:525
+#: stellarisdashboard/dashboard_app/history_ledger.py:529
 msgctxt "ledger detail"
 msgid "Hired"
 msgstr "Recrutement"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:526
+#: stellarisdashboard/dashboard_app/history_ledger.py:530
 msgctxt "ledger detail"
 msgid "Last active"
 msgstr "Dernière activité"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:531
+#: stellarisdashboard/dashboard_app/history_ledger.py:535
 msgctxt "ledger detail"
 msgid "Status"
 msgstr "Statut"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:531
+#: stellarisdashboard/dashboard_app/history_ledger.py:535
 msgid "Active"
 msgstr "En activité"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:531
+#: stellarisdashboard/dashboard_app/history_ledger.py:535
 msgid "Dead or retired"
 msgstr "Décès ou retraite"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:537
+#: stellarisdashboard/dashboard_app/history_ledger.py:541
 msgctxt "ledger detail"
 msgid "Country Type"
 msgstr "Type d'empire"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:543
+#: stellarisdashboard/dashboard_app/history_ledger.py:547
 msgctxt "ledger detail"
 msgid "Personality"
 msgstr "Personnalité"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:544
+#: stellarisdashboard/dashboard_app/history_ledger.py:548
 msgctxt "ledger detail"
 msgid "Government Type"
 msgstr "Type de gouvernement"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:545
+#: stellarisdashboard/dashboard_app/history_ledger.py:549
 msgctxt "ledger detail"
 msgid "Authority"
 msgstr "Autorité"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:546
+#: stellarisdashboard/dashboard_app/history_ledger.py:550
 msgctxt "ledger detail"
 msgid "Ethics"
 msgstr "Éthiques"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:549
+#: stellarisdashboard/dashboard_app/history_ledger.py:553
 msgctxt "ledger detail"
 msgid "Civics"
 msgstr "Civismes"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:552
+#: stellarisdashboard/dashboard_app/history_ledger.py:556
 msgctxt "ledger detail"
 msgid "Origin"
 msgstr "Origine"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:553
+#: stellarisdashboard/dashboard_app/history_ledger.py:557
 msgctxt "ledger detail"
 msgid "Ruler"
 msgstr "Dirigeant"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:560
+#: stellarisdashboard/dashboard_app/history_ledger.py:564
 msgctxt "ledger detail"
 msgid "Council"
 msgstr "Conseil"
 
 #. a council position and the leader holding it, e.g. "Chancellor <leader name>".
 #. %(position)s is the position, %(leader)s is the name of the leader (a link)
-#: stellarisdashboard/dashboard_app/history_ledger.py:568
+#: stellarisdashboard/dashboard_app/history_ledger.py:572
 #, python-format
 msgid "%(position)s %(leader)s"
 msgstr "%(position)s %(leader)s"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:590
+#: stellarisdashboard/dashboard_app/history_ledger.py:594
 msgid "Destroyed (no trace remains)"
 msgstr "Détruite (aucune trace)"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:590
-#: stellarisdashboard/dashboard_app/history_ledger.py:592
+#: stellarisdashboard/dashboard_app/history_ledger.py:594
+#: stellarisdashboard/dashboard_app/history_ledger.py:596
 msgctxt "ledger detail"
 msgid "Planet Class"
 msgstr "Classe de planète"
 
 #. a planet modifier that runs out; %(modifier)s is its name, %(date)s the date it expires
-#: stellarisdashboard/dashboard_app/history_ledger.py:600
+#: stellarisdashboard/dashboard_app/history_ledger.py:604
 #, python-format
 msgid "%(modifier)s (expires %(date)s)"
 msgstr "%(modifier)s (expire le %(date)s)"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:608
+#: stellarisdashboard/dashboard_app/history_ledger.py:612
 msgctxt "ledger detail"
 msgid "Modifiers"
 msgstr "Modificateurs"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:620
+#: stellarisdashboard/dashboard_app/history_ledger.py:624
 msgctxt "ledger detail"
 msgid "Blockers and Features"
 msgstr "Obstacles et particularités"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:626
+#: stellarisdashboard/dashboard_app/history_ledger.py:630
 msgctxt "ledger detail"
 msgid "Districts"
 msgstr "Districts"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:634
+#: stellarisdashboard/dashboard_app/history_ledger.py:638
 msgctxt "ledger detail"
 msgid "Buildings"
 msgstr "Bâtiments"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:646
+#: stellarisdashboard/dashboard_app/history_ledger.py:650
 msgctxt "ledger detail"
 msgid "Start date"
 msgstr "Date de début"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:647
-#: stellarisdashboard/dashboard_app/history_ledger.py:662
+#: stellarisdashboard/dashboard_app/history_ledger.py:651
+#: stellarisdashboard/dashboard_app/history_ledger.py:666
 msgctxt "ledger detail"
 msgid "End date"
 msgstr "Date de fin"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:651
+#: stellarisdashboard/dashboard_app/history_ledger.py:655
 msgctxt "ledger detail"
 msgid "Attacker War Goal"
 msgstr "Objectif de guerre des attaquants"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:655
+#: stellarisdashboard/dashboard_app/history_ledger.py:659
 msgctxt "ledger detail"
 msgid "Defender War Goal"
 msgstr "Objectif de guerre des défenseurs"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:656
+#: stellarisdashboard/dashboard_app/history_ledger.py:660
 msgctxt "ledger detail"
 msgid "Outcome"
 msgstr "Issue"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:659
+#: stellarisdashboard/dashboard_app/history_ledger.py:663
 msgctxt "ledger detail"
 msgid "Attacker exhaustion"
 msgstr "Lassitude de guerre des attaquants"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:660
+#: stellarisdashboard/dashboard_app/history_ledger.py:664
 msgctxt "ledger detail"
 msgid "Defender exhaustion"
 msgstr "Lassitude de guerre des défenseurs"
 
 #. an empire in a war and how it joined, e.g. "United Nations of Earth (primary)".
 #. %(country)s is the name of the empire (a link), %(call_type)s how it entered the war
-#: stellarisdashboard/dashboard_app/history_ledger.py:670
+#: stellarisdashboard/dashboard_app/history_ledger.py:674
 #, python-format
 msgid "%(country)s (%(call_type)s)"
 msgstr "%(country)s (%(call_type)s)"
@@ -5049,14 +5049,26 @@ msgid "This folder should contain the <code>dlc_load.json</code> file."
 msgstr "Ce dossier doit contenir le fichier <code>dlc_load.json</code>."
 
 #: stellarisdashboard/dashboard_app/templates/game_index.html:38
+msgid "Some games are not shown"
+msgstr "Certaines parties ne sont pas affichées"
+
+#: stellarisdashboard/dashboard_app/templates/game_index.html:39
+msgid ""
+"The data of these games was stored by another version of the dashboard. To see them again, <a "
+"href=\"/import/\">import their saves</a>, before you continue to play them."
+msgstr ""
+"Les données de ces parties ont été enregistrées par une autre version du tableau de bord. Pour "
+"les revoir, <a href=\"/import/\">importez leurs sauvegardes</a> avant de continuer à y jouer."
+
+#: stellarisdashboard/dashboard_app/templates/game_index.html:44
 msgid "No games available"
 msgstr "Aucune partie disponible"
 
-#: stellarisdashboard/dashboard_app/templates/game_index.html:39
+#: stellarisdashboard/dashboard_app/templates/game_index.html:45
 msgid "Don’t panic! Looks like this is your first time opening the dashboard."
 msgstr "Pas de panique ! Il semble que ce soit la première fois que vous ouvrez le tableau de bord."
 
-#: stellarisdashboard/dashboard_app/templates/game_index.html:40
+#: stellarisdashboard/dashboard_app/templates/game_index.html:46
 msgid ""
 "To get started, create a new save now then refresh this page, or simply play until the next "
 "autosave then refresh."
@@ -5064,14 +5076,14 @@ msgstr ""
 "Pour commencer, créez dès maintenant une nouvelle sauvegarde puis actualisez cette page, ou jouez"
 " simplement jusqu'à la prochaine sauvegarde automatique puis actualisez."
 
-#: stellarisdashboard/dashboard_app/templates/game_index.html:41
+#: stellarisdashboard/dashboard_app/templates/game_index.html:47
 msgid "To import saves you already have, go to <a href=\"/import/\">Import Saves</a>."
 msgstr ""
 "Pour importer des sauvegardes que vous possédez déjà, rendez-vous sur <a "
 "href=\"/import/\">Importer des sauvegardes</a>."
 
 #. part of the details of a game in the list of games, after its galaxy size and difficulty
-#: stellarisdashboard/dashboard_app/templates/game_index.html:55
+#: stellarisdashboard/dashboard_app/templates/game_index.html:61
 #, python-format
 msgid "%(num)s save · updated %(last_updated)s"
 msgid_plural "%(num)s saves · updated %(last_updated)s"
@@ -5867,172 +5879,172 @@ msgstr ", "
 msgid "%(others)s and %(last)s"
 msgstr "%(others)s et %(last)s"
 
-#: stellarisdashboard/datamodel.py:185
+#: stellarisdashboard/datamodel.py:188
 msgctxt "war outcome"
 msgid "In Progress"
 msgstr "En cours"
 
-#: stellarisdashboard/datamodel.py:186
+#: stellarisdashboard/datamodel.py:189
 msgctxt "war outcome"
 msgid "Truce"
 msgstr "Trêve"
 
-#: stellarisdashboard/datamodel.py:187
+#: stellarisdashboard/datamodel.py:190
 msgctxt "war outcome"
 msgid "Resolution Unknown"
 msgstr "Issue inconnue"
 
-#: stellarisdashboard/datamodel.py:188
+#: stellarisdashboard/datamodel.py:191
 msgctxt "war outcome"
 msgid "Attacker Victory"
 msgstr "Victoire des attaquants"
 
-#: stellarisdashboard/datamodel.py:189
+#: stellarisdashboard/datamodel.py:192
 msgctxt "war outcome"
 msgid "Defender Victory"
 msgstr "Victoire des défenseurs"
 
 #. a bypass (wormhole, gateway, ...) that is not working; %(bypass)s is its name
-#: stellarisdashboard/datamodel.py:780
+#: stellarisdashboard/datamodel.py:798
 #, python-format
 msgid "%(bypass)s (inactive)"
 msgstr "%(bypass)s (inactif)"
 
 #. the type of a regular country, as opposed to e.g. "Fallen Empire" or "Primitive"
-#: stellarisdashboard/datamodel.py:892
+#: stellarisdashboard/datamodel.py:910
 msgctxt "country type"
 msgid "Empire"
 msgstr "Empire"
 
 #. %(old)s and %(new)s are government types
-#: stellarisdashboard/datamodel.py:1036
+#: stellarisdashboard/datamodel.py:1054
 #, python-format
 msgid "Type changed from \"%(old)s\" to \"%(new)s\"."
 msgstr "Type modifié : « %(old)s » → « %(new)s »."
 
 #. %(old)s and %(new)s are authorities, e.g. "Democratic"
-#: stellarisdashboard/datamodel.py:1046
+#: stellarisdashboard/datamodel.py:1064
 #, python-format
 msgid "Authority changed from %(old)s to %(new)s."
 msgstr "Autorité modifiée : %(old)s → %(new)s."
 
 #. %(civics)s is a comma-separated list of civics
-#: stellarisdashboard/datamodel.py:1060
+#: stellarisdashboard/datamodel.py:1078
 #, python-format
 msgid "Removed civics %(civics)s."
 msgstr "Civismes retirés : %(civics)s."
 
 #. %(civics)s is a comma-separated list of civics
-#: stellarisdashboard/datamodel.py:1064
+#: stellarisdashboard/datamodel.py:1082
 #, python-format
 msgid "Adopted civics %(civics)s."
 msgstr "Civismes adoptés : %(civics)s."
 
 #. %(ethics)s is a comma-separated list of ethics
-#: stellarisdashboard/datamodel.py:1068
+#: stellarisdashboard/datamodel.py:1086
 #, python-format
 msgid "Abandoned ethics %(ethics)s."
 msgstr "Éthiques abandonnées : %(ethics)s."
 
 #. %(ethics)s is a comma-separated list of ethics
-#: stellarisdashboard/datamodel.py:1072
+#: stellarisdashboard/datamodel.py:1090
 #, python-format
 msgid "Embraced ethics %(ethics)s."
 msgstr "Éthiques embrassées : %(ethics)s."
 
 #. name of a war that several wars share, followed by the main
 #. empires of both sides, e.g. "War in Heaven (Empire A vs Empire B)".
-#: stellarisdashboard/datamodel.py:1500
+#: stellarisdashboard/datamodel.py:1518
 #, python-format
 msgid "%(name)s (%(attackers)s vs %(defenders)s)"
 msgstr "%(name)s (%(attackers)s contre %(defenders)s)"
 
 #. name of a war without a name in the game: the empires on both sides,
 #. e.g. "Empire A, Empire B vs Empire C". %(attackers)s and %(defenders)s are lists of empires.
-#: stellarisdashboard/datamodel.py:1508
+#: stellarisdashboard/datamodel.py:1526
 #, python-format
 msgid "%(attackers)s vs %(defenders)s"
 msgstr "%(attackers)s contre %(defenders)s"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:651
-#: stellarisdashboard/dashboard_app/history_ledger.py:655 stellarisdashboard/datamodel.py:1578
+#: stellarisdashboard/dashboard_app/history_ledger.py:655
+#: stellarisdashboard/dashboard_app/history_ledger.py:659 stellarisdashboard/datamodel.py:1596
 msgid "Unknown"
 msgstr "Inconnu"
 
 #. a dig site and the chapter of its excavation, e.g. "Under the Ice (chapter 3)"
-#: stellarisdashboard/datamodel.py:2000
+#: stellarisdashboard/datamodel.py:2018
 #, python-format
 msgid "%(name)s (chapter %(chapter)s)"
 msgstr "%(name)s (chapitre %(chapter)s)"
 
 #. an astral rift and the name of the event of its exploration, e.g. "The Corridors: Rift Anomaly"
-#: stellarisdashboard/datamodel.py:2029
+#: stellarisdashboard/datamodel.py:2047
 #, python-format
 msgid "%(name)s: %(title)s"
 msgstr "%(name)s : %(title)s"
 
-#: stellarisdashboard/datamodel.py:2061
+#: stellarisdashboard/datamodel.py:2079
 msgid "contact detected"
 msgstr "contact détecté"
 
-#: stellarisdashboard/datamodel.py:2062
+#: stellarisdashboard/datamodel.py:2080
 msgid "investigation progressed"
 msgstr "l'enquête a progressé"
 
-#: stellarisdashboard/datamodel.py:2063
+#: stellarisdashboard/datamodel.py:2081
 msgid "complications arose"
 msgstr "des complications sont survenues"
 
-#: stellarisdashboard/datamodel.py:2064
+#: stellarisdashboard/datamodel.py:2082
 msgid "communications established"
 msgstr "communications établies"
 
-#: stellarisdashboard/datamodel.py:2065
+#: stellarisdashboard/datamodel.py:2083
 msgid "communications failed"
 msgstr "échec des communications"
 
-#: stellarisdashboard/datamodel.py:2068
+#: stellarisdashboard/datamodel.py:2086
 msgid "hostile"
 msgstr "hostile"
 
-#: stellarisdashboard/datamodel.py:2069
+#: stellarisdashboard/datamodel.py:2087
 msgid "proactive"
 msgstr "proactive"
 
-#: stellarisdashboard/datamodel.py:2070
+#: stellarisdashboard/datamodel.py:2088
 msgid "cautious"
 msgstr "prudente"
 
 #. a stage of a first contact and the approach taken, e.g. "communications established (cautious)"
-#: stellarisdashboard/datamodel.py:2084
+#: stellarisdashboard/datamodel.py:2102
 #, python-format
 msgid "%(stage)s (%(approach)s)"
 msgstr "%(stage)s (%(approach)s)"
 
 #. a country that is subject of another one, as in "The X became a subject of the Y."
-#: stellarisdashboard/datamodel.py:2102
+#: stellarisdashboard/datamodel.py:2120
 msgid "subject"
 msgstr "sujet"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "..."-rank Defender of the Galaxy."
-#: stellarisdashboard/datamodel.py:2133
+#: stellarisdashboard/datamodel.py:2151
 #, python-format
 msgid "\"%(name)s\"-rank Defender of the Galaxy"
 msgstr "un défenseur de la galaxie de rang « %(name)s »"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "Risk"-level threat to the galaxy."
-#: stellarisdashboard/datamodel.py:2135
+#: stellarisdashboard/datamodel.py:2153
 #, python-format
 msgid "\"%(name)s\"-level threat to the galaxy"
 msgstr "une menace de niveau « %(name)s » pour la galaxie"
 
 #. %(name)s is the name of a federation
-#: stellarisdashboard/datamodel.py:2261
+#: stellarisdashboard/datamodel.py:2279
 #, python-format
 msgid "\"%(name)s\" federation"
 msgstr "fédération « %(name)s »"
 
-#: stellarisdashboard/datamodel.py:2447
+#: stellarisdashboard/datamodel.py:2465
 msgid "Unknown Event"
 msgstr "Événement inconnu"
 

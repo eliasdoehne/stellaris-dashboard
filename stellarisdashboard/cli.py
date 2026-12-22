@@ -71,7 +71,7 @@ def f_monitor_saves(save_path=None, stop_event: threading.Event = None):
             new_saves = save_reader.get_new_savefiles()
             activity.STORE.watcher_scanned(len(new_saves), save_reader.save_parent_dir.is_dir())
             for save_file in new_saves:
-                worker.submit(save_file, save_file.parent.stem, activity.SOURCE_WATCHER).add_done_callback(_log_result)
+                worker.submit(save_file, save_file.parent.name, activity.SOURCE_WATCHER).add_done_callback(_log_result)
                 waiting = False
                 if worker.num_waiting > 1:
                     logger.info(f"{worker.num_waiting} saves waiting to be imported")
@@ -154,7 +154,7 @@ def _import_and_wait(save_files, source, threads=None, replace_existing=False) -
         # since this is usually used when the game is not running, let the user override the setting
         config.CONFIG.threads = threads
     worker = import_worker.get_import_worker()
-    futures = [worker.submit(f, f.parent.stem, source, replace_existing) for f in save_files]
+    futures = [worker.submit(f, f.parent.name, source, replace_existing) for f in save_files]
     for future in futures:
         future.add_done_callback(_log_result)
     concurrent.futures.wait(futures)

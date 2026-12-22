@@ -9,7 +9,7 @@ import zipfile
 
 import pytest
 
-from stellarisdashboard import activity, cli, config, import_worker
+from stellarisdashboard import activity, bulk_import, cli, config, import_worker
 from stellarisdashboard.parsing import save_parser
 
 
@@ -536,3 +536,11 @@ def test_the_save_path_can_appear_later_and_disappear(tmp_path, clock):
     assert monitor.get_new_savefiles() == []  # the same saves
     new = _write(root / "g" / "b.sav")
     assert monitor.get_new_savefiles() == [new]
+
+
+def test_the_name_of_a_game_folder_may_contain_a_dot(tmp_path):
+    save_file = tmp_path / "my.empire_1" / "autosave_2200.01.01.sav"
+    save_file.parent.mkdir()
+    save_file.touch()
+    assert save_parser.SavePathMonitor(tmp_path, "my.empire").get_new_savefiles() == [save_file]
+    assert list(bulk_import._save_files_by_game(tmp_path)) == ["my.empire_1"]

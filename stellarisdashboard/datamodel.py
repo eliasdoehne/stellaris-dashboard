@@ -9,7 +9,7 @@ import re
 import sqlite3
 import threading
 import time
-from typing import Dict, Iterable, Iterator, List, Optional, Tuple, Union
+from typing import Dict, Iterable, Iterator, List, Optional, Set, Tuple, Union
 
 import sqlalchemy
 from sqlalchemy import Column, Integer, String, ForeignKey, Float, Boolean, Enum
@@ -54,10 +54,13 @@ def _connect(db_file: pathlib.Path) -> sqlite3.Connection:
     # not mode=ro: the first reader of a database in WAL mode has to create the -shm file
     uri = f"{db_file.absolute().as_uri()}?mode=rw"
     connection = sqlite3.connect(uri, uri=True, timeout=30, check_same_thread=False)
-    if connection.execute("PRAGMA user_version").fetchone()[0] != rust_parser.SCHEMA_VERSION:
-        connection.close()
-        raise OutdatedDatabaseError(db_file)
-    connection.execute("PRAGMA query_only = ON")
+    try:
+        if connection.execute("PRAGMA user_version").fetchone()[0] != rust_parser.SCHEMA_VERSION:
+            raise OutdatedDatabaseError(db_file)
+        connection.execute("PRAGMA query_only = ON")
+    except BaseException:
+        connection.close()  # on Windows, an open file cannot be renamed or deleted
+        raise
     return connection
 
 
@@ -485,6 +488,7 @@ class GameIndex:
             self._games: Dict[str, Optional[Dict[str, str]]] = {}  # game ID -> info, None if there is none
             self._versions: Dict[str, tuple] = {}  # game ID -> the file stats that its info belongs to
             self._retry_at: Dict[str, float] = {}
+            self._outdated: Set[str] = set()
 
     def invalidate(self, game_id: Optional[str] = None) -> None:
         """Read the game (or all games) again on the next access, whatever the files look like."""
@@ -498,14 +502,21 @@ class GameIndex:
             self._refresh()
             return {game_id: info for game_id, info in self._games.items() if info is not None}
 
+    def outdated_games(self) -> List[str]:
+        with self._lock:
+            self._refresh()
+            return sorted(self._outdated)
+
     def _refresh(self) -> None:
         now = time.monotonic()
         folder = config.CONFIG.db_path
         if folder != self._folder:
             self._folder, self._games, self._versions, self._retry_at = folder, {}, {}, {}
+            self._outdated = set()
         elif now < self._next_scan:
             return
         versions = self._scan(folder)
+        self._outdated &= versions.keys()
         games = {}
         for game_id, version in versions.items():
             if game_id in self._games:
@@ -513,10 +524,12 @@ class GameIndex:
             if self._versions.get(game_id) == version and now < self._retry_at.get(game_id, float("inf")):
                 continue
             self._retry_at.pop(game_id, None)
+            self._outdated.discard(game_id)
             try:
                 games[game_id] = self._read_game(game_id)
             except OutdatedDatabaseError:
                 games.pop(game_id, None)
+                self._outdated.add(game_id)
                 logger.warning(
                     f"The database of game {game_id} was created by another version of the dashboard "
                     f"and is not shown. Import the saves of the game again to see it."
@@ -576,6 +589,11 @@ GAME_INDEX = GameIndex()
 def invalidate_game(game_id: str) -> None:
     """Make the next access read this game's database again, e.g. after a save was imported."""
     GAME_INDEX.invalidate(game_id)
+
+
+def get_outdated_games() -> List[str]:
+    """The IDs of the games whose database was created by another version of the dashboard."""
+    return GAME_INDEX.outdated_games()
 
 
 def get_available_games_dict() -> Dict[str, Dict[str, str]]:

@@ -290,6 +290,8 @@ def _database_facts(game_id: str) -> Dict[str, Any]:
             facts["num_gamestates"] = session.query(datamodel.GameState.gamestate_id).count()
             facts["first_date"] = datamodel.days_to_date(first[0]) if first else None
             facts["last_date"] = datamodel.days_to_date(last[0]) if last else None
+    except datamodel.OutdatedDatabaseError:
+        facts["db_size"] = None  # the next import replaces it
     except Exception:
         logger.warning(f"Could not read the database of {game_id}", exc_info=True)
     return facts

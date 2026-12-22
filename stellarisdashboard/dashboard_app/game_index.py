@@ -27,6 +27,7 @@ def index_page(version=None):
     return render_template(
         "game_index.html",
         games=games,
+        outdated_games=datamodel.get_outdated_games(),
         show_old_version_notice=show_old_version_notice,
         version=utils.VERSION,
         update_version_id=version,

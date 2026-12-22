@@ -183,7 +183,7 @@ class SavePathMonitor:
         """
         subfolders, saves = [], []
         processed = self.processed_saves.get(path, ())
-        is_wanted = path.stem.startswith(self.game_name_prefix)
+        is_wanted = path.name.startswith(self.game_name_prefix)
         with os.scandir(path) as entries:
             for entry in entries:
                 if entry.is_dir(follow_symlinks=False):
