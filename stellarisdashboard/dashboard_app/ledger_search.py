@@ -136,6 +136,7 @@ def highlight(name: str, query: str) -> Tuple[str, str, str]:
 # ---- Index ------------------------------------------------------------------
 
 _INDEXES = serving_cache.GameCache(3)  # (game ID, state) -> entries
+_VIEWED = serving_cache.RecentViews()  # whether the game was searched
 
 
 def get_index(game_id: str) -> List[Entry]:
@@ -146,6 +147,14 @@ def get_index(game_id: str) -> List[Entry]:
                 return _build_index(session)
 
         return _INDEXES.get_or_build((game_id, serving_cache.game_state(session, game_id)), build)
+
+
+def _prewarm(game_id: str) -> None:
+    if _VIEWED.get(game_id):
+        get_index(game_id)
+
+
+serving_cache.PREWARMER.hooks.append(_prewarm)
 
 
 def _country_label(country: datamodel.Country) -> str:
@@ -257,6 +266,8 @@ def ledger_search(game_id):
     kind = kind if kind in _KIND_ORDER else None
     groups = []
     known = game_id in datamodel.get_available_games_dict()
+    if known:
+        _VIEWED.add(game_id, "search")
     if known and query.strip():
         groups = search(get_index(game_id), query, kind)
     elif known and "warm" in request.args:

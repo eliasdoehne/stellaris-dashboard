@@ -13,6 +13,7 @@ import itertools
 import logging
 import secrets
 import threading
+import time
 from typing import Any, Callable, Dict, Hashable, List, NamedTuple, Optional
 
 from stellarisdashboard import config, datamodel, i18n
@@ -149,8 +150,33 @@ def game_state(session, game_id: str) -> GameState:
 # --------------------------------------------------------------------------------------- imports
 
 
+class RecentViews:
+    """The pages of each game that somebody looked at lately, which are worth preparing after an import."""
+
+    def __init__(self, seconds: float = 600.0, max_pages: int = 2):
+        self.seconds = seconds
+        self.max_pages = max_pages
+        self._pages: Dict[str, "collections.OrderedDict[Hashable, float]"] = {}
+        self._lock = threading.Lock()
+
+    def add(self, game_id: str, page: Hashable) -> None:
+        with self._lock:
+            pages = self._pages.setdefault(game_id, collections.OrderedDict())
+            pages[page] = time.monotonic()
+            pages.move_to_end(page)
+            if len(pages) > self.max_pages:
+                pages.popitem(last=False)
+
+    def get(self, game_id: str) -> List[Hashable]:
+        """The latest first."""
+        with self._lock:
+            since = time.monotonic() - self.seconds
+            return [page for page, viewed in reversed(self._pages.get(game_id, {}).items()) if viewed >= since]
+
+
 class Prewarmer:
-    """Rebuilds what the next visit of a game needs in a background thread, once the imports pause."""
+    """Rebuilds what the next visit of a game needs in a background thread, once the imports pause. The game
+    is running next to us, so the hooks only prepare what is expensive and was viewed lately (RecentViews)."""
 
     def __init__(self, quiet_seconds: float = 2.0):
         self.quiet_seconds = quiet_seconds

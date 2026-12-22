@@ -14,7 +14,6 @@ from stellarisdashboard.dashboard_app import (
     event_registry,
     flask_app,
     ledger_index,
-    ledger_search,
     ledger_timeline,
     utils,
 )
@@ -55,6 +54,7 @@ class LedgerRow(NamedTuple):
 
 _ROWS = serving_cache.GameCache(32 * 2**20, size_of=lambda row: len(row.html) + 400)  # bytes, roughly
 _FOCUS_HEADERS = serving_cache.GameCache(256)
+_VIEWED = serving_cache.RecentViews()  # URLs of ledger pages
 
 
 @flask_app.route("/history")
@@ -65,6 +65,8 @@ def history_page(game_id="", version=None):
     game = utils.find_game(game_id)
     game_id = game["game_id"]
     params = ledger_timeline.LedgerParams.from_request(game_id)
+    if params.part is None and _PREWARM not in request.environ:
+        _VIEWED.add(game_id, request.full_path)
     with datamodel.get_db_session(game_id) as session:
         state = serving_cache.game_state(session, game_id)
         depends_on = [state, game_id, version, request.full_path]
@@ -211,12 +213,14 @@ def _ledger_row(ref: RowRef, item: dict) -> dict:
     return row
 
 
+_PREWARM = "dashboard.prewarm"  # marks the requests of _prewarm in the WSGI environment
+
+
 def _prewarm(game_id: str) -> None:
-    """Render what the first visit of the ledger opens: the latest years of the galaxy and of the player."""
-    ledger_search.get_index(game_id)
+    """Render the ledger pages that were viewed lately."""
     client = flask_app.test_client()
-    for query in ("", "?focus=player"):
-        client.get(f"/history/{game_id}{query}")
+    for url in _VIEWED.get(game_id):
+        client.get(url, environ_overrides={_PREWARM: True})
 
 
 serving_cache.PREWARMER.hooks.append(_prewarm)
