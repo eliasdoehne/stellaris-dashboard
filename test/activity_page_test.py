@@ -31,10 +31,8 @@ def client():
 
 def record(game_id="game1", save="autosave_2210.01.01.sav", date="2210.01.01", **fields):
     r = import_worker.ImportResult(game_id=game_id, save_file=pathlib.Path("/saves") / game_id / save, game_date=date)
-    r.parsed = True
-    r.imported = True
-    r.timings = {"parse": 1.5, "import": 2.5}
-    r.finished_at = time.time()
+    r.imported = "error" not in fields
+    r.parse_seconds, r.import_seconds = 1.5, 2.5
     for key, value in fields.items():
         setattr(r, key, value)
     return activity.STORE.record_import(r, activity.SOURCE_WATCHER)
@@ -128,7 +126,7 @@ def test_all_games_scope_keeps_selected_game_in_shell(client, monkeypatch):
 
 
 def test_game_page_without_a_database(client, engines):
-    record("brand_new", save="first.sav", imported=False, parsed=False, error="boom")
+    record("brand_new", save="first.sav", failed_stage="import", error="boom")
     html = client.get("/activity/brand_new").get_data(as_text=True)
     assert "first.sav" in html
     assert "act-item--failed" in html
@@ -158,8 +156,6 @@ def test_log_lines_after_a_sequence_number(client):
     text = response.get_data(as_text=True)
     assert "new line" in text and "old line" not in text
     assert response.headers["X-Log-Seq"] == str(activity.LOG.last_seq)
-    problems = client.get("/activity/log?level=problems").get_data(as_text=True)
-    assert "new line" not in problems
 
 
 def test_log_download_keeps_full_message_and_logger(client):
@@ -170,6 +166,16 @@ def test_log_download_keeps_full_message_and_logger(client):
     text = response.get_data(as_text=True)
     assert "stellarisdashboard.test - WARNING - game1 2210.01.01 about game1" in text
     assert "general line" not in text
+
+
+def test_preparation_times_of_the_pages(client):
+    assert "act-performance-title" not in client.get("/activity/").get_data(as_text=True)
+    record()
+    activity.STORE.record_timing(activity.TIMING_GRAPHS, "game1", 2.0)
+    activity.STORE.record_timing(activity.TIMING_GRAPHS, "game1", 0.5)
+    record("game2")
+    for url, shown in (("/activity/", True), ("/activity/game1", True), ("/activity/game2", False)):
+        assert ("last 500 ms · max 2.00 s" in client.get(url).get_data(as_text=True)) == shown, url
 
 
 def test_chip_on_every_page(client):
@@ -183,13 +189,13 @@ def test_chip_follows_new_imports_and_toasts_problems(client):
     html = client.get(f"/activity/chip?game=game1&date=2220.01.01&seen={seen}").get_data(as_text=True)
     assert "2230.01.01" in html and "is-fresh" in html and "toast" not in html
     seen = activity.STORE.last_import_seq
-    record(save="broken.sav", imported=False, parsed=False, failures=[{"stage": "parse", "error": "ValueError: bad zip"}])
+    record(save="broken.sav", failed_stage="parse", error="ValueError: bad zip")
     html = client.get(f"/activity/chip?game=game1&date=2230.01.01&seen={seen}").get_data(as_text=True)
     assert "run-chip--problem" in html
     assert 'hx-swap-oob="innerHTML"' in html and "broken.sav" in html
     # a failure of another game does not concern this game's chip
     seen = activity.STORE.last_import_seq
-    record("game2", save="b.sav", imported=False, parsed=False, error="died")
+    record("game2", save="b.sav", failed_stage="import", error="died")
     assert "toast" not in client.get(f"/activity/chip?game=game1&seen={seen}").get_data(as_text=True)
 
 
@@ -231,14 +237,12 @@ def test_chip_poll_with_a_problem_always_swaps_and_toasts(client):
     record(date="2210.01.01")
     html = client.get("/activity/chip?game=game1&date=2210.01.01").get_data(as_text=True)
     seen = activity.STORE.last_import_seq
-    record(save="broken.sav", imported=False, parsed=False, failures=[{"stage": "parse", "error": "bad"}])
+    record(save="broken.sav", failed_stage="parse", error="bad")
     response = client.get(f"/activity/chip?game=game1&date=2210.01.01&seen={seen}&v={_chip_version(html)}")
     assert response.status_code == 200 and "toast" in response.get_data(as_text=True)
 
 
-class FakePool:
-    size = 2
-
+class FakeWorker:
     def __init__(self, jobs):
         self.jobs = jobs
 
@@ -247,9 +251,9 @@ class FakePool:
 
 
 def test_status_while_importing(client, monkeypatch):
-    running = import_worker.QueuedJob("game1", pathlib.Path("/s/game1/a.sav"), import_worker.QueuedJob.RUNNING, time.time() - 3)
-    waiting = import_worker.QueuedJob("game1", pathlib.Path("/s/game1/b.sav"), import_worker.QueuedJob.QUEUED, None)
-    monkeypatch.setattr(import_worker, "current_import_worker", lambda: FakePool([running, waiting]))
+    running = import_worker.QueuedSave("game1", pathlib.Path("/s/game1/a.sav"), time.time() - 3)
+    waiting = import_worker.QueuedSave("game1", pathlib.Path("/s/game1/b.sav"), None)
+    monkeypatch.setattr(import_worker, "current_import_worker", lambda: FakeWorker([running, waiting]))
     status = activity_page.get_status("game1")
     assert status.state == activity_page.STATE_IMPORTING
     assert status.summary == "Importing a.sav"
@@ -264,7 +268,7 @@ def test_status_states_and_watcher_display(client, tmp_path):
     assert activity_page.get_status().state == activity_page.STATE_IDLE
     html = client.get("/activity/status").get_data(as_text=True)
     assert "Watching save folder" in html and f'title="{tmp_path}"' in html
-    record(imported=False, parsed=False, failures=[{"stage": "parse", "error": "x"}])
+    record(failed_stage="parse", error="x")
     assert activity_page.get_status("game1").state == activity_page.STATE_PROBLEM
     record(save="next.sav")
     assert activity_page.get_status("game1").state == activity_page.STATE_IDLE
@@ -318,7 +322,7 @@ def test_polled_endpoints_reject_path_traversal(client, tmp_path, engines):
 
 def test_html_escaping_in_untrusted_values(client):
     xss = '"><img src=x onerror=1>'
-    record(game_id=xss, save=f"{xss}.sav", imported=False, parsed=False, failures=[{"stage": "parse", "error": xss}])
+    record(game_id=xss, save=f"{xss}.sav", failed_stage="parse", error=xss)
     log(xss, level=logging.ERROR, game_id=xss)
     for url in ("/activity/", f"/activity/imports?known=0"):
         html = client.get(url).get_data(as_text=True)
@@ -338,12 +342,12 @@ def test_status_off_after_import_and_keep_failed_saves_and_skipped(client, monke
 
     # skipped save uses accurate wording when watching
     activity.STORE.watcher_started(config.CONFIG.save_file_path)
-    record(save="dup.sav", imported=False, parsed=True)
+    record(save="dup.sav", imported=False)
     html = client.get("/activity/status?game=game1").get_data(as_text=True)
     assert "already imported" in html and "Last save imported" not in html
 
     # problem state respects keep_failed_saves setting
-    record(save="bad.sav", imported=False, parsed=False, failures=[{"stage": "parse", "error": "bad zip"}])
+    record(save="bad.sav", failed_stage="parse", error="bad zip")
     monkeypatch.setattr(config.CONFIG, "keep_failed_saves", False)
     html_no_copy = client.get("/activity/status?game=game1").get_data(as_text=True)
     assert "Failed copy kept" not in html_no_copy

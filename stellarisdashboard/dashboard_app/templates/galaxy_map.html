@@ -10,7 +10,11 @@
     "selectedSystem": _("Selected system: %(system)s (%(owner)s)", system="%(system)s", owner="%(owner)s"),
     "unclaimed": _("Unclaimed"),
     "loadFailed": _("Failed to load galaxy map."),
+    "stopRecording": _("Stop and Save"),
+    "wrongDates": _("Start date must be before end date."),
+    "notSupported": _("This browser cannot record videos."),
 } %}
+{% set date_pattern = "\\d{4}\\.(0[1-9]|1[0-2])\\.(0[1-9]|[12]\\d|30)" %}
 <div class="galaxy-page" data-galaxy-config='{{ {
         "gameName": game_name,
         "mapUrl": url_for("galaxy_map_json", game_id=game_name),
@@ -40,31 +44,22 @@
         <section class="galaxy-control-group">
             <details class="galaxy-timelapse">
                 <summary class="galaxy-control-title">{{ _("Timelapse Export") }}</summary>
-                <form class="galaxy-timelapse-form"
-                      action="{{ url_for('galaxy_timelapse', game_id=game_name) }}"
-                      method="POST" hx-post="{{ url_for('galaxy_timelapse', game_id=game_name) }}"
-                      hx-swap="none">
+                <form id="galaxy-timelapse-form" class="galaxy-timelapse-form">
                     <label class="galaxy-field">{{ _("Start date") }}
-                        <input type="text" name="start" placeholder="{{ timelapse_defaults.start }}">
+                        <input name="start" value="2200.01.01" required pattern="{{ date_pattern }}" title="YYYY.MM.DD">
                     </label>
                     <label class="galaxy-field">{{ _("End date") }}
-                        <input type="text" name="end" placeholder="{{ timelapse_defaults.end }}">
+                        <input name="end" value="{{ current_date }}" required pattern="{{ date_pattern }}" title="YYYY.MM.DD">
                     </label>
                     <label class="galaxy-field">{{ _("Step size (days)") }}
-                        <input type="number" name="step" placeholder="{{ timelapse_defaults.step }}">
+                        <input type="number" name="step" value="120" min="1" required>
                     </label>
                     <label class="galaxy-field">{{ _("Frame time (ms)") }}
-                        <input type="number" name="frame_time" placeholder="{{ timelapse_defaults.frame_time }}">
+                        <input type="number" name="frame_time" value="100" min="20" required>
                     </label>
-                    <label class="galaxy-field">{{ _("DPI") }}
-                        <input type="number" name="dpi" placeholder="{{ timelapse_defaults.dpi }}">
-                    </label>
-                    <label class="galaxy-check"><input type="checkbox" name="export_gif" checked> {{ _("Export gif (large file)") }}</label>
-                    <label class="galaxy-check"><input type="checkbox" name="export_webp" {% if not webp_supported %}disabled{% endif %}> {{ _("Export webp (smaller, slow)") }}</label>
-                    <label class="galaxy-check"><input type="checkbox" name="export_frames"> {{ _("Export frames") }}</label>
-                    <label class="galaxy-check"><input type="checkbox" name="square_aspect_ratio"> {{ _("1:1 aspect ratio") }}</label>
                     <button type="submit" class="galaxy-button">{{ _("Export Timelapse") }}</button>
-                    <p class="galaxy-hint tl-hint">{{ _("Export runs in the background (one at a time) and may take a while. Check your output folder when it finishes.") }}</p>
+                    <p class="galaxy-hint" role="alert"></p>
+                    <p class="galaxy-hint tl-hint">{{ _("Plays the map as you see it here and saves it as a video in your downloads. Keep this tab open and visible until it is done.") }}</p>
                 </form>
             </details>
         </section>

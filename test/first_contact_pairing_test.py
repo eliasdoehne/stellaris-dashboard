@@ -31,37 +31,21 @@ def _storyline(country_id, target_id, start, end):
     )
 
 
-def test_mirrored_contact_events_are_shown_once_from_the_players_side():
+def test_mirrored_contact_events_are_shown_from_the_players_side():
     ai_side, player_side = _event(2, 1, 100), _event(1, 2, 100, country=PLAYER)
-    other = _event(2, 3, 100)
-    later = _event(1, 2, 500)
-    assert event_grouping.drop_mirrored_contacts([ai_side, other, player_side, later]) == [player_side, other, later]
+    assert event_grouping.shown_contact([ai_side, player_side]) is player_side
 
 
-def test_the_finished_side_of_mirrored_processes_is_kept():
+def test_the_finished_side_of_mirrored_processes_is_shown():
     aborted = _event(1, 2, 100, ET.first_contact_process, "aborted", country=PLAYER)
     finished = _event(2, 1, 100, ET.first_contact_process, "finished")
-    assert event_grouping.drop_mirrored_contacts([aborted, finished]) == [finished]
-
-
-def test_contact_events_of_different_types_are_not_mirrors():
-    events = [_event(1, 2, 100), _event(2, 1, 100, ET.first_contact_process, "finished")]
-    assert event_grouping.drop_mirrored_contacts(events) == events
+    assert event_grouping.shown_contact([aborted, finished]) is finished
 
 
 def test_the_contact_is_made_once_either_side_makes_it():
     assert event_grouping.combined_contact_state([SS.abandoned, SS.completed]) == SS.completed
     assert event_grouping.combined_contact_state([SS.abandoned, SS.active]) == SS.active
     assert event_grouping.combined_contact_state([SS.abandoned]) == SS.abandoned
-
-
-def test_the_other_side_joins_an_overlapping_contact_of_the_same_pair():
-    item = {"sides": [_storyline(1, 2, 0, 1000)]}
-    items = {frozenset((1, 2)): [item]}
-    assert event_grouping.find_contact_partner(items, _storyline(2, 1, 0, 1000)) is item
-    assert event_grouping.find_contact_partner(items, _storyline(2, 1, 2000, None)) is None
-    assert event_grouping.find_contact_partner(items, _storyline(1, 2, 0, 1000)) is None  # same side
-    assert event_grouping.find_contact_partner(items, _storyline(2, 3, 0, 1000)) is None
 
 
 def test_stages_name_their_side_unless_both_reached_them_together():
@@ -96,11 +80,12 @@ def test_lines_from_both_sides_drop_their_numbers():
 
 def test_both_sides_of_a_first_contact_share_a_row():
     a, b = _storyline(1, 2, 100, 200), _storyline(2, 1, 150, 300)
-    assert event_grouping.storyline_rows([a, b]) == [[a, b]]
+    assert event_grouping.group_storylines([a, b]) == [[a, b]]
 
 
 def test_separate_contacts_and_other_storylines_get_their_own_rows():
     early, late = _storyline(1, 2, 100, 200), _storyline(2, 1, 900, None)
-    third_party = _storyline(1, 3, 100, 200)
+    third_party, same_side = _storyline(1, 3, 100, 200), _storyline(1, 2, 150, 160)
     rift = SimpleNamespace(storyline_type=datamodel.StorylineType.astral_rift)
-    assert event_grouping.storyline_rows([early, third_party, rift, late]) == [[early], [third_party], [rift], [late]]
+    storylines = [early, third_party, rift, late, same_side]
+    assert event_grouping.group_storylines(storylines) == [[s] for s in storylines]

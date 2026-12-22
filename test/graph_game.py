@@ -11,6 +11,7 @@ import math
 
 from stellarisdashboard import datamodel, serving_cache
 from stellarisdashboard.dashboard_app import graph_data
+from game_db import write_session
 
 GAME_ID = "graph_game"
 DATES = [0, 30, 60, 90, 120, 150, 360, 390, 420, 450, 480, 3600]
@@ -82,7 +83,7 @@ def _wave(cid: int, k: int, scale: float = 1.0) -> float:
 def seed_graph_game(game_id: str = GAME_ID, observer: bool = False):
     """Seed the game; as a pure observer game, nobody is the player or another player."""
     player_country_name = "Observer Mode" if observer else "Player Empire"
-    with datamodel.get_db_session(game_id, write=True) as session:
+    with write_session(game_id) as session:
         game = datamodel.Game(
             game_name=game_id,
             player_country_name=player_country_name,

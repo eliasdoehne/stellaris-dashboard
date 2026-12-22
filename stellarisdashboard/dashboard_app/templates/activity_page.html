@@ -38,38 +38,29 @@
     {% include "_activity_imports.html" %}
 
     <section class="act-card act-log" id="activity-log" aria-labelledby="act-log-title"
-             data-log-url="{{ url_for('activity_log') }}" data-log-text-url="{{ url_for('activity_log_text') }}"
-             data-log-game="{{ scope or '' }}" data-log-seq="{{ log.last_seq }}">
+             data-log-url="{{ url_for('activity_log') }}" data-log-game="{{ scope or '' }}" data-log-seq="{{ log.last_seq }}">
         <header class="act-card-head act-log-head">
             <h2 class="act-card-title" id="act-log-title">{{ _("Log") }}</h2>
-            <form class="act-log-tools" data-log-filters onsubmit="return false">
-                <nav class="segmented segmented--small" aria-label="{{ _('Log level') }}">
-                    <button type="button" class="segmented-option is-active" data-log-level="all" aria-pressed="true">{{ pgettext("log filter", "All") }}</button>
-                    <button type="button" class="segmented-option" data-log-level="problems" aria-pressed="false">{{ pgettext("log filter", "Warnings & errors") }}</button>
-                </nav>
-                <label class="act-check" title="{{ _('Show routine setup and import steps') }}">
-                    <input type="checkbox" name="details"> {{ _("Details") }}
-                </label>
-                {% if scope %}
-                <label class="act-check" title="{{ _('Startup and dashboard-wide messages') }}">
-                    <input type="checkbox" name="general"> {{ pgettext("log filter", "General") }}
-                </label>
-                {% endif %}
-                <input type="search" name="q" class="act-log-search" placeholder="{{ _('Filter…') }}" aria-label="{{ _('Filter log') }}" autocomplete="off" spellcheck="false">
-                <span class="act-log-actions">
-                    <button type="button" class="icon-button" data-log-copy title="{{ _('Copy log') }}" aria-label="{{ _('Copy log') }}">{{ icon("copy") }}</button>
-                    <a class="icon-button" data-log-download href="{{ url_for('activity_log_text', game=scope) }}" title="{{ _('Download .txt') }}" aria-label="{{ _('Download .txt') }}" hx-boost="false">{{ icon("download") }}</a>
-                </span>
-            </form>
+            <span class="act-log-actions">
+                <button type="button" class="icon-button" data-log-copy title="{{ _('Copy log') }}" aria-label="{{ _('Copy log') }}">{{ icon("copy") }}</button>
+                <a class="button act-log-download" href="{{ url_for('activity_log_text', game=scope) }}" hx-boost="false">{{ icon("download") }}{{ _("Download .txt") }}</a>
+            </span>
         </header>
         <div class="act-log-view" data-log-view tabindex="0" aria-label="{{ _('Log') }}">
             <ol class="log-lines" data-log-lines>{% with entries = log.entries %}{% include "_activity_log_lines.html" %}{% endwith %}</ol>
-            <p class="act-empty log-empty" data-log-empty {% if log.entries %}hidden{% endif %}>{{ _("No matching log entries.") }}</p>
+            <p class="act-empty log-empty" data-log-empty {% if log.entries %}hidden{% endif %}>{{ _("No log entries.") }}</p>
         </div>
         <footer class="act-log-foot">
             <button type="button" class="act-follow" data-log-follow hidden>{{ _("Jump to latest") }} ↓</button>
         </footer>
     </section>
+
+    {% if performance %}
+    <section class="act-card" aria-labelledby="act-performance-title">
+        <header class="act-card-head"><h2 class="act-card-title" id="act-performance-title">{{ _("Page preparation times") }}</h2></header>
+        {{ fact_rows(performance) }}
+    </section>
+    {% endif %}
 
     {% if scope %}
     <div class="act-columns--even">

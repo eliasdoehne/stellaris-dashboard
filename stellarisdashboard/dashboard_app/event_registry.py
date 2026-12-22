@@ -1415,14 +1415,3 @@ def is_span(event) -> bool:
     """Whether the event lasts over time (council seats, envoy assignments, ...)."""
     descriptor = REGISTRY.get(event.get("event_type"))
     return descriptor is not None and descriptor.dateblock in (SPAN, ENVOY)
-
-
-def describe(event) -> tuple:
-    """(category, tier) of an event or storyline item."""
-    if event.get("event_type") == "storyline":
-        descriptor = STORYLINE_REGISTRY.get(event.get("storyline_type"))
-    else:
-        descriptor = REGISTRY.get(event.get("event_type"))
-    if descriptor is None:
-        return None, None
-    return descriptor.category, descriptor.tier

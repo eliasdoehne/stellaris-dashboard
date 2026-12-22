@@ -21,18 +21,8 @@ logger = logging.getLogger(__name__)
 @flask_app.route("/codex")
 @flask_app.route("/codex/<game_id>")
 def codex_page(game_id=""):
-    matches = datamodel.get_known_games(game_id)
-    if not matches:
-        logger.warning(f"Could not find a game matching {game_id}")
-        return render_template("404_page.html", game_not_found=True, missing_game=game_id)
-    game_id = matches[0]
-    games_dict = datamodel.get_available_games_dict()
-    if game_id not in games_dict:
-        # known DB file, but not a fully-available game (e.g. an empty/invalid db)
-        logger.warning(f"Game {game_id} is not available")
-        return render_template("404_page.html", game_not_found=True, missing_game=game_id)
-    country = games_dict[game_id]["country_name"]
-
+    game = utils.find_game(game_id)
+    game_id, country = game["game_id"], game["country_name"]
     with datamodel.get_db_session(game_id) as session:
         current_date = datamodel.days_to_date(utils.get_most_recent_date(session))
         empires = _gather_empires(session, game_id)

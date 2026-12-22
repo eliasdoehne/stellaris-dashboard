@@ -8,7 +8,7 @@
     {% if facts %}
     <dl class="preview-facts">
         {% for label, value in facts %}
-        <div class="preview-fact"><dt>{{ label }}</dt><dd>{{ value | safe }}</dd></div>
+        <div class="preview-fact"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
         {% endfor %}
     </dl>
     {% endif %}

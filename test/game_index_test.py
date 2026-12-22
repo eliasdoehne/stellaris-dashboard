@@ -5,6 +5,8 @@ import threading
 import pytest
 
 from stellarisdashboard import config, datamodel
+from stellarisdashboard.dashboard_app import flask_app, utils
+from game_db import write_session
 
 
 @pytest.fixture(autouse=True)
@@ -18,7 +20,7 @@ def isolated_env(tmp_path, monkeypatch):
 
 
 def _make_game(game_id, dates=(360,), country="United Nations", mtime=None):
-    with datamodel.get_db_session(game_id, write=True) as session:
+    with write_session(game_id) as session:
         game = datamodel.Game(
             game_name=game_id,
             player_country_name=country,
@@ -37,7 +39,7 @@ def _make_game(game_id, dates=(360,), country="United Nations", mtime=None):
 
 
 def _add_gamestate(game_id, date):
-    with datamodel.get_db_session(game_id, write=True) as session:
+    with write_session(game_id) as session:
         game = session.query(datamodel.Game).one()
         session.add(datamodel.GameState(game_id=game.game_id, date=date))
         session.commit()
@@ -72,7 +74,7 @@ def test_unchanged_games_are_not_read_again(monkeypatch):
     reads = _count_reads(monkeypatch)
     for _ in range(3):
         datamodel.get_available_games_dict()
-        datamodel.get_known_games("al")
+        datamodel.get_available_games_dict()
     assert reads == []
 
 
@@ -108,24 +110,26 @@ def test_dispose_engines_forgets_the_index(monkeypatch, tmp_path):
     monkeypatch.setattr(config.CONFIG, "base_output_path", tmp_path / "other")
     datamodel.dispose_engines()
     assert datamodel.get_available_games_dict() == {}
-    assert datamodel.get_known_games() == []
 
 
 def test_changed_output_folder_is_noticed_without_dispose(monkeypatch, tmp_path):
     _make_game("alpha")
     datamodel.get_available_games_dict()
     monkeypatch.setattr(config.CONFIG, "base_output_path", tmp_path / "other")
-    assert datamodel.get_known_games() == []
+    assert datamodel.get_available_games_dict() == {}
 
 
-def test_prefix_resolution_comes_from_the_index():
+def test_a_game_is_found_by_the_prefix_of_its_id():
     _make_game("alpha_1", mtime=1000)
     _make_game("alpha_2", mtime=2000)
     _make_game("beta_1", mtime=3000)
-    assert datamodel.get_known_games("alpha") == ["alpha_2", "alpha_1"]
-    assert datamodel.get_known_games("beta_1") == ["beta_1"]
-    assert datamodel.get_known_games("gamma") == []
-    assert datamodel.get_known_games("") == ["beta_1", "alpha_2", "alpha_1"]
+    for prefix, game_id in (("alpha", "alpha_2"), ("alpha_1", "alpha_1"), ("", "beta_1")):
+        assert utils.find_game(prefix)["game_id"] == game_id
+    client = flask_app.test_client()
+    for page in ("/overview/", "/history/", "/galaxy/", "/codex/", "/activity/", "/timeline/?game_name="):
+        assert client.get(f"{page}alpha_1").status_code == 200
+        response = client.get(f"{page}gamma")
+        assert response.status_code == 404 and "gamma" in response.get_data(as_text=True)
 
 
 def test_ordering_is_by_database_mtime_newest_first():
@@ -135,7 +139,6 @@ def test_ordering_is_by_database_mtime_newest_first():
     assert list(datamodel.get_available_games_dict()) == ["a", "c", "b"]
     _set_mtime("b", 5000)
     assert list(datamodel.get_available_games_dict()) == ["b", "a", "c"]
-    assert datamodel.get_known_games() == ["b", "a", "c"]
 
 
 def test_vanished_and_new_games():
@@ -147,16 +150,14 @@ def test_vanished_and_new_games():
     for suffix in ("-wal", "-shm"):
         (config.CONFIG.db_path / f"alpha.db{suffix}").unlink(missing_ok=True)
     assert set(datamodel.get_available_games_dict()) == {"beta"}
-    assert datamodel.get_known_games("alpha") == []
     _make_game("gamma")
     assert set(datamodel.get_available_games_dict()) == {"beta", "gamma"}
 
 
-def test_database_without_a_game_is_known_but_not_available():
+def test_database_without_a_game_is_not_available():
     _make_game("alpha")
-    with datamodel.get_db_session("empty", write=True):
+    with write_session("empty"):
         pass  # creates the schema only
-    assert "empty" in datamodel.get_known_games()
     assert set(datamodel.get_available_games_dict()) == {"alpha"}
 
 
@@ -164,7 +165,6 @@ def test_a_broken_database_does_not_hide_the_others(tmp_path):
     _make_game("alpha")
     (config.CONFIG.db_path / "junk.db").write_text("not a database")
     assert set(datamodel.get_available_games_dict()) == {"alpha"}
-    assert "junk" in datamodel.get_known_games()
 
 
 def test_concurrent_access_is_safe():
@@ -269,7 +269,7 @@ def test_concurrent_reader_after_invalidate_waits_for_fresh_data(monkeypatch):
 
 
 def test_empty_zero_save_database_is_cached_as_omitted(monkeypatch):
-    with datamodel.get_db_session("zero", write=True):
+    with write_session("zero"):
         pass
     assert datamodel.get_available_games_dict() == {}
     reads = _count_reads(monkeypatch)

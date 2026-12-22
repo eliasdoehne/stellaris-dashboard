@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import pathlib
-from typing import Any, Dict, Iterable, Optional, Set
+from typing import Any, Dict, Iterable
 
 import rust_parser
 import sqlalchemy
 import sqlalchemy.orm
 
+from stellarisdashboard import game_info
 
 
 def _format_scalar(v: Any) -> str:
@@ -103,61 +105,39 @@ def dict_to_clausewitz(gamestate: Dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def open_importer(db_path: pathlib.Path, game_id: str = "test_game", **metadata) -> rust_parser.CampaignImporter:
+    """:param metadata: Fields of game_info.ImporterMetadata that differ from those of the installed game."""
+    return rust_parser.CampaignImporter(
+        str(db_path), game_id, dataclasses.replace(game_info.importer_metadata(), **metadata)
+    )
+
+
 def import_gamestate_dict(
     db_path: pathlib.Path,
     gamestate: Dict[str, Any],
     *,
     game_id: str = "test_game",
     replace_existing: bool = False,
-    dig_site_stages: Optional[Dict[str, int]] = None,
-    hidden_situations: Optional[Set[str]] = None,
-    mp_username: Optional[str] = None,
+    **metadata,
 ) -> Dict[str, Any]:
     """Import a Python gamestate dict into `db_path` via the native Rust importer."""
-    gs = dict(gamestate)
-    gs.setdefault("date", "2200.01.01")
-    gs.setdefault("galaxy", {})
-    text = dict_to_clausewitz(gs)
-    imp = rust_parser.CampaignImporter(
-        str(db_path),
-        game_id,
-        dig_site_stages=dig_site_stages,
-        hidden_situations=hidden_situations,
-        mp_username=mp_username,
-    )
-    try:
-        return imp.import_gamestate_str(text, replace_existing=replace_existing)
-    finally:
-        imp.close()
+    with open_importer(db_path, game_id, **metadata) as importer:
+        return _import_dict(importer, gamestate, replace_existing)
 
 
 def import_gamestates(
-    db_path: pathlib.Path,
-    gamestates: Iterable[Dict[str, Any]],
-    *,
-    game_id: str = "test_game",
-    dig_site_stages: Optional[Dict[str, int]] = None,
-    hidden_situations: Optional[Set[str]] = None,
-    mp_username: Optional[str] = None,
+    db_path: pathlib.Path, gamestates: Iterable[Dict[str, Any]], *, game_id: str = "test_game", **metadata
 ) -> list[Dict[str, Any]]:
     """Import a sequence of gamestate dicts into `db_path` reusing one CampaignImporter."""
-    imp = rust_parser.CampaignImporter(
-        str(db_path),
-        game_id,
-        dig_site_stages=dig_site_stages,
-        hidden_situations=hidden_situations,
-        mp_username=mp_username,
-    )
-    outcomes = []
-    try:
-        for gamestate in gamestates:
-            gs = dict(gamestate)
-            gs.setdefault("date", "2200.01.01")
-            gs.setdefault("galaxy", {})
-            outcomes.append(imp.import_gamestate_str(dict_to_clausewitz(gs)))
-    finally:
-        imp.close()
-    return outcomes
+    with open_importer(db_path, game_id, **metadata) as importer:
+        return [_import_dict(importer, gamestate) for gamestate in gamestates]
+
+
+def _import_dict(importer, gamestate: Dict[str, Any], replace_existing: bool = False) -> Dict[str, Any]:
+    gamestate = {"date": "2200.01.01", "galaxy": {}} | gamestate
+    outcome = importer.import_gamestate_str(dict_to_clausewitz(gamestate), replace_existing=replace_existing)
+    assert outcome["error"] is None, outcome
+    return outcome
 
 
 @contextlib.contextmanager

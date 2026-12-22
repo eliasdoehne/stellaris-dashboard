@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-import rust_parser
 from stellarisdashboard import config, datamodel, game_info
+from importer_helpers import open_importer
 
 
 def _write(path: Path, text: str) -> None:
@@ -28,7 +28,7 @@ def isolated_game_dirs(monkeypatch):
     game_info.clear_game_info_caches()
 
 
-def test_parse_script_items_preserves_bare_list_tokens():
+def test_parse_script_preserves_bare_list_tokens():
     script = """
     dyson_sphere_1 = {
         # comment
@@ -39,7 +39,7 @@ def test_parse_script_items_preserves_bare_list_tokens():
         }
     }
     """
-    parsed = game_info.parse_script_items(script)
+    parsed = game_info.parse_script(script)
     assert len(parsed) == 1
     key, block = parsed[0]
     assert key == "dyson_sphere_1"
@@ -161,8 +161,6 @@ mod_void_crisis = {
     assert game_info.colonizable_planet_classes() == frozenset(
         {"pc_continental", "pc_mod_paradise"}
     )
-    assert game_info.is_colonizable_planet("pc_mod_paradise")
-    assert not game_info.is_colonizable_planet("pc_mod_dead")
 
     assert game_info.real_country_types() == frozenset({"default", "mod_nomad_empire"})
     assert game_info.end_game_crisis_country_types() == frozenset(
@@ -191,10 +189,9 @@ mod_void_crisis = {
     assert sci == frozenset({"explorer_vessel"})
 
     meta = game_info.importer_metadata()
-    assert meta.hidden_situations == {"mod_hidden_sit"}
-    kwargs = meta.as_kwargs()
-    assert kwargs["colonizable_planet_classes"] == {"pc_continental", "pc_mod_paradise"}
-    assert kwargs["science_ship_sizes"] == {"explorer_vessel"}
+    assert meta.hidden_situations == game_info.HIDDEN_SITUATIONS | {"mod_hidden_sit"}
+    assert meta.colonizable_planet_classes == {"pc_continental", "pc_mod_paradise"}
+    assert meta.science_ship_sizes == {"explorer_vessel"}
 
 
 def test_empty_game_dirs_fall_back_to_vanilla_defaults(isolated_game_dirs):
@@ -205,12 +202,12 @@ def test_empty_game_dirs_fall_back_to_vanilla_defaults(isolated_game_dirs):
     assert "default" in game_info.real_country_types()
     assert "swarm" in game_info.crisis_country_types()
     assert "swarm" in game_info.end_game_crisis_country_types()
-    assert game_info.megastructure_stages() == {}
-    assert game_info.ship_size_metadata() == ({}, frozenset())
-
-    # Empty sets/dicts become None in as_kwargs() so Rust activates its compiled-in fallbacks.
-    kwargs = game_info.importer_metadata().as_kwargs()
-    assert all(v is None for v in kwargs.values())
+    stages = game_info.megastructure_stages()
+    assert stages["dyson_sphere_0"] == ("dyson_sphere_5", False)
+    assert stages["dyson_sphere_5"] == ("dyson_sphere_5", True)
+    assert stages["think_tank_4"] == ("think_tank_3", True)
+    assert stages["ring_world_2"] == ("ring_world_3_intermediate", False)
+    assert game_info.ship_size_metadata() == ({}, frozenset({"science"}))
 
 
 def test_rust_importer_honors_dynamic_metadata_end_to_end(tmp_path):
@@ -285,8 +282,8 @@ def test_rust_importer_honors_dynamic_metadata_end_to_end(tmp_path):
         'type="giga_matrioshka_0"', 'type="giga_matrioshka_2"'
     )
 
-    with rust_parser.CampaignImporter(
-        str(db_path),
+    with open_importer(
+        db_path,
         "modded",
         colonizable_planet_classes={"pc_mod_paradise"},
         real_country_types={"mod_nomad_empire"},
@@ -298,8 +295,8 @@ def test_rust_importer_honors_dynamic_metadata_end_to_end(tmp_path):
         ship_size_hulls={"nsc_battlecruiser": 4},
         science_ship_sizes={"explorer_vessel"},
     ) as imp:
-        imp.import_gamestate_str(gs_1)
-        imp.import_gamestate_str(gs_2)
+        assert imp.import_gamestate_str(gs_1)["imported"]
+        assert imp.import_gamestate_str(gs_2)["imported"]
 
     conn = sqlite3.connect(db_path)
     try:

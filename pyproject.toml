@@ -11,20 +11,13 @@ requires-python = ">=3.14"
 license = "MIT"
 authors = [{ name = "Elias Doehne" }]
 
-# NOTE (toolchain-modernization experiment): versions are intentionally
-# unpinned here to let uv resolve the latest compatible set on Python 3.14.
-# uv.lock captures the exact resolved versions. Once the bumped stack is
-# verified (or partially rolled back), pin sensible lower bounds here.
+# uv.lock has the exact versions
 dependencies = [
     "Flask",
     "waitress",
-    "matplotlib",
-    "Pillow",
     "PyYAML",
     "click",
-    "tqdm",
     "SQLAlchemy",
-    "alembic",
     "rust_parser",
 ]
 

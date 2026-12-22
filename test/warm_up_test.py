@@ -42,28 +42,11 @@ def test_global_renderer_loaded_once_under_concurrency(monkeypatch):
     assert all(r is renderers[0] and r.loaded for r in renderers)
 
 
-def test_engine_setup_runs_once_under_concurrency(monkeypatch):
-    setups = []
-
-    def slow_setup(game_id):
-        setups.append(game_id)
-        time.sleep(0.1)
-        datamodel._SESSIONMAKERS[game_id] = object()
-
-    monkeypatch.setattr(datamodel, "_setup_engine", slow_setup)
-    monkeypatch.setattr(datamodel, "_SESSIONMAKERS", {})
-
-    results = _run_concurrently(lambda: datamodel._get_or_create_sessionmaker("g"))
-
-    assert setups == ["g"]
-    assert len(set(map(id, results))) == 1
-
-
 def test_warm_up_swallows_failures(monkeypatch):
     def fail(*args, **kwargs):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(game_info, "get_global_renderer", fail)
-    monkeypatch.setattr(datamodel, "warm_up_databases", fail)
+    monkeypatch.setattr(datamodel, "get_available_games_dict", fail)
 
     warm_up()  # must log and return, not raise

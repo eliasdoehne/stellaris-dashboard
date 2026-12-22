@@ -9,8 +9,8 @@ logger = logging.getLogger(__name__)
 
 class SavePathMonitor:
     """
-    Checks the save path for new save games. The live save monitor (cli.f_monitor_saves) uses
-    this class; the import worker processes parse and import the saves it reports.
+    Finds the save files in the save path that are new since the last call, which are all of them
+    the first time.
     """
 
     def __init__(self, save_parent_dir, game_name_prefix: str = ""):
@@ -62,7 +62,7 @@ class SavePathMonitor:
         """
         new_files = []
         for save_file in self.save_parent_dir.glob("**/*.sav"):
-            if save_file in self.processed_saves or not str(save_file.parent.stem).startswith(
+            if save_file in self.processed_saves or not save_file.parent.name.startswith(
                 self.game_name_prefix
             ):
                 continue
@@ -78,27 +78,3 @@ class SavePathMonitor:
             new_files.append(save_file)
         self.processed_saves.update(f for f in new_files if f.stem != "ironman")
         return sorted(new_files)
-
-
-class BatchSavePathMonitor(SavePathMonitor):
-    """
-    SavePathMonitor implementation for importing large numbers of saves with the CLI command
-    `stellarisdashboardcli parse-saves` or the import page. It only selects the saves; the import
-    worker processes parse and import them (cli.f_parse_saves).
-
-    :param save_files: Report exactly these files, in this order, instead of searching the save path.
-    """
-
-    def __init__(
-        self,
-        save_parent_dir,
-        game_name_prefix: str = "",
-        save_files: Optional[List[pathlib.Path]] = None,
-    ):
-        super().__init__(save_parent_dir, game_name_prefix)
-        self._save_files = save_files
-
-    def get_new_savefiles(self) -> List[pathlib.Path]:
-        if self._save_files is not None:
-            return list(self._save_files)
-        return super().get_new_savefiles()

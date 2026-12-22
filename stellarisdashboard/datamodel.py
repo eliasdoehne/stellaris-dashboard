@@ -9,18 +9,14 @@ import re
 import sqlite3
 import threading
 import time
-from typing import Dict, List, Union, Optional, Iterable, Tuple
+from typing import Dict, Iterable, Iterator, List, Optional, Set, Tuple, Union
 
 import sqlalchemy
 from sqlalchemy import Column, Integer, String, ForeignKey, Float, Boolean, Enum
 from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker, relationship, scoped_session
+from sqlalchemy.orm import relationship
 
-from alembic.autogenerate import produce_migrations
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
-from alembic.operations.ops import ModifyTableOps, CreateForeignKeyOp
-
+import rust_parser
 from stellarisdashboard import config, game_info
 from stellarisdashboard.i18n import N_, gettext as _, pgettext
 
@@ -44,156 +40,54 @@ def join_and(items: Iterable[str]) -> str:
 
 
 Base = declarative_base()
-_ENGINES = {}
-_SESSIONMAKERS = {}
-_DB_LOCKS = {}  # per-game lock; under WAL only writers take it (see get_db_session)
-_ENGINE_SETUP_LOCK = threading.Lock()  # guards lazy engine setup below
-_SQLITE_BUSY_TIMEOUT_MS = 30_000
+_ENGINES: Dict[str, sqlalchemy.Engine] = {}
+_ENGINES_LOCK = threading.Lock()
+_IS_OBSERVER_GAME = "is_observer_game"  # cached per session by is_observer_game
 
 
-def _set_sqlite_pragmas(dbapi_connection, connection_record):
-    # WAL lets readers and the single writer run concurrently; synchronous=NORMAL
-    # cuts fsyncs (safe: the DB is re-derivable by re-parsing saves).
-    cursor = dbapi_connection.cursor()
-    # First, so that the statements below wait for locks where SQLite waits at all.
-    cursor.execute(f"PRAGMA busy_timeout={_SQLITE_BUSY_TIMEOUT_MS}")
-    # WAL is stored in the database file, so only a new (or non-WAL) database needs the switch.
-    # It takes an exclusive lock, and when several processes open a new database at once SQLite
-    # can answer SQLITE_BUSY at once instead of waiting. Retry until the busy timeout has passed.
-    deadline = time.monotonic() + _SQLITE_BUSY_TIMEOUT_MS / 1000
-    while True:
-        try:
-            if cursor.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal":
-                break
-            if cursor.execute("PRAGMA journal_mode=WAL").fetchone()[0].lower() == "wal":
-                break
-        except sqlite3.OperationalError as e:
-            if "locked" not in str(e).lower():
-                raise
-            if time.monotonic() >= deadline:
-                raise
-        if time.monotonic() >= deadline:
-            raise sqlite3.OperationalError("database is locked: could not switch to WAL mode")
-        time.sleep(0.03)
-    cursor.execute("PRAGMA synchronous=NORMAL")
-    cursor.close()
+class OutdatedDatabaseError(Exception):
+    """The database was created by another version of the dashboard, see schema.py."""
 
 
-_BEGIN_IMMEDIATE = "begin_immediate"  # key in Session.info, see _begin_immediate
-_IS_OBSERVER_GAME = "is_observer_game"  # cached per-session by is_observer_game
+def _connect(db_file: pathlib.Path) -> sqlite3.Connection:
+    """Open an existing database for reading. Only the importer writes, in its own process."""
+    # not mode=ro: the first reader of a database in WAL mode has to create the -shm file
+    uri = f"{db_file.absolute().as_uri()}?mode=rw"
+    connection = sqlite3.connect(uri, uri=True, timeout=30, check_same_thread=False)
+    try:
+        if connection.execute("PRAGMA user_version").fetchone()[0] != rust_parser.SCHEMA_VERSION:
+            raise OutdatedDatabaseError(db_file)
+        connection.execute("PRAGMA query_only = ON")
+    except BaseException:
+        connection.close()  # on Windows, an open file cannot be renamed or deleted
+        raise
+    return connection
 
 
-def _begin_immediate(session, transaction, connection):
-    # Runs for each new outer transaction of a session (also after a commit or rollback), not
-    # for savepoints. pysqlite sends no BEGIN of its own before a SAVEPOINT or a SELECT, so a
-    # write session would otherwise run reads in a deferred transaction with a WAL snapshot, and
-    # its first write then fails at once with "database is locked" if another process committed
-    # in between (the busy timeout does not apply to a stale snapshot). BEGIN IMMEDIATE takes the
-    # write lock first and waits for it up to the busy timeout.
-    if session.info.get(_BEGIN_IMMEDIATE) and not transaction.nested:
-        connection.exec_driver_sql("BEGIN IMMEDIATE")
-
-
-def _get_or_create_sessionmaker(game_id):
-    if game_id not in _SESSIONMAKERS:
-        with _ENGINE_SETUP_LOCK:
-            if game_id not in _SESSIONMAKERS:  # double-checked
-                _setup_engine(game_id)
-    return _SESSIONMAKERS[game_id]
-
-
-def _setup_engine(game_id):
-    db_file = config.CONFIG.db_path / f"{game_id}.db"
-    if not db_file.exists():
-        logger.info(f"Creating database for game {game_id} in file {db_file}.")
-    engine = sqlalchemy.create_engine(
-        f"sqlite:///{db_file}",
-        echo=False,
-        connect_args={"timeout": _SQLITE_BUSY_TIMEOUT_MS / 1000},
-    )
-    sqlalchemy.event.listen(engine, "connect", _set_sqlite_pragmas)
-
-    # auto-migrate the DB
-    # based on https://alembic.sqlalchemy.org/en/latest/cookbook.html#run-alembic-operation-objects-directly-as-in-from-autogenerate
-    with engine.connect() as connection:
-        mc = MigrationContext.configure(connection)
-        migrations = produce_migrations(mc, Base.metadata)
-        if engine.name == "sqlite" and not migrations.upgrade_ops.is_empty():
-            # The dashboard and the import worker process can open a new or outdated database
-            # at the same time. Take the write lock, then look again: if the other process
-            # migrated in the meantime there is nothing left to do. The common case of nothing
-            # to migrate takes no lock, so opening a database never waits for a running import.
-            connection.commit()
-            connection.exec_driver_sql("BEGIN IMMEDIATE")
-            mc = MigrationContext.configure(connection)
-            migrations = produce_migrations(mc, Base.metadata)
-        operations = Operations(mc)
-        use_batch = engine.name == "sqlite"
-        stack = [migrations.upgrade_ops]
-        while stack:
-            elem = stack.pop(0)
-            if use_batch and isinstance(elem, ModifyTableOps):
-                with operations.batch_alter_table(
-                    elem.table_name, schema=elem.schema
-                ) as batch_ops:
-                    for table_elem in elem.ops:
-                        if isinstance(table_elem, CreateForeignKeyOp):
-                            # see alembic bug about constraint names: https://github.com/sqlalchemy/alembic/issues/1195
-                            table_elem.constraint_name = table_elem.local_cols[0]
-                        batch_ops.invoke(table_elem)
-            elif hasattr(elem, "ops"):
-                stack.extend(elem.ops)
-            else:
-                operations.invoke(elem)
-        # Commit the migration: under SQLAlchemy 2.0 a Connection rolls back on
-        # block exit unless committed, which silently discarded the schema
-        # changes for pre-existing DBs (new columns never landed).
-        connection.commit()
-
-    _ENGINES[game_id] = engine
-    session_factory = sessionmaker(bind=engine)
-    sqlalchemy.event.listen(session_factory, "after_begin", _begin_immediate)
-    _SESSIONMAKERS[game_id] = scoped_session(session_factory)
-    _DB_LOCKS[game_id] = threading.Lock()
+def _get_engine(game_id: str) -> sqlalchemy.Engine:
+    with _ENGINES_LOCK:
+        if game_id not in _ENGINES:
+            db_file = config.CONFIG.db_path / f"{game_id}.db"
+            _ENGINES[game_id] = sqlalchemy.create_engine(
+                f"sqlite:///{db_file}", creator=lambda: _connect(db_file)
+            )
+        return _ENGINES[game_id]
 
 
 def dispose_engines():
-    """Forget all engines and session makers, e.g. after the output folder changed; they are set up again on use."""
-    with _ENGINE_SETUP_LOCK:
+    """Close all databases, e.g. after the output folder changed; they are opened again on use."""
+    with _ENGINES_LOCK:
         for engine in _ENGINES.values():
             engine.dispose()
         _ENGINES.clear()
-        _SESSIONMAKERS.clear()
-        _DB_LOCKS.clear()
     GAME_INDEX.reset()
 
 
-def warm_up_databases():
-    """Run the lazy engine setup (including auto-migration) for all existing game databases."""
-    for game_id in get_known_games():
-        try:
-            _get_or_create_sessionmaker(game_id)
-        except Exception:
-            logger.exception(f"Failed to warm up database for game {game_id}")
-
-
 @contextlib.contextmanager
-def get_db_session(game_id, write: bool = False) -> sqlalchemy.orm.Session:
-    # write=True serializes on the per-game lock in this process and takes SQLite's write lock
-    # when each transaction begins (BEGIN IMMEDIATE, see _begin_immediate), so another process
-    # that writes the same game waits instead of failing. Readers rely on WAL snapshots
-    # so they don't block while the parser ingests, and begin deferred.
-    session_factory = _get_or_create_sessionmaker(game_id)
-    lock = _DB_LOCKS[game_id] if write else contextlib.nullcontext()
-    with lock:
-        s = session_factory()  # a scoped session: the same Session object for this thread
-        s.info[_BEGIN_IMMEDIATE] = write
-        try:
-            yield s
-        finally:
-            s.close()
-            s.info.pop(_BEGIN_IMMEDIATE, None)
-            s.info.pop(_IS_OBSERVER_GAME, None)
+def get_db_session(game_id: str) -> Iterator[sqlalchemy.orm.Session]:
+    """A session for reading the database of a game."""
+    with sqlalchemy.orm.Session(_get_engine(game_id)) as session:
+        yield session
 
 
 def is_observer_game(session) -> bool:
@@ -602,7 +496,9 @@ class GameIndex:
 
     A game is read again once its .db or .db-wal file changed, which also notices imports by other processes.
     The files are checked at most every _SCAN_INTERVAL seconds, because a page asks several times, and right
-    after invalidate()."""
+    after invalidate().
+
+    Databases that were created by another version of the dashboard are left out."""
 
     _SCAN_INTERVAL = 0.25
     _RETRY_INTERVAL = 10.0  # for databases that cannot be read
@@ -619,6 +515,7 @@ class GameIndex:
             self._games: Dict[str, Optional[Dict[str, str]]] = {}  # game ID -> info, None if there is none
             self._versions: Dict[str, tuple] = {}  # game ID -> the file stats that its info belongs to
             self._retry_at: Dict[str, float] = {}
+            self._outdated: Set[str] = set()
 
     def invalidate(self, game_id: Optional[str] = None) -> None:
         """Read the game (or all games) again on the next access, whatever the files look like."""
@@ -627,33 +524,45 @@ class GameIndex:
                 self._versions.pop(stale, None)
             self._next_scan = float("-inf")
 
-    def known_games(self, prefix: str = "") -> List[str]:
-        with self._lock:
-            self._refresh()
-            return [game_id for game_id in self._games if game_id.startswith(prefix)]
-
     def available_games(self) -> Dict[str, Dict[str, str]]:
         with self._lock:
             self._refresh()
             return {game_id: info for game_id, info in self._games.items() if info is not None}
+
+    def outdated_games(self) -> List[str]:
+        with self._lock:
+            self._refresh()
+            return sorted(self._outdated)
 
     def _refresh(self) -> None:
         now = time.monotonic()
         folder = config.CONFIG.db_path
         if folder != self._folder:
             self._folder, self._games, self._versions, self._retry_at = folder, {}, {}, {}
+            self._outdated = set()
         elif now < self._next_scan:
             return
         versions = self._scan(folder)
+        self._outdated &= versions.keys()
         games = {}
         for game_id, version in versions.items():
-            games[game_id] = self._games.get(game_id)
+            if game_id in self._games:
+                games[game_id] = self._games[game_id]
             if self._versions.get(game_id) == version and now < self._retry_at.get(game_id, float("inf")):
                 continue
             self._retry_at.pop(game_id, None)
+            self._outdated.discard(game_id)
             try:
                 games[game_id] = self._read_game(game_id)
+            except OutdatedDatabaseError:
+                games.pop(game_id, None)
+                self._outdated.add(game_id)
+                logger.warning(
+                    f"The database of game {game_id} was created by another version of the dashboard "
+                    f"and is not shown. Import the saves of the game again to see it."
+                )
             except Exception:
+                games.setdefault(game_id, None)
                 logger.exception(f"Could not read the database of game {game_id}")
                 self._retry_at[game_id] = now + self._RETRY_INTERVAL
         self._games, self._versions = games, versions
@@ -668,9 +577,11 @@ class GameIndex:
                 db = db_file.stat()
             except OSError:
                 continue  # deleted meanwhile
+            if db.st_size == 0:
+                continue  # the importer is just creating it
             try:
                 wal = os.stat(f"{db_file}-wal")
-                wal_version = (wal.st_mtime_ns, wal.st_size)
+                wal_version = (wal.st_mtime_ns, wal.st_size) if wal.st_size else None
             except OSError:
                 wal_version = None
             versions[db_file.stem] = (db.st_mtime_ns, db.st_size, wal_version)
@@ -702,14 +613,14 @@ class GameIndex:
 GAME_INDEX = GameIndex()
 
 
-def get_known_games(game_name_prefix: str = "") -> List[str]:
-    """Ids of the games that have a database, the most recently written first."""
-    return GAME_INDEX.known_games(game_name_prefix)
-
-
 def invalidate_game(game_id: str) -> None:
     """Make the next access read this game's database again, e.g. after a save was imported."""
     GAME_INDEX.invalidate(game_id)
+
+
+def get_outdated_games() -> List[str]:
+    """The IDs of the games whose database was created by another version of the dashboard."""
+    return GAME_INDEX.outdated_games()
 
 
 def get_available_games_dict() -> Dict[str, Dict[str, str]]:
@@ -1275,7 +1186,7 @@ class DiplomaticRelation(Base):
     federation = Column(Boolean, default=False)
     non_aggression_pact = Column(Boolean, default=False)
     closed_borders = Column(Boolean, default=False)
-    communations = Column(Boolean, default=False)
+    communications = Column(Boolean, default=False)
     migration_treaty = Column(Boolean, default=False)
     commercial_pact = Column(Boolean, default=False)
     neighbor = Column(Boolean, default=False)
@@ -1299,7 +1210,7 @@ class DiplomaticRelation(Base):
         federations="federation",
         non_aggression_pacts="non_aggression_pact",
         closed_borders="closed_borders",
-        communations="communations",
+        communications="communications",
         migration_treaties="migration_treaty",
         commercial_pacts="commercial_pact",
         neighbors="neighbor",
@@ -1344,8 +1255,6 @@ class CountryData(Base):
     empire_cohesion = Column(Float)
 
     tech_count = Column(Integer)
-    # Unused since Stellaris 4.x (the survey data is gone), kept for existing databases
-    exploration_progress = Column(Integer)
     owned_planets = Column(Integer)
     controlled_systems = Column(Integer)
 
@@ -1359,10 +1268,10 @@ class CountryData(Base):
     net_physics_research = Column(Float, nullable=False, default=0.0)
     net_society_research = Column(Float, nullable=False, default=0.0)
     net_engineering_research = Column(Float, nullable=False, default=0.0)
-    net_trade = Column(Float, nullable=False, default=0.0, server_default="0.0") # server_default is needed for alembic automigration
-    net_biomass = Column(Float, nullable=False, default=0.0, server_default="0.0") # server_default is needed for alembic automigration
+    net_trade = Column(Float, nullable=False, default=0.0)
+    net_biomass = Column(Float, nullable=False, default=0.0)
 
-    ship_count_frigate = Column(Integer, nullable=False, default=0, server_default="0") # server_default is needed for alembic automigration
+    ship_count_frigate = Column(Integer, nullable=False, default=0)
     ship_count_corvette = Column(Integer, default=0)
     ship_count_destroyer = Column(Integer, default=0)
     ship_count_cruiser = Column(Integer, default=0)
@@ -2127,7 +2036,6 @@ class PlanetStats(Base):
     power = Column(Float)
     crime = Column(Float)
 
-    migration = Column(Float)  # unused since 4.x, kept for existing DBs
     free_amenities = Column(Float)
     free_housing = Column(Float)
     stability = Column(Float)
@@ -2483,10 +2391,8 @@ class HistoricalEvent(Base):
     fleet_id = Column(ForeignKey(Fleet.fleet_id), nullable=True)
     federation_id = Column(ForeignKey(Federation.federation_id), nullable=True)
     end_date_days = Column(Integer)
-    storyline_id = Column(ForeignKey(Storyline.storyline_id), nullable=True)
+    storyline_id = Column(ForeignKey(Storyline.storyline_id), nullable=True, index=True)
     stage_index = Column(Integer)  # 1-based position among the storyline's stages
-    # a named table-level index: a column-level one would be built on alembic's batch temp table
-    __table_args__ = (sqlalchemy.Index("ix_historical_event_storyline_id", "storyline_id"),)
 
     country = relationship(
         Country, back_populates="historical_events", foreign_keys=[country_id]

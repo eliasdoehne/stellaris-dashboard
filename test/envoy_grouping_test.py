@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 from stellarisdashboard import datamodel
-from stellarisdashboard.dashboard_app.event_grouping import group_envoy_assignments
+from stellarisdashboard.dashboard_app.event_grouping import envoy_group_end, group_envoy_assignments
 
 ET = datamodel.HistoricalEventType
 
@@ -20,7 +20,7 @@ def _event(start, end, event_type=ET.envoy_harming_relations, target=2, leader=N
 
 def _spans(events):
     return [
-        (len(g.events), g.events[0].start_date_days, g.end_date_days)
+        (len(g), g[0].start_date_days, envoy_group_end(g))
         for g in group_envoy_assignments(events)
     ]
 
@@ -45,14 +45,6 @@ def test_different_targets_and_activities_stay_apart():
         _event(360, 719, event_type=ET.envoy_improving_relations),
     ]
     assert _spans(events) == [(1, 0, 359), (1, 0, 359), (1, 360, 719)]
-
-
-def test_other_events_are_not_grouped():
-    events = [
-        _event(0, 359, event_type=ET.espionage_operation),
-        _event(360, 719, event_type=ET.espionage_operation),
-    ]
-    assert _spans(events) == [(1, 0, 359), (1, 360, 719)]
 
 
 def test_open_assignment_of_departed_leader_ends_with_the_leader():

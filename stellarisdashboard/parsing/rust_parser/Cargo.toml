@@ -9,11 +9,9 @@ crate-type = ["cdylib"]
 
 [dependencies]
 pyo3 = { version = "0.30", features = ["extension-module"] }
-# Saves are deflate-compressed zips; fallback reader for ZIP64 / non-standard archives.
+# Saves are deflate-compressed zips.
 zip = { version = "9.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-# Pure-Rust SIMD-accelerated deflate inflater (already transitive via zip; used directly for one-shot inflate).
-zlib-rs = "0.6"
-# Pure-Rust SIMD-accelerated CRC32 verification (already transitive via zip).
+# CRC32 digests of saved values.
 crc32fast = "1.5"
 # Pure-Rust Eisel-Lemire exact IEEE-754 float parser for lazy scalar decoding.
 fast-float2 = "0.2"

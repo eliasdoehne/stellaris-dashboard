@@ -95,7 +95,6 @@ class PlotSpecification:
     source: Any
 
     style: PlotStyle
-    yrange: Tuple[float, float] = None
 
     # Translators: label of the time axis of the graphs
     x_axis_label: str = N_("Year")
@@ -182,560 +181,180 @@ def _random_color(seed: str) -> Tuple[float, float, float]:
     return tuple(255 * (x if x > 0.01 else 0) for x in colorsys.hls_to_rgb(h, l, s))
 
 
-""" Define PlotSpecifications for all currently supported plots: """
+def _per_country(plot_id: str, title: str, sql: str, category: str, **kwargs) -> PlotSpecification:
+    return PlotSpecification(plot_id, title, CountryMetric(sql, category), PlotStyle.line, **kwargs)
 
-PLANET_COUNT_GRAPH = PlotSpecification(
-    plot_id="planet-count",
-    title=N_("Owned Planets"),
-    source=CountryMetric("cd.owned_planets", GEOGRAPHY),
-    style=PlotStyle.line,
-)
-SYSTEM_COUNT_GRAPH = PlotSpecification(
-    plot_id="system-count",
-    title=N_("Controlled Systems"),
-    source=CountryMetric("cd.controlled_systems", GEOGRAPHY),
-    style=PlotStyle.line,
-)
-NET_MINERAL_INCOME_GRAPH = PlotSpecification(
-    plot_id="net-mineral-income",
-    title=N_("Net Mineral Income"),
-    source=CountryMetric("cd.net_minerals", ECONOMY),
-    style=PlotStyle.line,
-)
-NET_ENERGY_INCOME_GRAPH = PlotSpecification(
-    plot_id="net-energy-income",
-    title=N_("Net Energy Income"),
-    source=CountryMetric("cd.net_energy", ECONOMY),
-    style=PlotStyle.line,
-)
-NET_ALLOYS_INCOME_GRAPH = PlotSpecification(
-    plot_id="net-alloys-income",
-    title=N_("Net Alloys Income"),
-    source=CountryMetric("cd.net_alloys", ECONOMY),
-    style=PlotStyle.line,
-)
-NET_TRADE_INCOME_GRAPH = PlotSpecification(
-    plot_id="net-trade-income",
-    title=N_("Net Trade Income"),
-    source=CountryMetric("cd.net_trade", ECONOMY),
-    style=PlotStyle.line,
-)
-NET_CONSUMER_GOODS_INCOME_GRAPH = PlotSpecification(
-    plot_id="net-consumer-goods-income",
-    title=N_("Net Consumer Goods Income"),
-    source=CountryMetric("cd.net_consumer_goods", ECONOMY),
-    style=PlotStyle.line,
-)
-NET_FOOD_INCOME_GRAPH = PlotSpecification(
-    plot_id="net-food-income",
-    title=N_("Net Food Income"),
-    source=CountryMetric("cd.net_food", ECONOMY),
-    style=PlotStyle.line,
-)
-NET_BIOMASS_INCOME_GRAPH = PlotSpecification(
-    plot_id="net-biomass-income",
-    title=N_("Net Biomass Income"),
-    source=CountryMetric("cd.net_biomass", ECONOMY),
-    style=PlotStyle.line,
-)
-EMPIRE_SIZE_GRAPH = PlotSpecification(
-    plot_id="empire-size",
-    title=N_("Empire Size"),
-    source=CountryMetric("cd.empire_size", ECONOMY),
-    style=PlotStyle.line,
-)
-TECHNOLOGY_PROGRESS_GRAPH = PlotSpecification(
-    plot_id="tech-count",
-    title=N_("Researched Technologies"),
-    source=CountryMetric("cd.tech_count", TECHNOLOGY),
-    style=PlotStyle.line,
-)
-RESEARCH_OUTPUT_BY_CATEGORY_GRAPH = PlotSpecification(
-    plot_id="empire-research-output",
-    title=N_("Research Output"),
-    source=ScienceByField(),
-    style=PlotStyle.stacked,
-)
-RESEARCH_OUTPUT_GRAPH = PlotSpecification(
-    plot_id="empire-research-output-comparison",
-    title=N_("Total Research Output"),
-    source=CountryMetric("(cd.net_physics_research + cd.net_society_research + cd.net_engineering_research)", TECHNOLOGY),
-    style=PlotStyle.line,
-)
-MILITARY_POWER_GRAPH = PlotSpecification(
-    plot_id="military-power",
-    title=N_("Military Strength"),
-    source=CountryMetric("cd.military_power", MILITARY),
-    style=PlotStyle.line,
-)
-FLEET_SIZE_GRAPH = PlotSpecification(
-    plot_id="fleet-size",
-    title=N_("Fleet Size"),
-    source=CountryMetric("cd.fleet_size", MILITARY),
-    style=PlotStyle.line,
-)
-FLEET_COMPOSITION_GRAPH = PlotSpecification(
-    plot_id="empire-fleet-composition",
-    title=N_("Fleet Composition"),
-    source=FleetComposition(),
-    style=PlotStyle.stacked,
-)
-SPECIES_DISTRIBUTION_GRAPH = PlotSpecification(
-    plot_id="empire-species-distribution",
-    title=N_("Species Demographics"),
-    source=PopStatsPlot("species", "pop_count", zero_default=True),
-    style=PlotStyle.stacked,
-)
-SPECIES_HAPPINESS_GRAPH = PlotSpecification(
-    plot_id="empire-species-happiness",
-    title=N_("Happiness by Species"),
-    source=PopStatsPlot("species", "happiness"),
-    style=PlotStyle.line,
-)
-SPECIES_POWER_GRAPH = PlotSpecification(
-    plot_id="empire-species-power",
-    title=N_("Power by Species"),
-    source=PopStatsPlot("species", "power"),
-    style=PlotStyle.line,
-)
-SPECIES_CRIME_GRAPH = PlotSpecification(
-    plot_id="empire-species-crime",
-    title=N_("Crime by Species"),
-    source=PopStatsPlot("species", "crime"),
-    style=PlotStyle.line,
-)
-FACTION_DISTRIBUTION_GRAPH = PlotSpecification(
-    plot_id="empire-faction-distribution",
-    title=N_("Faction Demographics"),
-    source=PopStatsPlot("faction", "pop_count", zero_default=True),
-    style=PlotStyle.stacked,
-)
-FACTION_SUPPORT_GRAPH = PlotSpecification(
-    plot_id="empire-faction-support",
-    title=N_("Faction Support"),
-    source=PopStatsPlot("faction", "support", zero_default=True),
-    style=PlotStyle.stacked,
-)
-FACTION_APPROVAL_GRAPH = PlotSpecification(
-    plot_id="empire-faction-approval",
-    title=N_("Faction Approval"),
-    source=PopStatsPlot("faction", "faction_approval"),
-    style=PlotStyle.line,
-)
-FACTION_CRIME_GRAPH = PlotSpecification(
-    plot_id="empire-faction-crime",
-    title=N_("Crime by Faction"),
-    source=PopStatsPlot("faction", "crime"),
-    style=PlotStyle.line,
-)
-FACTION_POWER_GRAPH = PlotSpecification(
-    plot_id="empire-faction-power",
-    title=N_("Power by Faction"),
-    source=PopStatsPlot("faction", "power"),
-    style=PlotStyle.line,
-)
-FACTION_HAPPINESS_GRAPH = PlotSpecification(
-    plot_id="empire-faction-happiness",
-    title=N_("Happiness by Faction"),
-    source=PopStatsPlot("faction", "happiness"),
-    style=PlotStyle.line,
-)
-PLANET_POP_DISTRIBUTION_GRAPH = PlotSpecification(
-    plot_id="empire-planet-pop-distribution",
-    title=N_("Population by Planet"),
-    source=PopStatsPlot("planet", "pop_count", zero_default=True),
-    style=PlotStyle.stacked,
-)
-PLANET_AMENITIES_GRAPH = PlotSpecification(
-    plot_id="empire-planet-amenities",
-    title=N_("Free Amenities by Planet"),
-    source=PopStatsPlot("planet", "free_amenities"),
-    style=PlotStyle.line,
-)
-PLANET_STABILITY_GRAPH = PlotSpecification(
-    plot_id="empire-planet-stability",
-    title=N_("Stability by Planet"),
-    source=PopStatsPlot("planet", "stability"),
-    style=PlotStyle.line,
-)
-PLANET_HOUSING_GRAPH = PlotSpecification(
-    plot_id="empire-planet-housing",
-    title=N_("Free Housing by Planet"),
-    source=PopStatsPlot("planet", "free_housing"),
-    style=PlotStyle.line,
-)
-PLANET_CRIME_GRAPH = PlotSpecification(
-    plot_id="empire-planet-crime",
-    title=N_("Crime by Planet"),
-    source=PopStatsPlot("planet", "crime"),
-    style=PlotStyle.line,
-)
-PLANET_POWER_GRAPH = PlotSpecification(
-    plot_id="empire-planet-power",
-    title=N_("Power by Planet"),
-    source=PopStatsPlot("planet", "power"),
-    style=PlotStyle.line,
-)
-PLANET_HAPPINESS_GRAPH = PlotSpecification(
-    plot_id="empire-planet-happiness",
-    title=N_("Happiness by Planet"),
-    source=PopStatsPlot("planet", "happiness"),
-    style=PlotStyle.line,
-)
-ETHOS_DISTRIBUTION_GRAPH = PlotSpecification(
-    plot_id="empire-ethos-distribution",
-    title=N_("Ethos Demographics"),
-    source=PopStatsPlot("ethos", "pop_count", zero_default=True),
-    style=PlotStyle.stacked,
-)
 
-ETHOS_CRIME_GRAPH = PlotSpecification(
-    plot_id="empire-ethos-crime",
-    title=N_("Crime by Ethos"),
-    source=PopStatsPlot("ethos", "crime"),
-    style=PlotStyle.line,
-)
+def _total(plot_id: str, title: str, limit: str, column: str) -> PlotSpecification:
+    """The sum of the budget items above (limit "MAX") or below ("MIN") zero, per country."""
+    sql = f"(SELECT SUM({limit}(0, {column})) FROM budget_item WHERE country_data_id = cd.country_data_id)"
+    return _per_country(plot_id, title, sql, ECONOMY)
 
-ETHOS_POWER_GRAPH = PlotSpecification(
-    plot_id="empire-ethos-power",
-    title=N_("Power by Ethos"),
-    source=PopStatsPlot("ethos", "power"),
-    style=PlotStyle.line,
-)
-ETHOS_HAPPINESS_GRAPH = PlotSpecification(
-    plot_id="empire-ethos-happiness",
-    title=N_("Happiness by Ethos"),
-    source=PopStatsPlot("ethos", "happiness"),
-    style=PlotStyle.line,
-)
-STRATA_DISTRIBUTION_GRAPH = PlotSpecification(
-    plot_id="empire-strata-distribution",
-    title=N_("Stratum Demographics"),
-    source=PopStatsPlot("stratum", "pop_count", zero_default=True),
-    style=PlotStyle.stacked,
-)
-STRATA_CRIME_GRAPH = PlotSpecification(
-    plot_id="empire-strata-crime",
-    title=N_("Crime by Stratum"),
-    source=PopStatsPlot("stratum", "crime"),
-    style=PlotStyle.line,
-)
-STRATA_POWER_GRAPH = PlotSpecification(
-    plot_id="empire-strata-power",
-    title=N_("Power by Stratum"),
-    source=PopStatsPlot("stratum", "power"),
-    style=PlotStyle.line,
-)
-STRATA_HAPPINESS_GRAPH = PlotSpecification(
-    plot_id="empire-strata-happiness",
-    title=N_("Happiness by Stratum"),
-    source=PopStatsPlot("stratum", "happiness"),
-    style=PlotStyle.line,
-    yrange=(0, 1.0),
-)
-JOB_DISTRIBUTION_GRAPH = PlotSpecification(
-    plot_id="empire-job-distribution",
-    title=N_("Job Demographics"),
-    source=PopStatsPlot("job", "pop_count", zero_default=True),
-    style=PlotStyle.stacked,
-)
-JOB_CRIME_GRAPH = PlotSpecification(
-    plot_id="empire-job-crime",
-    title=N_("Crime by Job"),
-    source=PopStatsPlot("job", "crime"),
-    style=PlotStyle.line,
-)
-JOB_POWER_GRAPH = PlotSpecification(
-    plot_id="empire-job-power",
-    title=N_("Power by Job"),
-    source=PopStatsPlot("job", "power"),
-    style=PlotStyle.line,
-)
-JOB_HAPPINESS_GRAPH = PlotSpecification(
-    plot_id="empire-job-happiness",
-    title=N_("Happiness by Job"),
-    source=PopStatsPlot("job", "happiness"),
-    style=PlotStyle.line,
-    yrange=(0, 1.0),
-)
-ENERGY_BUDGET = PlotSpecification(
-    plot_id="empire-energy-budget",
-    title=N_("Energy Budget"),
-    source=BudgetByItem("net_energy"),
-    style=PlotStyle.budget,
-)
-MINERAL_BUDGET = PlotSpecification(
-    plot_id="empire-mineral-budget",
-    title=N_("Mineral Budget"),
-    source=BudgetByItem("net_minerals"),
-    style=PlotStyle.budget,
-)
-CONSUMER_GOODS_BUDGET = PlotSpecification(
-    plot_id="empire-consumer-goods-budget",
-    title=N_("Consumer Goods Budget"),
-    source=BudgetByItem("net_consumer_goods"),
-    style=PlotStyle.budget,
-)
-TRADE_BUDGET = PlotSpecification(
-    plot_id="empire-trade-budget",
-    title=N_("Trade Budget"),
-    source=BudgetByItem("net_trade"),
-    style=PlotStyle.budget,
-)
-ALLOYS_BUDGET = PlotSpecification(
-    plot_id="empire-alloys-budget",
-    title=N_("Alloys Budget"),
-    source=BudgetByItem("net_alloys"),
-    style=PlotStyle.budget,
-)
-FOOD_BUDGET = PlotSpecification(
-    plot_id="empire-food-budget",
-    # Translators: title of the budget graph of a resource, use the name of the resource in the game
-    title=N_("Food"),
-    source=BudgetByItem("net_food"),
-    style=PlotStyle.budget,
-)
-VOLATILE_MOTES_BUDGET = PlotSpecification(
-    plot_id="empire-volatile-motes-budget",
-    # Translators: title of the budget graph of a resource, use the name of the resource in the game
-    title=N_("Volatile Motes"),
-    source=BudgetByItem("net_volatile_motes"),
-    style=PlotStyle.budget,
-)
-EXOTIC_GASES_BUDGET = PlotSpecification(
-    plot_id="empire-exotic-gas-budget",
-    # Translators: title of the budget graph of a resource, use the name of the resource in the game
-    title=N_("Exotic Gases"),
-    source=BudgetByItem("net_exotic_gases"),
-    style=PlotStyle.budget,
-)
-RARE_CRYSTALS_BUDGET = PlotSpecification(
-    plot_id="empire-rare-crystals-budget",
-    # Translators: title of the budget graph of a resource, use the name of the resource in the game
-    title=N_("Rare Crystals"),
-    source=BudgetByItem("net_rare_crystals"),
-    style=PlotStyle.budget,
-)
-LIVING_METAL_BUDGET = PlotSpecification(
-    plot_id="empire-living-metal-budget",
-    # Translators: title of the budget graph of a resource, use the name of the resource in the game
-    title=N_("Living Metal"),
-    source=BudgetByItem("net_living_metal"),
-    style=PlotStyle.budget,
-)
-ZRO_BUDGET = PlotSpecification(
-    plot_id="empire-zro-budget",
-    # Translators: title of the budget graph of a resource, use the name of the resource in the game
-    title=N_("Zro"),
-    source=BudgetByItem("net_zro"),
-    style=PlotStyle.budget,
-)
-DARK_MATTER_BUDGET = PlotSpecification(
-    plot_id="empire-dark-matter-budget",
-    # Translators: title of the budget graph of a resource, use the name of the resource in the game
-    title=N_("Dark Matter"),
-    source=BudgetByItem("net_dark_matter"),
-    style=PlotStyle.budget,
-)
-NANITES_BUDGET = PlotSpecification(
-    plot_id="empire-nanites-budget",
-    # Translators: title of the budget graph of a resource, use the name of the resource in the game
-    title=N_("Nanites"),
-    source=BudgetByItem("net_nanites"),
-    style=PlotStyle.budget,
-)
-MINOR_ARTIFACTS_BUDGET = PlotSpecification(
-    plot_id="empire-minor-artifacts-budget",
-    title=N_("Minor Artifacts Budget"),
-    source=BudgetByItem("net_minor_artifacts"),
-    style=PlotStyle.budget,
-)
-ASTRAL_THREADS_BUDGET = PlotSpecification(
-    plot_id="empire-astral-threads-budget",
-    title=N_("Astral Threads Budget"),
-    source=BudgetByItem("net_astral_threads"),
-    style=PlotStyle.budget,
-)
-BIOMASS_BUDGET = PlotSpecification(
-    plot_id="empire-biomass-budget",
-    title=N_("Biomass Budget"),
-    source=BudgetByItem("net_biomass"),
-    style=PlotStyle.budget,
-)
-INFLUENCE_BUDGET = PlotSpecification(
-    plot_id="empire-influence-budget",
-    # Translators: title of the budget graph of a resource, use the name of the resource in the game
-    title=N_("Influence"),
-    source=BudgetByItem("net_influence"),
-    style=PlotStyle.budget,
-)
-UNITY_BUDGET = PlotSpecification(
-    plot_id="empire-unity-budget",
-    # Translators: title of the budget graph of a resource, use the name of the resource in the game
-    title=N_("Unity"),
-    source=BudgetByItem("net_unity"),
-    style=PlotStyle.budget,
-)
-VICTORY_RANK_GRAPH = PlotSpecification(
-    plot_id="victory-rank",
-    title=N_("Victory Rank"),
-    source=CountryMetric("cd.victory_rank", GEOGRAPHY),
-    style=PlotStyle.line,
-    y_axis_reversed=True,
-)
-VICTORY_SCORE_GRAPH = PlotSpecification(
-    plot_id="victory-score",
-    title=N_("Victory Score"),
-    source=CountryMetric("cd.victory_score", GEOGRAPHY),
-    style=PlotStyle.line,
-)
-VICTORY_ECONOMY_SCORE_GRAPH = PlotSpecification(
-    plot_id="victory-economy-score",
-    title=N_("Victory Economic Score"),
-    source=CountryMetric("cd.economy_power", GEOGRAPHY),
-    style=PlotStyle.line,
-)
 
-# Below are not shown by default, but can be enabled in configuration
-TOTAL_MINERAL_INCOME_GRAPH = PlotSpecification(
-    plot_id="total-mineral-income",
-    title=N_("Total Mineral Income"),
-    source=CountryMetric("(SELECT SUM(MAX(0, net_minerals)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
-    style=PlotStyle.line,
-)
-TOTAL_ENERGY_INCOME_GRAPH = PlotSpecification(
-    plot_id="total-energy-income",
-    title=N_("Total Energy Income"),
-    source=CountryMetric("(SELECT SUM(MAX(0, net_energy)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
-    style=PlotStyle.line,
-)
-TOTAL_ALLOYS_INCOME_GRAPH = PlotSpecification(
-    plot_id="total-alloys-income",
-    title=N_("Total Alloys Income"),
-    source=CountryMetric("(SELECT SUM(MAX(0, net_alloys)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
-    style=PlotStyle.line,
-)
-TOTAL_CONSUMER_GOODS_INCOME_GRAPH = PlotSpecification(
-    plot_id="total-consumer-goods-income",
-    title=N_("Total Consumer Goods Income"),
-    source=CountryMetric("(SELECT SUM(MAX(0, net_consumer_goods)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
-    style=PlotStyle.line,
-)
-TOTAL_FOOD_INCOME_GRAPH = PlotSpecification(
-    plot_id="total-food-income",
-    title=N_("Total Food Income"),
-    source=CountryMetric("(SELECT SUM(MAX(0, net_food)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
-    style=PlotStyle.line,
-)
-# Below are not shown by default, but can be enabled in configuration
-TOTAL_MINERAL_EXPENSE_GRAPH = PlotSpecification(
-    plot_id="total-mineral-expense",
-    title=N_("Total Mineral Expenses"),
-    source=CountryMetric("(SELECT SUM(MIN(0, net_minerals)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
-    style=PlotStyle.line,
-)
-TOTAL_ENERGY_EXPENSE_GRAPH = PlotSpecification(
-    plot_id="total-energy-expense",
-    title=N_("Total Energy Expenses"),
-    source=CountryMetric("(SELECT SUM(MIN(0, net_energy)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
-    style=PlotStyle.line,
-)
-TOTAL_ALLOYS_EXPENSE_GRAPH = PlotSpecification(
-    plot_id="total-alloys-expense",
-    title=N_("Total Alloys Expenses"),
-    source=CountryMetric("(SELECT SUM(MIN(0, net_alloys)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
-    style=PlotStyle.line,
-)
-TOTAL_CONSUMER_GOODS_EXPENSE_GRAPH = PlotSpecification(
-    plot_id="total-consumer-goods-expense",
-    title=N_("Total Consumer Goods Expenses"),
-    source=CountryMetric("(SELECT SUM(MIN(0, net_consumer_goods)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
-    style=PlotStyle.line,
-)
-TOTAL_FOOD_EXPENSE_GRAPH = PlotSpecification(
-    plot_id="total-food-expense",
-    title=N_("Total Food Expenses"),
-    source=CountryMetric("(SELECT SUM(MIN(0, net_food)) FROM budget_item WHERE country_data_id = cd.country_data_id)", ECONOMY),
-    style=PlotStyle.line,
-)
+def _budget(plot_id: str, title: str, column: str) -> PlotSpecification:
+    return PlotSpecification(plot_id, title, BudgetByItem(column), PlotStyle.budget)
 
+
+def _pop_shares(plot_id: str, title: str, table: str, column: str) -> PlotSpecification:
+    return PlotSpecification(plot_id, title, PopStatsPlot(table, column, zero_default=True), PlotStyle.stacked)
+
+
+def _pop_stats(plot_id: str, title: str, table: str, column: str) -> PlotSpecification:
+    return PlotSpecification(plot_id, title, PopStatsPlot(table, column), PlotStyle.line)
+
+
+# All graphs except those of the market, by the ID used in the tab layout of the settings.
 PLOT_SPECIFICATIONS = {
-    "planet_count_graph": PLANET_COUNT_GRAPH,
-    "system_count_graph": SYSTEM_COUNT_GRAPH,
-    "net_energy_income_graph": NET_ENERGY_INCOME_GRAPH,
-    "net_mineral_income_graph": NET_MINERAL_INCOME_GRAPH,
-    "net_alloys_income_graph": NET_ALLOYS_INCOME_GRAPH,
-    "net_consumer_goods_income_graph": NET_CONSUMER_GOODS_INCOME_GRAPH,
-    "net_trade_income_graph": NET_TRADE_INCOME_GRAPH,
-    "net_food_income_graph": NET_FOOD_INCOME_GRAPH,
-    "net_biomass_income_graph": NET_BIOMASS_INCOME_GRAPH,
-    "total_energy_income_graph": TOTAL_ENERGY_INCOME_GRAPH,
-    "total_mineral_income_graph": TOTAL_MINERAL_INCOME_GRAPH,
-    "total_alloys_income_graph": TOTAL_ALLOYS_INCOME_GRAPH,
-    "total_consumer_goods_income_graph": TOTAL_CONSUMER_GOODS_INCOME_GRAPH,
-    "total_food_income_graph": TOTAL_FOOD_INCOME_GRAPH,
-    "total_energy_expense_graph": TOTAL_ENERGY_EXPENSE_GRAPH,
-    "total_mineral_expense_graph": TOTAL_MINERAL_EXPENSE_GRAPH,
-    "total_alloys_expense_graph": TOTAL_ALLOYS_EXPENSE_GRAPH,
-    "total_consumer_goods_expense_graph": TOTAL_CONSUMER_GOODS_EXPENSE_GRAPH,
-    "total_food_expense_graph": TOTAL_FOOD_EXPENSE_GRAPH,
-    "empire_size_graph": EMPIRE_SIZE_GRAPH,
-    "energy_budget": ENERGY_BUDGET,
-    "mineral_budget": MINERAL_BUDGET,
-    "consumer_goods_budget": CONSUMER_GOODS_BUDGET,
-    "alloys_budget": ALLOYS_BUDGET,
-    "trade_budget": TRADE_BUDGET,
-    "food_budget": FOOD_BUDGET,
-    "influence_budget": INFLUENCE_BUDGET,
-    "unity_budget": UNITY_BUDGET,
-    "volatile_motes_budget": VOLATILE_MOTES_BUDGET,
-    "exotic_gases_budget": EXOTIC_GASES_BUDGET,
-    "rare_crystals_budget": RARE_CRYSTALS_BUDGET,
-    "living_metal_budget": LIVING_METAL_BUDGET,
-    "zro_budget": ZRO_BUDGET,
-    "dark_matter_budget": DARK_MATTER_BUDGET,
-    "nanites_budget": NANITES_BUDGET,
-    "minor_artifacts_budget": MINOR_ARTIFACTS_BUDGET,
-    "astral_threads_budget": ASTRAL_THREADS_BUDGET,
-    "biomass_budget": BIOMASS_BUDGET,
-    "species_distribution_graph": SPECIES_DISTRIBUTION_GRAPH,
-    "species_happiness_graph": SPECIES_HAPPINESS_GRAPH,
-    "species_crime_graph": SPECIES_CRIME_GRAPH,
-    "species_power_graph": SPECIES_POWER_GRAPH,
-    "ethos_distribution_graph": ETHOS_DISTRIBUTION_GRAPH,
-    "ethos_happiness_graph": ETHOS_HAPPINESS_GRAPH,
-    "ethos_crime_graph": ETHOS_CRIME_GRAPH,
-    "ethos_power_graph": ETHOS_POWER_GRAPH,
-    "strata_distribution_graph": STRATA_DISTRIBUTION_GRAPH,
-    "strata_happiness_graph": STRATA_HAPPINESS_GRAPH,
-    "strata_crime_graph": STRATA_CRIME_GRAPH,
-    "strata_power_graph": STRATA_POWER_GRAPH,
-    "job_distribution_graph": JOB_DISTRIBUTION_GRAPH,
-    "job_happiness_graph": JOB_HAPPINESS_GRAPH,
-    "job_crime_graph": JOB_CRIME_GRAPH,
-    "job_power_graph": JOB_POWER_GRAPH,
-    "faction_distribution_graph": FACTION_DISTRIBUTION_GRAPH,
-    "faction_approval_graph": FACTION_APPROVAL_GRAPH,
-    "faction_happiness_graph": FACTION_HAPPINESS_GRAPH,
-    "faction_support_graph": FACTION_SUPPORT_GRAPH,
-    "faction_crime_graph": FACTION_CRIME_GRAPH,
-    "faction_power_graph": FACTION_POWER_GRAPH,
-    "planet_pop_distribution_graph": PLANET_POP_DISTRIBUTION_GRAPH,
-    "planet_stability_graph": PLANET_STABILITY_GRAPH,
-    "planet_happiness_graph": PLANET_HAPPINESS_GRAPH,
-    "planet_amenities_graph": PLANET_AMENITIES_GRAPH,
-    "planet_housing_graph": PLANET_HOUSING_GRAPH,
-    "planet_crime_graph": PLANET_CRIME_GRAPH,
-    "planet_power_graph": PLANET_POWER_GRAPH,
-    "technology_progress_graph": TECHNOLOGY_PROGRESS_GRAPH,
-    "research_output_graph": RESEARCH_OUTPUT_GRAPH,
-    "research_output_by_category_graph": RESEARCH_OUTPUT_BY_CATEGORY_GRAPH,
-    "fleet_size_graph": FLEET_SIZE_GRAPH,
-    "military_power_graph": MILITARY_POWER_GRAPH,
-    "fleet_composition_graph": FLEET_COMPOSITION_GRAPH,
-    "victory_rank_graph": VICTORY_RANK_GRAPH,
-    "victory_score_graph": VICTORY_SCORE_GRAPH,
-    "victory_economy_score_graph": VICTORY_ECONOMY_SCORE_GRAPH,
+    "planet_count_graph": _per_country("planet-count", N_("Owned Planets"), "cd.owned_planets", GEOGRAPHY),
+    "system_count_graph": _per_country(
+        "system-count", N_("Controlled Systems"), "cd.controlled_systems", GEOGRAPHY
+    ),
+    "net_energy_income_graph": _per_country(
+        "net-energy-income", N_("Net Energy Income"), "cd.net_energy", ECONOMY
+    ),
+    "net_mineral_income_graph": _per_country(
+        "net-mineral-income", N_("Net Mineral Income"), "cd.net_minerals", ECONOMY
+    ),
+    "net_alloys_income_graph": _per_country(
+        "net-alloys-income", N_("Net Alloys Income"), "cd.net_alloys", ECONOMY
+    ),
+    "net_consumer_goods_income_graph": _per_country(
+        "net-consumer-goods-income", N_("Net Consumer Goods Income"), "cd.net_consumer_goods", ECONOMY
+    ),
+    "net_trade_income_graph": _per_country("net-trade-income", N_("Net Trade Income"), "cd.net_trade", ECONOMY),
+    "net_food_income_graph": _per_country("net-food-income", N_("Net Food Income"), "cd.net_food", ECONOMY),
+    "net_biomass_income_graph": _per_country(
+        "net-biomass-income", N_("Net Biomass Income"), "cd.net_biomass", ECONOMY
+    ),
+    "total_energy_income_graph": _total("total-energy-income", N_("Total Energy Income"), "MAX", "net_energy"),
+    "total_mineral_income_graph": _total(
+        "total-mineral-income", N_("Total Mineral Income"), "MAX", "net_minerals"
+    ),
+    "total_alloys_income_graph": _total("total-alloys-income", N_("Total Alloys Income"), "MAX", "net_alloys"),
+    "total_consumer_goods_income_graph": _total(
+        "total-consumer-goods-income", N_("Total Consumer Goods Income"), "MAX", "net_consumer_goods"
+    ),
+    "total_food_income_graph": _total("total-food-income", N_("Total Food Income"), "MAX", "net_food"),
+    "total_energy_expense_graph": _total("total-energy-expense", N_("Total Energy Expenses"), "MIN", "net_energy"),
+    "total_mineral_expense_graph": _total(
+        "total-mineral-expense", N_("Total Mineral Expenses"), "MIN", "net_minerals"
+    ),
+    "total_alloys_expense_graph": _total("total-alloys-expense", N_("Total Alloys Expenses"), "MIN", "net_alloys"),
+    "total_consumer_goods_expense_graph": _total(
+        "total-consumer-goods-expense", N_("Total Consumer Goods Expenses"), "MIN", "net_consumer_goods"
+    ),
+    "total_food_expense_graph": _total("total-food-expense", N_("Total Food Expenses"), "MIN", "net_food"),
+    "empire_size_graph": _per_country("empire-size", N_("Empire Size"), "cd.empire_size", ECONOMY),
+    "energy_budget": _budget("empire-energy-budget", N_("Energy Budget"), "net_energy"),
+    "mineral_budget": _budget("empire-mineral-budget", N_("Mineral Budget"), "net_minerals"),
+    "consumer_goods_budget": _budget(
+        "empire-consumer-goods-budget", N_("Consumer Goods Budget"), "net_consumer_goods"
+    ),
+    "alloys_budget": _budget("empire-alloys-budget", N_("Alloys Budget"), "net_alloys"),
+    "trade_budget": _budget("empire-trade-budget", N_("Trade Budget"), "net_trade"),
+    # Translators: title of the budget graph of a resource, use the name of the resource in the game
+    "food_budget": _budget("empire-food-budget", N_("Food"), "net_food"),
+    # Translators: title of the budget graph of a resource, use the name of the resource in the game
+    "influence_budget": _budget("empire-influence-budget", N_("Influence"), "net_influence"),
+    # Translators: title of the budget graph of a resource, use the name of the resource in the game
+    "unity_budget": _budget("empire-unity-budget", N_("Unity"), "net_unity"),
+    # Translators: title of the budget graph of a resource, use the name of the resource in the game
+    "volatile_motes_budget": _budget("empire-volatile-motes-budget", N_("Volatile Motes"), "net_volatile_motes"),
+    # Translators: title of the budget graph of a resource, use the name of the resource in the game
+    "exotic_gases_budget": _budget("empire-exotic-gas-budget", N_("Exotic Gases"), "net_exotic_gases"),
+    # Translators: title of the budget graph of a resource, use the name of the resource in the game
+    "rare_crystals_budget": _budget("empire-rare-crystals-budget", N_("Rare Crystals"), "net_rare_crystals"),
+    # Translators: title of the budget graph of a resource, use the name of the resource in the game
+    "living_metal_budget": _budget("empire-living-metal-budget", N_("Living Metal"), "net_living_metal"),
+    # Translators: title of the budget graph of a resource, use the name of the resource in the game
+    "zro_budget": _budget("empire-zro-budget", N_("Zro"), "net_zro"),
+    # Translators: title of the budget graph of a resource, use the name of the resource in the game
+    "dark_matter_budget": _budget("empire-dark-matter-budget", N_("Dark Matter"), "net_dark_matter"),
+    # Translators: title of the budget graph of a resource, use the name of the resource in the game
+    "nanites_budget": _budget("empire-nanites-budget", N_("Nanites"), "net_nanites"),
+    "minor_artifacts_budget": _budget(
+        "empire-minor-artifacts-budget", N_("Minor Artifacts Budget"), "net_minor_artifacts"
+    ),
+    "astral_threads_budget": _budget(
+        "empire-astral-threads-budget", N_("Astral Threads Budget"), "net_astral_threads"
+    ),
+    "biomass_budget": _budget("empire-biomass-budget", N_("Biomass Budget"), "net_biomass"),
+    "species_distribution_graph": _pop_shares(
+        "empire-species-distribution", N_("Species Demographics"), "species", "pop_count"
+    ),
+    "species_happiness_graph": _pop_stats(
+        "empire-species-happiness", N_("Happiness by Species"), "species", "happiness"
+    ),
+    "species_crime_graph": _pop_stats("empire-species-crime", N_("Crime by Species"), "species", "crime"),
+    "species_power_graph": _pop_stats("empire-species-power", N_("Power by Species"), "species", "power"),
+    "ethos_distribution_graph": _pop_shares(
+        "empire-ethos-distribution", N_("Ethos Demographics"), "ethos", "pop_count"
+    ),
+    "ethos_happiness_graph": _pop_stats("empire-ethos-happiness", N_("Happiness by Ethos"), "ethos", "happiness"),
+    "ethos_crime_graph": _pop_stats("empire-ethos-crime", N_("Crime by Ethos"), "ethos", "crime"),
+    "ethos_power_graph": _pop_stats("empire-ethos-power", N_("Power by Ethos"), "ethos", "power"),
+    "strata_distribution_graph": _pop_shares(
+        "empire-strata-distribution", N_("Stratum Demographics"), "stratum", "pop_count"
+    ),
+    "strata_happiness_graph": _pop_stats(
+        "empire-strata-happiness", N_("Happiness by Stratum"), "stratum", "happiness"
+    ),
+    "strata_crime_graph": _pop_stats("empire-strata-crime", N_("Crime by Stratum"), "stratum", "crime"),
+    "strata_power_graph": _pop_stats("empire-strata-power", N_("Power by Stratum"), "stratum", "power"),
+    "job_distribution_graph": _pop_shares("empire-job-distribution", N_("Job Demographics"), "job", "pop_count"),
+    "job_happiness_graph": _pop_stats("empire-job-happiness", N_("Happiness by Job"), "job", "happiness"),
+    "job_crime_graph": _pop_stats("empire-job-crime", N_("Crime by Job"), "job", "crime"),
+    "job_power_graph": _pop_stats("empire-job-power", N_("Power by Job"), "job", "power"),
+    "faction_distribution_graph": _pop_shares(
+        "empire-faction-distribution", N_("Faction Demographics"), "faction", "pop_count"
+    ),
+    "faction_approval_graph": _pop_stats(
+        "empire-faction-approval", N_("Faction Approval"), "faction", "faction_approval"
+    ),
+    "faction_happiness_graph": _pop_stats(
+        "empire-faction-happiness", N_("Happiness by Faction"), "faction", "happiness"
+    ),
+    "faction_support_graph": _pop_shares("empire-faction-support", N_("Faction Support"), "faction", "support"),
+    "faction_crime_graph": _pop_stats("empire-faction-crime", N_("Crime by Faction"), "faction", "crime"),
+    "faction_power_graph": _pop_stats("empire-faction-power", N_("Power by Faction"), "faction", "power"),
+    "planet_pop_distribution_graph": _pop_shares(
+        "empire-planet-pop-distribution", N_("Population by Planet"), "planet", "pop_count"
+    ),
+    "planet_stability_graph": _pop_stats(
+        "empire-planet-stability", N_("Stability by Planet"), "planet", "stability"
+    ),
+    "planet_happiness_graph": _pop_stats(
+        "empire-planet-happiness", N_("Happiness by Planet"), "planet", "happiness"
+    ),
+    "planet_amenities_graph": _pop_stats(
+        "empire-planet-amenities", N_("Free Amenities by Planet"), "planet", "free_amenities"
+    ),
+    "planet_housing_graph": _pop_stats(
+        "empire-planet-housing", N_("Free Housing by Planet"), "planet", "free_housing"
+    ),
+    "planet_crime_graph": _pop_stats("empire-planet-crime", N_("Crime by Planet"), "planet", "crime"),
+    "planet_power_graph": _pop_stats("empire-planet-power", N_("Power by Planet"), "planet", "power"),
+    "technology_progress_graph": _per_country(
+        "tech-count", N_("Researched Technologies"), "cd.tech_count", TECHNOLOGY
+    ),
+    "research_output_graph": _per_country(
+        "empire-research-output-comparison", N_("Total Research Output"), "(cd.net_physics_research + cd.net_society_research + cd.net_engineering_research)", TECHNOLOGY
+    ),
+    "research_output_by_category_graph": PlotSpecification(
+        "empire-research-output", N_("Research Output"), ScienceByField(), PlotStyle.stacked
+    ),
+    "fleet_size_graph": _per_country("fleet-size", N_("Fleet Size"), "cd.fleet_size", MILITARY),
+    "military_power_graph": _per_country("military-power", N_("Military Strength"), "cd.military_power", MILITARY),
+    "fleet_composition_graph": PlotSpecification(
+        "empire-fleet-composition", N_("Fleet Composition"), FleetComposition(), PlotStyle.stacked
+    ),
+    "victory_rank_graph": _per_country(
+        "victory-rank", N_("Victory Rank"), "cd.victory_rank", GEOGRAPHY, y_axis_reversed=True
+    ),
+    "victory_score_graph": _per_country("victory-score", N_("Victory Score"), "cd.victory_score", GEOGRAPHY),
+    "victory_economy_score_graph": _per_country(
+        "victory-economy-score", N_("Victory Economic Score"), "cd.economy_power", GEOGRAPHY
+    ),
 }
 
 

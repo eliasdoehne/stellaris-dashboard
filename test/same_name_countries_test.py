@@ -5,10 +5,11 @@ import pytest
 from stellarisdashboard import config, datamodel, game_info, serving_cache
 from stellarisdashboard.dashboard_app import visualization_data
 from graph_game import load_tab
+from game_db import write_session
 
 
 def _seed(game_id: str):
-    with datamodel.get_db_session(game_id, write=True) as session:
+    with write_session(game_id) as session:
         game = datamodel.Game(game_name=game_id, player_country_name="Player Empire")
         session.add(game)
         session.flush()

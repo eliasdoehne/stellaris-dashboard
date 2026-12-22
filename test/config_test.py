@@ -6,10 +6,9 @@ from stellarisdashboard import config
 def test_obsolete_setting_is_ignored():
     # Settings files written by older versions can still contain removed keys
     config.initialize()
-    settings = dict(config.CONFIG.get_dict(), read_all_countries=False)
-    config.CONFIG.apply_dict(settings)
+    result = config.CONFIG.apply_dict({"read_all_countries": False})
+    assert result.ignored == ["read_all_countries"]
     assert not hasattr(config.CONFIG, "read_all_countries")
-    assert "read_all_countries" not in config.CONFIG.get_dict()
 
 
 # --- registry consistency
@@ -44,7 +43,6 @@ def test_ui_settings_have_a_simple_kind():
     for key, spec in config.SETTINGS.items():
         if spec.in_ui:
             assert spec.kind != config.STRUCTURED, key
-            assert spec.persisted, key
         if spec.kind == config.CHOICE:
             assert spec.get_choices(), key
         if spec.depends_on is not None:
@@ -56,7 +54,6 @@ def test_runtime_state_is_separate_from_settings():
     cfg = config.Config()
     for key, value in config.RUNTIME_STATE_DEFAULTS.items():
         assert getattr(cfg, key) == value
-        assert key not in cfg.get_dict()
 
 
 def test_every_ui_setting_has_a_label_and_description():
@@ -248,13 +245,6 @@ def test_tab_layout_items_are_cleaned_up():
     assert cfg.tab_layout == {"Budget": ["energy_budget"], config.MARKET_TAB: []}
 
 
-def test_restart_required():
-    cfg = config.Config()
-    result = cfg.apply_dict({"threads": 2, "show_everything": True, "port": 4321})
-    assert result.changed == ["threads", "show_everything", "port"]
-    assert result.restart_required == ["threads", "port"]
-
-
 def test_settings_from_form():
     form = {"threads": "2", "show_everything": "on", "tab_layout": "{}", "production": "on", "junk": "x"}
     settings = config.settings_from_form(form)
@@ -271,7 +261,7 @@ def test_reset_to_defaults():
     cfg.apply_dict({"threads": 3, "port": 4321, "show_everything": True})
     result = cfg.reset_to_defaults(["threads", "show_everything"])
     assert result.changed == ["threads", "show_everything"]
-    assert cfg.threads == 1 and cfg.show_everything is False
+    assert cfg.threads == config.DEFAULT_SETTINGS["threads"] and cfg.show_everything is False
     assert cfg.port == 4321
     cfg.reset_to_defaults()
     assert cfg.port == config.DEFAULT_SETTINGS["port"]
@@ -329,3 +319,12 @@ def test_settings_view_shows_a_modded_language(monkeypatch):
     assert language["value"] == "l_klingon"
     assert ("l_klingon", "l_klingon") in language["choices"]
     assert not language["is_default"]
+
+
+def test_unreadable_mod_list_is_logged_once(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(config, "_warned", set())
+    c = config.Config()
+    monkeypatch.setattr(c, "stellaris_user_data_path", tmp_path)
+    for _ in range(3):
+        assert c.game_data_dirs == [c.stellaris_install_path]
+    assert [r.levelname for r in caplog.records if "dlc_load.json" in r.getMessage()] == ["WARNING"]

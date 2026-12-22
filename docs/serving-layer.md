@@ -10,7 +10,7 @@ sides' CPU and memory count.
 | Galaxy map | `galaxy_payload.py`: `GET /galaxy/<game>/map.json`, the map at every date | `assets/galaxy_map.js` (canvas) |
 | Event ledger | `ledger_index.py` (which rows), `ledger_timeline.py` (the page), `history_ledger.py` (the rows) | Jinja, with htmx fragments |
 | Search, previews | `ledger_search.py`, `entity_preview.py` | Jinja fragments |
-| Timelapse export | the galaxy map payload | `timelapse_exporter.py` (matplotlib) |
+| Timelapse export | the galaxy map payload | `assets/galaxy_map.js` (records the canvas) |
 
 ## One state, one cache
 
@@ -29,19 +29,20 @@ Pages and APIs answer with an ETag and `Cache-Control: no-cache` (`utils.with_et
 costs a 304. Scripts and styles have content-hashed URLs that the browser keeps (`static_assets.py`).
 
 `datamodel.GameIndex` lists the games. It reads a database again only when its file or WAL changed.
+Databases with another schema than this version's are left out (`stellarisdashboard/schema.py`). There are no
+migrations: the importer renames such a database and starts a new one.
 
 ## Rules
 
 - **Read columns, not objects.** Queries over all gamestates or events use SQL through the SQLAlchemy connection.
   ORM objects are only loaded for the rows that are shown.
-- **The ledger index decides which events are visible** and how they form rows. `build_items` renders the
-  events that it is given, and has no rules of its own.
+- **The ledger index decides which events are visible** and which of them share a row. `build_item` makes
+  one row of the events that it is given.
 - **The payloads do not depend on the date or the view.** The browser resolves owners, stacks and normalizes
-  series without asking the server. `galaxy_payload.resolve_owner` and `resolveOwner` in `galaxy_map.js` must
-  follow the same rules.
+  series without asking the server.
 - **SQLite is read from Python only.** On Linux and macOS, SQLite's locks belong to the process: a second SQLite
   library in it (`rusqlite` brings its own) drops Python's locks on a database when it closes the same file. The
-  Rust importer runs in the import worker processes; in the serving process, Rust only computes
+  Rust importer runs in the import worker process; in the serving process, Rust only computes
   (`compute_galaxy_voronoi`).
 
 ## Measuring

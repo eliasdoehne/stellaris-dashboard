@@ -3,8 +3,6 @@
 Every cache is a GameCache whose keys start with the game ID and contain the game_state(): whatever can
 change a page (an import, a setting, the language) changes the state, so stale entries are never found.
 Clearing a game after an import only frees their memory early.
-
-The import worker processes load this module, so it must not import the dashboard app.
 """
 
 import collections

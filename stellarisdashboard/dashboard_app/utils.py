@@ -2,9 +2,11 @@
 import functools
 import hashlib
 import logging
-import flask
 import itertools as it
-from typing import Optional
+from typing import Dict, Optional
+
+import flask
+from markupsafe import Markup
 
 from stellarisdashboard import datamodel
 from stellarisdashboard.version import VERSION
@@ -40,6 +42,16 @@ def is_old_version(requested_version: str, actual_version=VERSION) -> bool:
         return False
 
 
+def find_game(prefix: str) -> Dict[str, str]:
+    """The most recently imported game whose ID starts with the prefix (see datamodel.get_available_games_dict),
+    or the response "Game not found"."""
+    for game_id, game in datamodel.get_available_games_dict().items():
+        if game_id.startswith(prefix):
+            return game
+    logger.warning(f"Could not find a game matching {prefix}")
+    flask.abort(flask.make_response(flask.render_template("404_page.html", missing_game=prefix), 404))
+
+
 def get_most_recent_date(session):
     most_recent_gs = (
         session.query(datamodel.GameState).order_by(datamodel.GameState.date.desc()).first()
@@ -69,6 +81,7 @@ def with_etag(body, etag: str, **kwargs) -> flask.Response:
 
 
 @functools.lru_cache(maxsize=8192)
-def preformat_history_url(text, game_id, **kwargs):
+def preformat_history_url(text, game_id, **kwargs) -> Markup:
     href = flask.url_for("history_page", game_id=game_id, **kwargs)
-    return f'<a class="textlink" href={href}>{text}</a>'
+    # the text is a name from a save file, which can contain anything: format() escapes it
+    return Markup('<a class="textlink" href="{}">{}</a>').format(href, text)

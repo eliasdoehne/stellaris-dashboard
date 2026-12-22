@@ -96,7 +96,7 @@ def test_country_name_without_localisation_is_prettified(fixture_renderer):
     [
         ("in_progress", "In Progress"),
         ("war_in_heaven", "War in Heaven"),
-        ("communations", "Communications"),
+        ("communications", "Communications"),
     ],
 )
 def test_convert_id_to_name(object_id, expected):

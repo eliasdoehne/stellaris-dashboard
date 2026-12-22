@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from stellarisdashboard import activity, import_worker
+from stellarisdashboard import activity, config, import_worker
 
 
 @pytest.fixture(autouse=True)
@@ -37,41 +37,46 @@ def test_log_capture_keeps_message_detail_and_game():
         record = make_record(level=logging.ERROR, msg="failed")
         record.exc_info = sys.exc_info()
     log.handle(record)
-    log.handle(make_record(msg="step", **activity.DETAIL))
-    first, error, step = log.entries(include_details=True)
+    first, error = log.entries_with_seq()[0]
     assert (first.message, first.detail, first.game_id) == ("first line", "second line", "g1")
     assert error.message == "failed" and "ValueError: boom" in error.detail and error.is_problem
-    assert step.is_detail and not first.is_detail
-    assert [e.seq for e in log.entries(include_details=True)] == [1, 2, 3]
+    assert (first.seq, error.seq) == (1, 2)
 
 
-def test_log_capture_filters_and_routine_detection():
+def test_log_capture_of_a_game():
     log = activity.LogCapture()
     log.handle(make_record(msg="general"))
     log.handle(make_record(msg="about g1", game_id="g1"))
     log.handle(make_record(msg="about g2", game_id="g2"))
-    log.handle(make_record(msg="g1 step", game_id="g1", **activity.DETAIL))
-    log.handle(make_record(level=logging.WARNING, msg="g1 warning", game_id="g1", **activity.DETAIL))
-    log.handle(make_record(name="alembic.runtime.migration", msg="Context impl SQLiteImpl."))
-    messages = lambda **kw: [e.message for e in log.entries(**kw)]
-    # details are hidden unless they are problems; alembic lines count as details
+    log.handle(make_record(level=logging.WARNING, msg="g1 warning", game_id="g1"))
+    messages = lambda *args, **kw: [e.message for e in log.entries_with_seq(*args, **kw)[0]]
     assert messages() == ["general", "about g1", "about g2", "g1 warning"]
-    assert "Context impl SQLiteImpl." in messages(include_details=True)
-    assert messages(game_id="g1") == ["general", "about g1", "g1 warning"]
-    assert messages(game_id="g1", include_general=False) == ["about g1", "g1 warning"]
-    assert messages(min_level=logging.WARNING) == ["g1 warning"]
-    assert messages(query="G2") == ["about g2"]
+    assert messages("g1") == ["about g1", "g1 warning"]
     assert messages(after=2) == ["about g2", "g1 warning"]
     assert messages(limit=1) == ["g1 warning"]
     assert log.problem_counts() == (1, 0)
     assert log.problem_counts("g2") == (0, 0)
 
 
+def test_timings_are_kept_per_game_and_logged_at_debug(caplog):
+    with caplog.at_level(logging.DEBUG, logger="stellarisdashboard.activity"):
+        with activity.timed(activity.TIMING_GRAPHS, "g1"):
+            pass
+    (record,) = caplog.records
+    assert record.levelno == logging.DEBUG and record.game_id == "g1"
+    activity.STORE.reset()
+    for game_id, seconds in (("g1", 3.0), ("g1", 1.0), ("g2", 2.0)):
+        activity.STORE.record_timing(activity.TIMING_GRAPHS, game_id, seconds)
+    assert activity.STORE.timing(activity.TIMING_GRAPHS, "g1") == activity.Timing(last=1.0, slowest=3.0)
+    assert activity.STORE.timing(activity.TIMING_GRAPHS) == activity.Timing(last=2.0, slowest=3.0)
+    assert activity.STORE.timing(activity.TIMING_SEARCH, "g1") is None
+
+
 def test_log_capture_is_bounded():
     log = activity.LogCapture(capacity=3)
     for i in range(5):
         log.handle(make_record(msg=str(i)))
-    assert [e.message for e in log.entries()] == ["2", "3", "4"]
+    assert [e.message for e in log.entries_with_seq()[0]] == ["2", "3", "4"]
     assert log.last_seq == 5
 
 
@@ -88,7 +93,7 @@ def test_http_access_lines_are_not_captured_and_polling_is_not_logged_at_all():
     assert not request('"GET /activity/chip?seen=3 HTTP/1.1"')
     assert not request('"GET /activity/log?after=5 HTTP/1.1"')
     log.handle(logging.LogRecord("werkzeug", logging.INFO, __file__, 1, " * Running on http://x", None, None))
-    assert [e.message for e in log.entries()] == [" * Running on http://x"]
+    assert [e.message for e in log.entries_with_seq()[0]] == [" * Running on http://x"]
 
 
 def test_capture_is_installed_on_the_root_logger():
@@ -99,11 +104,9 @@ def test_capture_is_installed_on_the_root_logger():
 @pytest.mark.parametrize(
     "fields, outcome",
     [
-        (dict(parsed=True, imported=True), activity.OUTCOME_IMPORTED),
-        (dict(parsed=True, imported=True, failures=[{"stage": "processor"}]), activity.OUTCOME_PARTIAL),
-        (dict(parsed=True), activity.OUTCOME_SKIPPED),
-        (dict(failures=[{"stage": "parse", "error": "x"}]), activity.OUTCOME_FAILED),
-        (dict(parsed=True, error="worker died"), activity.OUTCOME_FAILED),
+        (dict(imported=True), activity.OUTCOME_IMPORTED),
+        (dict(), activity.OUTCOME_SKIPPED),
+        (dict(failed_stage="import", error="worker died"), activity.OUTCOME_FAILED),
     ],
 )
 def test_outcome(fields, outcome):
@@ -114,24 +117,21 @@ def test_record_import_and_timing_summary():
     store = activity.STORE
     store.record_import(
         result(
-            parsed=True, imported=True, game_date="2200.02.01", timings={"parse": 1.0, "import": 3.0},
-            started_at=100.0, finished_at=104.0, save_size=1234,
+            imported=True, game_date="2200.02.01", parse_seconds=1.0, import_seconds=3.0, save_size=1234,
         ),
         activity.SOURCE_IMPORT,
     )
     store.record_import(
-        result(
-            save="b.sav", parsed=True, imported=True, timings={"parse": 2.0, "import": 1.0},
-            failures=[{"stage": "processor", "processor": "wars", "error": "KeyError: 'x'"}],
-        )
+        result(save="b.sav", imported=True, parse_seconds=2.0, import_seconds=1.0)
     )
-    store.record_import(result("game2", parsed=True))
-    first, second, third = store.imports()
+    store.record_import(result("game2"))
+    store.record_import(result("game2", failed_stage="parse", error="broken"))
+    first, second, third, fourth = store.imports()
     assert (first.source, first.outcome, first.total_seconds) == ("import", "imported", 4.0)
-    assert (first.save_size, first.started_at, first.finished_at) == (1234, 100.0, 104.0)
+    assert first.save_size == 1234 and first.error is None
     assert first.key == f"run-{first.seq}"
-    assert second.outcome == activity.OUTCOME_PARTIAL and second.errors == ("wars failed: KeyError: 'x'",)
     assert third.outcome == activity.OUTCOME_SKIPPED
+    assert fourth.outcome == activity.OUTCOME_FAILED and fourth.error == "parse: broken"
     assert [r.game_id for r in store.imports("game1")] == ["game1", "game1"]
     assert store.last_import("game1") is second
     assert store.game_ids() == ["game2", "game1"]
@@ -140,7 +140,7 @@ def test_record_import_and_timing_summary():
 
 
 def test_after_import_records_the_result():
-    import_worker.after_import(result(parsed=True, imported=True), activity.SOURCE_REPROCESS)
+    import_worker.after_import(result(imported=True), activity.SOURCE_REPROCESS)
     assert [(r.game_id, r.source) for r in activity.STORE.imports()] == [("game1", "reprocess")]
 
 
@@ -157,7 +157,6 @@ def test_watcher_state(tmp_path):
 
 def test_short_logger_name():
     assert activity.short_logger_name("stellarisdashboard.parsing.save_parser") == "parsing.save_parser"
-    assert activity.short_logger_name("alembic.runtime.migration") == "alembic.runtime.migration"
 
 
 def test_strip_game_prefix():
@@ -195,9 +194,9 @@ def test_per_game_import_seq():
 def test_outcome_counts_survive_ring_buffer_eviction():
     store = activity.ActivityStore()
     store._imports = activity.collections.deque(maxlen=2)
-    store.record_import(result("game1", save="a.sav", parsed=True, imported=True))
-    store.record_import(result("game1", save="b.sav", parsed=True, imported=True))
-    store.record_import(result("game1", save="c.sav", failures=[{"stage": "parse", "error": "x"}]))
+    store.record_import(result("game1", save="a.sav", imported=True))
+    store.record_import(result("game1", save="b.sav", imported=True))
+    store.record_import(result("game1", save="c.sav", failed_stage="parse", error="x"))
     assert len(store.imports("game1")) == 2
     assert store.outcome_counts("game1") == {activity.OUTCOME_IMPORTED: 2, activity.OUTCOME_FAILED: 1}
     assert store.outcome_counts() == {activity.OUTCOME_IMPORTED: 2, activity.OUTCOME_FAILED: 1}

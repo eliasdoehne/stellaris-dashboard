@@ -1,0 +1,2 @@
+# compiled into the importer: the same bytes, and so the same schema version, on every platform
+stellarisdashboard/parsing/rust_parser/src/importer/schema.sql text eol=lf

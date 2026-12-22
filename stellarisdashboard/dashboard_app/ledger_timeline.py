@@ -49,6 +49,12 @@ FOCUS_KINDS = {
     "planet": (datamodel.Planet, N_("Planet")),
 }
 
+
+def focus_kind(entity) -> Optional[str]:
+    """The key of FOCUS_KINDS for an entity, None if it has no ledger page."""
+    return next((kind for kind, (model, _label) in FOCUS_KINDS.items() if isinstance(entity, model)), None)
+
+
 # ids per IN (...) query, well below SQLite's limit on query parameters
 _MAX_IDS = 5000
 
@@ -194,11 +200,6 @@ class LedgerQuery:
                 break
         return page
 
-    def events(self, years: list) -> list:
-        """The events of the rows listed in these years, chronologically; storylines and envoy assignments
-        come with all their events, also those of other years."""
-        return self.events_by_ids(i for refs in self.listing(years).values() for ref in refs for i in ref.ids)
-
     def listing(self, years: list) -> dict:
         """year -> the rows listed in that year in the selected categories, in page order."""
         view = self._view()
@@ -211,14 +212,19 @@ class LedgerQuery:
             result[year] = refs
         return result
 
-    def events_by_ids(self, ids) -> list:
-        """The events with these ids, in the order build_items takes them."""
-        ids = sorted(set(ids))
+    def events_of(self, refs) -> dict:
+        """row -> its events, chronologically; storylines and envoy assignments come with all of their events, also
+        those of other years."""
+        row_of = {i: ref for ref in refs for i in ref.ids}
+        ids = sorted(row_of)
         events = []
         for start in range(0, len(ids), _MAX_IDS):
             events.extend(self.session.query(HE).filter(HE.historical_event_id.in_(ids[start:start + _MAX_IDS])))
         events.sort(key=lambda e: (e.start_date_days, e.event_type.name, e.historical_event_id))
-        return events
+        result = collections.defaultdict(list)
+        for event in events:
+            result[row_of[event.historical_event_id]].append(event)
+        return result
 
     def hidden_counts(self, shown: dict) -> dict:
         """Per year, how many more rows the next detail level would show."""

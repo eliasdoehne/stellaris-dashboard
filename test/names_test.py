@@ -208,11 +208,11 @@ class NameTestcase:
     ],
     ids=lambda tc: tc.description,
 )
+@pytest.mark.skipif(not config.CONFIG.localization_files, reason="needs the localisation files of the game")
 def test_name_rendering_with_game_files(test_case: NameTestcase):
     renderer = game_info.NameRenderer(config.CONFIG.localization_files)
     renderer.load_name_mapping()
     assert renderer.render_from_dict(test_case.name_dict) == test_case.expected
-
 
 
 
@@ -392,3 +392,8 @@ def test_name_rendering_with_test_files_english(test_case: NameTestcase):
     )
     renderer.load_name_mapping()
     assert renderer.render_from_dict(test_case.name_dict) == test_case.expected
+
+
+@pytest.mark.parametrize("number, text", [(1, "1st"), (2, "2nd"), (3, "3rd"), (4, "4th"), (11, "11th"), (12, "12th"), (13, "13th"), (21, "21st"), (111, "111th"), (112, "112th"), (122, "122nd")])
+def test_ordinal_numbers(number, text):
+    assert game_info.NameRenderer([])._fmt_ord_number(number) == text

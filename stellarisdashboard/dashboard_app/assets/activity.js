@@ -1,34 +1,13 @@
-// Activity page (templates/activity_page.html): the live log with its filters,
-// copy and download, and keeping expanded import rows open when the list refreshes.
+// Activity page (templates/activity_page.html): the live log and copying it,
+// and keeping expanded import rows open when the list refreshes.
 // Delegated on document so it keeps working after hx-boost swaps the body.
 (function () {
     "use strict";
     var POLL_MS = 2000;
     var MAX_LINES = 600;
     var polling = false;
-    var logGen = 0;
-    var logNeedsReload = false;
 
     function logSection() { return document.getElementById("activity-log"); }
-
-    function filters(section) {
-        var form = section.querySelector("[data-log-filters]");
-        var level = form.querySelector("[data-log-level].is-active");
-        var general = form.querySelector("input[name=general]");
-        return {
-            game: section.getAttribute("data-log-game") || "",
-            level: level ? level.getAttribute("data-log-level") : "all",
-            details: form.querySelector("input[name=details]").checked ? "1" : "0",
-            general: !general || general.checked ? "1" : "0",  // no checkbox: the whole dashboard
-            q: form.querySelector("input[name=q]").value.trim()
-        };
-    }
-
-    function query(params) {
-        var q = new URLSearchParams();
-        Object.keys(params).forEach(function (k) { if (params[k] !== "" && params[k] != null) q.set(k, params[k]); });
-        return q.toString();
-    }
 
     function atBottom(view) {
         return view.scrollHeight - view.scrollTop - view.clientHeight < 24;
@@ -36,76 +15,44 @@
 
     function scrollToBottom(view) { view.scrollTop = view.scrollHeight; }
 
-    function updateDownload(section) {
-        var a = section.querySelector("[data-log-download]");
-        if (a) a.href = section.getAttribute("data-log-text-url") + "?" + query(filters(section));
-    }
-
     function updateEmpty(section) {
         var list = section.querySelector("[data-log-lines]");
         section.querySelector("[data-log-empty]").hidden = list.children.length > 0;
     }
 
-    function fetchLines(section, after) {
-        var params = filters(section);
-        if (after) params.after = after;
-        return fetch(section.getAttribute("data-log-url") + "?" + query(params), {headers: {"HX-Request": "true"}})
-            .then(function (r) {
-                if (!r.ok) throw new Error(r.status);
-                var seq = r.headers.get("X-Log-Seq");
-                return r.text().then(function (html) { return {html: html, seq: seq}; });
-            });
-    }
-
-    function reload(section) {
-        var view = section.querySelector("[data-log-view]");
-        var gen = ++logGen;
-        logNeedsReload = false;
-        return fetchLines(section, 0).then(function (res) {
-            if (gen !== logGen || !section.isConnected) return;
-            section.querySelector("[data-log-lines]").innerHTML = res.html;
-            if (res.seq) section.setAttribute("data-log-seq", res.seq);
-            updateEmpty(section);
-            updateDownload(section);
-            scrollToBottom(view);
-            section.querySelector("[data-log-follow]").hidden = true;
-        }).catch(function () {
-            if (gen === logGen) logNeedsReload = true;
-        });
-    }
-
     function poll() {
         var section = logSection();
         if (!section || polling || document.visibilityState !== "visible") return;
-        if (logNeedsReload) {
-            polling = true;
-            reload(section).then(function () { polling = false; });
-            return;
-        }
         var view = section.querySelector("[data-log-view]");
         var list = section.querySelector("[data-log-lines]");
-        var follow = atBottom(view);
-        var gen = logGen;
-        var curSeq = parseInt(section.getAttribute("data-log-seq") || "0", 10);
+        var after = parseInt(section.getAttribute("data-log-seq") || "0", 10);
+        var query = new URLSearchParams({after: after});
+        var game = section.getAttribute("data-log-game");
+        if (game) query.set("game", game);
         polling = true;
-        fetchLines(section, curSeq).then(function (res) {
-            if (gen !== logGen || !section.isConnected) return;
-            var nextSeq = res.seq !== null ? parseInt(res.seq, 10) : NaN;
-            if (!isNaN(nextSeq) && nextSeq < curSeq) {
-                // dashboard restarted and reset its log sequence counter
-                reload(section);
-                return;
-            }
-            if (res.seq) section.setAttribute("data-log-seq", res.seq);
-            if (!res.html.trim()) return;
-            var tpl = document.createElement("template");
-            tpl.innerHTML = res.html;
-            tpl.content.querySelectorAll(".log-line").forEach(function (li) { li.classList.add("is-new"); });
-            list.appendChild(tpl.content);
-            while (list.children.length > MAX_LINES) list.removeChild(list.firstElementChild);
-            updateEmpty(section);
-            if (follow) scrollToBottom(view);
-            else section.querySelector("[data-log-follow]").hidden = false;
+        fetch(section.getAttribute("data-log-url") + "?" + query, {headers: {"HX-Request": "true"}}).then(function (r) {
+            if (!r.ok) throw new Error(r.status);
+            var seq = parseInt(r.headers.get("X-Log-Seq"), 10);
+            return r.text().then(function (html) {
+                if (!section.isConnected) return;
+                section.setAttribute("data-log-seq", seq < after ? 0 : seq);
+                if (seq < after) {
+                    // the dashboard restarted: show its new log with the next poll
+                    list.replaceChildren();
+                    updateEmpty(section);
+                    return;
+                }
+                if (!html.trim()) return;
+                var follow = atBottom(view);
+                var tpl = document.createElement("template");
+                tpl.innerHTML = html;
+                tpl.content.querySelectorAll(".log-line").forEach(function (li) { li.classList.add("is-new"); });
+                list.appendChild(tpl.content);
+                while (list.children.length > MAX_LINES) list.removeChild(list.firstElementChild);
+                updateEmpty(section);
+                if (follow) scrollToBottom(view);
+                else section.querySelector("[data-log-follow]").hidden = false;
+            });
         }).catch(function () { /* try again with the next poll */ })
             .then(function () { polling = false; });
     }
@@ -115,33 +62,11 @@
         if (!section || section.hasAttribute("data-log-ready")) return;
         section.setAttribute("data-log-ready", "");
         scrollToBottom(section.querySelector("[data-log-view]"));
-        updateDownload(section);
     }
 
     setInterval(poll, POLL_MS);
     document.addEventListener("DOMContentLoaded", init);
     document.addEventListener("htmx:load", init);
-
-    var searchTimer = null;
-    document.addEventListener("input", function (e) {
-        var section = e.target.closest && e.target.closest("#activity-log");
-        if (!section || e.target.name !== "q") return;
-        clearTimeout(searchTimer);
-        searchTimer = setTimeout(function () { reload(section); }, 250);
-    });
-    document.addEventListener("change", function (e) {
-        var section = e.target.closest && e.target.closest("#activity-log");
-        if (section && (e.target.name === "details" || e.target.name === "general")) reload(section);
-    });
-
-    function setLevel(section, level) {
-        section.querySelectorAll("[data-log-level]").forEach(function (b) {
-            var on = b.getAttribute("data-log-level") === level;
-            b.classList.toggle("is-active", on);
-            b.setAttribute("aria-pressed", on ? "true" : "false");
-        });
-        return reload(section);
-    }
 
     function copyText(text) {
         if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
@@ -157,15 +82,6 @@
 
     document.addEventListener("click", function (e) {
         var section = logSection();
-        var levelButton = e.target.closest("[data-log-level]");
-        if (levelButton && section) { setLevel(section, levelButton.getAttribute("data-log-level")); return; }
-        if (e.target.closest("[data-log-show-problems]") && section) {
-            e.preventDefault();
-            var qInput = section.querySelector("input[name=q]");
-            if (qInput) qInput.value = "";
-            setLevel(section, "problems").then(function () { section.scrollIntoView({behavior: "smooth", block: "start"}); });
-            return;
-        }
         if (e.target.closest("[data-log-follow]") && section) {
             scrollToBottom(section.querySelector("[data-log-view]"));
             e.target.closest("[data-log-follow]").hidden = true;

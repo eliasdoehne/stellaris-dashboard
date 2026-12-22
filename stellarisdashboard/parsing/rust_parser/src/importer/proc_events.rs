@@ -3,23 +3,119 @@
 //! special projects, relics, leviathans, megastructures, espionage, galaxy events,
 //! wars, truces, country destroyed, subjects, and pop stats!
 
-use rusqlite::Result as SqlResult;
+use rusqlite::{Connection, Result as SqlResult};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::importer::clausewitz_json::*;
 use crate::importer::extract_full::*;
-use crate::importer::proc_core::{as_game_id, emit_event, get_or_add_desc, resolve_colony_to_planet_id, SaveContext};
-use crate::importer::sink::{HistoricalEventRow, SqliteSink};
+use crate::importer::proc_core::{as_game_id, emit_event, get_or_add_desc, resolve_colony_to_planet_id, sorted_keys, SaveContext};
+use crate::importer::sql::*;
 use crate::importer::state::*;
 
 // ===========================================================================
 // FirstContactProcessor
 // ===========================================================================
+fn update_storyline(db: &Connection, sl: &StorylineStateRec) -> SqlResult<()> {
+    update!(db, storyline where storyline_id = sl.db_id, {
+        state: sl.state,
+        outcome: sl.outcome,
+        start_date_days: sl.start_date_days,
+        end_date_days: sl.end_date_days,
+        progress: sl.progress,
+        progress_per_month: sl.progress_per_month,
+        country_id: sl.country_db_id,
+        leader_id: sl.leader_db_id,
+        system_id: sl.system_db_id,
+    })
+}
+
+fn insert_storyline(
+    db: &Connection,
+    storyline_type: &str,
+    ingame_id: i64,
+    title: Option<&str>,
+    sl: &StorylineStateRec,
+) -> SqlResult<()> {
+    insert!(db, storyline {
+        storyline_id: sl.db_id,
+        storyline_type: storyline_type,
+        storyline_id_in_game: ingame_id,
+        title: title,
+        state: sl.state,
+        outcome: sl.outcome,
+        start_date_days: sl.start_date_days,
+        end_date_days: sl.end_date_days,
+        progress: sl.progress,
+        progress_per_month: sl.progress_per_month,
+        country_id: sl.country_db_id,
+        target_country_id: sl.target_country_db_id,
+        leader_id: sl.leader_db_id,
+        system_id: sl.system_db_id,
+        planet_id: sl.planet_db_id,
+    })
+}
+
+/// Continues the known storyline of an in-game ID, or starts a new one if there is none or the known
+/// one is about something else (the game uses an ID again). A leader or system that is no longer in
+/// the save is kept. Returns the storyline as it is now.
+fn put_storyline<'a>(
+    db: &Connection,
+    last_id: &mut i64,
+    known: &'a mut FxHashMap<i64, StorylineStateRec>,
+    storyline_type: &str,
+    ingame_id: i64,
+    title: Option<&str>,
+    is_same: impl Fn(&StorylineStateRec) -> bool,
+    mut new: StorylineStateRec,
+) -> SqlResult<&'a StorylineStateRec> {
+    match known.get(&ingame_id).filter(|old| is_same(old)) {
+        Some(old) => {
+            new.db_id = old.db_id;
+            new.leader_db_id = new.leader_db_id.or(old.leader_db_id);
+            new.system_db_id = new.system_db_id.or(old.system_db_id);
+            if new != *old {
+                update_storyline(db, &new)?;
+            }
+        }
+        None => {
+            *last_id += 1;
+            new.db_id = *last_id;
+            insert_storyline(db, storyline_type, ingame_id, title, &new)?;
+        }
+    }
+    known.insert(ingame_id, new);
+    Ok(&known[&ingame_id])
+}
+
+/// The steps of a storyline that have an event: event ID, storyline and index of the step.
+type KnownSteps<K> = FxHashMap<K, (i64, Option<i64>, Option<i64>)>;
+
+/// Makes sure that the event of a known step refers to the storyline. Returns false if the step is new.
+fn link_known_step<K: std::hash::Hash + Eq>(
+    db: &Connection,
+    known: &mut KnownSteps<K>,
+    key: &K,
+    storyline: i64,
+    index: i64,
+) -> SqlResult<bool> {
+    let Some((event_id, old_storyline, old_index)) = known.get_mut(key) else {
+        return Ok(false);
+    };
+    if (*old_storyline, *old_index) != (Some(storyline), Some(index)) {
+        (*old_storyline, *old_index) = (Some(storyline), Some(index));
+        update!(db, historical_event where historical_event_id = *event_id, {
+            storyline_id: storyline,
+            stage_index: index,
+        })?;
+    }
+    Ok(true)
+}
+
 pub fn proc_first_contact(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     let mut fcs: Vec<&FirstContactRec<'_>> = save.first_contacts.iter().collect();
     fcs.sort_unstable_by_key(|f| f.id);
@@ -76,7 +172,7 @@ pub fn proc_first_contact(
             })
         };
 
-        let status_desc = get_or_add_desc(state, sink, fc.status)?;
+        let status_desc = get_or_add_desc(state, db, fc.status)?;
         let (ev_id, ev_end) = if let Some(ev) = state.fc_events.get_mut(&key) {
             let mut chg = false;
             if was_open && end_day.is_some() {
@@ -95,16 +191,19 @@ pub fn proc_first_contact(
             let eend = ev.end_date_days;
             let eldr = ev.leader_db_id;
             if chg {
-                sink.update_event_fc(eid, eend, status_desc, eldr)?;
+                update!(db, historical_event where historical_event_id = eid, {
+                    end_date_days: eend,
+                    description_id: status_desc,
+                    leader_id: eldr,
+                })?;
             }
             (eid, eend)
         } else {
             let eid = emit_event(
                 state,
-                sink,
+                db,
                 Some(o_real),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "first_contact_process",
                     start_date_days: start_day,
                     end_date_days: end_day,
@@ -114,14 +213,7 @@ pub fn proc_first_contact(
                     leader_id: leader_db,
                     system_id: sys_db,
                     description_id: Some(status_desc),
-                    war_id: None,
-                    combat_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )?
             .unwrap();
@@ -144,88 +236,35 @@ pub fn proc_first_contact(
         } else {
             None
         };
-        let need_new_sl = match state.fc_storylines.get(&fc.id) {
-            None => true,
-            Some(sl) => {
-                sl.country_db_id != Some(o_db)
-                    || sl.target_country_db_id != Some(t_db)
-                    || sl.start_date_days != start_day
-            }
-        };
-        let (sl_db_id, sl_leader) = if need_new_sl {
-            state.ids.storyline += 1;
-            let sid = state.ids.storyline;
-            sink.insert_storyline(
-                sid,
-                "first_contact",
-                fc.id,
-                None,
-                sl_state,
-                outcome,
-                start_day,
-                ev_end,
-                None,
-                None,
-                Some(o_db),
-                Some(t_db),
-                leader_db,
-                sys_db,
-                None,
-            )?;
-            state.fc_storylines.insert(
-                fc.id,
-                StorylineStateRec {
-                    db_id: sid,
-                    state: sl_state,
-                    outcome: outcome.map(str::to_string),
-                    start_date_days: start_day,
-                    end_date_days: ev_end,
-                    progress: None,
-                    progress_per_month: None,
-                    country_db_id: Some(o_db),
-                    target_country_db_id: Some(t_db),
-                    leader_db_id: leader_db,
-                    system_db_id: sys_db,
-                    planet_db_id: None,
-                    span_event_id: None,
-                },
-            );
-            (sid, leader_db)
-        } else {
-            let sl = state.fc_storylines.get_mut(&fc.id).unwrap();
-            let new_ldr = leader_db.or(sl.leader_db_id);
-            let new_sys = sys_db.or(sl.system_db_id);
-            if sl.leader_db_id != new_ldr
-                || sl.system_db_id != new_sys
-                || sl.end_date_days != ev_end
-                || sl.state != sl_state
-                || sl.outcome.as_deref() != outcome
-            {
-                sl.leader_db_id = new_ldr;
-                sl.system_db_id = new_sys;
-                sl.end_date_days = ev_end;
-                sl.state = sl_state;
-                sl.outcome = outcome.map(str::to_string);
-                sink.update_storyline(
-                    sl.db_id,
-                    sl_state,
-                    outcome,
-                    sl.start_date_days,
-                    ev_end,
-                    None,
-                    None,
-                    sl.country_db_id,
-                    new_ldr,
-                    new_sys,
-                )?;
-            }
-            (sl.db_id, sl.leader_db_id)
-        };
+        let sl = put_storyline(
+            db,
+            &mut state.ids.storyline,
+            &mut state.fc_storylines,
+            "first_contact",
+            fc.id,
+            None,
+            |old| {
+                (old.country_db_id, old.target_country_db_id, old.start_date_days)
+                    == (Some(o_db), Some(t_db), start_day)
+            },
+            StorylineStateRec {
+                state: sl_state,
+                outcome: outcome.map(str::to_string),
+                start_date_days: start_day,
+                end_date_days: ev_end,
+                country_db_id: Some(o_db),
+                target_country_db_id: Some(t_db),
+                leader_db_id: leader_db,
+                system_db_id: sys_db,
+                ..Default::default()
+            },
+        )?;
+        let (sl_db_id, sl_leader) = (sl.db_id, sl.leader_db_id);
 
         if let Some(ev) = state.fc_events.get_mut(&key) {
             if ev.storyline_db_id != Some(sl_db_id) {
                 ev.storyline_db_id = Some(sl_db_id);
-                sink.update_event_storyline(ev_id, sl_db_id, None)?;
+                update!(db, historical_event where historical_event_id = ev_id, { storyline_id: sl_db_id })?;
             }
         }
 
@@ -240,30 +279,23 @@ pub fn proc_first_contact(
             let Some(stage_day) = date_to_days(sd) else {
                 continue;
             };
-            let sdesc = get_or_add_desc(state, sink, stage)?;
+            let sdesc = get_or_add_desc(state, db, stage)?;
             emit_event(
                 state,
-                sink,
+                db,
                 Some(o_real),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "first_contact_stage",
                     start_date_days: stage_day,
-                    end_date_days: None,
                     is_known: o_met,
                     country_id: Some(o_db),
                     target_country_id: Some(t_db),
-                    leader_id: leader_db.or(sl_leader),
+                    leader_id: sl_leader,
                     system_id: sys_db,
                     description_id: Some(sdesc),
                     storyline_id: Some(sl_db_id),
                     stage_index: Some(index),
-                    war_id: None,
-                    combat_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    fleet_id: None,
-                    federation_id: None,
+                    ..Default::default()
                 },
             )?;
             state.known_fc_stages.insert((sl_db_id, index));
@@ -275,11 +307,24 @@ pub fn proc_first_contact(
 // ===========================================================================
 // FederationProcessor & FederationProgressProcessor
 // ===========================================================================
+fn save_federation(db: &Connection, fed: &FederationState) -> SqlResult<()> {
+    update!(db, federation where federation_id = fed.db_id, {
+        name: fed.name,
+        end_date_days: fed.end_date_days,
+        federation_type: fed.fed_type,
+        level: fed.level,
+    })
+}
+
+fn close_membership(db: &Connection, id: i64, end_date: i64) -> SqlResult<()> {
+    update!(db, federation_membership where federation_membership_id = id, { end_date_days: end_date })
+}
+
 pub fn proc_federations(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &mut SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     let today = ctx.today;
     let yesterday = today - 1;
@@ -305,7 +350,7 @@ pub fn proc_federations(
     }
 
     // Dissolve federations no longer active
-    let active_fids: Vec<i64> = state.active_federations.keys().copied().collect();
+    let active_fids = sorted_keys(&state.active_federations);
     for fid in active_fids {
         let keep = current
             .get(&fid)
@@ -316,18 +361,14 @@ pub fn proc_federations(
         if keep {
             continue;
         }
-        let fed = state.active_federations.remove(&fid).unwrap();
+        let mut fed = state.active_federations.remove(&fid).unwrap();
         let end = fed.start_date_days.max(yesterday);
+        fed.end_date_days = Some(end);
         ctx.dissolved_fed_ends.insert(fed.db_id, end);
-        sink.update_federation(
-            fed.db_id,
-            &fed.name,
-            Some(end),
-            fed.fed_type.as_deref(),
-            fed.level,
-        )?;
-        for (cid, (mid, c_db, _, mstart)) in fed.open_memberships {
-            sink.close_federation_membership(mid, fed.db_id, c_db, mstart, mstart.max(yesterday))?;
+        save_federation(db, &fed)?;
+        for cid in sorted_keys(&fed.open_memberships) {
+            let (mid, c_db, _, mstart) = fed.open_memberships[&cid];
+            close_membership(db, mid, mstart.max(yesterday))?;
             let (c_met, c_real) = state
                 .countries
                 .get(&cid)
@@ -335,34 +376,21 @@ pub fn proc_federations(
                 .unwrap_or((false, true));
             emit_event(
                 state,
-                sink,
+                db,
                 Some(c_real),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "dissolved_federation",
                     start_date_days: today,
-                    end_date_days: None,
                     is_known: c_met,
                     country_id: Some(c_db),
                     federation_id: Some(fed.db_id),
-                    leader_id: None,
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    description_id: None,
-                    target_country_id: None,
-                    fleet_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )?;
         }
     }
 
-    let mut fids: Vec<i64> = current.keys().copied().collect();
-    fids.sort_unstable();
+    let fids = sorted_keys(&current);
     for fid in fids {
         ctx.save_feds.push(fid);
         let (name, start_opt, roles, leader_opt) = current.remove(&fid).unwrap();
@@ -370,11 +398,15 @@ pub fn proc_federations(
             let start = start_opt.unwrap_or(today);
             state.ids.federation += 1;
             let fdb = state.ids.federation;
-            sink.insert_federation(fdb, fid, &name, start)?;
+            insert!(db, federation {
+                federation_id: fdb,
+                federation_id_in_game: fid,
+                name: &name,
+                start_date_days: start,
+            })?;
             let founded = prev_date.map(|pd| start > pd).unwrap_or(false);
             let mut open_m = FxHashMap::default();
-            let mut r_cids: Vec<i64> = roles.keys().copied().collect();
-            r_cids.sort_unstable();
+            let r_cids = sorted_keys(&roles);
             for cid in r_cids {
                 let is_assoc = roles[&cid];
                 let c_db = state.countries[&cid].db_id;
@@ -382,36 +414,30 @@ pub fn proc_federations(
                 let mstart = if founded { start } else { today };
                 state.ids.federation_membership += 1;
                 let mid = state.ids.federation_membership;
-                sink.insert_federation_membership(mid, fdb, c_db, is_assoc, mstart)?;
+                insert!(db, federation_membership {
+                    federation_membership_id: mid,
+                    federation_id: fdb,
+                    country_id: c_db,
+                    is_associate: is_assoc,
+                    start_date_days: mstart,
+                })?;
                 open_m.insert(cid, (mid, c_db, is_assoc, mstart));
                 if founded {
                     emit_event(
                         state,
-                        sink,
+                        db,
                         Some(true),
                         HistoricalEventRow {
-                            id: 0,
                             event_type: if is_assoc {
                                 "joined_federation"
                             } else {
                                 "founded_federation"
                             },
                             start_date_days: start,
-                            end_date_days: None,
                             is_known: c_met,
                             country_id: Some(c_db),
                             federation_id: Some(fdb),
-                            leader_id: None,
-                            war_id: None,
-                            combat_id: None,
-                            system_id: None,
-                            planet_id: None,
-                            faction_id: None,
-                            description_id: None,
-                            target_country_id: None,
-                            fleet_id: None,
-                            storyline_id: None,
-                            stage_index: None,
+                            ..Default::default()
                         },
                     )?;
                 }
@@ -441,44 +467,29 @@ pub fn proc_federations(
             if let Some(pcid) = pres_cid {
                 let p_db = state.countries[&pcid].db_id;
                 let p_met = state.countries[&pcid].has_met_player();
-                let desc = get_or_add_desc(state, sink, &old_name)?;
+                let desc = get_or_add_desc(state, db, &old_name)?;
                 emit_event(
                     state,
-                    sink,
+                    db,
                     Some(true),
                     HistoricalEventRow {
-                        id: 0,
                         event_type: "federation_renamed",
                         start_date_days: today,
-                        end_date_days: None,
                         is_known: p_met,
                         country_id: Some(p_db),
                         federation_id: Some(fdb),
                         description_id: Some(desc),
-                        leader_id: None,
-                        war_id: None,
-                        combat_id: None,
-                        system_id: None,
-                        planet_id: None,
-                        faction_id: None,
-                        target_country_id: None,
-                        fleet_id: None,
-                        storyline_id: None,
-                        stage_index: None,
+                        ..Default::default()
                     },
                 )?;
             }
             let fed = state.active_federations.get_mut(&fid).unwrap();
             fed.name = name.clone();
-            sink.update_federation(fdb, &name, fed.end_date_days, fed.fed_type.as_deref(), fed.level)?;
+            save_federation(db, fed)?;
         }
 
         // Check left members
-        let existing_cids: Vec<i64> = state.active_federations[&fid]
-            .open_memberships
-            .keys()
-            .copied()
-            .collect();
+        let existing_cids = sorted_keys(&state.active_federations[&fid].open_memberships);
         for cid in existing_cids {
             if !roles.contains_key(&cid) {
                 let (mid, c_db, _, mstart) = state
@@ -488,54 +499,47 @@ pub fn proc_federations(
                     .open_memberships
                     .remove(&cid)
                     .unwrap();
-                sink.close_federation_membership(mid, fdb, c_db, mstart, mstart.max(yesterday))?;
+                close_membership(db, mid, mstart.max(yesterday))?;
                 let c_met = state.countries.get(&cid).map(|c| c.has_met_player()).unwrap_or(false);
                 emit_event(
                     state,
-                    sink,
+                    db,
                     Some(true),
                     HistoricalEventRow {
-                        id: 0,
                         event_type: "left_federation",
                         start_date_days: today,
-                        end_date_days: None,
                         is_known: c_met,
                         country_id: Some(c_db),
                         federation_id: Some(fdb),
-                        leader_id: None,
-                        war_id: None,
-                        combat_id: None,
-                        system_id: None,
-                        planet_id: None,
-                        faction_id: None,
-                        description_id: None,
-                        target_country_id: None,
-                        fleet_id: None,
-                        storyline_id: None,
-                        stage_index: None,
+                        ..Default::default()
                     },
                 )?;
             }
         }
 
         // Check joined or status-changed members
-        let mut r_cids: Vec<i64> = roles.keys().copied().collect();
-        r_cids.sort_unstable();
+        let r_cids = sorted_keys(&roles);
         for cid in r_cids {
             let is_assoc = roles[&cid];
-            if let Some(&(mid, c_db, old_assoc, mstart)) =
+            if let Some(&(mid, _, old_assoc, mstart)) =
                 state.active_federations[&fid].open_memberships.get(&cid)
             {
                 if old_assoc == is_assoc {
                     continue;
                 }
-                sink.close_federation_membership(mid, fdb, c_db, mstart, mstart.max(yesterday))?;
+                close_membership(db, mid, mstart.max(yesterday))?;
             }
             let c_db = state.countries[&cid].db_id;
             let c_met = state.countries[&cid].has_met_player();
             state.ids.federation_membership += 1;
             let mid = state.ids.federation_membership;
-            sink.insert_federation_membership(mid, fdb, c_db, is_assoc, today)?;
+            insert!(db, federation_membership {
+                federation_membership_id: mid,
+                federation_id: fdb,
+                country_id: c_db,
+                is_associate: is_assoc,
+                start_date_days: today,
+            })?;
             state
                 .active_federations
                 .get_mut(&fid)
@@ -544,27 +548,15 @@ pub fn proc_federations(
                 .insert(cid, (mid, c_db, is_assoc, today));
             emit_event(
                 state,
-                sink,
+                db,
                 Some(true),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "joined_federation",
                     start_date_days: today,
-                    end_date_days: None,
                     is_known: c_met,
                     country_id: Some(c_db),
                     federation_id: Some(fdb),
-                    leader_id: None,
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    description_id: None,
-                    target_country_id: None,
-                    fleet_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )?;
         }
@@ -576,7 +568,7 @@ pub fn proc_federation_progress(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     let today = ctx.today;
     let prev_date = state.prev_date;
@@ -601,12 +593,11 @@ pub fn proc_federation_progress(
         let p_met = pcs.has_met_player();
         let p_real = pcs.is_real(&state.game_meta);
 
-        let (fdb, fstart, fname, old_type, old_level) = {
+        let (fdb, fstart, old_type, old_level) = {
             let fs = &state.active_federations[&fid];
             (
                 fs.db_id,
                 fs.start_date_days,
-                fs.name.clone(),
                 fs.fed_type.clone(),
                 fs.level,
             )
@@ -635,31 +626,19 @@ pub fn proc_federation_progress(
                 start = fstart;
             }
             if let Some(cp) = cur_pres {
-                sink.update_event_end(cp.event_id, start.max(cp.start_date_days))?;
+                end_event(db, cp.event_id, start.max(cp.start_date_days))?;
             }
             if let Some(eid) = emit_event(
                 state,
-                sink,
+                db,
                 Some(p_real),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "federation_president",
                     start_date_days: start,
-                    end_date_days: None,
                     is_known: p_met,
                     country_id: Some(p_db),
                     federation_id: Some(fdb),
-                    leader_id: None,
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    description_id: None,
-                    target_country_id: None,
-                    fleet_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )? {
                 state.open_fed_presidents.insert(
@@ -678,30 +657,19 @@ pub fn proc_federation_progress(
             let known = old_level.or(if newly_founded { Some(1) } else { None });
             if let Some(k) = known {
                 if lv > k {
-                    let desc = get_or_add_desc(state, sink, &lv.to_string())?;
+                    let desc = get_or_add_desc(state, db, &lv.to_string())?;
                     emit_event(
                         state,
-                        sink,
+                        db,
                         Some(p_real),
                         HistoricalEventRow {
-                            id: 0,
                             event_type: "federation_level_up",
                             start_date_days: today,
-                            end_date_days: None,
                             is_known: p_met,
                             country_id: Some(p_db),
                             federation_id: Some(fdb),
                             description_id: Some(desc),
-                            leader_id: None,
-                            war_id: None,
-                            combat_id: None,
-                            system_id: None,
-                            planet_id: None,
-                            faction_id: None,
-                            target_country_id: None,
-                            fleet_id: None,
-                            storyline_id: None,
-                            stage_index: None,
+                            ..Default::default()
                         },
                     )?;
                 }
@@ -710,12 +678,12 @@ pub fn proc_federation_progress(
                 let fs = state.active_federations.get_mut(&fid).unwrap();
                 fs.fed_type = new_type.clone();
                 fs.level = Some(lv);
-                sink.update_federation(fdb, &fname, fs.end_date_days, new_type.as_deref(), Some(lv))?;
+                save_federation(db, fs)?;
             }
         } else if new_type != old_type {
             let fs = state.active_federations.get_mut(&fid).unwrap();
             fs.fed_type = new_type.clone();
-            sink.update_federation(fdb, &fname, fs.end_date_days, new_type.as_deref(), fs.level)?;
+            save_federation(db, fs)?;
         }
     }
 
@@ -728,7 +696,7 @@ pub fn proc_federation_progress(
         .collect();
     for (fdb, op) in stale {
         let end = ctx.dissolved_fed_ends.get(&fdb).copied().unwrap_or(today);
-        sink.update_event_end(op.event_id, end.max(op.start_date_days))?;
+        end_event(db, op.event_id, end.max(op.start_date_days))?;
         state.open_fed_presidents.remove(&fdb);
     }
     Ok(())
@@ -741,7 +709,7 @@ pub fn proc_crisis_progress(
     state: &mut CampaignState,
     _save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     for &cid in &ctx.country_ids_sorted {
         let crec = ctx.country_rec_map[&cid];
@@ -760,36 +728,24 @@ pub fn proc_crisis_progress(
         if stored != Some(updated) {
             state.countries.get_mut(&cid).unwrap().crisis_level = Some(updated);
             let c_db = state.countries[&cid].db_id;
-            sink.update_country_crisis_level(c_db, updated)?;
+            update!(db, country where country_id = c_db, { crisis_level: updated })?;
         }
         let c_db = state.countries[&cid].db_id;
         let c_met = state.countries[&cid].has_met_player();
         let c_real = state.countries[&cid].is_real(&state.game_meta);
         for &lv in new_levels {
-            let desc = get_or_add_desc(state, sink, lv)?;
+            let desc = get_or_add_desc(state, db, lv)?;
             emit_event(
                 state,
-                sink,
+                db,
                 Some(c_real),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "crisis_level_up",
                     start_date_days: ctx.today,
-                    end_date_days: None,
                     is_known: c_met,
                     country_id: Some(c_db),
                     description_id: Some(desc),
-                    leader_id: None,
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    target_country_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )?;
         }
@@ -804,7 +760,7 @@ pub fn proc_galactic_community(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     let gc = &save.galactic_community;
     if !gc.present {
@@ -824,8 +780,8 @@ pub fn proc_galactic_community(
     let comm_date = founding(gc.community_formed);
     let council_date = founding(gc.council_established);
 
-    update_galcom_group(state, ctx, sink, false, &gc.members, comm_date)?;
-    update_galcom_group(state, ctx, sink, true, &gc.council, council_date)?;
+    update_galcom_group(state, ctx, db, false, &gc.members, comm_date)?;
+    update_galcom_group(state, ctx, db, true, &gc.council, council_date)?;
 
     // Passed resolutions
     let mut passed: Vec<(i64, &str, Option<i64>, Option<i64>)> = save
@@ -853,30 +809,19 @@ pub fn proc_galactic_community(
             .map(|c| c.db_id)
             .filter(|&id| id != p_db);
         state.known_resolutions.insert((rtype.to_string(), dday));
-        let desc = get_or_add_desc(state, sink, rtype)?;
+        let desc = get_or_add_desc(state, db, rtype)?;
         emit_event(
             state,
-            sink,
+            db,
             Some(p_real),
             HistoricalEventRow {
-                id: 0,
                 event_type: "galactic_resolution_passed",
                 start_date_days: dday,
-                end_date_days: None,
                 is_known: p_met,
                 country_id: Some(p_db),
                 target_country_id: t_db,
                 description_id: Some(desc),
-                leader_id: None,
-                war_id: None,
-                combat_id: None,
-                system_id: None,
-                planet_id: None,
-                faction_id: None,
-                fleet_id: None,
-                federation_id: None,
-                storyline_id: None,
-                stage_index: None,
+                ..Default::default()
             },
         )?;
     }
@@ -945,36 +890,24 @@ pub fn proc_galactic_community(
                 .max()
                 .unwrap_or(today);
         }
-        sink.update_event_end(oeid, start)?;
+        end_event(db, oeid, start)?;
         state.open_custodian = None;
     }
     if let (Some(lcid), Some(ldb)) = (leader_cid, leader_db) {
         let met = state.countries[&lcid].has_met_player();
         let real = state.countries[&lcid].is_real(&state.game_meta);
-        let desc = get_or_add_desc(state, sink, role)?;
+        let desc = get_or_add_desc(state, db, role)?;
         if let Some(eid) = emit_event(
             state,
-            sink,
+            db,
             Some(real),
             HistoricalEventRow {
-                id: 0,
                 event_type: "galactic_custodian",
                 start_date_days: start,
-                end_date_days: None,
                 is_known: met,
                 country_id: Some(ldb),
                 description_id: Some(desc),
-                leader_id: None,
-                war_id: None,
-                combat_id: None,
-                system_id: None,
-                planet_id: None,
-                faction_id: None,
-                target_country_id: None,
-                fleet_id: None,
-                federation_id: None,
-                storyline_id: None,
-                stage_index: None,
+                ..Default::default()
             },
         )? {
             state.open_custodian = Some((eid, ldb, role.to_string(), start));
@@ -986,7 +919,7 @@ pub fn proc_galactic_community(
 fn update_galcom_group(
     state: &mut CampaignState,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
     is_council: bool,
     members: &[i64],
     join_date: i64,
@@ -998,11 +931,11 @@ fn update_galcom_group(
         ("joined_galactic_community", "left_galactic_community")
     };
     for &cid in members {
-        apply_galcom_member(state, ctx, sink, is_council, cid, true, join_et, join_date)?;
+        apply_galcom_member(state, ctx, db, is_council, cid, true, join_et, join_date)?;
     }
     for &cid in &ctx.country_ids_sorted {
         if !mset.contains(&cid) {
-            apply_galcom_member(state, ctx, sink, is_council, cid, false, left_et, ctx.today)?;
+            apply_galcom_member(state, ctx, db, is_council, cid, false, left_et, ctx.today)?;
         }
     }
     Ok(())
@@ -1012,7 +945,7 @@ fn update_galcom_group(
 fn apply_galcom_member(
     state: &mut CampaignState,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
     is_council: bool,
     cid: i64,
     is_join: bool,
@@ -1035,31 +968,22 @@ fn apply_galcom_member(
         }
     }
     if let Some((prev_eid, _)) = prev {
-        sink.update_event_end_and_known(prev_eid, ctx.today, c_met)?;
+        update!(db, historical_event where historical_event_id = prev_eid, {
+            end_date_days: ctx.today,
+            event_is_known_to_player: c_met,
+        })?;
     }
     if let Some(eid) = emit_event(
         state,
-        sink,
+        db,
         Some(c_real),
         HistoricalEventRow {
-            id: 0,
             event_type: et,
             start_date_days: start_day,
-            end_date_days: None,
             is_known: c_met,
             country_id: Some(c_db),
             leader_id: ctx.rulers.get(&cid).copied(),
-            war_id: None,
-            combat_id: None,
-            system_id: None,
-            planet_id: None,
-            faction_id: None,
-            description_id: None,
-            target_country_id: None,
-            fleet_id: None,
-            federation_id: None,
-            storyline_id: None,
-            stage_index: None,
+            ..Default::default()
         },
     )? {
         state
@@ -1076,7 +1000,7 @@ pub fn proc_scientist(
     state: &mut CampaignState,
     _save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     for &cid in &ctx.country_ids_sorted {
         let crec = ctx.country_rec_map[&cid];
@@ -1097,34 +1021,27 @@ pub fn proc_scientist(
                 }
                 still_in_progress.insert(tname);
             } else {
-                let desc = get_or_add_desc(state, sink, &tname)?;
+                let desc = get_or_add_desc(state, db, &tname)?;
                 state.ids.technology += 1;
                 let tid = state.ids.technology;
-                sink.insert_technology(tid, c_db, desc, false)?;
+                insert!(db, technology {
+                    technology_id: tid,
+                    country_id: c_db,
+                    technology_name_id: desc,
+                    is_completed: false,
+                })?;
                 let sday = q.date.and_then(date_to_days).unwrap_or(ctx.today);
                 let eid = emit_event(
                     state,
-                    sink,
+                    db,
                     Some(c_real),
                     HistoricalEventRow {
-                        id: 0,
                         event_type: "researched_technology",
                         start_date_days: sday,
-                        end_date_days: None,
                         is_known: c_met,
                         country_id: Some(c_db),
                         description_id: Some(desc),
-                        leader_id: None,
-                        war_id: None,
-                        combat_id: None,
-                        system_id: None,
-                        planet_id: None,
-                        faction_id: None,
-                        target_country_id: None,
-                        fleet_id: None,
-                        federation_id: None,
-                        storyline_id: None,
-                        stage_index: None,
+                        ..Default::default()
                     },
                 )?;
                 state
@@ -1145,10 +1062,9 @@ pub fn proc_scientist(
             }
             if let Some(&(tid, completed, eid)) = state.country_techs.get(&(c_db, tname.clone())) {
                 if !completed {
-                    let desc = get_or_add_desc(state, sink, &tname)?;
-                    sink.complete_technology(tid, c_db, desc)?;
+                    update!(db, technology where technology_id = tid, { is_completed: 1 })?;
                     if let Some(ev) = eid {
-                        sink.update_event_end(ev, ctx.today - 1)?;
+                        end_event(db, ev, ctx.today - 1)?;
                     }
                     state.country_techs.insert((c_db, tname), (tid, true, eid));
                 }
@@ -1165,10 +1081,9 @@ pub fn proc_envoy(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
-    let mut lids: Vec<i64> = save.leaders.keys().copied().collect();
-    lids.sort_unstable();
+    let lids = sorted_keys(&save.leaders);
     let fed_names: FxHashMap<i64, &str> = save.federations.iter().map(|f| (f.id, f.name_raw)).collect();
 
     for lid in lids {
@@ -1214,7 +1129,7 @@ pub fn proc_envoy(
                     .and_then(|fid| fed_names.get(&fid).copied())
                     .unwrap_or("");
                 let fname = clausewitz_slice_to_py_json(raw, "Unknown Federation");
-                desc_id = Some(get_or_add_desc(state, sink, &fname)?);
+                desc_id = Some(get_or_add_desc(state, db, &fname)?);
                 Some("envoy_federation")
             }
             _ => None,
@@ -1225,7 +1140,7 @@ pub fn proc_envoy(
             if Some(pet) == etype && ptgt == target_db {
                 same = true;
             } else {
-                sink.update_event_end(peid, ctx.today - 1)?;
+                end_event(db, peid, ctx.today - 1)?;
                 state.open_envoy_events.remove(&l_db);
             }
         }
@@ -1238,27 +1153,17 @@ pub fn proc_envoy(
                 };
                 if let Some(eid) = emit_event(
                     state,
-                    sink,
+                    db,
                     Some(c_real),
                     HistoricalEventRow {
-                        id: 0,
                         event_type: et,
                         start_date_days: ctx.today,
-                        end_date_days: None,
                         is_known: known,
                         country_id: Some(c_db),
                         leader_id: Some(l_db),
                         target_country_id: target_db,
                         description_id: desc_id,
-                        war_id: None,
-                        combat_id: None,
-                        system_id: None,
-                        planet_id: None,
-                        faction_id: None,
-                        fleet_id: None,
-                        federation_id: None,
-                        storyline_id: None,
-                        stage_index: None,
+                        ..Default::default()
                     },
                 )? {
                     state
@@ -1283,7 +1188,7 @@ pub fn proc_envoy(
         .map(|(&ldb, &(eid, _, _, sday))| (ldb, eid, sday))
         .collect();
     for (ldb, eid, sday) in dead_ev {
-        sink.update_event_end(eid, sday.max(ctx.today - 1))?;
+        end_event(db, eid, sday.max(ctx.today - 1))?;
         state.open_envoy_events.remove(&ldb);
     }
     Ok(())
@@ -1307,7 +1212,7 @@ pub fn proc_fleet_info(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     let mut new_cmd: FxHashMap<i64, (i64, bool)> = FxHashMap::default();
     let mut compos: FxHashMap<i64, [i64; 7]> = FxHashMap::default();
@@ -1334,35 +1239,48 @@ pub fn proc_fleet_info(
                 let (f_db, is_civ) = if let Some((fdb, old_name, civ)) = state.fleets.get_mut(&fid) {
                     if old_name != fname {
                         *old_name = fname.clone();
-                        sink.update_fleet_name(*fdb, fname)?;
+                        update!(db, fleet where fleet_id = *fdb, { name: *old_name })?;
                     }
                     (*fdb, *civ)
                 } else {
                     let civ = sz
-                        .map(|s| state.game_meta.is_science_ship(s))
+                        .map(|s| state.game_meta.science_ship_sizes.contains(s))
                         .unwrap_or(false);
                     state.ids.fleet += 1;
                     let fdb = state.ids.fleet;
-                    sink.insert_fleet(fdb, fid, civ, fname)?;
+                    insert!(db, fleet {
+                        fleet_id: fdb,
+                        fleet_id_in_game: fid,
+                        is_civilian_fleet: civ,
+                        name: *fname,
+                    })?;
                     state.fleets.insert(fid, (fdb, fname.clone(), civ));
                     (fdb, civ)
                 };
                 new_cmd.insert(lid, (f_db, is_civ));
             }
-            if let Some(hidx) = sz.and_then(|s| state.game_meta.fleet_composition_hull_idx(s)) {
+            if let Some(hidx) = sz.and_then(|s| state.game_meta.hull_idx(s)) {
                 compos.entry(owner_cid).or_insert([0; 7])[hidx] += 1;
             }
         }
     }
 
     for (cid, counts) in compos {
-        if let (Some(&cd_id), Some(cs)) = (ctx.country_data_ids.get(&cid), state.countries.get(&cid)) {
-            sink.update_country_data_ships(cd_id, cs.db_id, ctx.today, counts)?;
+        if let Some(&cd_id) = ctx.country_data_ids.get(&cid) {
+            update!(db, country_data where country_data_id = cd_id, {
+                ship_count_frigate: counts[0],
+                ship_count_corvette: counts[1],
+                ship_count_destroyer: counts[2],
+                ship_count_cruiser: counts[3],
+                ship_count_battleship: counts[4],
+                ship_count_titan: counts[5],
+                ship_count_colossus: counts[6],
+            })?;
         }
     }
 
     // Update leader fleet commands
-    let lids: Vec<i64> = state.leaders.keys().copied().collect();
+    let lids = sorted_keys(&state.leaders);
     for lid in lids {
         let (l_db, cur_fleet, c_db, c_cid) = {
             let l = &state.leaders[&lid];
@@ -1376,7 +1294,7 @@ pub fn proc_fleet_info(
             if Some(prev_fdb) == new_fl.map(|x| x.0) {
                 continue;
             }
-            sink.update_event_end(prev_eid, ctx.today - 1)?;
+            end_event(db, prev_eid, ctx.today - 1)?;
         }
         if let Some((fdb, is_civ)) = new_fl {
             let (is_player, is_real, att) = c_cid
@@ -1400,34 +1318,23 @@ pub fn proc_fleet_info(
             let known = is_player || (has_cd && ((is_civ && show_tech) || (!is_civ && show_mil)));
             if let Some(eid) = emit_event(
                 state,
-                sink,
+                db,
                 is_real,
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "fleet_command",
                     start_date_days: ctx.today,
-                    end_date_days: None,
                     is_known: known,
                     country_id: c_db,
                     leader_id: Some(l_db),
                     fleet_id: Some(fdb),
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    description_id: None,
-                    target_country_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )? {
                 state.latest_fleet_cmd_events.insert(l_db, (eid, fdb));
             }
         } else if cur_fleet.is_some() {
             state.leaders.get_mut(&lid).unwrap().fleet_db_id = None;
-            sink.update_leader_fleet(l_db, None)?;
+            update!(db, leader where leader_id = l_db, { fleet_id: None::<i64> })?;
         }
     }
     Ok(())
@@ -1440,7 +1347,7 @@ pub fn proc_anomalies(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     let mut active: FxHashMap<i64, (&str, Option<i64>)> = FxHashMap::default();
     for (&pid, prec) in &save.planets {
@@ -1451,8 +1358,7 @@ pub fn proc_anomalies(
         }
     }
 
-    let mut active_pids: Vec<i64> = active.keys().copied().collect();
-    active_pids.sort_unstable();
+    let active_pids = sorted_keys(&active);
     for pid in active_pids {
         if state.open_anomalies.contains_key(&pid) {
             continue;
@@ -1471,30 +1377,20 @@ pub fn proc_anomalies(
         let c_real = cs.is_real(&state.game_meta);
         let p_db = ps.db_id;
         let s_db = ps.system_db_id;
-        let desc = get_or_add_desc(state, sink, cat)?;
+        let desc = get_or_add_desc(state, db, cat)?;
         if let Some(eid) = emit_event(
             state,
-            sink,
+            db,
             Some(c_real),
             HistoricalEventRow {
-                id: 0,
                 event_type: "discovered_anomaly",
                 start_date_days: ctx.today,
-                end_date_days: None,
                 is_known: c_met,
                 country_id: Some(c_db),
                 planet_id: Some(p_db),
                 system_id: s_db,
                 description_id: Some(desc),
-                leader_id: None,
-                war_id: None,
-                combat_id: None,
-                faction_id: None,
-                target_country_id: None,
-                fleet_id: None,
-                federation_id: None,
-                storyline_id: None,
-                stage_index: None,
+                ..Default::default()
             },
         )? {
             state.open_anomalies.insert(
@@ -1534,7 +1430,9 @@ pub fn proc_anomalies(
                             if oa.leader_db_id != Some(l_db) {
                                 oa.leader_db_id = Some(l_db);
                                 oa.leader_country_db_id = lc_db;
-                                sink.update_event_leader(oa.event_id, l_db)?;
+                                update!(db, historical_event where historical_event_id = oa.event_id, {
+                                    leader_id: l_db,
+                                })?;
                             }
                         }
                     }
@@ -1544,15 +1442,16 @@ pub fn proc_anomalies(
     }
 
     // Closed anomalies
-    let closed: Vec<i64> = state
+    let mut closed: Vec<i64> = state
         .open_anomalies
         .keys()
         .copied()
         .filter(|pid| !active.contains_key(pid) && save.planets.contains_key(pid))
         .collect();
+    closed.sort_unstable();
     for pid in closed {
         let oa = state.open_anomalies.remove(&pid).unwrap();
-        sink.update_event_end(oa.event_id, ctx.today - 1)?;
+        end_event(db, oa.event_id, ctx.today - 1)?;
         if let Some(l_db) = oa.leader_db_id {
             let c_db = oa.leader_country_db_id.unwrap_or(oa.country_db_id);
             let (c_met, c_real) = state
@@ -1563,27 +1462,18 @@ pub fn proc_anomalies(
                 .unwrap_or((false, true));
             emit_event(
                 state,
-                sink,
+                db,
                 Some(c_real),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "researched_anomaly",
                     start_date_days: ctx.today,
-                    end_date_days: None,
                     is_known: c_met,
                     country_id: Some(c_db),
                     leader_id: Some(l_db),
                     planet_id: Some(oa.planet_db_id),
                     system_id: oa.system_db_id,
                     description_id: Some(oa.desc_id),
-                    war_id: None,
-                    combat_id: None,
-                    faction_id: None,
-                    target_country_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )?;
         }
@@ -1598,7 +1488,7 @@ pub fn proc_archaeology(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     let mut sites: Vec<&ArchSiteRec<'_>> = save.arch_sites.iter().collect();
     sites.sort_unstable_by_key(|s| s.id);
@@ -1669,119 +1559,55 @@ pub fn proc_archaeology(
         };
         let last_c_db = state.countries[&chapters.last().unwrap().1].db_id;
 
-        let need_new = state
-            .dig_site_storylines
-            .get(&site.id)
-            .map(|sl| sl.planet_db_id != Some(p_db))
-            .unwrap_or(true);
-        let sl_db = if need_new {
-            state.ids.storyline += 1;
-            let sid = state.ids.storyline;
-            sink.insert_storyline(
-                sid,
-                "dig_site",
-                site.id,
-                Some(site.stype),
-                sl_state,
-                None,
-                min_day,
-                end_day,
-                None,
-                None,
-                Some(last_c_db),
-                None,
-                excavator_db,
-                s_db,
-                Some(p_db),
-            )?;
-            state.dig_site_storylines.insert(
-                site.id,
-                StorylineStateRec {
-                    db_id: sid,
-                    state: sl_state,
-                    outcome: None,
-                    start_date_days: min_day,
-                    end_date_days: end_day,
-                    progress: None,
-                    progress_per_month: None,
-                    country_db_id: Some(last_c_db),
-                    target_country_db_id: None,
-                    leader_db_id: excavator_db,
-                    system_db_id: s_db,
-                    planet_db_id: Some(p_db),
-                    span_event_id: None,
-                },
-            );
-            sid
-        } else {
-            let sl = state.dig_site_storylines.get_mut(&site.id).unwrap();
-            let new_ldr = excavator_db.or(sl.leader_db_id);
-            if sl.start_date_days != min_day
-                || sl.country_db_id != Some(last_c_db)
-                || sl.leader_db_id != new_ldr
-                || sl.state != sl_state
-                || sl.end_date_days != end_day
-            {
-                sl.start_date_days = min_day;
-                sl.country_db_id = Some(last_c_db);
-                sl.leader_db_id = new_ldr;
-                sl.state = sl_state;
-                sl.end_date_days = end_day;
-                sink.update_storyline(
-                    sl.db_id,
-                    sl_state,
-                    None,
-                    min_day,
-                    end_day,
-                    None,
-                    None,
-                    Some(last_c_db),
-                    new_ldr,
-                    sl.system_db_id,
-                )?;
-            }
-            sl.db_id
-        };
+        let sl_db = put_storyline(
+            db,
+            &mut state.ids.storyline,
+            &mut state.dig_site_storylines,
+            "dig_site",
+            site.id,
+            Some(site.stype),
+            |old| old.planet_db_id == Some(p_db),
+            StorylineStateRec {
+                state: sl_state,
+                start_date_days: min_day,
+                end_date_days: end_day,
+                country_db_id: Some(last_c_db),
+                leader_db_id: excavator_db,
+                system_db_id: s_db,
+                planet_db_id: Some(p_db),
+                ..Default::default()
+            },
+        )?
+        .db_id;
 
         for (chap, cid, sday) in chapters {
             let key = (pid, chap);
-            if let Some(&(eid, cur_sl, cur_st)) = state.known_dig_chapters.get(&key) {
-                if cur_sl != Some(sl_db) || cur_st != Some(chap) {
-                    sink.update_event_storyline(eid, sl_db, Some(chap))?;
-                    state.known_dig_chapters.insert(key, (eid, Some(sl_db), Some(chap)));
-                }
-            } else {
-                let c_db = state.countries[&cid].db_id;
-                let c_met = state.countries[&cid].has_met_player();
-                let c_real = state.countries[&cid].is_real(&state.game_meta);
-                let desc = get_or_add_desc(state, sink, &format!("{}|{}", site.stype, chap))?;
-                if let Some(eid) = emit_event(
-                    state,
-                    sink,
-                    Some(c_real),
-                    HistoricalEventRow {
-                        id: 0,
-                        event_type: "excavated_dig_site",
-                        start_date_days: sday,
-                        end_date_days: None,
-                        is_known: c_met,
-                        country_id: Some(c_db),
-                        leader_id: excavator_db,
-                        planet_id: Some(p_db),
-                        system_id: s_db,
-                        description_id: Some(desc),
-                        storyline_id: Some(sl_db),
-                        stage_index: Some(chap),
-                        war_id: None,
-                        combat_id: None,
-                        faction_id: None,
-                        target_country_id: None,
-                        fleet_id: None,
-                        federation_id: None,
-                    },
-                )? {
-                    state.known_dig_chapters.insert(key, (eid, Some(sl_db), Some(chap)));
-                }
+            if link_known_step(db, &mut state.known_dig_chapters, &key, sl_db, chap)? {
+                continue;
+            }
+            let c_db = state.countries[&cid].db_id;
+            let c_met = state.countries[&cid].has_met_player();
+            let c_real = state.countries[&cid].is_real(&state.game_meta);
+            let desc = get_or_add_desc(state, db, &format!("{}|{}", site.stype, chap))?;
+            if let Some(eid) = emit_event(
+                state,
+                db,
+                Some(c_real),
+                HistoricalEventRow {
+                    event_type: "excavated_dig_site",
+                    start_date_days: sday,
+                    is_known: c_met,
+                    country_id: Some(c_db),
+                    leader_id: excavator_db,
+                    planet_id: Some(p_db),
+                    system_id: s_db,
+                    description_id: Some(desc),
+                    storyline_id: Some(sl_db),
+                    stage_index: Some(chap),
+                    ..Default::default()
+                },
+            )? {
+                state.known_dig_chapters.insert(key, (eid, Some(sl_db), Some(chap)));
             }
         }
     }
@@ -1792,7 +1618,7 @@ pub fn proc_astral_rifts(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     let mut rifts: Vec<&AstralRiftRec<'_>> = save.astral_rifts.iter().collect();
     rifts.sort_unstable_by_key(|r| r.id);
@@ -1840,116 +1666,50 @@ pub fn proc_astral_rifts(
         };
         let start_day = steps[0].2;
 
-        let need_new = state
-            .rift_storylines
-            .get(&rift.id)
-            .map(|sl| sl.system_db_id != Some(s_db))
-            .unwrap_or(true);
-        let sl_db = if need_new {
-            state.ids.storyline += 1;
-            let stid = state.ids.storyline;
-            sink.insert_storyline(
-                stid,
-                "astral_rift",
-                rift.id,
-                Some(rift.rtype),
-                sl_state,
-                None,
-                start_day,
-                end_day,
-                None,
-                None,
-                Some(c_db),
-                None,
-                leader_db,
-                Some(s_db),
-                None,
-            )?;
-            state.rift_storylines.insert(
-                rift.id,
-                StorylineStateRec {
-                    db_id: stid,
-                    state: sl_state,
-                    outcome: None,
-                    start_date_days: start_day,
-                    end_date_days: end_day,
-                    progress: None,
-                    progress_per_month: None,
-                    country_db_id: Some(c_db),
-                    target_country_db_id: None,
-                    leader_db_id: leader_db,
-                    system_db_id: Some(s_db),
-                    planet_db_id: None,
-                    span_event_id: None,
-                },
-            );
-            stid
-        } else {
-            let sl = state.rift_storylines.get_mut(&rift.id).unwrap();
-            let new_ldr = leader_db.or(sl.leader_db_id);
-            if sl.start_date_days != start_day
-                || sl.country_db_id != Some(c_db)
-                || sl.leader_db_id != new_ldr
-                || sl.state != sl_state
-                || sl.end_date_days != end_day
-            {
-                sl.start_date_days = start_day;
-                sl.country_db_id = Some(c_db);
-                sl.leader_db_id = new_ldr;
-                sl.state = sl_state;
-                sl.end_date_days = end_day;
-                sink.update_storyline(
-                    sl.db_id,
-                    sl_state,
-                    None,
-                    start_day,
-                    end_day,
-                    None,
-                    None,
-                    Some(c_db),
-                    new_ldr,
-                    sl.system_db_id,
-                )?;
-            }
-            sl.db_id
-        };
+        let sl_db = put_storyline(
+            db,
+            &mut state.ids.storyline,
+            &mut state.rift_storylines,
+            "astral_rift",
+            rift.id,
+            Some(rift.rtype),
+            |old| old.system_db_id == Some(s_db),
+            StorylineStateRec {
+                state: sl_state,
+                start_date_days: start_day,
+                end_date_days: end_day,
+                country_db_id: Some(c_db),
+                leader_db_id: leader_db,
+                system_db_id: Some(s_db),
+                ..Default::default()
+            },
+        )?
+        .db_id;
 
         for (pos, ev_str, sday) in steps {
             let key = (sid, ev_str.to_string(), sday);
-            if let Some(&(eid, cur_sl, cur_st)) = state.known_rift_steps.get(&key) {
-                if cur_sl != Some(sl_db) || cur_st != Some(pos) {
-                    sink.update_event_storyline(eid, sl_db, Some(pos))?;
-                    state.known_rift_steps.insert(key, (eid, Some(sl_db), Some(pos)));
-                }
-            } else {
-                let desc = get_or_add_desc(state, sink, &format!("{}|{}", rift.rtype, ev_str))?;
-                if let Some(eid) = emit_event(
-                    state,
-                    sink,
-                    Some(c_real),
-                    HistoricalEventRow {
-                        id: 0,
-                        event_type: "explored_astral_rift",
-                        start_date_days: sday,
-                        end_date_days: None,
-                        is_known: c_met,
-                        country_id: Some(c_db),
-                        leader_id: leader_db,
-                        system_id: Some(s_db),
-                        description_id: Some(desc),
-                        storyline_id: Some(sl_db),
-                        stage_index: Some(pos),
-                        war_id: None,
-                        combat_id: None,
-                        planet_id: None,
-                        faction_id: None,
-                        target_country_id: None,
-                        fleet_id: None,
-                        federation_id: None,
-                    },
-                )? {
-                    state.known_rift_steps.insert(key, (eid, Some(sl_db), Some(pos)));
-                }
+            if link_known_step(db, &mut state.known_rift_steps, &key, sl_db, pos)? {
+                continue;
+            }
+            let desc = get_or_add_desc(state, db, &format!("{}|{}", rift.rtype, ev_str))?;
+            if let Some(eid) = emit_event(
+                state,
+                db,
+                Some(c_real),
+                HistoricalEventRow {
+                    event_type: "explored_astral_rift",
+                    start_date_days: sday,
+                    is_known: c_met,
+                    country_id: Some(c_db),
+                    leader_id: leader_db,
+                    system_id: Some(s_db),
+                    description_id: Some(desc),
+                    storyline_id: Some(sl_db),
+                    stage_index: Some(pos),
+                    ..Default::default()
+                },
+            )? {
+                state.known_rift_steps.insert(key, (eid, Some(sl_db), Some(pos)));
             }
         }
     }
@@ -1963,7 +1723,7 @@ pub fn proc_situations(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     let today = ctx.today;
     let mut sits: Vec<&SituationRec<'_>> = save.situations.iter().collect();
@@ -1974,7 +1734,7 @@ pub fn proc_situations(
         let (Some(stage), Some(cid)) = (sit.stage, as_game_id(sit.country)) else {
             continue;
         };
-        if sit.stype.is_empty() || state.game_meta.is_hidden_situation(sit.stype) {
+        if sit.stype.is_empty() || state.game_meta.hidden_situations.contains(sit.stype) {
             continue;
         }
         let Some(cs) = state.countries.get(&cid) else {
@@ -2000,18 +1760,7 @@ pub fn proc_situations(
             if sl.progress != progress || sl.progress_per_month != ppm {
                 sl.progress = progress;
                 sl.progress_per_month = ppm;
-                sink.update_storyline(
-                    sl.db_id,
-                    sl.state,
-                    None,
-                    sl.start_date_days,
-                    sl.end_date_days,
-                    progress,
-                    ppm,
-                    sl.country_db_id,
-                    sl.leader_db_id,
-                    sl.system_db_id,
-                )?;
+                update_storyline(db, sl)?;
             }
             (sl.db_id, sl.target_country_db_id, sl.system_db_id, sl.planet_db_id)
         } else {
@@ -2035,33 +1784,27 @@ pub fn proc_situations(
             };
             state.ids.storyline += 1;
             let sid = state.ids.storyline;
-            sink.insert_storyline(
-                sid,
-                "situation",
-                sit.id,
-                Some(sit.stype),
-                "active",
-                None,
-                today,
-                None,
+            let mut sl = StorylineStateRec {
+                db_id: sid,
+                state: "active",
+                start_date_days: today,
                 progress,
-                ppm,
-                Some(c_db),
-                tc_db,
-                None,
-                s_db,
-                p_db,
-            )?;
-            let desc = get_or_add_desc(state, sink, sit.stype)?;
-            let span_ev = emit_event(
+                progress_per_month: ppm,
+                country_db_id: Some(c_db),
+                target_country_db_id: tc_db,
+                system_db_id: s_db,
+                planet_db_id: p_db,
+                ..Default::default()
+            };
+            insert_storyline(db, "situation", sit.id, Some(sit.stype), &sl)?;
+            let desc = get_or_add_desc(state, db, sit.stype)?;
+            sl.span_event_id = emit_event(
                 state,
-                sink,
+                db,
                 Some(true),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "situation",
                     start_date_days: today,
-                    end_date_days: None,
                     is_known: c_met,
                     country_id: Some(c_db),
                     target_country_id: tc_db,
@@ -2069,48 +1812,23 @@ pub fn proc_situations(
                     planet_id: p_db,
                     description_id: Some(desc),
                     storyline_id: Some(sid),
-                    leader_id: None,
-                    war_id: None,
-                    combat_id: None,
-                    faction_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )?;
-            state.open_situations.insert(
-                sit.id,
-                StorylineStateRec {
-                    db_id: sid,
-                    state: "active",
-                    outcome: None,
-                    start_date_days: today,
-                    end_date_days: None,
-                    progress,
-                    progress_per_month: ppm,
-                    country_db_id: Some(c_db),
-                    target_country_db_id: tc_db,
-                    leader_db_id: None,
-                    system_db_id: s_db,
-                    planet_db_id: p_db,
-                    span_event_id: span_ev,
-                },
-            );
+            state.open_situations.insert(sit.id, sl);
             (sid, tc_db, s_db, p_db)
         };
 
         let index = stage + 1;
         if sit.stage_durations.len() >= 2 && !state.known_situation_stages.contains(&(sl_db, index)) {
-            let desc = get_or_add_desc(state, sink, &format!("{}|{}", sit.stype, stage))?;
+            let desc = get_or_add_desc(state, db, &format!("{}|{}", sit.stype, stage))?;
             emit_event(
                 state,
-                sink,
+                db,
                 Some(true),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "situation_stage",
                     start_date_days: today,
-                    end_date_days: None,
                     is_known: c_met,
                     country_id: Some(c_db),
                     target_country_id: sl_tgt,
@@ -2119,12 +1837,7 @@ pub fn proc_situations(
                     description_id: Some(desc),
                     storyline_id: Some(sl_db),
                     stage_index: Some(index),
-                    leader_id: None,
-                    war_id: None,
-                    combat_id: None,
-                    faction_id: None,
-                    fleet_id: None,
-                    federation_id: None,
+                    ..Default::default()
                 },
             )?;
             state.known_situation_stages.insert((sl_db, index));
@@ -2132,18 +1845,20 @@ pub fn proc_situations(
     }
 
     // Close situations that vanished
-    let gone: Vec<i64> = state
+    let mut gone: Vec<i64> = state
         .open_situations
         .keys()
         .copied()
         .filter(|id| !seen.contains(id))
         .collect();
+    gone.sort_unstable();
     if !gone.is_empty() {
         let prev_day = state.prev_date.unwrap_or(today);
         let months = (today - prev_day) as f64 / 30.0;
         for sid in gone {
-            let sl = state.open_situations.remove(&sid).unwrap();
-            let outcome = match sl.progress {
+            let mut sl = state.open_situations.remove(&sid).unwrap();
+            sl.end_date_days = Some(today);
+            sl.state = match sl.progress {
                 None => "abandoned",
                 Some(p) => {
                     let pm = sl.progress_per_month.unwrap_or(0.0);
@@ -2157,20 +1872,9 @@ pub fn proc_situations(
                     }
                 }
             };
-            sink.update_storyline(
-                sl.db_id,
-                outcome,
-                None,
-                sl.start_date_days,
-                Some(today),
-                sl.progress,
-                sl.progress_per_month,
-                sl.country_db_id,
-                sl.leader_db_id,
-                sl.system_db_id,
-            )?;
+            update_storyline(db, &sl)?;
             if let Some(sp_eid) = sl.span_event_id {
-                sink.update_event_end(sp_eid, today)?;
+                end_event(db, sp_eid, today)?;
             }
         }
     }
@@ -2184,7 +1888,7 @@ pub fn proc_special_projects(
     state: &mut CampaignState,
     _save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     let mut active: FxHashMap<(i64, String), usize> = FxHashMap::default();
     let mut last_done: FxHashMap<i64, &str> = FxHashMap::default();
@@ -2198,8 +1902,7 @@ pub fn proc_special_projects(
         }
     }
 
-    let mut active_keys: Vec<(i64, String)> = active.keys().cloned().collect();
-    active_keys.sort();
+    let active_keys = sorted_keys(&active);
     for key in active_keys {
         let count = active[&key];
         let (cid, ref pkey) = key;
@@ -2213,31 +1916,19 @@ pub fn proc_special_projects(
         let c_met = cs.has_met_player();
         let existing = state.open_special_projects.get(&key).map(|v| v.len()).unwrap_or(0);
         if count > existing {
-            let desc = get_or_add_desc(state, sink, pkey)?;
+            let desc = get_or_add_desc(state, db, pkey)?;
             for _ in 0..(count - existing) {
                 if let Some(eid) = emit_event(
                     state,
-                    sink,
+                    db,
                     Some(true),
                     HistoricalEventRow {
-                        id: 0,
                         event_type: "special_project",
                         start_date_days: ctx.today,
-                        end_date_days: None,
                         is_known: c_met,
                         country_id: Some(c_db),
                         description_id: Some(desc),
-                        leader_id: None,
-                        war_id: None,
-                        combat_id: None,
-                        system_id: None,
-                        planet_id: None,
-                        faction_id: None,
-                        target_country_id: None,
-                        fleet_id: None,
-                        federation_id: None,
-                        storyline_id: None,
-                        stage_index: None,
+                        ..Default::default()
                     },
                 )? {
                     state.open_special_projects.entry(key.clone()).or_default().push(eid);
@@ -2246,7 +1937,7 @@ pub fn proc_special_projects(
         }
     }
 
-    let open_keys: Vec<(i64, String)> = state.open_special_projects.keys().cloned().collect();
+    let open_keys = sorted_keys(&state.open_special_projects);
     for key in open_keys {
         let cur_cnt = active.get(&key).copied().unwrap_or(0);
         let len = state.open_special_projects[&key].len();
@@ -2257,7 +1948,7 @@ pub fn proc_special_projects(
             } else {
                 "ended"
             };
-            let desc = get_or_add_desc(state, sink, &format!("{}|{}", key.1, outcome))?;
+            let desc = get_or_add_desc(state, db, &format!("{}|{}", key.1, outcome))?;
             let drained: Vec<i64> = state
                 .open_special_projects
                 .get_mut(&key)
@@ -2265,7 +1956,10 @@ pub fn proc_special_projects(
                 .drain(0..to_end)
                 .collect();
             for eid in drained {
-                sink.update_event_end_and_desc(eid, ctx.today, desc)?;
+                update!(db, historical_event where historical_event_id = eid, {
+                    end_date_days: ctx.today,
+                    description_id: desc,
+                })?;
             }
             if state.open_special_projects[&key].is_empty() {
                 state.open_special_projects.remove(&key);
@@ -2279,7 +1973,7 @@ pub fn proc_relics(
     state: &mut CampaignState,
     _save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     for &cid in &ctx.country_ids_sorted {
         let crec = ctx.country_rec_map[&cid];
@@ -2295,30 +1989,18 @@ pub fn proc_relics(
                 continue;
             }
             state.known_relics.insert(key);
-            let desc = get_or_add_desc(state, sink, rel)?;
+            let desc = get_or_add_desc(state, db, rel)?;
             emit_event(
                 state,
-                sink,
+                db,
                 Some(c_real),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "acquired_relic",
                     start_date_days: ctx.today,
-                    end_date_days: None,
                     is_known: c_met,
                     country_id: Some(c_db),
                     description_id: Some(desc),
-                    leader_id: None,
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    target_country_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )?;
         }
@@ -2330,7 +2012,7 @@ pub fn proc_leviathans(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     _ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     let mut kills: Vec<(i64, Option<i64>, i64)> = Vec::new();
     for c in &save.countries {
@@ -2360,27 +2042,15 @@ pub fn proc_leviathans(
         state.known_leviathans.insert((cid, dd));
         emit_event(
             state,
-            sink,
+            db,
             Some(c_real),
             HistoricalEventRow {
-                id: 0,
                 event_type: "destroyed_leviathan",
                 start_date_days: dd,
-                end_date_days: None,
                 is_known: c_met,
                 country_id: Some(c_db),
                 target_country_id: t_db,
-                leader_id: None,
-                war_id: None,
-                combat_id: None,
-                system_id: None,
-                planet_id: None,
-                faction_id: None,
-                description_id: None,
-                fleet_id: None,
-                federation_id: None,
-                storyline_id: None,
-                stage_index: None,
+                ..Default::default()
             },
         )?;
     }
@@ -2391,7 +2061,7 @@ pub fn proc_megastructures(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     if save.megastructures.is_empty() {
         return Ok(());
@@ -2447,13 +2117,12 @@ pub fn proc_megastructures(
             .coord_origin
             .and_then(|s| state.systems.get(&s))
             .map(|s| s.db_id);
-        let desc = get_or_add_desc(state, sink, &format!("{}|{}", final_type, msid))?;
+        let desc = get_or_add_desc(state, db, &format!("{}|{}", final_type, msid))?;
         if let Some(eid) = emit_event(
             state,
-            sink,
+            db,
             Some(c_real),
             HistoricalEventRow {
-                id: 0,
                 event_type: "megastructure_construction",
                 start_date_days: dd,
                 end_date_days: if finished { Some(dd) } else { None },
@@ -2461,16 +2130,7 @@ pub fn proc_megastructures(
                 country_id: Some(c_db),
                 system_id: sys_db,
                 description_id: Some(desc),
-                leader_id: None,
-                war_id: None,
-                combat_id: None,
-                planet_id: None,
-                faction_id: None,
-                target_country_id: None,
-                fleet_id: None,
-                federation_id: None,
-                storyline_id: None,
-                stage_index: None,
+                ..Default::default()
             },
         )? {
             state
@@ -2496,7 +2156,7 @@ pub fn proc_megastructures(
             None => family == "ring_world_3_intermediate",
         };
         if finished {
-            sink.update_event_end(eid, ctx.today.max(sday))?;
+            end_event(db, eid, ctx.today.max(sday))?;
             state.megastructures.get_mut(&msid).unwrap().3 = true;
         }
     }
@@ -2507,7 +2167,7 @@ pub fn proc_espionage(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     if save.espionage_ops.is_empty() && state.espionage_running.is_empty() {
         return Ok(());
@@ -2544,7 +2204,9 @@ pub fn proc_espionage(
         if let Some(running) = state.espionage_running.get_mut(&op.id) {
             if running.2.is_none() && leader_db.is_some() {
                 running.2 = leader_db;
-                sink.update_event_leader(running.0, leader_db.unwrap())?;
+                update!(db, historical_event where historical_event_id = running.0, {
+                    leader_id: leader_db.unwrap(),
+                })?;
             }
         } else {
             let sday = op
@@ -2552,30 +2214,20 @@ pub fn proc_espionage(
                 .iter()
                 .find_map(|&(dt, _)| dt.and_then(date_to_days))
                 .unwrap_or(ctx.today);
-            let desc = get_or_add_desc(state, sink, &format!("{}|{}", op.otype, op.id))?;
+            let desc = get_or_add_desc(state, db, &format!("{}|{}", op.otype, op.id))?;
             if let Some(eid) = emit_event(
                 state,
-                sink,
+                db,
                 Some(o_real),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "espionage_operation",
                     start_date_days: sday,
-                    end_date_days: None,
                     is_known: o_met,
                     country_id: Some(o_db),
                     target_country_id: Some(t_db),
                     leader_id: leader_db,
                     description_id: Some(desc),
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )? {
                 state
@@ -2613,30 +2265,20 @@ pub fn proc_espionage(
                 continue;
             }
             state.espionage_completed.insert(ckey);
-            let desc = get_or_add_desc(state, sink, op.otype)?;
+            let desc = get_or_add_desc(state, db, op.otype)?;
             emit_event(
                 state,
-                sink,
+                db,
                 Some(o_real),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "completed_espionage_operation",
                     start_date_days: cday,
-                    end_date_days: None,
                     is_known: o_met,
                     country_id: Some(o_db),
                     target_country_id: Some(t_db),
                     leader_id: leader_db,
                     description_id: Some(desc),
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )?;
         }
@@ -2650,7 +2292,7 @@ pub fn proc_espionage(
         .collect();
     for oid in to_close {
         let entry = state.espionage_running.get_mut(&oid).unwrap();
-        sink.update_event_end(entry.0, (ctx.today - 1).max(entry.1))?;
+        end_event(db, entry.0, (ctx.today - 1).max(entry.1))?;
         entry.3 = true;
     }
     Ok(())
@@ -2660,7 +2302,7 @@ pub fn proc_galaxy_events(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     let gflags: FxHashMap<&str, Option<i64>> = save.global_flags.iter().copied().collect();
     let event_date = |d: Option<i64>| -> i64 {
@@ -2813,7 +2455,7 @@ pub fn proc_galaxy_events(
             };
             let known = !is_hidden_key(key);
             for cid in targets {
-                record_galaxy_event(state, sink, key, cid, dd, known)?;
+                record_galaxy_event(state, db, key, cid, dd, known)?;
             }
         }
     }
@@ -2823,7 +2465,7 @@ pub fn proc_galaxy_events(
         if !state.known_galaxy_keys.contains("fallen_empire_lost_war") {
             let global_days = flag_date_days(fraw);
             if let Some(cid) = pick_carrier("fallen_empire_lost_war", global_days) {
-                record_galaxy_event(state, sink, "fallen_empire_lost_war", cid, event_date(global_days), true)?;
+                record_galaxy_event(state, db, "fallen_empire_lost_war", cid, event_date(global_days), true)?;
             }
         }
     }
@@ -2842,7 +2484,7 @@ pub fn proc_galaxy_events(
                 .find(|&cid| {
                     ctx.country_rec_map[&cid]
                         .ctype
-                        .map(|ct| state.game_meta.is_end_game_crisis(ct))
+                        .map(|ct| state.game_meta.end_game_crisis_types.contains(ct))
                         .unwrap_or(false)
                 });
             if matched.is_none() {
@@ -2852,14 +2494,14 @@ pub fn proc_galaxy_events(
                     .filter(|c| {
                         c.country_type
                             .as_deref()
-                            .map(|ct| state.game_meta.is_end_game_crisis(ct))
+                            .map(|ct| state.game_meta.end_game_crisis_types.contains(ct))
                             .unwrap_or(false)
                     })
                     .map(|c| c.ingame_id)
                     .min();
             }
             if let Some(cid) = matched {
-                record_galaxy_event(state, sink, stage_key, cid, dd, true)?;
+                record_galaxy_event(state, db, stage_key, cid, dd, true)?;
             }
         }
     }
@@ -2870,10 +2512,10 @@ pub fn proc_galaxy_events(
         for &(fk, fraw) in &crec.flags {
             if fk == "declared_crisis" {
                 let dd = event_date(flag_date_days(fraw));
-                record_galaxy_event(state, sink, "declared_crisis", cid, dd, true)?;
+                record_galaxy_event(state, db, "declared_crisis", cid, dd, true)?;
             } else if fk == "sleepers_awake_ancient_rival" {
                 let dd = event_date(flag_date_days(fraw));
-                record_galaxy_event(state, sink, "war_in_heaven_rival_chosen", cid, dd, false)?;
+                record_galaxy_event(state, db, "war_in_heaven_rival_chosen", cid, dd, false)?;
             }
         }
         if crec.ctype == Some("awakened_fallen_empire") {
@@ -2887,7 +2529,7 @@ pub fn proc_galaxy_events(
             if !already_awoke {
                 let (key_opt, d_opt) = classify_awakening(crec);
                 if let Some(key) = key_opt {
-                    record_galaxy_event(state, sink, key, cid, event_date(d_opt), true)?;
+                    record_galaxy_event(state, db, key, cid, event_date(d_opt), true)?;
                 }
             }
         }
@@ -2897,7 +2539,7 @@ pub fn proc_galaxy_events(
 
 fn record_galaxy_event(
     state: &mut CampaignState,
-    sink: &mut SqliteSink,
+    db: &Connection,
     key: &str,
     cid: i64,
     date_days: i64,
@@ -2914,30 +2556,18 @@ fn record_galaxy_event(
     let c_real = cs.is_real(&state.game_meta);
     state.known_galaxy_keys.insert(key.to_string());
     state.known_galaxy_pairs.insert(pair);
-    let desc = get_or_add_desc(state, sink, key)?;
+    let desc = get_or_add_desc(state, db, key)?;
     emit_event(
         state,
-        sink,
+        db,
         Some(c_real),
         HistoricalEventRow {
-            id: 0,
             event_type: "galactic_crisis",
             start_date_days: date_days,
-            end_date_days: None,
             is_known,
             country_id: Some(c_db),
             description_id: Some(desc),
-            leader_id: None,
-            war_id: None,
-            combat_id: None,
-            system_id: None,
-            planet_id: None,
-            faction_id: None,
-            target_country_id: None,
-            fleet_id: None,
-            federation_id: None,
-            storyline_id: None,
-            stage_index: None,
+            ..Default::default()
         },
     )?;
     Ok(())
@@ -2950,7 +2580,7 @@ pub fn proc_wars(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &mut SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     for w in &save.wars {
         let name_json = w.name_raw.map(|r| clausewitz_slice_to_py_json(r, ""));
@@ -2959,17 +2589,17 @@ pub fn proc_wars(
             let sday = w.start_date.and_then(date_to_days).unwrap_or(ctx.today);
             state.ids.war += 1;
             let wid = state.ids.war;
-            sink.insert_war(
-                wid,
-                ctx.game_id,
-                w.id,
-                name_json.as_deref(),
-                sday,
-                ctx.today - 1,
-                w.attacker_we,
-                w.defender_we,
-                "in_progress",
-            )?;
+            insert!(db, war {
+                war_id: wid,
+                game_id: ctx.game_id,
+                war_id_in_game: w.id,
+                name: name_json.as_deref(),
+                start_date_days: sday,
+                end_date_days: ctx.today - 1,
+                attacker_war_exhaustion: w.attacker_we,
+                defender_war_exhaustion: w.defender_we,
+                outcome: "in_progress",
+            })?;
             state.wars.insert(
                 w.id,
                 WarState {
@@ -2993,14 +2623,14 @@ pub fn proc_wars(
             ws.awe = w.attacker_we;
             ws.dwe = w.defender_we;
             let wid = ws.db_id;
-            sink.update_war(
-                wid,
-                name_json.as_deref(),
-                ctx.today - 1,
-                w.attacker_we,
-                w.defender_we,
-                "in_progress",
-            )?;
+            if let Some(name) = &name_json {
+                update!(db, war where war_id = wid, { name: name })?;
+            }
+            update!(db, war where war_id = wid, {
+                end_date_days: ctx.today - 1,
+                attacker_war_exhaustion: w.attacker_we,
+                defender_war_exhaustion: w.defender_we,
+            })?;
             wid
         };
 
@@ -3039,7 +2669,7 @@ pub fn proc_wars(
                         let wpid = state.wars[&w.id].participants[idx].db_id;
                         state.wars.get_mut(&w.id).unwrap().participants[idx].war_goal =
                             Some(dg.to_string());
-                        sink.update_war_participant_goal(wpid, dg)?;
+                        update!(db, war_participant where warparticipant_id = wpid, { war_goal: dg })?;
                     }
                 }
             } else {
@@ -3050,7 +2680,15 @@ pub fn proc_wars(
                 };
                 state.ids.war_participant += 1;
                 let wpid = state.ids.war_participant;
-                sink.insert_war_participant(wpid, war_db, c_db, caller_db, is_attacker, wg, call_type)?;
+                insert!(db, war_participant {
+                    warparticipant_id: wpid,
+                    war_id: war_db,
+                    country_id: c_db,
+                    caller_country_id: caller_db,
+                    is_attacker: is_attacker,
+                    war_goal: wg,
+                    call_type: call_type,
+                })?;
                 state
                     .wars
                     .get_mut(&w.id)
@@ -3064,13 +2702,12 @@ pub fn proc_wars(
                         call_type: call_type.to_string(),
                         war_goal: wg.map(str::to_string),
                     });
-                let desc = get_or_add_desc(state, sink, call_type)?;
+                let desc = get_or_add_desc(state, db, call_type)?;
                 emit_event(
                     state,
-                    sink,
+                    db,
                     Some(c_real),
                     HistoricalEventRow {
-                        id: 0,
                         event_type: "war",
                         start_date_days: ctx.today,
                         end_date_days: Some(ctx.today),
@@ -3080,14 +2717,7 @@ pub fn proc_wars(
                         leader_id: ctx.rulers.get(&cid).copied(),
                         war_id: Some(war_db),
                         description_id: Some(desc),
-                        combat_id: None,
-                        system_id: None,
-                        planet_id: None,
-                        faction_id: None,
-                        fleet_id: None,
-                        federation_id: None,
-                        storyline_id: None,
-                        stage_index: None,
+                        ..Default::default()
                     },
                 )?;
             }
@@ -3138,17 +2768,17 @@ pub fn proc_wars(
 
             state.ids.combat += 1;
             let cid_db = state.ids.combat;
-            sink.insert_combat(
-                cid_db,
-                s_db,
-                p_db,
-                war_db,
-                bday,
-                atk_vic,
-                b.attacker_we,
-                b.defender_we,
-                ctype,
-            )?;
+            insert!(db, combat {
+                combat_id: cid_db,
+                system_id: s_db,
+                planet_id: p_db,
+                war_id: war_db,
+                date: bday,
+                attacker_victory: atk_vic,
+                attacker_war_exhaustion: b.attacker_we,
+                defender_war_exhaustion: b.defender_we,
+                combat_type: ctype,
+            })?;
 
             let mut known = false;
             for (&cid, is_a) in b
@@ -3172,7 +2802,12 @@ pub fn proc_wars(
                 {
                     let wpid = wp.db_id;
                     state.ids.combat_participant += 1;
-                    sink.insert_combat_participant(state.ids.combat_participant, cid_db, wpid, is_a)?;
+                    insert!(db, combat_participant {
+                        combat_participant_id: state.ids.combat_participant,
+                        combat_id: cid_db,
+                        war_participant_id: wpid,
+                        is_attacker: is_a,
+                    })?;
                 }
             }
 
@@ -3183,27 +2818,17 @@ pub fn proc_wars(
             };
             emit_event(
                 state,
-                sink,
+                db,
                 None,
                 HistoricalEventRow {
-                    id: 0,
                     event_type: ev_type,
                     start_date_days: bday,
-                    end_date_days: None,
                     is_known: known,
                     combat_id: Some(cid_db),
                     system_id: Some(s_db),
                     planet_id: p_db,
                     war_id: Some(war_db),
-                    country_id: None,
-                    leader_id: None,
-                    faction_id: None,
-                    description_id: None,
-                    target_country_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )?;
         }
@@ -3241,7 +2866,7 @@ pub fn proc_truces(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     let unresolved_wids: Vec<i64> = state
         .wars
@@ -3257,7 +2882,8 @@ pub fn proc_truces(
     let mut resolved: FxHashSet<i64> = FxHashSet::default();
 
     // 1. Match truces of type "war"
-    for (&tid, cids) in &ctx.truce_countries {
+    for tid in sorted_keys(&ctx.truce_countries) {
+        let cids = &ctx.truce_countries[&tid];
         let Some(trec) = save.truces.get(&tid) else {
             continue;
         };
@@ -3300,7 +2926,7 @@ pub fn proc_truces(
                 .filter(|&s| s != "none")
                 .and_then(date_to_days)
                 .unwrap_or(ctx.today - 1);
-            finish_war(state, ctx, sink, wid, end_days, "truce")?;
+            finish_war(state, ctx, db, wid, end_days, "truce")?;
         }
     }
 
@@ -3341,7 +2967,7 @@ pub fn proc_truces(
         if let Some((idx, outcome, end_days)) = found {
             results.remove(idx);
             resolved.insert(wid);
-            finish_war(state, ctx, sink, wid, end_days, outcome)?;
+            finish_war(state, ctx, db, wid, end_days, outcome)?;
         }
     }
 
@@ -3349,7 +2975,7 @@ pub fn proc_truces(
     for wid in unresolved_wids {
         if !resolved.contains(&wid) {
             let end_days = state.wars[&wid].end_date_days;
-            finish_war(state, ctx, sink, wid, end_days, "resolution_unknown")?;
+            finish_war(state, ctx, db, wid, end_days, "resolution_unknown")?;
         }
     }
     Ok(())
@@ -3358,18 +2984,18 @@ pub fn proc_truces(
 fn finish_war(
     state: &mut CampaignState,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
     wid: i64,
     end_days: i64,
     outcome: &'static str,
 ) -> SqlResult<()> {
-    let (war_db, awe, dwe, parts) = {
+    let (war_db, parts) = {
         let ws = state.wars.get_mut(&wid).unwrap();
         ws.end_date_days = end_days;
         ws.outcome = outcome;
-        (ws.db_id, ws.awe, ws.dwe, ws.participants.clone())
+        (ws.db_id, ws.participants.clone())
     };
-    sink.update_war(war_db, None, end_days, awe, dwe, outcome)?;
+    update!(db, war where war_id = war_db, { end_date_days: end_days, outcome: outcome })?;
 
     for wp in parts {
         if state.wars[&wid].peace_events_recorded.contains(&wp.country_db_id) {
@@ -3388,27 +3014,16 @@ fn finish_war(
             .unwrap_or((false, true));
         emit_event(
             state,
-            sink,
+            db,
             Some(c_real),
             HistoricalEventRow {
-                id: 0,
                 event_type: "peace",
                 start_date_days: end_days,
-                end_date_days: None,
                 is_known: c_met,
                 war_id: Some(war_db),
                 country_id: Some(wp.country_db_id),
                 leader_id: ctx.rulers.get(&wp.country_ingame_id).copied(),
-                combat_id: None,
-                system_id: None,
-                planet_id: None,
-                faction_id: None,
-                description_id: None,
-                target_country_id: None,
-                fleet_id: None,
-                federation_id: None,
-                storyline_id: None,
-                stage_index: None,
+                ..Default::default()
             },
         )?;
     }
@@ -3422,7 +3037,7 @@ pub fn proc_country_destroyed(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     let Some(prev_date) = state.prev_date else {
         return Ok(());
@@ -3471,34 +3086,23 @@ pub fn proc_country_destroyed(
         }
 
         let desc = if !cause.is_empty() {
-            Some(get_or_add_desc(state, sink, cause)?)
+            Some(get_or_add_desc(state, db, cause)?)
         } else {
             None
         };
         state.destroyed_countries.insert(c_db);
         emit_event(
             state,
-            sink,
+            db,
             Some(true),
             HistoricalEventRow {
-                id: 0,
                 event_type: "country_destroyed",
                 start_date_days: date_days,
-                end_date_days: None,
                 is_known: c_met,
                 country_id: Some(c_db),
                 target_country_id: target_db,
                 description_id: desc,
-                leader_id: None,
-                war_id: None,
-                combat_id: None,
-                system_id: None,
-                planet_id: None,
-                faction_id: None,
-                fleet_id: None,
-                federation_id: None,
-                storyline_id: None,
-                stage_index: None,
+                ..Default::default()
             },
         )?;
     }
@@ -3509,7 +3113,7 @@ pub fn proc_subjects(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     let mut presets: FxHashMap<(i64, i64), &str> = FxHashMap::default();
     for ag in &save.agreements {
@@ -3548,34 +3152,23 @@ pub fn proc_subjects(
                 .filter(|&d| d <= ctx.today)
                 .unwrap_or(ctx.today);
             sday = sday.max(prev_start);
-            sink.update_event_end(prev_eid, sday)?;
+            end_event(db, prev_eid, sday)?;
             let desc = match presets.get(&(ov_id, sub_id)) {
-                Some(&p) => Some(get_or_add_desc(state, sink, p)?),
+                Some(&p) => Some(get_or_add_desc(state, db, p)?),
                 None => None,
             };
             if let Some(eid) = emit_event(
                 state,
-                sink,
+                db,
                 Some(true),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "became_subject",
                     start_date_days: sday,
-                    end_date_days: None,
                     is_known: known,
                     country_id: Some(sub_db),
                     target_country_id: Some(ov_db),
                     description_id: desc,
-                    leader_id: None,
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )? {
                 state.open_subjects.insert(sub_id, (eid, ov_db, sday));
@@ -3587,32 +3180,21 @@ pub fn proc_subjects(
                 .filter(|&d| d <= ctx.today)
                 .unwrap_or(ctx.today);
             let desc = match presets.get(&(ov_id, sub_id)) {
-                Some(&p) => Some(get_or_add_desc(state, sink, p)?),
+                Some(&p) => Some(get_or_add_desc(state, db, p)?),
                 None => None,
             };
             if let Some(eid) = emit_event(
                 state,
-                sink,
+                db,
                 Some(true),
                 HistoricalEventRow {
-                    id: 0,
                     event_type: "became_subject",
                     start_date_days: sday,
-                    end_date_days: None,
                     is_known: known,
                     country_id: Some(sub_db),
                     target_country_id: Some(ov_db),
                     description_id: desc,
-                    leader_id: None,
-                    war_id: None,
-                    combat_id: None,
-                    system_id: None,
-                    planet_id: None,
-                    faction_id: None,
-                    fleet_id: None,
-                    federation_id: None,
-                    storyline_id: None,
-                    stage_index: None,
+                    ..Default::default()
                 },
             )? {
                 state.open_subjects.insert(sub_id, (eid, ov_db, sday));
@@ -3628,7 +3210,7 @@ pub fn proc_subjects(
         .collect();
     for s in ended {
         let (eid, _, _) = state.open_subjects.remove(&s).unwrap();
-        sink.update_event_end(eid, ctx.today)?;
+        end_event(db, eid, ctx.today)?;
     }
     Ok(())
 }
@@ -3655,11 +3237,24 @@ impl PopAgg {
     }
 }
 
+/// Inserts a row of statistics about a group of pops.
+macro_rules! insert_pops {
+    ($db:expr, $table:ident { $($column:ident: $value:expr),+ }, $pops:expr) => {
+        insert!($db, $table {
+            $($column: $value,)+
+            pop_count: $pops.pop_count,
+            happiness: $pops.happiness / $pops.pop_count as f64,
+            power: $pops.power / $pops.pop_count as f64,
+            crime: $pops.crime / $pops.pop_count as f64,
+        })
+    };
+}
+
 pub fn proc_pop_stats(
     state: &mut CampaignState,
     save: &SaveData<'_>,
     ctx: &SaveContext<'_>,
-    sink: &mut SqliteSink,
+    db: &Connection,
 ) -> SqlResult<()> {
     // Map owned_planet_or_colony_id -> country_ingame_id
     let mut country_by_planet: FxHashMap<i64, i64> = FxHashMap::default();
@@ -3853,22 +3448,8 @@ pub fn proc_pop_stats(
             let Some(&sp_db) = state.species.get(&sp_id) else {
                 continue;
             };
-            let n = st.pop_count as f64;
             state.ids.popstats_species += 1;
-            sink.insert_popstats(
-                0,
-                state.ids.popstats_species,
-                cd_id,
-                c_db,
-                ctx.today,
-                sp_db,
-                st.pop_count,
-                st.happiness / n,
-                st.power / n,
-                st.crime / n,
-                0.0,
-                0.0,
-            )?;
+            insert_pops!(db, popstats_species { pop_stats_species_id: state.ids.popstats_species, country_data_id: cd_id, species_id: sp_db }, st)?;
         }
 
         for (fid, st) in acc.faction {
@@ -3883,23 +3464,9 @@ pub fn proc_pop_stats(
             let Some(f_db) = f_db_opt else {
                 continue;
             };
-            let n = st.pop_count as f64;
             let (appr, supp) = faction_stats.get(&fid).copied().unwrap_or((0.0, 0.0));
             state.ids.popstats_faction += 1;
-            sink.insert_popstats(
-                1,
-                state.ids.popstats_faction,
-                cd_id,
-                c_db,
-                ctx.today,
-                f_db,
-                st.pop_count,
-                st.happiness / n,
-                st.power / n,
-                st.crime / n,
-                appr,
-                supp,
-            )?;
+            insert_pops!(db, popstats_faction { pop_stats_faction_id: state.ids.popstats_faction, country_data_id: cd_id, faction_id: f_db, faction_approval: appr, support: supp }, st)?;
         }
 
         for (col_or_pid, st) in acc.planet {
@@ -3930,91 +3497,42 @@ pub fn proc_pop_stats(
                     _ => (0.0, 0.0, 0.0),
                 }
             };
-            let n = st.pop_count as f64;
             state.ids.planetstats += 1;
-            sink.insert_planetstats(
-                state.ids.planetstats,
-                cd_id,
-                c_db,
-                ctx.today,
-                ps.db_id,
-                st.pop_count,
-                st.happiness / n,
-                st.power / n,
-                st.crime / n,
-                amen,
-                hous,
-                stab,
-            )?;
+            insert_pops!(db, planetstats {
+                planet_stats_id: state.ids.planetstats,
+                countrydata_id: cd_id,
+                planet_id: ps.db_id,
+                free_amenities: amen,
+                free_housing: hous,
+                stability: stab
+            }, st)?;
         }
 
         for (job, st) in acc.job {
             if st.pop_count == 0 {
                 continue;
             }
-            let desc = get_or_add_desc(state, sink, job)?;
-            let n = st.pop_count as f64;
+            let desc = get_or_add_desc(state, db, job)?;
             state.ids.popstats_job += 1;
-            sink.insert_popstats(
-                2,
-                state.ids.popstats_job,
-                cd_id,
-                c_db,
-                ctx.today,
-                desc,
-                st.pop_count,
-                st.happiness / n,
-                st.power / n,
-                st.crime / n,
-                0.0,
-                0.0,
-            )?;
+            insert_pops!(db, popstats_job { pop_stats_job_id: state.ids.popstats_job, country_data_id: cd_id, job_description_id: desc }, st)?;
         }
 
         for (strat, st) in acc.stratum {
             if st.pop_count == 0 {
                 continue;
             }
-            let desc = get_or_add_desc(state, sink, strat)?;
-            let n = st.pop_count as f64;
+            let desc = get_or_add_desc(state, db, strat)?;
             state.ids.popstats_stratum += 1;
-            sink.insert_popstats(
-                3,
-                state.ids.popstats_stratum,
-                cd_id,
-                c_db,
-                ctx.today,
-                desc,
-                st.pop_count,
-                st.happiness / n,
-                st.power / n,
-                st.crime / n,
-                0.0,
-                0.0,
-            )?;
+            insert_pops!(db, popstats_stratum { pop_stats_stratum_id: state.ids.popstats_stratum, country_data_id: cd_id, stratum_description_id: desc }, st)?;
         }
 
         for (eth, st) in acc.ethos {
             if st.pop_count == 0 {
                 continue;
             }
-            let desc = get_or_add_desc(state, sink, eth)?;
-            let n = st.pop_count as f64;
+            let desc = get_or_add_desc(state, db, eth)?;
             state.ids.popstats_ethos += 1;
-            sink.insert_popstats(
-                4,
-                state.ids.popstats_ethos,
-                cd_id,
-                c_db,
-                ctx.today,
-                desc,
-                st.pop_count,
-                st.happiness / n,
-                st.power / n,
-                st.crime / n,
-                0.0,
-                0.0,
-            )?;
+            insert_pops!(db, popstats_ethos { pop_stats_stratum_id: state.ids.popstats_ethos, country_data_id: cd_id, ethos_description_id: desc }, st)?;
         }
     }
     Ok(())

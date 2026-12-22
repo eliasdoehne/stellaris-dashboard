@@ -8,6 +8,7 @@ import pytest
 from stellarisdashboard import config, datamodel, serving_cache
 from stellarisdashboard.dashboard_app import flask_app, graph_data, visualization_data
 from graph_game import GAME_ID, load_tab, seed_graph_game
+from game_db import write_session
 
 TAB = "All"
 
@@ -78,7 +79,7 @@ def test_etag_and_304(client):
 
 
 def _add_gamestate(date):
-    with datamodel.get_db_session(GAME_ID, write=True) as session:
+    with write_session(GAME_ID) as session:
         game = session.query(datamodel.Game).filter_by(game_name=GAME_ID).one()
         session.add(datamodel.GameState(game_id=game.game_id, date=date))
         session.commit()
@@ -153,7 +154,7 @@ def test_factions_with_the_same_rendered_name_share_a_trace(monkeypatch):
     from stellarisdashboard import game_info
 
     collide_game = "collide_factions"
-    with datamodel.get_db_session(collide_game, write=True) as session:
+    with write_session(collide_game) as session:
         game = datamodel.Game(game_name=collide_game, player_country_name="Player")
         session.add(game)
         session.flush()

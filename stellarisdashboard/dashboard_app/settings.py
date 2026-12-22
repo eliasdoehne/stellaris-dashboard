@@ -81,7 +81,7 @@ def setting_texts() -> Dict[str, Dict[str, str]]:
         ),
         "keep_failed_saves": dict(
             label=_("Keep copies of failed saves"),
-            description=_("Copy saves that fail to import (fully or partially) to the failed_saves folder in the output folder, with a record of the error, so they can be imported again after a fix with \"stellarisdashboardcli reprocess-failed-saves\"."),
+            description=_("Copy saves that fail to import to the failed_saves folder in the output folder, with a record of the error, so they can be imported again after a fix with \"stellarisdashboardcli reprocess-failed-saves\"."),
         ),
         "failed_saves_max_size_mb": dict(
             label=_("Failed saves folder size limit"),
@@ -92,8 +92,8 @@ def setting_texts() -> Dict[str, Dict[str, str]]:
             description=_("Copy every save file the dashboard reads to the save_backups folder in the output folder, so the full history can be imported again later. WARNING: This folder has no size limit and grows by one save file per autosave."),
         ),
         "threads": dict(
-            label=_("Number of import processes"),
-            description=_("Number of processes that import saves of different games at the same time. The saves of one game are always imported one after the other, so more than one only helps when saves of several games are imported at once. Each process needs extra memory."),
+            label=_("CPU cores for bulk imports"),
+            description=_("Number of saves that are read at the same time when many are imported from the Import Saves page or the command line. More are faster but need more memory. New saves are always imported one at a time."),
         ),
         "dashboard_language": dict(
             label=_("Dashboard language"),

@@ -1,73 +1,64 @@
-# The import worker processes
+# The import worker process
 
-Parsing a save and importing it into the database take seconds of CPU time that mostly holds the
-GIL. Done in the dashboard's process, that stalls the web server (it runs as a thread of the same
-process), so the work happens in worker processes: `stellarisdashboard/import_worker.py`.
+The dashboard runs on the player's PC next to the game. Importing a save keeps a CPU core busy for a
+few hundred milliseconds, and a crash of the native importer ends its process. So saves are imported in
+a separate worker process: `stellarisdashboard/import_worker.py`.
 
 ```
-dashboard process                               worker processes (ProcessPoolExecutor)
-  save monitor (cli.f_monitor_saves)  --path-->   parse the save (Rust parser)
-  import page (bulk_import)                       back up the save, import it into the database
-  ImportWorkerPool                    <-result-   ImportResult (dates, failures, timings)
-  logging (stdout, log.txt)           <--logs--   QueueHandler
+dashboard process                                worker process
+  save watcher (cli.f_monitor_saves)
+  import page (bulk_import.ImportJob)  --paths-->  back up the saves
+  ImportWorker: queue per game                    rust_parser.CampaignImporter: parse, import
+  Activity page (activity.STORE)      <-results-   an ImportResult per save
+  logging (stdout, log.txt)           <--logs---   QueueHandler
 ```
 
-The live save monitor, the import page (bulk import and reprocessing) and the CLI batch commands
-(`parse-saves`, `reprocess-failed-saves`) all submit save paths to an `ImportWorkerPool` and get
-an `ImportResult` back. The parsed gamestate never leaves the worker.
+The save watcher, the import page (bulk import and reprocessing) and the CLI commands `parse-saves` and
+`reprocess-failed-saves` all use the same path: `ImportWorker.submit(save_file, game_id, source)`
+returns a future of an `ImportResult`.
 
-## The pool
+## Order and chunks
 
-- `ImportWorkerPool(size).submit(save_file, game_id, replace_existing)` returns a
-  `concurrent.futures.Future` of an `ImportResult`. A future can be cancelled until its job starts.
-- **One game at a time per game.** The pool keeps a queue per game and gives only the head of each
-  queue to the executor. So a game's saves are imported in order, one at a time, and two processes
-  never write the same game's database at once. That is a correctness rule: in WAL mode a
-  transaction that read and then writes fails at once if another process committed in between.
-  Different games are imported in parallel by up to `size` processes.
-- `get_import_worker()` is the dashboard's shared pool of `threads` processes (read when the pool is
-  created), used by the save monitor and the import page. The CLI commands make a pool of
-  `--threads` processes for the batch. With the default `threads: 1`, live saves and a bulk import
-  of another game take turns, one save each.
-- If a worker dies (a crash of the parser, the out-of-memory killer), the executor fails every job
-  it had then; each of those keeps a copy of its save (`failed_saves`, stage `import`), which the
-  import page can reprocess. The game's later saves go to a new executor.
-- Workers exit when the dashboard process is gone, also if it was killed. `shutdown()` lets
-  running jobs finish for up to a timeout, then terminates the workers; jobs that did not finish
-  fail with `ImportWorkerError`. A worker terminated while it sends a log record leaves the log
-  queue's write lock taken for good, so nothing can be sent through the queue after that. Both
-  sides therefore call `cancel_join_thread()` on it: neither the dashboard nor a worker waits at its
-  exit for records that can no longer be sent.
-- After each result the submitting process calls `import_worker.after_import(result)`, which clears
-  the country color and available games caches. The plot data is updated by the next request.
+- There is **one worker process**, so a database never has two writers.
+- Saves of a game are imported in the order in which they were submitted. The worker gets up to
+  `CHUNK_SIZE` (8) waiting saves of a game at a time. The importer reads them with `threads` threads and
+  writes them in one transaction. A save that arrives alone is a chunk of one, and uses one thread.
+- New saves of the watcher go before the waiting saves of another game, so they wait for one chunk at
+  most (about a second) while a bulk import runs. New saves of the game being imported are queued after
+  the others.
+- Each save has a savepoint: if one fails, nothing of it is stored and the others are kept. Its file is
+  copied to `failed_saves` with the error (`save_copies.keep_failed_save`).
+- Saves whose date is already in the database are recognized by their small `meta` file and skipped
+  without reading the rest, unless they are imported again to replace the stored data.
+- The importer of the last game stays open. It keeps the state of the campaign in memory, so the next
+  save does not need to read it from the database. Settings are sent with each chunk; the importer is
+  opened again if the database file or the game information it uses changes.
 
-## What does not cross the process boundary
+Eight saves per chunk are a compromise, measured with `tools/perf/bench.py` on saves from the
+[test corpus](test-corpus.md): chunks are about three times as fast as single saves, larger ones hardly
+faster but slower to cancel.
 
-- **Settings.** Each job carries a snapshot of `config.SETTINGS` plus `debug_mode`, so a change on
-  the settings page reaches the workers with the next job.
-- **Logging.** Workers drop the handlers of their own `config.initialize()` and send their records
-  through a `multiprocessing` queue to the submitting process, which handles them with its own
-  handlers. Workers never write `log.txt`.
-- **The import page's error list** is built from the `ImportResult`s of its saves
-  (`ImportResult.error_messages()`), not from log records.
-- **The Activity page** (`stellarisdashboard/activity.py`, `dashboard_app/activity_page.py`) records
-  every `ImportResult` in `after_import(result, source)` with its `parse` and `import` timings. The
-  worker's `QueueHandler` adds the game of the running job to each record (`record.game_id`), so the
-  page can show a game's log messages. Everything is kept in memory in the dashboard process
-  (`activity.STORE`, `activity.LOG`) — workers never touch the database for Activity — and
-  `ImportWorkerPool.snapshot()` tells the page which jobs are queued and running.
-- **Locks.** `datamodel._DB_LOCKS` is per process. Between processes SQLite's locking applies: write sessions begin with `BEGIN IMMEDIATE`, so a second
-  writer (e.g. a CLI import while the dashboard imports the same game) waits for the busy timeout
-  instead of failing. Readers stay deferred. Opening a new database from two processes at once is
-  safe: the migration and the switch to WAL take the write lock and check again
-  (`datamodel._setup_engine`, `_set_sqlite_pragmas`).
-- **Coordination with the import page.** `bulk_import.defer_to_running_import` runs in the
-  dashboard process; the monitor calls it before submitting, so a save of a game being imported is
-  left to that import.
+## When something goes wrong
+
+- If the worker dies (a crash, the out-of-memory killer), a new one is started and imports the saves
+  of the chunk one by one, so only the save that is to blame is reported as failed.
+- The worker exits when the dashboard process is gone, also if it was killed. `shutdown()` lets the
+  running chunk finish for up to a timeout and then terminates the worker. Saves that were not imported
+  fail with `ImportWorkerError`; nothing is recorded for them, and they are found again later.
+- A worker terminated while it sends a log record leaves the write lock of the log queue taken for
+  good. Both sides therefore call `cancel_join_thread()` on the queue, so that neither waits at its exit
+  for records that can no longer be sent.
+
+## After an import
+
+`import_worker.after_import(result, source)` runs in the dashboard process for every save. It drops
+cached data of the game and records the result for the Activity page. The Activity page keeps everything
+in memory (`activity.STORE`, `activity.LOG`); `ImportWorker.snapshot()` tells it what is queued. The
+worker's log handler adds the game to each record, so that the page can show the messages of a game.
 
 ## Start methods and PyInstaller
 
-The pool uses the platform's default start method (forkserver on Linux, spawn on Windows and macOS);
-the tests also run it with spawn. `__main__.py` calls `multiprocessing.freeze_support()` before its
-heavy imports, so in a frozen build a worker starts without loading the web server. The worker
-module must not import the dashboard app (flask, waitress), `cli` or `bulk_import`; a test checks that.
+The platform's default start method is used (forkserver on Linux, spawn on Windows and macOS); the
+tests also run the worker with spawn. `__main__.py` calls `multiprocessing.freeze_support()` before its
+heavy imports. The worker must not import the web server (flask, waitress), SQLAlchemy, `cli` or
+`bulk_import`; a test checks that.

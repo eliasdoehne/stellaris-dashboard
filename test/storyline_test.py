@@ -1,6 +1,6 @@
 from stellarisdashboard import datamodel
 from stellarisdashboard.datamodel import StorylineState, StorylineType
-from stellarisdashboard.game_info import parse_top_level_fields
+from stellarisdashboard import game_info
 from importer_helpers import import_gamestate_dict, import_gamestates, open_session
 
 
@@ -82,8 +82,8 @@ def test_dig_site_state_completed_active_paused_and_unknown_stages(tmp_path):
             (4, True, {"site_test": 3}, StorylineState.completed),
             (1, True, {"site_test": 3}, StorylineState.active),
             (1, False, {"site_test": 3}, StorylineState.paused),
-            (5, True, None, StorylineState.active),
-            (5, False, None, StorylineState.paused),
+            (5, True, {}, StorylineState.active),
+            (5, False, {}, StorylineState.paused),
         ]
     ):
         db = tmp_path / f"dig_{idx}.db"
@@ -168,12 +168,13 @@ site_three = { icon = x }
 """
 
 
-def test_parse_top_level_fields_reads_own_fields_only():
-    stages = parse_top_level_fields(SITE_SCRIPT.splitlines(), "stages")
-    assert stages == {"site_one": "3", "site_two": "4"}
-
-
-def test_parse_top_level_fields_ignores_nested_and_strips_quotes():
-    lines = SITE_SCRIPT.splitlines()
-    assert parse_top_level_fields(lines, "difficulty") == {}
-    assert parse_top_level_fields(lines, "icon") == {"site_one": "GFX_one"}
+def test_common_block_fields_reads_own_fields_only(monkeypatch):
+    monkeypatch.setattr(game_info, "_read_common_scripts", lambda subdir: [SITE_SCRIPT])
+    game_info.clear_game_info_caches()
+    try:
+        fields = game_info._common_block_fields
+        assert fields("sites", "stages") == {"site_one": "3", "site_two": "4"}
+        assert fields("sites", "difficulty") == {}  # nested
+        assert fields("sites", "icon") == {"site_one": "GFX_one", "site_three": "x"}
+    finally:
+        game_info.clear_game_info_caches()

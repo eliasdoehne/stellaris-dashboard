@@ -21,10 +21,9 @@ import dataclasses
 import json
 import logging
 import sqlite3
-import time
 from typing import Any, Dict, Hashable, Iterable, List, Optional, Tuple
 
-from stellarisdashboard import config, datamodel, game_info, serving_cache
+from stellarisdashboard import activity, config, datamodel, game_info, serving_cache
 from stellarisdashboard.dashboard_app import visualization_data as vd
 from stellarisdashboard.i18n import N_, gettext as _
 
@@ -178,6 +177,8 @@ class CountryInfo:
 
 
 def _country_infos(conn: sqlite3.Connection, settings: GraphSettings) -> Dict[int, CountryInfo]:
+    # these are so strong, or so deep in debt, that the other lines of a graph would be flat
+    shown_types = game_info.real_country_types() - {"fallen_empire", "awakened_fallen_empire", "awakened_marauders"}
     infos = {}
     for (cid, id_in_game, name, ctype, is_player, is_other, contact) in conn.execute(
         "SELECT country_id, country_id_in_game, country_name, country_type, is_player, is_other_player,"
@@ -197,7 +198,7 @@ def _country_infos(conn: sqlite3.Connection, settings: GraphSettings) -> Dict[in
             has_met_player=has_met,
             hidden=hidden,
             override=settings.show_everything and not hidden,
-            keep=settings.show_all_country_types or ctype == "default",
+            keep=settings.show_all_country_types or ctype in shown_types,
         )
     return infos
 
@@ -724,7 +725,6 @@ def _compute_fragments(req: _Request, perspective: Optional[int], specs: List[vd
     """The JSON of the plots (empty for plots without data)."""
     STATS["compute_calls"] += 1
     STATS["computed_plots"] += len(specs)
-    started = time.perf_counter()
     country_items = [(spec, spec.source) for spec in specs if isinstance(spec.source, vd.CountryMetric)]
     perspective_items = [(spec, spec.source) for spec in specs if not isinstance(spec.source, vd.CountryMetric)]
     result: Dict[str, bytes] = {}
@@ -732,7 +732,6 @@ def _compute_fragments(req: _Request, perspective: Optional[int], specs: List[vd
         result.update(_country_plots(req, country_items))
     if perspective_items:
         result.update(_perspective_plots(req, perspective, perspective_items))
-    logger.debug(f"Computed {len(specs)} plots of {req.game_id} in {time.perf_counter() - started:.3f} seconds")
     return result
 
 
@@ -754,9 +753,10 @@ def get_tab(game_id: str, tab: str, perspective: Optional[int], state: Hashable)
             fragments = {key: _FRAGMENTS.get(key) for key in keys}
             missing = [(key, spec) for key, spec in zip(keys, specs) if fragments[key] is None]
             if missing:
-                computed = _compute_fragments(
-                    _Request(game_id, conn, settings), perspective, [spec for _key, spec in missing]
-                )
+                with activity.timed(activity.TIMING_GRAPHS, game_id):
+                    computed = _compute_fragments(
+                        _Request(game_id, conn, settings), perspective, [spec for _key, spec in missing]
+                    )
                 for key, spec in missing:
                     fragments[key] = computed[spec.plot_id]
                     _FRAGMENTS.put(key, fragments[key])

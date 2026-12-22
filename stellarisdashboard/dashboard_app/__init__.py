@@ -3,6 +3,7 @@
 import logging
 import threading
 import time
+import urllib.parse
 
 import flask
 
@@ -14,6 +15,25 @@ logger = logging.getLogger(__name__)
 flask_app = flask.Flask(__name__, static_folder="assets")
 flask_app.logger.setLevel(logging.DEBUG)
 i18n.install_jinja(flask_app.jinja_env)
+
+
+@flask_app.before_request
+def reject_requests_of_other_sites():
+    """Only the dashboard's own pages may change something. Any website open in the player's browser can send
+    a form to localhost, but the browser says where it came from."""
+    if flask.request.method in ("GET", "HEAD", "OPTIONS"):
+        return
+    headers = flask.request.headers
+    site = headers.get("Sec-Fetch-Site")
+    if site is not None:
+        allowed = site in ("same-origin", "none")
+    else:  # not sent by old browsers, or over http to another computer
+        origin = headers.get("Origin")
+        allowed = origin is None or urllib.parse.urlsplit(origin).netloc == flask.request.host
+    if not allowed:
+        logger.warning(f"Rejected a request to {flask.request.path} from another website")
+        flask.abort(403)
+
 
 from stellarisdashboard.dashboard_app import (
     history_ledger,
@@ -34,7 +54,7 @@ from stellarisdashboard.dashboard_app import (
 
 
 def warm_up():
-    """Load game text and migrate existing databases, so the first request is fast.
+    """Load game text and the list of games, so the first request is fast.
 
     Requests arriving earlier still work: they use the same lazy, lock-guarded
     initialisers and simply wait for the loading that is already in progress.
@@ -48,7 +68,7 @@ def warm_up():
         logger.exception("Failed to warm up game text, it will be loaded on first use")
     t_start = time.perf_counter()
     try:
-        datamodel.warm_up_databases()
+        datamodel.get_available_games_dict()
         activity.STORE.record_startup_step(activity.STEP_DATABASES, time.perf_counter() - t_start)
     except Exception:
         activity.STORE.record_startup_step(activity.STEP_DATABASES, time.perf_counter() - t_start, ok=False)

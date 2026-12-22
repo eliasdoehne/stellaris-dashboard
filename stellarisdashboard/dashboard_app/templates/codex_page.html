@@ -15,7 +15,7 @@
         <ul class="codex-list">
             {% for empire in empires %}
             <li class="codex-item{% if empire.is_player %} codex-item--player{% endif %}">
-                <span class="codex-item-name">{{ empire.link | safe }}</span>
+                <span class="codex-item-name">{{ empire.link }}</span>
                 <span class="codex-item-meta">
                     {% if empire.is_player %}<span class="codex-tag">{# Translators: tag marking the empire controlled by the player #}{{ pgettext("codex tag", "You") }}</span>{% endif %}
                     {{ empire.country_type }}
@@ -34,7 +34,7 @@
         <ul class="codex-list">
             {% for war in wars %}
             <li class="codex-item">
-                <span class="codex-item-name">{{ war.link | safe }}</span>
+                <span class="codex-item-name">{{ war.link }}</span>
                 <span class="codex-item-meta">
                     {# Translators: the period of a war, from its start date to its end date, or to the present if it has not ended #}
                     {% if war.end_date %}{{ _("%(start)s – %(end)s", start=war.start_date, end=war.end_date) }}{% else %}{{ _("%(start)s – ongoing", start=war.start_date) }}{% endif %}

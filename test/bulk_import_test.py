@@ -1,14 +1,13 @@
 import concurrent.futures
 import json
 import os
-import threading
 import time
 import zipfile
 
 import pytest
 
 from stellarisdashboard import activity, bulk_import, cli, config, datamodel, import_worker
-from stellarisdashboard.parsing import save_copies, save_parser
+from stellarisdashboard.parsing import save_copies
 
 
 def _meta(date, name="Earth Custodianship"):
@@ -33,7 +32,6 @@ def isolated_state(monkeypatch, tmp_path, tmp_path_factory):
     monkeypatch.setattr(bulk_import, "_imported_dates", lambda game_id: set())
     monkeypatch.setattr(config.CONFIG, "save_file_path", tmp_path)
     monkeypatch.setattr(config.CONFIG, "skip_saves", 0)
-    monkeypatch.setattr(config.CONFIG, "threads", 1)
     # outside the save folder, so kept copies of failed saves are not picked up as saves
     monkeypatch.setattr(config.CONFIG, "base_output_path", tmp_path_factory.mktemp("output"))
     monkeypatch.setattr(config.CONFIG, "keep_failed_saves", True)
@@ -139,15 +137,6 @@ def test_plan_plans_duplicate_dates_once(tmp_path):
     assert plan.to_import[0].path.name == "a.sav"
 
 
-def test_plan_exclude(tmp_path):
-    game = tmp_path / "gameA"
-    a = make_save(game, "a.sav", "2200.01.01")
-    make_save(game, "b.sav", "2200.02.01")
-    plan = bulk_import.get_import_plan("gameA", tmp_path, exclude={a})
-    assert [s.path.name for s in plan.saves] == ["b.sav"]
-    assert [s.path.name for s in plan.to_import] == ["b.sav"]
-
-
 def test_plan_refused_without_saves(tmp_path):
     (tmp_path / "gameA").mkdir()
     with pytest.raises(bulk_import.ImportRefused):
@@ -155,12 +144,6 @@ def test_plan_refused_without_saves(tmp_path):
     make_save(tmp_path / "gameB", "a.sav", "2200.01.01")
     with pytest.raises(bulk_import.ImportRefused):
         bulk_import.get_import_plan("gameA", tmp_path)
-
-
-def test_plan_everything_excluded_is_empty(tmp_path):
-    a = make_save(tmp_path / "gameA", "a.sav", "2200.01.01")
-    plan = bulk_import.get_import_plan("gameA", tmp_path, exclude={a})
-    assert plan.saves == [] and plan.to_import == []
 
 
 def test_plan_skip_saves(tmp_path, monkeypatch):
@@ -198,36 +181,38 @@ def test_list_save_games_missing_folder(tmp_path):
 # --- ImportJob ---
 
 
-def _fake_parse(monkeypatch, fail_name=None, on_first_save=None, gate=None, calls=None):
-    """Replace cli.f_parse_saves; the save named fail_name fails to parse."""
-    def fake(
-        save_path=None,
-        save_files=None,
-        stop_event=None,
-        on_save_processed=None,
-        **kw,
-    ):
-        if calls is not None:
-            calls.append(list(save_files))
-        for i, f in enumerate(save_files):
-            if stop_event.is_set():
-                return
-            if gate is not None and i == 0:
-                gate.wait(10)
-                if stop_event.is_set():
-                    return
-            if on_first_save is not None and i == 0:
-                on_first_save()
-            if f.name == fail_name:
-                failure = save_copies.failure(save_copies.STAGE_PARSE, "Traceback ...\nValueError: boom\n")
-                on_save_processed(import_worker.ImportResult(f.parent.stem, f, failures=[failure]))
-            else:
-                info = bulk_import.read_save_info(f)
-                on_save_processed(
-                    import_worker.ImportResult(f.parent.stem, f, game_date=info.date_str, parsed=True, imported=True)
-                )
+class FakeWorker:
+    """Stands in for the import worker: records the saves, the test completes the imports."""
 
-    monkeypatch.setattr(cli, "f_parse_saves", fake)
+    def __init__(self, auto_complete=True):
+        self.auto_complete = auto_complete
+        self.jobs = []  # (save_file, game_id, source, replace_existing, future)
+
+    def submit(self, save_file, game_id, source, replace_existing=False):
+        future = concurrent.futures.Future()
+        self.jobs.append((save_file, game_id, source, replace_existing, future))
+        if self.auto_complete:
+            self.complete(save_file.name)
+        return future
+
+    def names(self):
+        return [job[0].name for job in self.jobs]
+
+    def complete(self, name, **fields):
+        ((save_file, game_id, _, _, future),) = [job for job in self.jobs if job[0].name == name]
+        fields = dict(game_date=bulk_import.read_save_info(save_file).date_str, imported=True) | fields
+        future.set_result(import_worker.ImportResult(game_id, save_file, **fields))
+
+
+@pytest.fixture
+def fake_worker(monkeypatch):
+    worker = FakeWorker()
+    monkeypatch.setattr(import_worker, "get_import_worker", lambda: worker)
+    monkeypatch.setattr(import_worker, "shutdown_import_worker", lambda timeout=0: None)
+    return worker
+
+
+ERROR = dict(imported=False, failed_stage="parse", error="boom")
 
 
 def _three_saves(tmp_path):
@@ -237,10 +222,18 @@ def _three_saves(tmp_path):
     return game
 
 
-def test_finished_job_with_error(tmp_path, monkeypatch):
+def test_finished_job_with_error(tmp_path, fake_worker):
     _three_saves(tmp_path)
-    _fake_parse(monkeypatch, fail_name="s2.sav")
+    fake_worker.auto_complete = False
     job = bulk_import.start_import("gameA")
+    assert [job[:4] for job in fake_worker.jobs] == [
+        (tmp_path / "gameA" / f"s{i}.sav", "gameA", activity.SOURCE_IMPORT, False) for i in (1, 2, 3)
+    ]
+    fake_worker.complete("s1.sav")
+    _wait_for(lambda: job.done == 1)
+    assert job.is_active and job.current_date == "2200.01.01"
+    fake_worker.complete("s2.sav", **ERROR)
+    fake_worker.complete("s3.sav")
     job._thread.join(timeout=10)
     assert not job._thread.is_alive()
     assert bulk_import.get_current_job() is job
@@ -249,8 +242,7 @@ def test_finished_job_with_error(tmp_path, monkeypatch):
     assert job.total == 3 and job.done == 3
     assert job.current_date == "2200.03.01"
     assert job.num_errors == 1
-    assert len(job.errors) == 1
-    assert "s2.sav" in job.errors[0] and "boom" in job.errors[0]
+    assert job.errors == ["s2.sav: boom"]
     assert job.elapsed_seconds >= 0
 
 
@@ -269,26 +261,26 @@ def test_start_import_refuses_missing_save_folder(tmp_path, monkeypatch):
         bulk_import.start_import("gameA")
 
 
-def test_second_import_refused_and_cancel(tmp_path, monkeypatch):
+def test_second_import_refused_and_cancel(tmp_path, fake_worker):
     _three_saves(tmp_path)
     make_save(tmp_path / "gameB", "x.sav", "2200.01.01")
-    gate = threading.Event()
-    _fake_parse(monkeypatch, gate=gate)
+    fake_worker.auto_complete = False
     job = bulk_import.start_import("gameA")
-    try:
-        assert job.is_active
-        with pytest.raises(bulk_import.ImportRefused, match="already running"):
-            bulk_import.start_import("gameB")
-        assert bulk_import.cancel_import() is job
-        assert job.status == bulk_import.ImportJob.CANCELLING
-        assert job.is_active
-    finally:
-        gate.set()
-        job._thread.join(timeout=10)
+    futures = [job[-1] for job in fake_worker.jobs]
+    assert futures[0].set_running_or_notify_cancel()  # s1 is being imported
+    assert job.is_active
+    with pytest.raises(bulk_import.ImportRefused, match="already running"):
+        bulk_import.start_import("gameB")
+    assert bulk_import.cancel_import() is job
+    assert job.status == bulk_import.ImportJob.CANCELLING
+    assert job.is_active  # waits for s1
+    assert [f.cancelled() for f in futures] == [False, True, True]
+    fake_worker.complete("s1.sav")
+    job._thread.join(timeout=10)
     assert job.status == bulk_import.ImportJob.CANCELLED
-    assert job.done < job.total
+    assert job.done == 1 and job.num_errors == 0
     # a new import can start once the old one has ended
-    gate.set()
+    fake_worker.auto_complete = True
     job2 = bulk_import.start_import("gameB")
     job2._thread.join(timeout=10)
     assert job2.status == bulk_import.ImportJob.FINISHED
@@ -298,158 +290,18 @@ def test_cancel_without_job():
     assert bulk_import.cancel_import() is None
 
 
-def test_failed_job(tmp_path, monkeypatch):
+def test_shut_down_during_the_import(tmp_path, fake_worker):
     _three_saves(tmp_path)
-
-    def broken(**kw):
-        raise RuntimeError("db gone")
-
-    monkeypatch.setattr(cli, "f_parse_saves", broken)
+    fake_worker.auto_complete = False
     job = bulk_import.start_import("gameA")
+    for *_, future in fake_worker.jobs:
+        future.set_exception(import_worker.ImportWorkerError("shut down"))
     job._thread.join(timeout=10)
     assert job.status == bulk_import.ImportJob.FAILED
-    assert job.num_errors == 1 and "db gone" in job.errors[0]
-
-
-def test_defer_to_running_import(tmp_path, monkeypatch):
-    _three_saves(tmp_path)
-    assert bulk_import.defer_to_running_import("gameA") is False  # no job
-    gate = threading.Event()
-    _fake_parse(monkeypatch, gate=gate)
-    job = bulk_import.start_import("gameA")
-    try:
-        assert bulk_import.defer_to_running_import("gameA") is True
-        assert bulk_import.defer_to_running_import("gameB") is False
-        assert job.num_deferred_by_watcher == 1
-    finally:
-        gate.set()
-        job._thread.join(timeout=10)
-    assert bulk_import.defer_to_running_import("gameA") is False  # finished
-
-
-def test_no_deferring_after_cancel(tmp_path, monkeypatch):
-    _three_saves(tmp_path)
-    gate = threading.Event()
-    _fake_parse(monkeypatch, gate=gate)
-    job = bulk_import.start_import("gameA")
-    try:
-        bulk_import.cancel_import()
-        assert bulk_import.defer_to_running_import("gameA") is False
-    finally:
-        gate.set()
-        job._thread.join(timeout=10)
-
-
-def test_deferred_save_is_imported_after_first_batch(tmp_path, monkeypatch):
-    game = _three_saves(tmp_path)
-    calls = []
-    new_files = []
-
-    def new_save_appears():
-        if new_files:
-            return
-        new_files.append(make_save(game, "s4.sav", "2200.04.01"))
-        assert bulk_import.defer_to_running_import("gameA") is True
-
-    _fake_parse(monkeypatch, on_first_save=new_save_appears, calls=calls)
-    job = bulk_import.start_import("gameA")
-    job._thread.join(timeout=10)
-    assert job.status == bulk_import.ImportJob.FINISHED
-    assert len(calls) == 2
-    assert [f.name for f in calls[0]] == ["s1.sav", "s2.sav", "s3.sav"]
-    assert calls[1] == new_files
-    assert job.total == 4 and job.done == 4
-    assert job.current_date == "2200.04.01"
-    assert job.num_deferred_by_watcher == 1
-    assert bulk_import.defer_to_running_import("gameA") is False
-
-
-def test_save_written_during_import_is_imported_without_deferral(tmp_path, monkeypatch):
-    # e.g. a save the busy watcher skipped
-    game = _three_saves(tmp_path)
-    calls = []
-    new_files = []
-
-    def new_save_appears():
-        if not new_files:
-            new_files.append(make_save(game, "s4.sav", "2200.04.01"))
-
-    _fake_parse(monkeypatch, on_first_save=new_save_appears, calls=calls)
-    job = bulk_import.start_import("gameA")
-    job._thread.join(timeout=10)
-    assert calls[1] == new_files
-    assert job.total == 4 and job.done == 4
-
-
-# --- BatchSavePathMonitor ---
-
-
-def test_batch_monitor_save_files_exact_and_ordered(tmp_path):
-    game = tmp_path / "gameA"
-    a = make_save(game, "a.sav", "2200.01.01")
-    b = make_save(game, "b.sav", "2200.02.01")
-    make_save(game, "c.sav", "2200.03.01")
-    monitor = save_parser.BatchSavePathMonitor(tmp_path, save_files=[b, a])
-    assert monitor.get_new_savefiles() == [b, a]
-
-
-def test_batch_monitor_without_save_files_scans(tmp_path):
-    a = make_save(tmp_path / "gameA", "a.sav", "2200.01.01")
-    monitor = save_parser.BatchSavePathMonitor(tmp_path)
-    assert monitor.get_new_savefiles() == [a]
-
-
-class _FakeExtractor:
-    processed = []
-
-    def __init__(self):
-        self.failures = []
-        self.number_of_parsed_saves = 0
-
-    def process_gamestate(self, game_name, gamestate, replace_existing=False):
-        _FakeExtractor.processed.append((game_name, gamestate))
-        self.number_of_parsed_saves += 1
+    assert job.errors == ["shut down"]
 
 
 # --- cli.f_parse_saves ---
-
-
-class _ManualPool:
-    """Stands in for the import workers: records the submissions, the test resolves the futures."""
-
-    def __init__(self, *args):
-        self.jobs = []  # (save_file, game_id, replace_existing, future)
-        self.lock = threading.Lock()
-        self.shut_down = False
-
-    def submit(self, save_file, game_id, replace_existing=False):
-        future = concurrent.futures.Future()
-        with self.lock:
-            self.jobs.append((save_file, game_id, replace_existing, future))
-        return future
-
-    def shutdown(self, timeout=10.0):
-        self.shut_down = True
-
-    def names(self):
-        with self.lock:
-            return [j[0].name for j in self.jobs]
-
-    def complete(self, name, **result_fields):
-        for save_file, game_id, _, future in self.jobs:
-            if save_file.name == name:
-                future.set_result(import_worker.ImportResult(game_id, save_file, **result_fields))
-                return
-        raise AssertionError(f"{name} was not submitted")
-
-
-class _AutoPool(_ManualPool):
-    """Completes every job when it is submitted."""
-
-    def submit(self, save_file, game_id, replace_existing=False):
-        future = super().submit(save_file, game_id, replace_existing)
-        self.complete(save_file.name, game_date="2200.01.01")
-        return future
 
 
 def _wait_for(condition, timeout=10):
@@ -459,110 +311,31 @@ def _wait_for(condition, timeout=10):
         time.sleep(0.01)
 
 
-@pytest.fixture
-def after_import_calls(monkeypatch):
-    calls = []
-
-    def after_import(result, source):
-        # a wrong source shows up in the list the tests compare (f_parse_saves' default)
-        calls.append(result.save_file.name if source == activity.SOURCE_IMPORT else f"wrong source: {source}")
-
-    monkeypatch.setattr(import_worker, "after_import", after_import)
-    monkeypatch.setattr(cli, "POLLING_INTERVAL", 0.02)
-    return calls
-
-
-def _run_f_parse_saves(**kwargs):
-    thread = threading.Thread(target=cli.f_parse_saves, kwargs=kwargs)
-    thread.start()
-    return thread
-
-
-def test_f_parse_saves_submits_to_the_pool_and_reports_results(tmp_path, after_import_calls):
-    game = tmp_path / "gameA"
-    files = [make_save(game, f"s{i}.sav", f"2200.0{i}.01") for i in (1, 2, 3)]
-    pool = _ManualPool()
-    reported = []
-    thread = _run_f_parse_saves(
-        save_path=tmp_path, save_files=files, replace_existing=True, worker=pool, on_save_processed=reported.append
-    )
-    _wait_for(lambda: len(pool.jobs) == 3)  # all at once: the pool imports them one after the other
-    for name in ("s1.sav", "s2.sav", "s3.sav"):
-        pool.complete(name, game_date=f"date of {name}", imported=True)
-        _wait_for(lambda: len(reported) == int(name[1]))
-    thread.join(10)
-    assert not thread.is_alive()
-    assert [j[0] for j in pool.jobs] == files
-    assert {(j[1], j[2]) for j in pool.jobs} == {("gameA", True)}
-    assert [r.save_file for r in reported] == files
-    assert [r.game_date for r in reported] == ["date of s1.sav", "date of s2.sav", "date of s3.sav"]
-    assert after_import_calls == ["s1.sav", "s2.sav", "s3.sav"]
-    assert not pool.shut_down  # a pool that was passed in belongs to the caller
-
-
-def test_f_parse_saves_stop_event_cancels_the_saves_that_did_not_start(tmp_path, after_import_calls):
-    files = [make_save(tmp_path / "gameA", f"s{i}.sav", f"2200.0{i}.01") for i in range(1, 6)]
-    pool = _ManualPool()
-    stop = threading.Event()
-    reported = []
-    thread = _run_f_parse_saves(
-        save_path=tmp_path, save_files=files, worker=pool, stop_event=stop, on_save_processed=reported.append
-    )
-    _wait_for(lambda: len(pool.jobs) == 5)
-    assert pool.jobs[0][3].set_running_or_notify_cancel()  # s1 is being imported
-    stop.set()
-    _wait_for(lambda: all(job[3].cancelled() for job in pool.jobs[1:]))
-    assert thread.is_alive()  # waits for s1
-    pool.complete("s1.sav")
-    thread.join(10)
-    assert not thread.is_alive()
-    assert [r.save_file.name for r in reported] == ["s1.sav"]
-
-
-def test_f_parse_saves_without_saves_starts_no_pool(tmp_path, monkeypatch):
-    def forbidden(*args, **kwargs):
-        raise AssertionError("no pool needed")
-
-    monkeypatch.setattr(import_worker, "ImportWorkerPool", forbidden)
-    cli.f_parse_saves(save_path=tmp_path)
-
-
-def test_f_parse_saves_makes_and_stops_its_own_pool_of_threads_workers(tmp_path, monkeypatch, after_import_calls):
-    make_save(tmp_path / "gameA", "a.sav", "2200.01.01")
-    made = []
-
-    class Pool(_AutoPool):
-        def __init__(self, size):
-            super().__init__()
-            made.append(self)
-            self.size = size
-
-    monkeypatch.setattr(import_worker, "ImportWorkerPool", Pool)
-    reported = []
-    cli.f_parse_saves(threads=3, save_path=tmp_path, replace_existing=True, on_save_processed=reported.append)
-    assert config.CONFIG.threads == 3
-    (pool,) = made
-    assert pool.size == 3 and pool.shut_down
-    assert [r.save_file.name for r in reported] == ["a.sav"]
-
-
-def test_f_parse_saves_selects_saves_by_game_name_prefix(tmp_path, after_import_calls):
-    make_save(tmp_path / "gameA", "a.sav", "2200.01.01")
+def test_f_parse_saves_imports_the_saves_of_the_games_with_the_prefix(tmp_path, fake_worker, monkeypatch):
+    monkeypatch.setattr(config.CONFIG, "threads", 4)
+    a = make_save(tmp_path / "gameA", "a.sav", "2200.01.01")
     make_save(tmp_path / "gameB", "b.sav", "2200.01.01")
-    pool = _AutoPool()
-    cli.f_parse_saves(save_path=tmp_path, game_name_prefix="gameB", worker=pool)
-    assert pool.names() == ["b.sav"]
+    cli.f_parse_saves(threads=2, save_path=tmp_path, game_name_prefix="gameA")
+    assert [job[:4] for job in fake_worker.jobs] == [(a, "gameA", activity.SOURCE_IMPORT, False)]
+    assert config.CONFIG.threads == 2
+
+
+def test_f_reprocess_failed_saves(fake_worker, monkeypatch):
+    monkeypatch.setattr(config.CONFIG, "skip_saves", 1)  # does not apply to the kept copies
+    kept = [_keep("gameA", f"{i}.sav", f"220{i}.01.01") for i in range(3)]
+    _keep("gameB", "b.sav", "2200.01.01")
+    cli.f_reprocess_failed_saves(game_name_prefix="gameA")
+    assert [job[:4] for job in fake_worker.jobs] == [(f, "gameA", activity.SOURCE_REPROCESS, True) for f in kept]
 
 
 # --- reprocessing kept copies of failed saves ---
 
 
-def _keep(game, name, date, error="Traceback...\nValueError: bad value"):
+def _keep(game, name, date, error="bad value"):
     """Create a kept copy of a failed save together with its record."""
     path = make_save(save_copies.failed_saves_path() / game, name, date)
-    failures = [save_copies.failure(save_copies.STAGE_IMPORT, error)]
     save_copies.record_path(path).write_text(
-        json.dumps(dict(game_id=game, game_date=date, failed_at="2300-01-02T03:04:05", failures=failures))
+        json.dumps(dict(game_id=game, game_date=date, failed_at="2300-01-02T03:04:05", stage="import", error=error))
     )
     return path
 
@@ -578,8 +351,8 @@ def test_list_kept_copies():
         ("gameA", "late.sav"),
         ("gameB", "b.sav"),
     ]
-    assert copies[0].game_date == "2205.05.05" and copies[0].reasons == []
-    assert copies[1].reasons == ["import: ValueError: bad value"]
+    assert copies[0].game_date == "2205.05.05" and copies[0].reason == ""
+    assert copies[1].reason == "import: bad value"
     assert copies[1].failed_at == "2300-01-02T03:04:05"
     assert [c.path for c in save_copies.list_kept_copies("gameB")] == [copies[2].path]
 
@@ -594,61 +367,40 @@ def test_start_reprocess_refuses_without_copies():
     assert bulk_import.get_current_job() is None
 
 
-def test_reprocess_all_games(monkeypatch):
+def test_reprocess_all_games(fake_worker):
     kept = [
         _keep("gameB", "b.sav", "2200.01.01"),
         _keep("gameA", "a2.sav", "2201.01.01"),
         _keep("gameA", "a1.sav", "2200.06.01"),
     ]
-    calls = []
-    _fake_parse(monkeypatch, calls=calls)
     job = bulk_import.start_reprocess()
     job._thread.join(timeout=10)
     assert job.status == bulk_import.ImportJob.FINISHED
     assert job.is_reprocess and job.total == 3 and job.done == 3
-    # one pass over all games, in order of game and date
-    assert calls == [[kept[2], kept[1], kept[0]]]
+    # in order of game and date
+    assert [job[:4] for job in fake_worker.jobs] == [
+        (kept[2], "gameA", activity.SOURCE_REPROCESS, True),
+        (kept[1], "gameA", activity.SOURCE_REPROCESS, True),
+        (kept[0], "gameB", activity.SOURCE_REPROCESS, True),
+    ]
 
 
-def test_reprocess_one_game_replaces_existing(monkeypatch):
+def test_reprocess_one_game(fake_worker):
     _keep("gameA", "a.sav", "2200.01.01")
-    kept_b = _keep("gameB", "b.sav", "2200.01.01")
-    seen = {}
-
-    def fake(save_files=None, on_save_processed=None, **kw):
-        seen.update(kw, files=list(save_files))
-        for f in save_files:
-            on_save_processed(import_worker.ImportResult(f.parent.stem, f, game_date="2200.01.01"))
-
-    monkeypatch.setattr(cli, "f_parse_saves", fake)
-    job = bulk_import.start_reprocess("gameB")
-    job._thread.join(timeout=10)
-    assert seen["files"] == [kept_b]
-    assert seen["replace_existing"] is True
-    assert seen["save_path"] == save_copies.failed_saves_path()
+    _keep("gameB", "b.sav", "2200.01.01")
+    bulk_import.start_reprocess("gameB")._thread.join(timeout=10)
+    assert fake_worker.names() == ["b.sav"]
 
 
-def test_reprocess_reports_errors_and_refuses_second_job(monkeypatch):
+def test_reprocess_refuses_second_job(fake_worker):
     _keep("gameA", "a1.sav", "2200.01.01")
-    _keep("gameA", "a2.sav", "2200.02.01")
-    gate = threading.Event()
-    _fake_parse(monkeypatch, fail_name="a2.sav", gate=gate)
+    fake_worker.auto_complete = False
     job = bulk_import.start_reprocess("gameA")
     with pytest.raises(bulk_import.ImportRefused, match="already running"):
         bulk_import.start_reprocess()
-    gate.set()
+    fake_worker.complete("a1.sav", **ERROR)
     job._thread.join(timeout=10)
-    assert job.num_errors == 1 and "a2.sav" in job.errors[0]
-
-
-def test_reprocess_does_not_defer_the_watcher(monkeypatch):
-    _keep("gameA", "a.sav", "2200.01.01")
-    gate = threading.Event()
-    _fake_parse(monkeypatch, gate=gate)
-    job = bulk_import.start_reprocess("gameA")
-    assert not bulk_import.defer_to_running_import("gameA")
-    gate.set()
-    job._thread.join(timeout=10)
+    assert job.errors == ["a1.sav: boom"]
 
 
 def test_clean_import_of_kept_copy_removes_it(tmp_path):
@@ -656,23 +408,22 @@ def test_clean_import_of_kept_copy_removes_it(tmp_path):
     with zipfile.ZipFile(kept, "w") as zf:
         zf.writestr("meta", _meta("2200.01.01"))
         zf.writestr("gamestate", 'date="2200.01.01"\ngalaxy={}\ncountry={}\n')
-    res = import_worker._run_job(kept, "gameA", True, import_worker.settings_snapshot())
-    assert res.imported and not res.failures
+    res = import_worker._import_saves([kept], "gameA", True, import_worker.settings_snapshot())[0]
+    assert res.imported and res.error is None
     assert not kept.exists() and not save_copies.record_path(kept).exists()
-    import_worker._close_importers()
+    import_worker._close_importer()
     datamodel.dispose_engines()
 
 
-def test_failed_saves_page(monkeypatch):
+def test_failed_saves_page(fake_worker):
     from stellarisdashboard.dashboard_app import flask_app, import_page
 
-    _keep("gameA", "a.sav", "2200.01.01", error="x\nKeyError: 'boom'")
+    _keep("gameA", "a.sav", "2200.01.01", error="KeyError: 'boom'")
     # the views are called directly: the app's before-request hooks need the whole app
     with flask_app.test_request_context("/import/failed"):
         html = import_page.import_failed_saves()
     assert "a.sav" in html and "KeyError: &#39;boom&#39;" in html
     assert "Reprocess all 1 failed save" in html
-    _fake_parse(monkeypatch)
     with flask_app.test_request_context(
         "/import/reprocess", method="POST", headers={"HX-Request": "true"}
     ):
@@ -693,11 +444,10 @@ def test_list_kept_copies_ignores_glob_and_traversal_in_game_id():
     assert bulk_import.get_current_job() is None
 
 
-def test_reprocess_all_with_a_single_game_targets_that_game(monkeypatch):
+def test_reprocess_all_with_a_single_game_targets_that_game(fake_worker):
     from stellarisdashboard.dashboard_app import flask_app, import_page
 
     _keep("gameA", "a.sav", "2200.01.01")
-    _fake_parse(monkeypatch)
     job = bulk_import.start_reprocess()
     job._thread.join(timeout=10)
     assert job.game_id == "gameA"
@@ -706,12 +456,11 @@ def test_reprocess_all_with_a_single_game_targets_that_game(monkeypatch):
     assert "Finished reprocessing" in html and "game_name=gameA" in html.replace("?", "&").replace("/timeline/&", "")
 
 
-def test_reprocess_of_several_games_has_no_game_links(monkeypatch):
+def test_reprocess_of_several_games_has_no_game_links(fake_worker):
     from stellarisdashboard.dashboard_app import flask_app, import_page
 
     _keep("gameA", "a.sav", "2200.01.01")
     _keep("gameB", "b.sav", "2200.01.01")
-    _fake_parse(monkeypatch)
     job = bulk_import.start_reprocess()
     job._thread.join(timeout=10)
     with flask_app.test_request_context("/import/status"):
@@ -719,18 +468,17 @@ def test_reprocess_of_several_games_has_no_game_links(monkeypatch):
     assert "Timeline Graphs" not in html
 
 
-def test_finished_bulk_import_wording(tmp_path, monkeypatch):
+def test_finished_bulk_import_wording(tmp_path, fake_worker):
     from stellarisdashboard.dashboard_app import flask_app, import_page
 
     _three_saves(tmp_path)
-    _fake_parse(monkeypatch)
     job = bulk_import.start_import("gameA")
     job._thread.join(timeout=10)
     with flask_app.test_request_context("/import/status"):
         assert "Finished importing" in import_page.import_status()
 
 
-def test_reprocess_skips_copy_that_disappeared(monkeypatch):
+def test_reprocess_skips_copy_that_disappeared(monkeypatch, fake_worker):
     gone = _keep("gameA", "gone.sav", "2200.01.01")
     kept = _keep("gameA", "kept.sav", "2200.02.01")
     real = bulk_import.read_save_info
@@ -741,17 +489,13 @@ def test_reprocess_skips_copy_that_disappeared(monkeypatch):
         return real(path)
 
     monkeypatch.setattr(bulk_import, "read_save_info", read)
-    calls = []
-    _fake_parse(monkeypatch, calls=calls)
     job = bulk_import.start_reprocess()
     job._thread.join(timeout=10)
-    assert calls == [[kept]] and job.total == 1
+    assert fake_worker.names() == [kept.name] and job.total == 1
 
 
-def test_copy_that_fails_again_stays_listed_with_refreshed_record(monkeypatch):
-    kept = _keep("gameA", "a.sav", "2200.01.01", error="old\nValueError: old")
-    save_copies.keep_failed_save(
-        kept, "gameA", [save_copies.failure(save_copies.STAGE_IMPORT, "new\nKeyError: new")], "2200.01.01"
-    )
+def test_copy_that_fails_again_stays_listed_with_refreshed_record():
+    kept = _keep("gameA", "a.sav", "2200.01.01", error="old")
+    save_copies.keep_failed_save(kept, "gameA", "import", "new", "2200.01.01")
     (copy,) = save_copies.list_kept_copies()
-    assert copy.path == kept and copy.reasons == ["import: KeyError: new"]
+    assert copy.path == kept and copy.reason == "import: new"
