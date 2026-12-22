@@ -752,7 +752,6 @@
       button.textContent = buttonLabel;
       if (refreshAfterRecording) refresh();
     });
-    findEncoder(videoSize(), Number(frameTime.value)).then(showTimelapseHint);
   }
   setUpTimelapse(document.getElementById("galaxy-timelapse-form"));
 
@@ -824,6 +823,9 @@
   new ResizeObserver(resize).observe(stage);
   window.addEventListener("resize", resize);
   resize();
+  // after resize(): whether there is an encoder depends on the size of the video
+  const { frame_time: initialFrameTime } = document.getElementById("galaxy-timelapse-form").elements;
+  findEncoder(videoSize(), Number(initialFrameTime.value)).then(showTimelapseHint);
 
   let loading = init().catch((err) => {
     console.error("Galaxy map failed to load", err);
