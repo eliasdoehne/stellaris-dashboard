@@ -154,6 +154,11 @@
   background: var(--amber-bright);
 }
 
+.galaxy-progress {
+  width: 100%;
+  accent-color: var(--amber);
+}
+
 .galaxy-hint {
   font-size: 11px;
   color: var(--text-faint);

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-21 21:16+0000\n"
+"POT-Creation-Date: 2026-12-22 16:49+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ko\n"
@@ -3197,7 +3197,7 @@ msgid "Click to enlarge"
 msgstr "클릭하여 확대"
 
 #: stellarisdashboard/dashboard_app/graph_ledger.py:40
-#: stellarisdashboard/dashboard_app/templates/timeline_page.html:41
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:42
 msgid "Close"
 msgstr "닫기"
 
@@ -3208,13 +3208,13 @@ msgid "Galaxy default"
 msgstr "은하 기본값"
 
 #: stellarisdashboard/dashboard_app/graph_ledger.py:43
-#: stellarisdashboard/dashboard_app/templates/timeline_page.html:24
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:25
 msgid "Normalize stacked plots"
 msgstr "누적 그래프 정규화"
 
 #. button of an enlarged graph that saves it as an image
 #: stellarisdashboard/dashboard_app/graph_ledger.py:45
-#: stellarisdashboard/dashboard_app/templates/timeline_page.html:40
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:41
 msgid "Download PNG"
 msgstr "PNG 다운로드"
 
@@ -3566,100 +3566,100 @@ msgstr "방어측 전쟁 피로도"
 msgid "%(country)s (%(call_type)s)"
 msgstr "%(country)s (%(call_type)s)"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:22
+#: stellarisdashboard/dashboard_app/ledger_search.py:23
 #: stellarisdashboard/dashboard_app/templates/codex_page.html:13
 msgid "Empires"
 msgstr "제국"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:23
+#: stellarisdashboard/dashboard_app/ledger_search.py:24
 msgid "Leaders"
 msgstr "지도자"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:24
+#: stellarisdashboard/dashboard_app/ledger_search.py:25
 #: stellarisdashboard/dashboard_app/templates/codex_page.html:32
 msgid "Wars"
 msgstr "전쟁"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:25 stellarisdashboard/dashboard_app/overview.py:76
+#: stellarisdashboard/dashboard_app/ledger_search.py:26 stellarisdashboard/dashboard_app/overview.py:76
 msgid "Systems"
 msgstr "항성계"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:26 stellarisdashboard/dashboard_app/overview.py:77
+#: stellarisdashboard/dashboard_app/ledger_search.py:27 stellarisdashboard/dashboard_app/overview.py:77
 msgid "Planets"
 msgstr "행성"
 
 #. shown next to the player's empire in the search results
-#: stellarisdashboard/dashboard_app/ledger_search.py:150
+#: stellarisdashboard/dashboard_app/ledger_search.py:154
 msgctxt "search result"
 msgid "Your empire"
 msgstr "내 제국"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:186
+#: stellarisdashboard/dashboard_app/ledger_search.py:190
 #: stellarisdashboard/dashboard_app/ledger_timeline.py:46
 msgid "Leader"
 msgstr "지도자"
 
 #. shown next to a leader in the search results
-#: stellarisdashboard/dashboard_app/ledger_search.py:191
+#: stellarisdashboard/dashboard_app/ledger_search.py:195
 msgctxt "search result"
 msgid "dead or retired"
 msgstr "사망 또는 은퇴"
 
 #. the period of a war, from its start date to its end date, or to the present if it has not ended
-#: stellarisdashboard/dashboard_app/ledger_search.py:204
+#: stellarisdashboard/dashboard_app/ledger_search.py:208
 #: stellarisdashboard/dashboard_app/templates/codex_page.html:40
 #, python-format
 msgid "%(start)s – %(end)s"
 msgstr "%(start)s – %(end)s"
 
 #. shown next to an ongoing war in the search results; %(start)s is its start date
-#: stellarisdashboard/dashboard_app/ledger_search.py:207
+#: stellarisdashboard/dashboard_app/ledger_search.py:211
 #, python-format
 msgid "since %(start)s"
 msgstr "%(start)s부터"
 
 #. shown next to a system in the search results, instead of its owner
-#: stellarisdashboard/dashboard_app/ledger_search.py:217
+#: stellarisdashboard/dashboard_app/ledger_search.py:221
 msgctxt "search result"
 msgid "Unowned"
 msgstr "주인 없음"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:217
+#: stellarisdashboard/dashboard_app/ledger_search.py:221
 msgctxt "search result"
 msgid "System"
 msgstr "항성계"
 
 #. shown next to a destroyed planet in the search results, instead of its class
-#: stellarisdashboard/dashboard_app/ledger_search.py:226
+#: stellarisdashboard/dashboard_app/ledger_search.py:230
 msgctxt "search result"
 msgid "Destroyed"
 msgstr "파괴됨"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:238
+#: stellarisdashboard/dashboard_app/ledger_search.py:242
 #, python-format
 msgid "Show all %(num)s empire"
 msgid_plural "Show all %(num)s empires"
 msgstr[0] "제국 %(num)s개 모두 보기"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:240
+#: stellarisdashboard/dashboard_app/ledger_search.py:244
 #, python-format
 msgid "Show all %(num)s leader"
 msgid_plural "Show all %(num)s leaders"
 msgstr[0] "지도자 %(num)s명 모두 보기"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:242
+#: stellarisdashboard/dashboard_app/ledger_search.py:246
 #, python-format
 msgid "Show all %(num)s war"
 msgid_plural "Show all %(num)s wars"
 msgstr[0] "전쟁 %(num)s개 모두 보기"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:244
+#: stellarisdashboard/dashboard_app/ledger_search.py:248
 #, python-format
 msgid "Show all %(num)s system"
 msgid_plural "Show all %(num)s systems"
 msgstr[0] "항성계 %(num)s개 모두 보기"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:245
+#: stellarisdashboard/dashboard_app/ledger_search.py:249
 #, python-format
 msgid "Show all %(num)s planet"
 msgid_plural "Show all %(num)s planets"
@@ -4682,6 +4682,7 @@ msgid "Click the map to select a system"
 msgstr "지도를 클릭하여 항성계를 선택하세요"
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:46
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:61
 msgid "Timelapse Export"
 msgstr "타임랩스 내보내기"
 
@@ -4705,7 +4706,13 @@ msgstr "프레임 시간(ms)"
 msgid "Export Timelapse"
 msgstr "타임랩스 내보내기"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:62
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:64
+msgid ""
+"Saves the map as you see it here as a video in your downloads. Keep this tab open until it is "
+"done."
+msgstr "여기에 보이는 그대로 지도를 다운로드 폴더에 동영상으로 저장합니다. 완료될 때까지 이 탭을 열어 두세요."
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:65
 msgid ""
 "Plays the map as you see it here and saves it as a video in your downloads. Keep this tab open "
 "and visible until it is done."
@@ -5202,7 +5209,7 @@ msgid "Changes are saved to the settings file when you select Save settings."
 msgstr "설정 저장을 선택하면 변경 사항이 설정 파일에 저장됩니다."
 
 #. label of the dropdown that selects the country from whose perspective the graphs are shown
-#: stellarisdashboard/dashboard_app/templates/timeline_page.html:19
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:20
 msgid "Perspective"
 msgstr "관점"
 

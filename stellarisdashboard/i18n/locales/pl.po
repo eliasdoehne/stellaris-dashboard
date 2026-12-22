@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-21 21:16+0000\n"
+"POT-Creation-Date: 2026-12-22 16:49+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: pl\n"
@@ -3388,7 +3388,7 @@ msgid "Click to enlarge"
 msgstr "Kliknij, aby powiększyć"
 
 #: stellarisdashboard/dashboard_app/graph_ledger.py:40
-#: stellarisdashboard/dashboard_app/templates/timeline_page.html:41
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:42
 msgid "Close"
 msgstr "Zamknij"
 
@@ -3399,13 +3399,13 @@ msgid "Galaxy default"
 msgstr "Domyślny widok galaktyki"
 
 #: stellarisdashboard/dashboard_app/graph_ledger.py:43
-#: stellarisdashboard/dashboard_app/templates/timeline_page.html:24
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:25
 msgid "Normalize stacked plots"
 msgstr "Normalizuj wykresy skumulowane"
 
 #. button of an enlarged graph that saves it as an image
 #: stellarisdashboard/dashboard_app/graph_ledger.py:45
-#: stellarisdashboard/dashboard_app/templates/timeline_page.html:40
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:41
 msgid "Download PNG"
 msgstr "Pobierz PNG"
 
@@ -3757,76 +3757,76 @@ msgstr "Zmęczenie wojenne obrońców"
 msgid "%(country)s (%(call_type)s)"
 msgstr "%(country)s (%(call_type)s)"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:22
+#: stellarisdashboard/dashboard_app/ledger_search.py:23
 #: stellarisdashboard/dashboard_app/templates/codex_page.html:13
 msgid "Empires"
 msgstr "Imperia"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:23
+#: stellarisdashboard/dashboard_app/ledger_search.py:24
 msgid "Leaders"
 msgstr "Przywódcy"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:24
+#: stellarisdashboard/dashboard_app/ledger_search.py:25
 #: stellarisdashboard/dashboard_app/templates/codex_page.html:32
 msgid "Wars"
 msgstr "Wojny"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:25 stellarisdashboard/dashboard_app/overview.py:76
+#: stellarisdashboard/dashboard_app/ledger_search.py:26 stellarisdashboard/dashboard_app/overview.py:76
 msgid "Systems"
 msgstr "Systemy"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:26 stellarisdashboard/dashboard_app/overview.py:77
+#: stellarisdashboard/dashboard_app/ledger_search.py:27 stellarisdashboard/dashboard_app/overview.py:77
 msgid "Planets"
 msgstr "Planety"
 
 #. shown next to the player's empire in the search results
-#: stellarisdashboard/dashboard_app/ledger_search.py:150
+#: stellarisdashboard/dashboard_app/ledger_search.py:154
 msgctxt "search result"
 msgid "Your empire"
 msgstr "Twoje imperium"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:186
+#: stellarisdashboard/dashboard_app/ledger_search.py:190
 #: stellarisdashboard/dashboard_app/ledger_timeline.py:46
 msgid "Leader"
 msgstr "Przywódca"
 
 #. shown next to a leader in the search results
-#: stellarisdashboard/dashboard_app/ledger_search.py:191
+#: stellarisdashboard/dashboard_app/ledger_search.py:195
 msgctxt "search result"
 msgid "dead or retired"
 msgstr "zmarły lub na emeryturze"
 
 #. the period of a war, from its start date to its end date, or to the present if it has not ended
-#: stellarisdashboard/dashboard_app/ledger_search.py:204
+#: stellarisdashboard/dashboard_app/ledger_search.py:208
 #: stellarisdashboard/dashboard_app/templates/codex_page.html:40
 #, python-format
 msgid "%(start)s – %(end)s"
 msgstr "%(start)s – %(end)s"
 
 #. shown next to an ongoing war in the search results; %(start)s is its start date
-#: stellarisdashboard/dashboard_app/ledger_search.py:207
+#: stellarisdashboard/dashboard_app/ledger_search.py:211
 #, python-format
 msgid "since %(start)s"
 msgstr "od %(start)s"
 
 #. shown next to a system in the search results, instead of its owner
-#: stellarisdashboard/dashboard_app/ledger_search.py:217
+#: stellarisdashboard/dashboard_app/ledger_search.py:221
 msgctxt "search result"
 msgid "Unowned"
 msgstr "Niczyj"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:217
+#: stellarisdashboard/dashboard_app/ledger_search.py:221
 msgctxt "search result"
 msgid "System"
 msgstr "System"
 
 #. shown next to a destroyed planet in the search results, instead of its class
-#: stellarisdashboard/dashboard_app/ledger_search.py:226
+#: stellarisdashboard/dashboard_app/ledger_search.py:230
 msgctxt "search result"
 msgid "Destroyed"
 msgstr "Zniszczona"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:238
+#: stellarisdashboard/dashboard_app/ledger_search.py:242
 #, python-format
 msgid "Show all %(num)s empire"
 msgid_plural "Show all %(num)s empires"
@@ -3834,7 +3834,7 @@ msgstr[0] "Pokaż %(num)s imperium"
 msgstr[1] "Pokaż wszystkie %(num)s imperia"
 msgstr[2] "Pokaż wszystkie %(num)s imperiów"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:240
+#: stellarisdashboard/dashboard_app/ledger_search.py:244
 #, python-format
 msgid "Show all %(num)s leader"
 msgid_plural "Show all %(num)s leaders"
@@ -3842,7 +3842,7 @@ msgstr[0] "Pokaż %(num)s przywódcę"
 msgstr[1] "Pokaż wszystkich %(num)s przywódców"
 msgstr[2] "Pokaż wszystkich %(num)s przywódców"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:242
+#: stellarisdashboard/dashboard_app/ledger_search.py:246
 #, python-format
 msgid "Show all %(num)s war"
 msgid_plural "Show all %(num)s wars"
@@ -3850,7 +3850,7 @@ msgstr[0] "Pokaż %(num)s wojnę"
 msgstr[1] "Pokaż wszystkie %(num)s wojny"
 msgstr[2] "Pokaż wszystkie %(num)s wojen"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:244
+#: stellarisdashboard/dashboard_app/ledger_search.py:248
 #, python-format
 msgid "Show all %(num)s system"
 msgid_plural "Show all %(num)s systems"
@@ -3858,7 +3858,7 @@ msgstr[0] "Pokaż %(num)s system"
 msgstr[1] "Pokaż wszystkie %(num)s systemy"
 msgstr[2] "Pokaż wszystkie %(num)s systemów"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:245
+#: stellarisdashboard/dashboard_app/ledger_search.py:249
 #, python-format
 msgid "Show all %(num)s planet"
 msgid_plural "Show all %(num)s planets"
@@ -4943,6 +4943,7 @@ msgid "Click the map to select a system"
 msgstr "Kliknij mapę, aby wybrać system"
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:46
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:61
 msgid "Timelapse Export"
 msgstr "Eksport timelapse"
 
@@ -4966,7 +4967,15 @@ msgstr "Czas klatki (ms)"
 msgid "Export Timelapse"
 msgstr "Eksportuj timelapse"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:62
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:64
+msgid ""
+"Saves the map as you see it here as a video in your downloads. Keep this tab open until it is "
+"done."
+msgstr ""
+"Zapisuje mapę tak, jak ją tu widzisz, jako film w pobranych plikach. Nie zamykaj tej karty do "
+"zakończenia."
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:65
 msgid ""
 "Plays the map as you see it here and saves it as a video in your downloads. Keep this tab open "
 "and visible until it is done."
@@ -5512,7 +5521,7 @@ msgid "Changes are saved to the settings file when you select Save settings."
 msgstr "Zmiany są zapisywane w pliku ustawień po wybraniu opcji Zapisz ustawienia."
 
 #. label of the dropdown that selects the country from whose perspective the graphs are shown
-#: stellarisdashboard/dashboard_app/templates/timeline_page.html:19
+#: stellarisdashboard/dashboard_app/templates/timeline_page.html:20
 msgid "Perspective"
 msgstr "Perspektywa"
 

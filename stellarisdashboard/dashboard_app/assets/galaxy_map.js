@@ -4,8 +4,8 @@
  * geometry, the changes of ownership per system and the visible countries. Everything that
  * depends on the selected date (who owns which system, territory colours, hyperlane
  * colours, borders, empire labels) is resolved here, so moving the date slider needs no
- * network request and only redraws the canvas. The timelapse export plays the map from one date
- * to another and records it with the browser's MediaRecorder.
+ * network request and only redraws the canvas. The timelapse export draws the map from one date
+ * to another and encodes it with WebCodecs, or records it with a MediaRecorder where that is missing.
  */
 (function () {
   "use strict";
@@ -14,7 +14,7 @@
   if (!root) return;
 
   const cfg = JSON.parse(root.dataset.galaxyConfig);
-  const { daysToDate, dateToDays, ownerAt } = window.dashboardLogic; // logic.js
+  const { daysToDate, dateToDays, ownerAt, timelapseDays } = window.dashboardLogic; // logic.js
 
   // Translated texts from galaxy_map.html, with English fallbacks.
   const labels = Object.assign(
@@ -561,32 +561,91 @@
   }
 
   // ---------------------------------------------------------------- timelapse export
-  const VIDEO_TYPES = ["video/webm;codecs=vp9", "video/webm", "video/mp4"];
   const VIDEO_BITS_PER_SECOND = 10e6;
+  const KEY_FRAME_INTERVAL = 2000; // ms of video: seeking decodes at most this much
+  const MAX_QUEUED_FRAMES = 4; // frames that wait for the encoder
+  // VP9, 8 bit, up to 4096 x 2176 at 60 frames per second. (VP8 cannot store the color range that Chromium
+  // encodes a canvas with, its videos are too dark.)
+  const VIDEO_CODEC = "vp09.00.51.08";
+  const RECORDER_TYPES = ["video/webm;codecs=vp9", "video/webm", "video/mp4"];
 
-  // Plays the map and records it with the current section and size. Recording takes as long as the
-  // video. `isStopped` ends it early.
-  async function recordTimelapse(start, end, stepDays, frameMs, isStopped) {
-    const video = document.createElement("canvas");
-    video.width = canvas.width & ~1; // some encoders need even sizes
-    video.height = canvas.height & ~1;
-    const vctx = video.getContext("2d");
-    const background = getComputedStyle(stage).backgroundColor;
-    const drawFrame = (days) => {
-      applyDate(days);
-      slider.value = days;
-      draw();
-      vctx.fillStyle = background;
-      vctx.fillRect(0, 0, video.width, video.height);
-      vctx.drawImage(canvas, 0, 0);
-      vctx.font = `${16 * dpr}px ${fontFamily}`;
-      vctx.fillStyle = SYS_LABEL_COLOR;
-      vctx.fillText(daysToDate(days), 16 * dpr, video.height - 16 * dpr);
+  // some encoders need even sizes
+  const videoSize = () => ({ width: canvas.width & ~1, height: canvas.height & ~1 });
+
+  // The settings for a VideoEncoder, or null if this browser has no encoder for them. There is none on pages
+  // opened over http from another computer.
+  async function findEncoder({ width, height }, frameMs) {
+    if (!window.VideoEncoder) return null;
+    const config = {
+      codec: VIDEO_CODEC,
+      width,
+      height,
+      bitrate: VIDEO_BITS_PER_SECOND,
+      framerate: 1000 / frameMs,
     };
+    try {
+      return (await VideoEncoder.isConfigSupported(config)).supported ? config : null;
+    } catch (err) {
+      return null; // the browser does not know such settings
+    }
+  }
 
-    drawFrame(start);
+  // Lets the page handle input and draw. Unlike timers, messages are not slowed down in a hidden tab.
+  const yieldChannel = new MessageChannel();
+  function yieldToPage() {
+    return new Promise((resolve) => {
+      yieldChannel.port1.onmessage = resolve;
+      yieldChannel.port2.postMessage(null);
+    });
+  }
+
+  // Encodes the frames as fast as they can be drawn.
+  async function encodeTimelapse(config, video, drawFrame, days, frameMs, isStopped) {
+    const frames = [];
+    let failure = null;
+    let wake = () => {};
+    const encoder = new VideoEncoder({
+      output: (chunk) => {
+        const data = new Uint8Array(chunk.byteLength);
+        chunk.copyTo(data);
+        frames.push({ time: Math.round(chunk.timestamp / 1000), key: chunk.type === "key", data });
+      },
+      error: (err) => {
+        failure = err;
+        wake();
+      },
+    });
+    encoder.ondequeue = () => wake();
+    try {
+      encoder.configure(config);
+      const keyFrameEvery = Math.max(1, Math.round(KEY_FRAME_INTERVAL / frameMs));
+      for (let i = 0; i < days.length && (i === 0 || !isStopped()); i++) {
+        drawFrame(i);
+        const frame = new VideoFrame(video, { timestamp: i * frameMs * 1000, duration: frameMs * 1000 });
+        try {
+          encoder.encode(frame, { keyFrame: i % keyFrameEvery === 0 });
+        } finally {
+          frame.close();
+        }
+        await yieldToPage();
+        while (encoder.encodeQueueSize > MAX_QUEUED_FRAMES && !failure) {
+          await new Promise((resolve) => (wake = resolve));
+        }
+        if (failure) throw failure;
+      }
+      await encoder.flush();
+    } finally {
+      if (encoder.state !== "closed") encoder.close();
+    }
+    return new Blob(webmFile({ width: config.width, height: config.height, frameMs }, frames), { type: "video/webm" });
+  }
+
+  // The fallback: plays the frames into a MediaRecorder. This takes as long as the video, and the browser
+  // slows it down in a hidden tab.
+  async function recordTimelapse(video, drawFrame, days, frameMs, isStopped) {
+    drawFrame(0);
     const recorder = new MediaRecorder(video.captureStream(), {
-      mimeType: VIDEO_TYPES.find((type) => MediaRecorder.isTypeSupported(type)),
+      mimeType: RECORDER_TYPES.find((type) => MediaRecorder.isTypeSupported(type)),
       videoBitsPerSecond: VIDEO_BITS_PER_SECOND,
     });
     const chunks = [];
@@ -597,15 +656,45 @@
     });
     recorder.start();
     const startTime = performance.now();
-    for (let frame = 1, days = start; ; frame++) {
-      await new Promise((resolve) => setTimeout(resolve, startTime + frame * frameMs - performance.now()));
-      if (days >= end || isStopped()) break;
-      days = Math.min(days + stepDays, end);
-      drawFrame(days);
+    for (let i = 1; ; i++) {
+      await new Promise((resolve) => setTimeout(resolve, startTime + i * frameMs - performance.now()));
+      if (i === days.length || isStopped()) break;
+      drawFrame(i);
     }
     recorder.stop();
     await finished;
     return new Blob(chunks, { type: recorder.mimeType });
+  }
+
+  // Makes a video of the map with the current section and size. `isStopped` ends it early.
+  async function exportTimelapse(days, frameMs, onProgress, isStopped) {
+    const video = document.createElement("canvas");
+    Object.assign(video, videoSize());
+    const vctx = video.getContext("2d");
+    const background = getComputedStyle(stage).backgroundColor;
+    const drawFrame = (i) => {
+      applyDate(days[i]);
+      slider.value = days[i];
+      draw();
+      vctx.fillStyle = background;
+      vctx.fillRect(0, 0, video.width, video.height);
+      vctx.drawImage(canvas, 0, 0);
+      vctx.font = `${16 * dpr}px ${fontFamily}`;
+      vctx.fillStyle = SYS_LABEL_COLOR;
+      vctx.fillText(daysToDate(days[i]), 16 * dpr, video.height - 16 * dpr);
+      onProgress((i + 1) / days.length);
+    };
+    const config = await findEncoder(video, frameMs);
+    showTimelapseHint(config);
+    return config
+      ? encodeTimelapse(config, video, drawFrame, days, frameMs, isStopped)
+      : recordTimelapse(video, drawFrame, days, frameMs, isStopped);
+  }
+
+  // Only the fallback needs a visible tab.
+  function showTimelapseHint(encoderConfig) {
+    document.getElementById("galaxy-timelapse-hint").hidden = !encoderConfig;
+    document.getElementById("galaxy-timelapse-hint-visible").hidden = Boolean(encoderConfig);
   }
 
   function download(blob, name) {
@@ -620,6 +709,7 @@
     const { start, end, step, frame_time: frameTime } = form.elements;
     const button = form.querySelector("button");
     const buttonLabel = button.textContent;
+    const progress = form.querySelector("progress");
     const message = form.querySelector("[role=alert]");
     let recording = false;
     let stopped = false;
@@ -637,8 +727,15 @@
       recording = true;
       stopped = false;
       button.textContent = labels.stopRecording;
+      progress.value = 0;
+      progress.hidden = false;
       try {
-        const video = await recordTimelapse(from, to, Number(step.value), Number(frameTime.value), () => stopped);
+        const video = await exportTimelapse(
+          timelapseDays(from, to, Number(step.value)),
+          Number(frameTime.value),
+          (part) => (progress.value = part),
+          () => stopped
+        );
         const extension = video.type.startsWith("video/mp4") ? "mp4" : "webm";
         download(video, `${cfg.gameName}-${start.value}-${end.value}.${extension}`);
       } catch (err) {
@@ -646,8 +743,10 @@
         message.textContent = labels.notSupported;
       }
       recording = false;
+      progress.hidden = true;
       button.textContent = buttonLabel;
     });
+    findEncoder(videoSize(), Number(frameTime.value)).then(showTimelapseHint);
   }
   setUpTimelapse(document.getElementById("galaxy-timelapse-form"));
 

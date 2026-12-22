@@ -41,6 +41,12 @@ test("ownerAt gives the owner after the latest change", () => {
   assert.equal(logic.ownerAt([], 5), null);
 });
 
+test("a timelapse ends with the end date", () => {
+  assert.deepEqual(logic.timelapseDays(-5, 10, 5), [-5, 0, 5, 10]);
+  assert.deepEqual(logic.timelapseDays(0, 11, 5), [0, 5, 10, 11]);
+  assert.deepEqual(logic.timelapseDays(0, 1, 5), [0, 1]);
+});
+
 const plot = (style, ...values) => ({
   style,
   x: values[0].map((_, i) => i),

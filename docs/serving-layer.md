@@ -10,7 +10,7 @@ sides' CPU and memory count.
 | Galaxy map | `galaxy_payload.py`: `GET /galaxy/<game>/map.json`, the map at every date | `assets/galaxy_map.js` (canvas) |
 | Event ledger | `ledger_index.py` (which rows), `ledger_timeline.py` (the page), `history_ledger.py` (the rows) | Jinja, with htmx fragments |
 | Search, previews | `ledger_search.py`, `entity_preview.py` | Jinja fragments |
-| Timelapse export | the galaxy map payload | `assets/galaxy_map.js` (records the canvas) |
+| Timelapse export | the galaxy map payload | `assets/galaxy_map.js` (encodes the canvas), `assets/webm.js` (the file) |
 
 ## One state, one cache
 
@@ -31,6 +31,11 @@ costs a 304. Scripts and styles have content-hashed URLs that the browser keeps 
 `datamodel.GameIndex` lists the games. It reads a database again only when its file or WAL changed.
 Databases with another schema than this version's are left out (`stellarisdashboard/schema.py`). There are no
 migrations: the importer renames such a database and starts a new one.
+
+The timelapse is encoded with WebCodecs, as fast as the frames can be drawn, and `assets/webm.js` writes the
+WebM file with its duration and a seek index. WebCodecs needs a secure context (`localhost` or https). Over
+http from another computer, or without a supported codec, a `MediaRecorder` records the map in real time
+instead, which needs a visible tab.
 
 The scripts are plain files without a build step. What needs no page (dates, owners, stacking) is in
 `assets/logic.js`, which both the pages and the tests in `test/js` load. Run the tests with

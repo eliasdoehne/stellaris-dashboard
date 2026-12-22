@@ -36,6 +36,14 @@
         return owner;
     }
 
+    // The dates of the frames of a timelapse: every step from start on, and the end.
+    function timelapseDays(start, end, step) {
+        var days = [];
+        for (var day = start; day < end; day += step) days.push(day);
+        days.push(end);
+        return days;
+    }
+
     // The layers that are drawn for the traces of a plot: one per trace, two for a budget item that is
     // both income and expense. Stacked plots and budgets get their cumulative values here, with the
     // hidden traces left out.
@@ -103,6 +111,7 @@
         daysToDate: daysToDate,
         dateToDays: dateToDays,
         ownerAt: ownerAt,
+        timelapseDays: timelapseDays,
         buildLayers: buildLayers,
     };
     if (typeof module === "object") module.exports = logic;
