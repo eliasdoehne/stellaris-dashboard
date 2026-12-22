@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-21 21:16+0000\n"
+"POT-Creation-Date: 2026-12-22 21:25+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ko\n"
@@ -18,30 +18,30 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
-#: stellarisdashboard/bulk_import.py:158
+#: stellarisdashboard/bulk_import.py:161
 #, python-format
 msgid "No save files found for game %(game_id)s in %(save_path)s."
 msgstr "%(game_id)s의 세이브 파일을 %(save_path)s에서 찾을 수 없습니다."
 
-#: stellarisdashboard/bulk_import.py:224
+#: stellarisdashboard/bulk_import.py:227
 msgid "all games"
 msgstr "모든 게임"
 
-#: stellarisdashboard/bulk_import.py:292
+#: stellarisdashboard/bulk_import.py:295
 #, python-format
 msgid "The save files folder %(save_path)s does not exist. Check the settings."
 msgstr "세이브 파일 폴더 %(save_path)s이(가) 존재하지 않습니다. 설정을 확인하세요."
 
-#: stellarisdashboard/bulk_import.py:297
+#: stellarisdashboard/bulk_import.py:300
 #, python-format
 msgid "All saves of %(game_id)s are already imported."
 msgstr "%(game_id)s의 모든 세이브를 이미 가져왔습니다."
 
-#: stellarisdashboard/bulk_import.py:314 stellarisdashboard/bulk_import.py:322
+#: stellarisdashboard/bulk_import.py:317 stellarisdashboard/bulk_import.py:325
 msgid "There are no kept copies of failed saves to reprocess."
 msgstr "다시 처리할 실패한 세이브의 보관본이 없습니다."
 
-#: stellarisdashboard/bulk_import.py:344
+#: stellarisdashboard/bulk_import.py:347
 #, python-format
 msgid "An import of %(game_id)s is already running. Wait for it to finish or cancel it."
 msgstr "%(game_id)s 가져오기가 이미 실행 중입니다. 끝날 때까지 기다리거나 취소하세요."
@@ -251,186 +251,186 @@ msgstr "가져오는 중"
 msgid "Import errors"
 msgstr "가져오기 오류"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:326
+#: stellarisdashboard/dashboard_app/activity_page.py:328
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:24
 msgid "Parse"
 msgstr "분석"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:327
+#: stellarisdashboard/dashboard_app/activity_page.py:329
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:25
 msgid "Import"
 msgstr "가져오기"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:346
+#: stellarisdashboard/dashboard_app/activity_page.py:348
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:93
 #, python-format
 msgid "%(num)s with errors"
 msgid_plural "%(num)s with errors"
 msgstr[0] "%(num)s개 오류 있음"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:348
+#: stellarisdashboard/dashboard_app/activity_page.py:350
 #, python-format
 msgid "%(num)s already imported"
 msgid_plural "%(num)s already imported"
 msgstr[0] "%(num)s개 이미 가져옴"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:352
+#: stellarisdashboard/dashboard_app/activity_page.py:354
 msgid "Gamestates"
 msgstr "게임 상태"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:360
+#: stellarisdashboard/dashboard_app/activity_page.py:362
 #, python-format
 msgid "%(num)s save not imported"
 msgid_plural "%(num)s saves not imported"
 msgstr[0] "가져오지 않은 세이브 %(num)s개"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:364
+#: stellarisdashboard/dashboard_app/activity_page.py:366
 msgid "Database"
 msgstr "데이터베이스"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:374 stellarisdashboard/dashboard_app/shell.py:21
+#: stellarisdashboard/dashboard_app/activity_page.py:376 stellarisdashboard/dashboard_app/shell.py:21
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:84
 #: stellarisdashboard/dashboard_app/templates/game_index.html:7
 msgid "Games"
 msgstr "게임"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:376
+#: stellarisdashboard/dashboard_app/activity_page.py:378
 #, python-format
 msgid "%(num)s active"
 msgid_plural "%(num)s active"
 msgstr[0] "%(num)s개 활성"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:379
+#: stellarisdashboard/dashboard_app/activity_page.py:381
 msgid "Session imports"
 msgstr "이번 세션 가져오기"
 
 #. the median time to import a save, a tile on the Activity page
-#: stellarisdashboard/dashboard_app/activity_page.py:386
+#: stellarisdashboard/dashboard_app/activity_page.py:388
 msgid "Import time"
 msgstr "가져오기 소요 시간"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:388
-#: stellarisdashboard/dashboard_app/activity_page.py:430
+#: stellarisdashboard/dashboard_app/activity_page.py:390
+#: stellarisdashboard/dashboard_app/activity_page.py:432
 #, python-format
 msgid "last %(last)s · max %(slowest)s"
 msgstr "최근 %(last)s · 최대 %(slowest)s"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:422 stellarisdashboard/dashboard_app/shell.py:11
+#: stellarisdashboard/dashboard_app/activity_page.py:424 stellarisdashboard/dashboard_app/shell.py:11
 msgid "Graphs"
 msgstr "그래프"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:423 stellarisdashboard/dashboard_app/shell.py:12
+#: stellarisdashboard/dashboard_app/activity_page.py:425 stellarisdashboard/dashboard_app/shell.py:12
 msgid "Galaxy Map"
 msgstr "은하 지도"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:424 stellarisdashboard/dashboard_app/shell.py:13
+#: stellarisdashboard/dashboard_app/activity_page.py:426 stellarisdashboard/dashboard_app/shell.py:13
 #: stellarisdashboard/dashboard_app/templates/import_status.html:49
 #: stellarisdashboard/dashboard_app/templates/ledger_page.html:11
 msgid "Event Ledger"
 msgstr "사건 기록"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:425
+#: stellarisdashboard/dashboard_app/activity_page.py:427
 #: stellarisdashboard/dashboard_app/templates/layout.html:114
 msgid "Search"
 msgstr "검색"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:438
+#: stellarisdashboard/dashboard_app/activity_page.py:440
 msgid "Load game text"
 msgstr "게임 텍스트 불러오기"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:439
+#: stellarisdashboard/dashboard_app/activity_page.py:441
 msgid "Open databases"
 msgstr "데이터베이스 열기"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:442
+#: stellarisdashboard/dashboard_app/activity_page.py:444
 #, python-format
 msgid "failed (%(duration)s)"
 msgstr "실패 (%(duration)s)"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:446
+#: stellarisdashboard/dashboard_app/activity_page.py:448
 msgid "Version"
 msgstr "버전"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:447
+#: stellarisdashboard/dashboard_app/activity_page.py:449
 msgid "Running since"
 msgstr "실행 시작"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:449
+#: stellarisdashboard/dashboard_app/activity_page.py:451
 #: stellarisdashboard/dashboard_app/settings.py:127
 msgid "Log level"
 msgstr "로그 수준"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:450
+#: stellarisdashboard/dashboard_app/activity_page.py:452
 msgid "Log file"
 msgstr "로그 파일"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:450
+#: stellarisdashboard/dashboard_app/activity_page.py:452
 msgid "Off"
 msgstr "끔"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:451
+#: stellarisdashboard/dashboard_app/activity_page.py:453
 #: stellarisdashboard/dashboard_app/templates/_settings_content.html:160
 msgid "Settings file"
 msgstr "설정 파일"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:452
+#: stellarisdashboard/dashboard_app/activity_page.py:454
 #: stellarisdashboard/dashboard_app/templates/_settings_content.html:162
 msgid "Output folder"
 msgstr "출력 폴더"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:453
-#: stellarisdashboard/dashboard_app/activity_page.py:474
-#: stellarisdashboard/dashboard_app/activity_page.py:485
+#: stellarisdashboard/dashboard_app/activity_page.py:455
+#: stellarisdashboard/dashboard_app/activity_page.py:476
+#: stellarisdashboard/dashboard_app/activity_page.py:487
 msgid "Save folder"
 msgstr "세이브 폴더"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:454
+#: stellarisdashboard/dashboard_app/activity_page.py:456
 msgid "Stellaris install"
 msgstr "Stellaris 설치 위치"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:455
+#: stellarisdashboard/dashboard_app/activity_page.py:457
 msgid "Stellaris user data"
 msgstr "Stellaris 사용자 데이터"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:456
+#: stellarisdashboard/dashboard_app/activity_page.py:458
 msgid "Python"
 msgstr "Python"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:466
+#: stellarisdashboard/dashboard_app/activity_page.py:468
 msgid "Game ID"
 msgstr "게임 ID"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:468
+#: stellarisdashboard/dashboard_app/activity_page.py:470
 msgid "Galaxy"
 msgstr "은하"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:469
+#: stellarisdashboard/dashboard_app/activity_page.py:471
 msgid "Last written"
 msgstr "마지막 기록"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:470
+#: stellarisdashboard/dashboard_app/activity_page.py:472
 msgid "Database file"
 msgstr "데이터베이스 파일"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:477
+#: stellarisdashboard/dashboard_app/activity_page.py:479
 msgid "Files in folder"
 msgstr "폴더 내 파일"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:479
+#: stellarisdashboard/dashboard_app/activity_page.py:481
 #, python-format
 msgid "%(num)s not imported"
 msgid_plural "%(num)s not imported"
 msgstr[0] "%(num)s개 가져오지 않음"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:485
+#: stellarisdashboard/dashboard_app/activity_page.py:487
 msgid "Not found"
 msgstr "찾을 수 없음"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:488
+#: stellarisdashboard/dashboard_app/activity_page.py:490
 msgid "Failed save copies"
 msgstr "실패한 세이브 사본"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:639
+#: stellarisdashboard/dashboard_app/activity_page.py:641
 #, python-format
 msgid "%(save)s of %(game)s: %(result)s"
 msgstr "%(game)s의 %(save)s: %(result)s"
@@ -4760,25 +4760,35 @@ msgid "This folder should contain the <code>dlc_load.json</code> file."
 msgstr "이 폴더에는 <code>dlc_load.json</code> 파일이 들어 있어야 합니다."
 
 #: stellarisdashboard/dashboard_app/templates/game_index.html:38
+msgid "Some games are not shown"
+msgstr "일부 게임이 표시되지 않습니다"
+
+#: stellarisdashboard/dashboard_app/templates/game_index.html:39
+msgid ""
+"The data of these games was stored by another version of the dashboard. To see them again, <a "
+"href=\"/import/\">import their saves</a>, before you continue to play them."
+msgstr "이 게임들의 데이터는 다른 버전의 대시보드에서 저장되었습니다. 다시 보려면 게임을 계속 플레이하기 전에 <a href=\"/import/\">해당 세이브를 가져오세요</a>."
+
+#: stellarisdashboard/dashboard_app/templates/game_index.html:44
 msgid "No games available"
 msgstr "사용 가능한 게임 없음"
 
-#: stellarisdashboard/dashboard_app/templates/game_index.html:39
+#: stellarisdashboard/dashboard_app/templates/game_index.html:45
 msgid "Don’t panic! Looks like this is your first time opening the dashboard."
 msgstr "당황하지 마세요! 대시보드를 처음 여신 것 같습니다."
 
-#: stellarisdashboard/dashboard_app/templates/game_index.html:40
+#: stellarisdashboard/dashboard_app/templates/game_index.html:46
 msgid ""
 "To get started, create a new save now then refresh this page, or simply play until the next "
 "autosave then refresh."
 msgstr "시작하려면 지금 새 세이브를 만든 후 이 페이지를 새로고침하거나, 다음 자동 저장까지 플레이한 후 새로고침하세요."
 
-#: stellarisdashboard/dashboard_app/templates/game_index.html:41
+#: stellarisdashboard/dashboard_app/templates/game_index.html:47
 msgid "To import saves you already have, go to <a href=\"/import/\">Import Saves</a>."
 msgstr "이미 가지고 있는 세이브를 가져오려면 <a href=\"/import/\">세이브 가져오기</a>로 이동하세요."
 
 #. part of the details of a game in the list of games, after its galaxy size and difficulty
-#: stellarisdashboard/dashboard_app/templates/game_index.html:55
+#: stellarisdashboard/dashboard_app/templates/game_index.html:61
 #, python-format
 msgid "%(num)s save · updated %(last_updated)s"
 msgid_plural "%(num)s saves · updated %(last_updated)s"
@@ -5539,172 +5549,172 @@ msgstr ", "
 msgid "%(others)s and %(last)s"
 msgstr "%(others)s 및 %(last)s"
 
-#: stellarisdashboard/datamodel.py:212
+#: stellarisdashboard/datamodel.py:215
 msgctxt "war outcome"
 msgid "In Progress"
 msgstr "진행 중"
 
-#: stellarisdashboard/datamodel.py:213
+#: stellarisdashboard/datamodel.py:216
 msgctxt "war outcome"
 msgid "Truce"
 msgstr "휴전"
 
-#: stellarisdashboard/datamodel.py:214
+#: stellarisdashboard/datamodel.py:217
 msgctxt "war outcome"
 msgid "Resolution Unknown"
 msgstr "결과 불명"
 
-#: stellarisdashboard/datamodel.py:215
+#: stellarisdashboard/datamodel.py:218
 msgctxt "war outcome"
 msgid "Attacker Victory"
 msgstr "공격측 승리"
 
-#: stellarisdashboard/datamodel.py:216
+#: stellarisdashboard/datamodel.py:219
 msgctxt "war outcome"
 msgid "Defender Victory"
 msgstr "방어측 승리"
 
 #. a bypass (wormhole, gateway, ...) that is not working; %(bypass)s is its name
-#: stellarisdashboard/datamodel.py:807
+#: stellarisdashboard/datamodel.py:825
 #, python-format
 msgid "%(bypass)s (inactive)"
 msgstr "%(bypass)s (비활성)"
 
 #. the type of a regular country, as opposed to e.g. "Fallen Empire" or "Primitive"
-#: stellarisdashboard/datamodel.py:919
+#: stellarisdashboard/datamodel.py:937
 msgctxt "country type"
 msgid "Empire"
 msgstr "제국"
 
 #. %(old)s and %(new)s are government types
-#: stellarisdashboard/datamodel.py:1067
+#: stellarisdashboard/datamodel.py:1085
 #, python-format
 msgid "Type changed from \"%(old)s\" to \"%(new)s\"."
 msgstr "유형이 \"%(old)s\"에서 \"%(new)s\"(으)로 변경되었다."
 
 #. %(old)s and %(new)s are authorities, e.g. "Democratic"
-#: stellarisdashboard/datamodel.py:1077
+#: stellarisdashboard/datamodel.py:1095
 #, python-format
 msgid "Authority changed from %(old)s to %(new)s."
 msgstr "통치 체제가 %(old)s에서 %(new)s(으)로 변경되었다."
 
 #. %(civics)s is a comma-separated list of civics
-#: stellarisdashboard/datamodel.py:1091
+#: stellarisdashboard/datamodel.py:1109
 #, python-format
 msgid "Removed civics %(civics)s."
 msgstr "신조 %(civics)s을(를) 제거했다."
 
 #. %(civics)s is a comma-separated list of civics
-#: stellarisdashboard/datamodel.py:1095
+#: stellarisdashboard/datamodel.py:1113
 #, python-format
 msgid "Adopted civics %(civics)s."
 msgstr "신조 %(civics)s을(를) 채택했다."
 
 #. %(ethics)s is a comma-separated list of ethics
-#: stellarisdashboard/datamodel.py:1099
+#: stellarisdashboard/datamodel.py:1117
 #, python-format
 msgid "Abandoned ethics %(ethics)s."
 msgstr "성향 %(ethics)s을(를) 버렸다."
 
 #. %(ethics)s is a comma-separated list of ethics
-#: stellarisdashboard/datamodel.py:1103
+#: stellarisdashboard/datamodel.py:1121
 #, python-format
 msgid "Embraced ethics %(ethics)s."
 msgstr "성향 %(ethics)s을(를) 받아들였다."
 
 #. name of a war that several wars share, followed by the main
 #. empires of both sides, e.g. "War in Heaven (Empire A vs Empire B)".
-#: stellarisdashboard/datamodel.py:1558
+#: stellarisdashboard/datamodel.py:1576
 #, python-format
 msgid "%(name)s (%(attackers)s vs %(defenders)s)"
 msgstr "%(name)s (%(attackers)s 대 %(defenders)s)"
 
 #. name of a war without a name in the game: the empires on both sides,
 #. e.g. "Empire A, Empire B vs Empire C". %(attackers)s and %(defenders)s are lists of empires.
-#: stellarisdashboard/datamodel.py:1566
+#: stellarisdashboard/datamodel.py:1584
 #, python-format
 msgid "%(attackers)s vs %(defenders)s"
 msgstr "%(attackers)s 대 %(defenders)s"
 
 #: stellarisdashboard/dashboard_app/history_ledger.py:638
-#: stellarisdashboard/dashboard_app/history_ledger.py:642 stellarisdashboard/datamodel.py:1636
+#: stellarisdashboard/dashboard_app/history_ledger.py:642 stellarisdashboard/datamodel.py:1654
 msgid "Unknown"
 msgstr "알 수 없음"
 
 #. a dig site and the chapter of its excavation, e.g. "Under the Ice (chapter 3)"
-#: stellarisdashboard/datamodel.py:2058
+#: stellarisdashboard/datamodel.py:2076
 #, python-format
 msgid "%(name)s (chapter %(chapter)s)"
 msgstr "%(name)s (%(chapter)s장)"
 
 #. an astral rift and the name of the event of its exploration, e.g. "The Corridors: Rift Anomaly"
-#: stellarisdashboard/datamodel.py:2087
+#: stellarisdashboard/datamodel.py:2105
 #, python-format
 msgid "%(name)s: %(title)s"
 msgstr "%(name)s: %(title)s"
 
-#: stellarisdashboard/datamodel.py:2119
+#: stellarisdashboard/datamodel.py:2137
 msgid "contact detected"
 msgstr "접촉 감지"
 
-#: stellarisdashboard/datamodel.py:2120
+#: stellarisdashboard/datamodel.py:2138
 msgid "investigation progressed"
 msgstr "조사 진전"
 
-#: stellarisdashboard/datamodel.py:2121
+#: stellarisdashboard/datamodel.py:2139
 msgid "complications arose"
 msgstr "문제 발생"
 
-#: stellarisdashboard/datamodel.py:2122
+#: stellarisdashboard/datamodel.py:2140
 msgid "communications established"
 msgstr "교신 수립"
 
-#: stellarisdashboard/datamodel.py:2123
+#: stellarisdashboard/datamodel.py:2141
 msgid "communications failed"
 msgstr "교신 실패"
 
-#: stellarisdashboard/datamodel.py:2126
+#: stellarisdashboard/datamodel.py:2144
 msgid "hostile"
 msgstr "적대적"
 
-#: stellarisdashboard/datamodel.py:2127
+#: stellarisdashboard/datamodel.py:2145
 msgid "proactive"
 msgstr "적극적"
 
-#: stellarisdashboard/datamodel.py:2128
+#: stellarisdashboard/datamodel.py:2146
 msgid "cautious"
 msgstr "신중한"
 
 #. a stage of a first contact and the approach taken, e.g. "communications established (cautious)"
-#: stellarisdashboard/datamodel.py:2142
+#: stellarisdashboard/datamodel.py:2160
 #, python-format
 msgid "%(stage)s (%(approach)s)"
 msgstr "%(stage)s (%(approach)s)"
 
 #. a country that is subject of another one, as in "The X became a subject of the Y."
-#: stellarisdashboard/datamodel.py:2160
+#: stellarisdashboard/datamodel.py:2178
 msgid "subject"
 msgstr "속국"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "..."-rank Defender of the Galaxy."
-#: stellarisdashboard/datamodel.py:2191
+#: stellarisdashboard/datamodel.py:2209
 #, python-format
 msgid "\"%(name)s\"-rank Defender of the Galaxy"
 msgstr "\"%(name)s\" 등급의 은하 수호자"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "Risk"-level threat to the galaxy."
-#: stellarisdashboard/datamodel.py:2193
+#: stellarisdashboard/datamodel.py:2211
 #, python-format
 msgid "\"%(name)s\"-level threat to the galaxy"
 msgstr "은하에 대한 \"%(name)s\" 등급 위협"
 
 #. %(name)s is the name of a federation
-#: stellarisdashboard/datamodel.py:2319
+#: stellarisdashboard/datamodel.py:2337
 #, python-format
 msgid "\"%(name)s\" federation"
 msgstr "\"%(name)s\" 연방"
 
-#: stellarisdashboard/datamodel.py:2505
+#: stellarisdashboard/datamodel.py:2523
 msgid "Unknown Event"
 msgstr "알 수 없는 사건"
 

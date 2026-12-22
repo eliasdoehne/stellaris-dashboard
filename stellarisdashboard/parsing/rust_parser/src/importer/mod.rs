@@ -118,6 +118,20 @@ pub fn schema_version() -> i32 {
     (crc32fast::hash(SCHEMA_SQL.as_bytes()) >> 1) as i32
 }
 
+/// Windows refuses to rename a file while someone has it open, e.g. the dashboard, which checks the
+/// version of a changed database, or a virus scanner. They are done soon.
+fn rename_when_unused(from: &Path, to: &Path) -> std::io::Result<()> {
+    let start = Instant::now();
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound && start.elapsed() < Duration::from_secs(5) => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            result => return result,
+        }
+    }
+}
+
 /// Opens the database of a game, which is created if necessary. A database that was created with
 /// another schema is renamed and replaced by a new one.
 fn open_database(path: &Path) -> Result<Connection, String> {
@@ -145,7 +159,7 @@ fn open_database(path: &Path) -> Result<Connection, String> {
             .map(|n| path.with_extension(format!("db.outdated{n}")))
             .find(|p| !p.exists())
             .expect("a free file name");
-        std::fs::rename(path, &renamed)
+        rename_when_unused(path, &renamed)
             .map_err(|e| format!("could not rename the outdated database: {e}"))?;
         conn = connect().map_err(|e| e.to_string())?.0;
     }
