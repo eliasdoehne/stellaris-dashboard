@@ -188,7 +188,7 @@ class FakeWorker:
         self.auto_complete = auto_complete
         self.jobs = []  # (save_file, game_id, source, replace_existing, future)
 
-    def submit(self, save_file, game_id, source, replace_existing=False, new_database=False):
+    def submit(self, save_file, game_id, source, replace_existing=False, rebuild=None):
         future = concurrent.futures.Future()
         self.jobs.append((save_file, game_id, source, replace_existing, future))
         if self.auto_complete:

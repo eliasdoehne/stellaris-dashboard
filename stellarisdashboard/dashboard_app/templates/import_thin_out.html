@@ -1,5 +1,6 @@
-{# Deletes a part of the backups of a game, after showing how many. Replaces itself. #}
-{% if plan.num_backups %}
+{# Deletes a part of the backups of a game, after showing how many. Showing replaces this part of the import
+   plan, deleting the whole plan. #}
+{% if plan.num_backups or error %}
 {% set url = url_for("thin_out_backups", game_id=plan.game_id) %}
 <details class="import-more import-thin-out" {% if plan.interval or error or deleted %}open{% endif %}>
     <summary>{{ ngettext("%(num)s backup, %(size)s", "%(num)s backups, %(size)s", plan.num_backups, size=total_size) }}</summary>
@@ -16,7 +17,7 @@
     </form>
     {% if plan.interval %}
         {% if plan.to_delete %}
-        <form action="{{ url }}" method="POST" hx-post="{{ url }}" hx-target="closest .import-thin-out" hx-swap="outerHTML">
+        <form action="{{ url }}" method="POST" hx-post="{{ url }}" hx-target="closest .import-plan" hx-swap="outerHTML">
             <input type="hidden" name="interval" value="{{ plan.interval }}">
             <input type="hidden" name="num" value="{{ plan.to_delete|length }}">
             <p class="import-warning">{{ ngettext("This deletes %(num)s of %(total)s backups for good (%(size)s).", "This deletes %(num)s of %(total)s backups for good (%(size)s).", plan.to_delete|length, total=plan.num_backups, size=size) }}</p>

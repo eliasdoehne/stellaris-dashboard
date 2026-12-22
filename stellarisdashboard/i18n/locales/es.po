@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-22 23:21+0100\n"
+"POT-Creation-Date: 2026-12-22 23:47+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -18,25 +18,25 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
-#: stellarisdashboard/bulk_import.py:206 stellarisdashboard/bulk_import.py:383
+#: stellarisdashboard/bulk_import.py:221 stellarisdashboard/bulk_import.py:404
 #, python-format
 msgid "No save files found for game %(game_id)s in %(save_path)s."
 msgstr "No se encontraron archivos de guardado de la partida %(game_id)s en %(save_path)s."
 
-#: stellarisdashboard/bulk_import.py:293
+#: stellarisdashboard/bulk_import.py:309
 msgid "all games"
 msgstr "todas las partidas"
 
-#: stellarisdashboard/bulk_import.py:366
+#: stellarisdashboard/bulk_import.py:387
 #, python-format
 msgid "All saves of %(game_id)s are already imported."
 msgstr "Todos los guardados de %(game_id)s ya están importados."
 
-#: stellarisdashboard/bulk_import.py:453 stellarisdashboard/bulk_import.py:461
+#: stellarisdashboard/bulk_import.py:471 stellarisdashboard/bulk_import.py:479
 msgid "There are no kept copies of failed saves to reprocess."
 msgstr "No hay copias conservadas de guardados fallidos que reprocesar."
 
-#: stellarisdashboard/bulk_import.py:483
+#: stellarisdashboard/bulk_import.py:501
 #, python-format
 msgid "An import of %(game_id)s is already running. Wait for it to finish or cancel it."
 msgstr "Ya se está ejecutando una importación de %(game_id)s. Espera a que termine o cancélala."
@@ -110,7 +110,7 @@ msgstr "%(value)s no es un nombre de host ni una dirección válidos."
 msgid "Expected a mapping of tab names to lists of graph IDs."
 msgstr "Se esperaba una correspondencia entre nombres de pestañas y listas de ID de gráficos."
 
-#: stellarisdashboard/config.py:529 stellarisdashboard/save_backup.py:248
+#: stellarisdashboard/config.py:529 stellarisdashboard/save_backup.py:299
 #, python-format
 msgid "The backup folder %(folder)s is inside of the save files folder. Choose another one."
 msgstr "La carpeta de copias de seguridad %(folder)s está dentro de la carpeta de guardados. Elige otra."
@@ -3652,11 +3652,11 @@ msgstr "Agotamiento del defensor"
 msgid "%(country)s (%(call_type)s)"
 msgstr "%(country)s (%(call_type)s)"
 
-#: stellarisdashboard/dashboard_app/import_page.py:146
+#: stellarisdashboard/dashboard_app/import_page.py:171
 msgid "Saves are being imported. Try again when this is finished."
 msgstr "Se están importando guardados. Vuelve a intentarlo cuando haya terminado."
 
-#: stellarisdashboard/dashboard_app/import_page.py:154
+#: stellarisdashboard/dashboard_app/import_page.py:177
 msgid "The backups changed meanwhile. Check the number again."
 msgstr "Las copias de seguridad han cambiado entretanto. Comprueba el número de nuevo."
 
@@ -3896,7 +3896,7 @@ msgid "Import Saves"
 msgstr "Importar guardados"
 
 #: stellarisdashboard/dashboard_app/settings.py:22
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:4
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:2
 msgid "Save Backups"
 msgstr "Copias de seguridad de guardados"
 
@@ -3925,7 +3925,7 @@ msgid "How the dashboard reads new saves while you play."
 msgstr "Cómo lee el panel los guardados nuevos mientras juegas."
 
 #: stellarisdashboard/dashboard_app/settings.py:35
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:17
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:4
 msgid ""
 "Stellaris keeps only a few autosaves per game. With copies of them, the history of a game can be "
 "imported again later, for example after an update of the dashboard."
@@ -5041,36 +5041,36 @@ msgid_plural "%(num)s saves · updated %(last_updated)s"
 msgstr[0] "%(num)s guardado · actualizado: %(last_updated)s"
 msgstr[1] "%(num)s guardados · actualizado: %(last_updated)s"
 
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:9
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:8
+msgid "Change the backup settings"
+msgstr "Cambiar los ajustes de las copias de seguridad"
+
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:11
+msgid "Turn on save backups"
+msgstr "Activar las copias de seguridad de guardados"
+
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:12
+msgid "Choose the folder and how many saves are kept"
+msgstr "Elegir la carpeta y cuántos guardados se conservan"
+
+#: stellarisdashboard/dashboard_app/templates/import_backup_status.html:5
 #, python-format
 msgid "New saves are copied to <code>%(folder)s</code> while the dashboard runs."
 msgstr "Los guardados nuevos se copian a <code>%(folder)s</code> mientras el panel está en ejecución."
 
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:12
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:19
-#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:5
+#: stellarisdashboard/dashboard_app/templates/import_backup_status.html:8
+#: stellarisdashboard/dashboard_app/templates/import_backup_status.html:12
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:6
 #, python-format
 msgid "%(num)s backup, %(size)s"
 msgid_plural "%(num)s backups, %(size)s"
 msgstr[0] "%(num)s copia de seguridad, %(size)s"
 msgstr[1] "%(num)s copias de seguridad, %(size)s"
 
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:13
+#: stellarisdashboard/dashboard_app/templates/import_backup_status.html:9
 #, python-format
 msgid "last copied: %(name)s, %(time)s"
 msgstr "última copia: %(name)s, %(time)s"
-
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:15
-msgid "Change the backup settings"
-msgstr "Cambiar los ajustes de las copias de seguridad"
-
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:22
-msgid "Turn on save backups"
-msgstr "Activar las copias de seguridad de guardados"
-
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:23
-msgid "Choose the folder and how many saves are kept"
-msgstr "Elegir la carpeta y cuántos guardados se conservan"
 
 #: stellarisdashboard/dashboard_app/templates/import_failed_saves.html:7
 msgid "Failed saves"
@@ -5264,6 +5264,11 @@ msgstr "Reprocesando %(name)s"
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:11
 #, python-format
+msgid "Rebuilding the history of %(name)s"
+msgstr "Reconstruyendo el historial de %(name)s"
+
+#: stellarisdashboard/dashboard_app/templates/import_status.html:11
+#, python-format
 msgid "Importing %(name)s"
 msgstr "Importando %(name)s"
 
@@ -5271,6 +5276,11 @@ msgstr "Importando %(name)s"
 #, python-format
 msgid "Cancelling reprocessing of %(name)s"
 msgstr "Cancelando el reprocesamiento de %(name)s"
+
+#: stellarisdashboard/dashboard_app/templates/import_status.html:12
+#, python-format
+msgid "Cancelling the rebuild of %(name)s"
+msgstr "Cancelando la reconstrucción del historial de %(name)s"
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:12
 #, python-format
@@ -5284,6 +5294,11 @@ msgstr "Reprocesamiento de %(name)s finalizado"
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:13
 #, python-format
+msgid "Finished rebuilding the history of %(name)s"
+msgstr "Reconstrucción del historial de %(name)s finalizada"
+
+#: stellarisdashboard/dashboard_app/templates/import_status.html:13
+#, python-format
 msgid "Finished importing %(name)s"
 msgstr "Importación de %(name)s finalizada"
 
@@ -5294,6 +5309,11 @@ msgstr "Reprocesamiento de %(name)s cancelado"
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:14
 #, python-format
+msgid "Cancelled the rebuild of %(name)s"
+msgstr "Reconstrucción del historial de %(name)s cancelada"
+
+#: stellarisdashboard/dashboard_app/templates/import_status.html:14
+#, python-format
 msgid "Cancelled import of %(name)s"
 msgstr "Importación de %(name)s cancelada"
 
@@ -5301,6 +5321,11 @@ msgstr "Importación de %(name)s cancelada"
 #, python-format
 msgid "Reprocessing failed: %(name)s"
 msgstr "Error en el reprocesamiento: %(name)s"
+
+#: stellarisdashboard/dashboard_app/templates/import_status.html:15
+#, python-format
+msgid "Rebuild failed: %(name)s"
+msgstr "Error en la reconstrucción: %(name)s"
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:15
 #, python-format
@@ -5349,12 +5374,12 @@ msgstr "Cancelar"
 msgid "Timeline Graphs"
 msgstr "Gráficos de línea temporal"
 
-#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:7
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:8
 #, python-format
 msgid "Backups deleted, %(size)s freed."
 msgstr "Copias de seguridad eliminadas; se han liberado %(size)s."
 
-#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:8
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:9
 msgid ""
 "To free space, keep only some of the backups of this game. A history imported from them later has"
 " less detail. The data that is already imported does not change."
@@ -5363,29 +5388,29 @@ msgstr ""
 "historial importado desde ellas más adelante tiene menos detalle. Los datos ya importados no "
 "cambian."
 
-#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:10
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:11
 msgid "Saves to keep"
 msgstr "Guardados que se conservan"
 
-#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:15
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:16
 msgid "Show what would be deleted"
 msgstr "Mostrar lo que se eliminaría"
 
-#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:22
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:23
 #, python-format
 msgid "This deletes %(num)s of %(total)s backups for good (%(size)s)."
 msgid_plural "This deletes %(num)s of %(total)s backups for good (%(size)s)."
 msgstr[0] "Esto elimina definitivamente %(num)s de %(total)s copias de seguridad (%(size)s)."
 msgstr[1] "Esto elimina definitivamente %(num)s de %(total)s copias de seguridad (%(size)s)."
 
-#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:23
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:24
 #, python-format
 msgid "Delete %(num)s backup"
 msgid_plural "Delete %(num)s backups"
 msgstr[0] "Eliminar %(num)s copia de seguridad"
 msgstr[1] "Eliminar %(num)s copias de seguridad"
 
-#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:26
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:27
 msgid "There is nothing to delete: the game has no more backups than that."
 msgstr "No hay nada que eliminar: la partida no tiene más copias de seguridad que esas."
 
@@ -5929,181 +5954,181 @@ msgstr ", "
 msgid "%(others)s and %(last)s"
 msgstr "%(others)s y %(last)s"
 
-#: stellarisdashboard/datamodel.py:197
+#: stellarisdashboard/datamodel.py:204
 msgctxt "war outcome"
 msgid "In Progress"
 msgstr "En curso"
 
-#: stellarisdashboard/datamodel.py:198
+#: stellarisdashboard/datamodel.py:205
 msgctxt "war outcome"
 msgid "Truce"
 msgstr "Tregua"
 
-#: stellarisdashboard/datamodel.py:199
+#: stellarisdashboard/datamodel.py:206
 msgctxt "war outcome"
 msgid "Resolution Unknown"
 msgstr "Resolución desconocida"
 
-#: stellarisdashboard/datamodel.py:200
+#: stellarisdashboard/datamodel.py:207
 msgctxt "war outcome"
 msgid "Attacker Victory"
 msgstr "Victoria del atacante"
 
-#: stellarisdashboard/datamodel.py:201
+#: stellarisdashboard/datamodel.py:208
 msgctxt "war outcome"
 msgid "Defender Victory"
 msgstr "Victoria del defensor"
 
 #. a bypass (wormhole, gateway, ...) that is not working; %(bypass)s is its name
-#: stellarisdashboard/datamodel.py:807
+#: stellarisdashboard/datamodel.py:814
 #, python-format
 msgid "%(bypass)s (inactive)"
 msgstr "%(bypass)s (inactivo)"
 
 #. the type of a regular country, as opposed to e.g. "Fallen Empire" or "Primitive"
-#: stellarisdashboard/datamodel.py:919
+#: stellarisdashboard/datamodel.py:926
 msgctxt "country type"
 msgid "Empire"
 msgstr "Imperio"
 
 #. %(old)s and %(new)s are government types
-#: stellarisdashboard/datamodel.py:1063
+#: stellarisdashboard/datamodel.py:1070
 #, python-format
 msgid "Type changed from \"%(old)s\" to \"%(new)s\"."
 msgstr "Tipo cambiado de «%(old)s» a «%(new)s»."
 
 #. %(old)s and %(new)s are authorities, e.g. "Democratic"
-#: stellarisdashboard/datamodel.py:1073
+#: stellarisdashboard/datamodel.py:1080
 #, python-format
 msgid "Authority changed from %(old)s to %(new)s."
 msgstr "Autoridad cambiada de %(old)s a %(new)s."
 
 #. %(civics)s is a comma-separated list of civics
-#: stellarisdashboard/datamodel.py:1087
+#: stellarisdashboard/datamodel.py:1094
 #, python-format
 msgid "Removed civics %(civics)s."
 msgstr "Cívicas eliminadas: %(civics)s."
 
 #. %(civics)s is a comma-separated list of civics
-#: stellarisdashboard/datamodel.py:1091
+#: stellarisdashboard/datamodel.py:1098
 #, python-format
 msgid "Adopted civics %(civics)s."
 msgstr "Cívicas adoptadas: %(civics)s."
 
 #. %(ethics)s is a comma-separated list of ethics
-#: stellarisdashboard/datamodel.py:1095
+#: stellarisdashboard/datamodel.py:1102
 #, python-format
 msgid "Abandoned ethics %(ethics)s."
 msgstr "Éticas abandonadas: %(ethics)s."
 
 #. %(ethics)s is a comma-separated list of ethics
-#: stellarisdashboard/datamodel.py:1099
+#: stellarisdashboard/datamodel.py:1106
 #, python-format
 msgid "Embraced ethics %(ethics)s."
 msgstr "Éticas adoptadas: %(ethics)s."
 
 #. name of a war that several wars share, followed by the main
 #. empires of both sides, e.g. "War in Heaven (Empire A vs Empire B)".
-#: stellarisdashboard/datamodel.py:1527
+#: stellarisdashboard/datamodel.py:1534
 #, python-format
 msgid "%(name)s (%(attackers)s vs %(defenders)s)"
 msgstr "%(name)s (%(attackers)s vs %(defenders)s)"
 
 #. name of a war without a name in the game: the empires on both sides,
 #. e.g. "Empire A, Empire B vs Empire C". %(attackers)s and %(defenders)s are lists of empires.
-#: stellarisdashboard/datamodel.py:1535
+#: stellarisdashboard/datamodel.py:1542
 #, python-format
 msgid "%(attackers)s vs %(defenders)s"
 msgstr "%(attackers)s vs %(defenders)s"
 
 #: stellarisdashboard/dashboard_app/history_ledger.py:655
-#: stellarisdashboard/dashboard_app/history_ledger.py:659 stellarisdashboard/datamodel.py:1605
+#: stellarisdashboard/dashboard_app/history_ledger.py:659 stellarisdashboard/datamodel.py:1612
 msgid "Unknown"
 msgstr "Desconocido"
 
 #. a dig site and the chapter of its excavation, e.g. "Under the Ice (chapter 3)"
-#: stellarisdashboard/datamodel.py:2027
+#: stellarisdashboard/datamodel.py:2034
 #, python-format
 msgid "%(name)s (chapter %(chapter)s)"
 msgstr "%(name)s (capítulo %(chapter)s)"
 
 #. an astral rift and the name of the event of its exploration, e.g. "The Corridors: Rift Anomaly"
-#: stellarisdashboard/datamodel.py:2056
+#: stellarisdashboard/datamodel.py:2063
 #, python-format
 msgid "%(name)s: %(title)s"
 msgstr "%(name)s: %(title)s"
 
-#: stellarisdashboard/datamodel.py:2088
+#: stellarisdashboard/datamodel.py:2095
 msgid "contact detected"
 msgstr "contacto detectado"
 
-#: stellarisdashboard/datamodel.py:2089
+#: stellarisdashboard/datamodel.py:2096
 msgid "investigation progressed"
 msgstr "la investigación avanzó"
 
-#: stellarisdashboard/datamodel.py:2090
+#: stellarisdashboard/datamodel.py:2097
 msgid "complications arose"
 msgstr "surgieron complicaciones"
 
-#: stellarisdashboard/datamodel.py:2091
+#: stellarisdashboard/datamodel.py:2098
 msgid "communications established"
 msgstr "comunicaciones establecidas"
 
-#: stellarisdashboard/datamodel.py:2092
+#: stellarisdashboard/datamodel.py:2099
 msgid "communications failed"
 msgstr "comunicaciones fallidas"
 
-#: stellarisdashboard/datamodel.py:2095
+#: stellarisdashboard/datamodel.py:2102
 msgid "hostile"
 msgstr "hostil"
 
-#: stellarisdashboard/datamodel.py:2096
+#: stellarisdashboard/datamodel.py:2103
 msgid "proactive"
 msgstr "proactivo"
 
-#: stellarisdashboard/datamodel.py:2097
+#: stellarisdashboard/datamodel.py:2104
 msgid "cautious"
 msgstr "cauteloso"
 
 #. a stage of a first contact and the approach taken, e.g. "communications established (cautious)"
-#: stellarisdashboard/datamodel.py:2111
+#: stellarisdashboard/datamodel.py:2118
 #, python-format
 msgid "%(stage)s (%(approach)s)"
 msgstr "%(stage)s (%(approach)s)"
 
 #. a country that is subject of another one, as in "The X became a subject of the Y."
-#: stellarisdashboard/datamodel.py:2129
+#: stellarisdashboard/datamodel.py:2136
 msgid "subject"
 msgstr "súbdito"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "..."-rank Defender of the Galaxy."
-#: stellarisdashboard/datamodel.py:2160
+#: stellarisdashboard/datamodel.py:2167
 #, python-format
 msgid "\"%(name)s\"-rank Defender of the Galaxy"
 msgstr "Defensor de la Galaxia de rango «%(name)s»"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "Risk"-level threat to the galaxy."
-#: stellarisdashboard/datamodel.py:2162
+#: stellarisdashboard/datamodel.py:2169
 #, python-format
 msgid "\"%(name)s\"-level threat to the galaxy"
 msgstr "amenaza de nivel «%(name)s» para la galaxia"
 
 #. %(name)s is the name of a federation
-#: stellarisdashboard/datamodel.py:2288
+#: stellarisdashboard/datamodel.py:2295
 #, python-format
 msgid "\"%(name)s\" federation"
 msgstr "federación «%(name)s»"
 
-#: stellarisdashboard/datamodel.py:2474
+#: stellarisdashboard/datamodel.py:2481
 msgid "Unknown Event"
 msgstr "Evento desconocido"
 
-#: stellarisdashboard/save_backup.py:221
+#: stellarisdashboard/save_backup.py:272
 #, python-format
 msgid "The disk of the backup folder %(folder)s is almost full."
 msgstr "El disco de la carpeta de copias de seguridad %(folder)s está casi lleno."
 
-#: stellarisdashboard/save_backup.py:371 stellarisdashboard/save_backup.py:376
+#: stellarisdashboard/save_backup.py:429 stellarisdashboard/save_backup.py:434
 #, python-format
 msgid "Saves could not be copied to %(folder)s: %(error)s"
 msgstr "No se pudieron copiar los guardados a %(folder)s: %(error)s"

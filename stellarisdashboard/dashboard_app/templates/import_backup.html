@@ -1,23 +1,12 @@
-{# Polls itself while backups are turned on, to show the last one. #}
-<section id="save-backup" class="save-backup"
-     {% if enabled %}hx-get="/import/backup" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+<section id="save-backup" class="save-backup">
     <h2>{{ _("Save Backups") }}</h2>
+    {% if not enabled %}
+        <p>{{ _("Stellaris keeps only a few autosaves per game. With copies of them, the history of a game can be imported again later, for example after an update of the dashboard.") }}</p>
+    {% endif %}
+    {{ backup_status|safe }}
     {% if enabled %}
-        {% if status.problem %}
-            <p class="import-error" role="alert">{{ status.translated_problem() }}</p>
-        {% endif %}
-        <p>{% trans trimmed folder=folder %}New saves are copied to <code>{{ folder }}</code> while the dashboard runs.{% endtrans %}</p>
-        <p class="import-meta">
-            {{ interval }}
-            · {{ ngettext("%(num)s backup, %(size)s", "%(num)s backups, %(size)s", num_backups, size=total_size) }}
-            {% if status.last_name %}· {{ _("last copied: %(name)s, %(time)s", name=status.last_name, time=last_time) }}{% endif %}
-        </p>
         <p><a class="textlink" href="/settings/#setting-backup_saves">{{ _("Change the backup settings") }}</a></p>
     {% else %}
-        <p>{{ _("Stellaris keeps only a few autosaves per game. With copies of them, the history of a game can be imported again later, for example after an update of the dashboard.") }}</p>
-        {% if num_backups %}
-            <p class="import-meta">{{ ngettext("%(num)s backup, %(size)s", "%(num)s backups, %(size)s", num_backups, size=total_size) }} · <code>{{ folder }}</code></p>
-        {% endif %}
         <form action="/import/backup/turn-on" method="POST" hx-post="/import/backup/turn-on" hx-target="#save-backup" hx-swap="outerHTML">
             <button type="submit" class="button">{{ _("Turn on save backups") }}</button>
             <a class="textlink" href="/settings/#setting-backup_interval">{{ _("Choose the folder and how many saves are kept") }}</a>

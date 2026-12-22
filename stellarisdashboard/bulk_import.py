@@ -18,9 +18,9 @@ import pathlib
 import re
 import threading
 import time
-from typing import Callable, Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
-from stellarisdashboard import activity, config, datamodel, import_worker, save_backup, serving_cache
+from stellarisdashboard import activity, config, datamodel, import_worker, save_backup
 from stellarisdashboard.i18n import gettext as _
 from stellarisdashboard.parsing import save_copies, save_parser
 
@@ -83,25 +83,35 @@ def _save_files_by_game(save_path: pathlib.Path) -> Dict[str, List[pathlib.Path]
 
 def _saves_with_backups(game_id: str, save_files: List[pathlib.Path]) -> List[SaveInfo]:
     """The saves of a game in the save folder and in the backups, without the backups of the former."""
-    saves, mtimes = [], {}
+    saves, versions = [], {}
     for f in save_files:
         try:
+            stat = f.stat()
+            versions[f] = stat.st_mtime_ns, stat.st_size
             saves.append(read_save_info(f))
-            mtimes[f] = f.stat().st_mtime_ns
         except FileNotFoundError:
             pass  # the game deleted it meanwhile; its backup may be there
     backups = save_backup.list_game_backups(game_id)
+    backups_by_date: Dict[Optional[int], List[save_backup.Backup]] = {}
+    for b in backups:
+        backups_by_date.setdefault(b.date, []).append(b)
     # A save that is in both places is read from the backup: the game deletes its old autosaves, maybe
-    # before it is their turn. Of different saves of a date, the one saved last belongs to the history.
-    by_date: Dict[int, Tuple[float, bool, SaveInfo]] = {}
-    unknown_date = [s for s in saves if s.date is None]
-    candidates = [(mtimes[s.path], False, s) for s in saves if s.date is not None]
-    candidates += [(b.mtime_ns, True, SaveInfo(b.path, b.date)) for b in backups if b.date is not None]
-    for mtime_ns, is_backup, save in candidates:
-        key = (mtime_ns // 10**9, is_backup)  # copies can have less precise times
-        if save.date not in by_date or key > by_date[save.date][:2]:
-            by_date[save.date] = (*key, save)
-    return [save for _mtime, _is_backup, save in by_date.values()] + unknown_date
+    # before it is their turn.
+    candidates = []  # (modification time, save)
+    for s in saves:
+        version = versions[s.path]
+        if not any(b.is_copy_of(version) for b in backups_by_date.get(s.date, [])):
+            candidates.append((version[0], s))
+    candidates += [(b.mtime_ns, SaveInfo(b.path, b.date)) for b in backups]
+    # Of different saves of a date, the one saved last belongs to the history.
+    by_date: Dict[int, SaveInfo] = {}
+    unknown_date = []
+    for _mtime_ns, save in sorted(candidates, key=lambda c: (c[0], c[1].path)):
+        if save.date is None:
+            unknown_date.append(save)
+        else:
+            by_date[save.date] = save
+    return [*by_date.values(), *unknown_date]
 
 
 def _imported_dates(game_id: str) -> Set[int]:
@@ -123,6 +133,13 @@ class SaveGameFolder:
     backup_size: int = 0  # bytes
 
 
+def _mtime(save_file: pathlib.Path) -> float:
+    try:
+        return save_file.stat().st_mtime
+    except OSError:
+        return 0.0  # the game deleted it meanwhile
+
+
 def list_save_games(save_path: Optional[pathlib.Path] = None) -> List[SaveGameFolder]:
     """The games in the save folder and in the backups, most recently saved first."""
     save_path = save_path or config.CONFIG.save_file_path
@@ -131,9 +148,7 @@ def list_save_games(save_path: Optional[pathlib.Path] = None) -> List[SaveGameFo
     games = {**{game_id: [] for game_id in backups}, **games}
     db_games = datamodel.get_available_games_dict()
     last_saved = {
-        game_id: max(
-            [f.stat().st_mtime for f in files] + [b.mtime_ns / 1e9 for b in backups.get(game_id, [])]
-        )
+        game_id: max([_mtime(f) for f in files] + [b.mtime_ns / 1e9 for b in backups.get(game_id, [])])
         for game_id, files in games.items()
     }
     return [
@@ -191,11 +206,11 @@ def get_import_plan(
 ) -> ImportPlan:
     """
     Work out which saves of the game still need to be imported. Saves are selected with the same
-    skip_saves setting as the CLI (unless the backups are sampled), then saves whose date is already in the database are dropped
+    skip_saves setting as the CLI (unless the backups are sampled already), then saves whose date is already in the database are dropped
     (one save per date).
 
     :param save_path: Only use the saves in this folder. By default, those in the save folder and the backups.
-    :param from_scratch: Plan to import all saves, as if there was no database.
+    :param from_scratch: Plan to import all saves, as if there was no database and no skip_saves setting.
     """
     with_backups = save_path is None
     save_path = save_path or config.CONFIG.save_file_path
@@ -211,7 +226,8 @@ def get_import_plan(
     )
     imported = _imported_dates(game_id)
     selected_paths = {s.path for s in saves}
-    if not (with_backups and config.CONFIG.backup_interval != "all"):  # sampled backups are few enough
+    is_sampled = with_backups and config.CONFIG.backup_saves and config.CONFIG.backup_interval != "all"
+    if not from_scratch and not is_sampled:
         monitor = save_parser.SavePathMonitor(save_path)
         selected_paths = set(monitor.apply_save_filters([s.path for s in saves]))
     to_import = []
@@ -253,14 +269,11 @@ class ImportJob:
         plan: ImportPlan,
         reprocess_game_ids: Optional[List[str]] = None,
         is_rebuild: bool = False,
-        on_not_started: Optional[Callable[[], None]] = None,
     ):
         """
         :param reprocess_game_ids: Reprocess the kept copies of these games (the plan's saves) instead of importing.
         :param is_rebuild: Put the present database of the game aside and import the saves into a new one.
-        :param on_not_started: Called if the job was cancelled before anything was imported.
         """
-        self._on_not_started = on_not_started
         self.is_rebuild = is_rebuild
         self.reprocess_game_ids = reprocess_game_ids
         self.game_id = plan.game_id
@@ -275,15 +288,16 @@ class ImportJob:
         self.finished: Optional[float] = None
         worker = import_worker.get_import_worker()
         source = activity.SOURCE_REPROCESS if self.is_reprocess else activity.SOURCE_IMPORT
+        rebuild = import_worker.Rebuild() if is_rebuild else None
         self._futures = [
             worker.submit(
                 s.path,
                 s.path.parent.name,
                 source,
                 replace_existing=self.is_reprocess,
-                new_database=is_rebuild and i == 0,
+                rebuild=rebuild,
             )
-            for i, s in enumerate(plan.to_import)
+            for s in plan.to_import
         ]
         self._thread = threading.Thread(target=self._run, name=f"bulk-import-{self.game_id}", daemon=True)
         self._thread.start()
@@ -311,6 +325,9 @@ class ImportJob:
         """Drop the saves that wait; the ones that are being imported finish."""
         if self.status == ImportJob.RUNNING:
             self.status = ImportJob.CANCELLING
+        self._cancel_waiting()
+
+    def _cancel_waiting(self) -> None:
         for future in self._futures:
             future.cancel()
 
@@ -333,16 +350,12 @@ class ImportJob:
             except import_worker.ImportWorkerError as e:
                 self._record_error(str(e))
                 status = ImportJob.FAILED
+                self._cancel_waiting()
                 break
             self.done += 1
             self.current_date = result.game_date or self.current_date
             if result.error is not None:
                 self._record_error(f"{result.save_file.name}: {result.error}")
-        if self._on_not_started is not None and self._futures[0].cancelled():
-            try:
-                self._on_not_started()
-            except Exception:
-                logger.exception(f"Could not restore the database of {self.game_id}", extra=extra)
         self.finished = time.time()
         self.status = status
         logger.info(
@@ -353,10 +366,16 @@ class ImportJob:
 
 _jobs_lock = threading.Lock()
 _current_job: Optional[ImportJob] = None  # the running or most recent import
+_automatic_jobs: List[ImportJob] = []  # started by rebuild_if_outdated while another import was running
 
 
 def get_current_job() -> Optional[ImportJob]:
-    return _current_job
+    """The import that is shown on the import page: a running one if possible, otherwise the most recent one."""
+    global _current_job
+    with _jobs_lock:
+        if _automatic_jobs and (_current_job is None or not _current_job.is_active):
+            _current_job = _automatic_jobs.pop(0)
+        return _current_job
 
 
 def start_import(game_id: str) -> ImportJob:
@@ -386,22 +405,14 @@ def start_rebuild(game_id: str) -> ImportJob:
         )
     with _jobs_lock:
         _refuse_if_running()
-        # Mark the database as outdated right away and close it: the importer has to rename it, which
-        # Windows refuses for files that are open, and the pages do not open it again.
-        version = _set_schema_version(game_id, 0)
-        _current_job = ImportJob(
-            plan,
-            is_rebuild=True,
-            on_not_started=lambda: _set_schema_version(game_id, version) if version is not None else None,
-        )
-    return _current_job
-
-
-def _set_schema_version(game_id: str, version: int) -> Optional[int]:
-    previous = import_worker.set_schema_version(config.CONFIG.db_path / f"{game_id}.db", version)
-    datamodel.dispose_engine(game_id)
-    serving_cache.game_imported(game_id, may_replace=True)
-    return previous
+        job = _current_job = ImportJob(plan, is_rebuild=True)
+    # Saves that the watcher found since the plan was made, or that waited already, are imported into the
+    # present database. Add them to the new one, which skips them if they are there.
+    planned = {s.date or s.path for s in plan.saves}
+    for save in get_import_plan(game_id, from_scratch=True).saves:
+        if (save.date or save.path) not in planned:
+            import_worker.get_import_worker().submit(save.path, game_id, activity.SOURCE_IMPORT)
+    return job
 
 
 # the games that rebuild_if_outdated already took care of; only once, in case it fails
@@ -420,27 +431,30 @@ def rebuild_if_outdated(save_file: pathlib.Path) -> bool:
     if game_id in _automatic_rebuilds or game_id not in datamodel.get_outdated_games():
         return False
     _automatic_rebuilds.add(game_id)
-    job = _current_job
-    if job is not None and job.is_active and job.game_id == game_id:
-        return False  # the user was faster
     try:
+        date = read_save_info(save_file).date
         plan = get_import_plan(game_id)
+        if not plan.to_import:
+            return False
+        with _jobs_lock:
+            job = _current_job
+            is_busy = job is not None and job.is_active
+            if is_busy and job.game_id == game_id:
+                return False  # the user was faster
+            logger.info(
+                f"The database of {game_id} was created by another version of the dashboard, "
+                f"importing its saves again",
+                extra=activity.game_extra(game_id),
+            )
+            if is_busy:
+                _automatic_jobs.append(ImportJob(plan))
+            else:
+                _current_job = ImportJob(plan)
     except ImportRefused:
         return False
     except Exception:  # the save watcher has to go on
         logger.exception(f"Could not rebuild the history of {game_id}", extra=activity.game_extra(game_id))
         return False
-    if not plan.to_import:
-        return False
-    logger.info(
-        f"The database of {game_id} was created by another version of the dashboard, importing its saves again",
-        extra=activity.game_extra(game_id),
-    )
-    with _jobs_lock:
-        job = ImportJob(plan)
-        if _current_job is None or not _current_job.is_active:
-            _current_job = job  # otherwise it runs without being shown on the import page
-    date = read_save_info(save_file).date
     return any(s.path == save_file or (date is not None and s.date == date) for s in plan.to_import)
 
 
@@ -480,8 +494,8 @@ def start_reprocess(game_id: Optional[str] = None) -> ImportJob:
 
 
 def _refuse_if_running() -> None:
-    job = _current_job
-    if job is not None and job.is_active:
+    job = next((j for j in [_current_job, *_automatic_jobs] if j is not None and j.is_active), None)
+    if job is not None:
         raise ImportRefused(
             _(
                 "An import of %(game_id)s is already running. Wait for it to finish or cancel it.",

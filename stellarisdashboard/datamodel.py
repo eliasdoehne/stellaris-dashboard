@@ -68,18 +68,25 @@ def _get_engine(game_id: str) -> sqlalchemy.Engine:
     with _ENGINES_LOCK:
         if game_id not in _ENGINES:
             db_file = config.CONFIG.db_path / f"{game_id}.db"
-            _ENGINES[game_id] = sqlalchemy.create_engine(
-                f"sqlite:///{db_file}", creator=lambda: _connect(db_file)
-            )
+            engine = sqlalchemy.create_engine(f"sqlite:///{db_file}", creator=lambda: _connect(db_file))
+
+            @sqlalchemy.event.listens_for(engine, "checkin")
+            def close_if_disposed(_connection, record):
+                # dispose() leaves out the connections in use, which would stay open in the old pool
+                if _ENGINES.get(game_id) is not engine:
+                    record.invalidate()
+
+            _ENGINES[game_id] = engine
         return _ENGINES[game_id]
 
 
 def dispose_engines():
     """Close all databases, e.g. after the output folder changed; they are opened again on use."""
     with _ENGINES_LOCK:
-        for engine in _ENGINES.values():
-            engine.dispose()
+        engines = list(_ENGINES.values())
         _ENGINES.clear()
+    for engine in engines:
+        engine.dispose()
     GAME_INDEX.reset()
 
 

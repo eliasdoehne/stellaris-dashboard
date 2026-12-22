@@ -38,7 +38,13 @@ NEWEST_MARKER = ".newest"
 
 # file systems store times with a precision of up to 2 seconds
 _MTIME_TOLERANCE_NS = 2 * 10**9
-_DATE_RE = re.compile(r"(\d{4,}\.\d{2}\.\d{2})")
+_DATE_RE = re.compile(r"\d{4,}\.\d{2}\.\d{2}")
+# Names that tell the date of a save for sure: of autosaves, and of our copies of ironman.sav. Players can
+# save under any other name, also with the date of another save.
+_RELIABLE_NAME_RE = re.compile(r"(?:autosave_|ironman_)?(\d{4,}\.\d{2}\.\d{2})\.sav")
+# Look into the folders again after this time, in case something changed that does not change the
+# modification time of the folder
+_MAX_LISTED_SECONDS = 30.0
 
 _Version = Tuple[int, int]  # modification time in ns, size
 
@@ -56,6 +62,9 @@ class Backup:
     date: Optional[int]  # days since 2200.01.01, None if unknown
     size: int
     mtime_ns: int
+
+    def is_copy_of(self, version: _Version) -> bool:
+        return self.size == version[1] and abs(self.mtime_ns - version[0]) <= _MTIME_TOLERANCE_NS
 
 
 @dataclasses.dataclass
@@ -90,8 +99,10 @@ class BackupProblem(Exception):
 
 # ------------------------------------------------------------------------------------ existing backups
 
-# folder -> (its modification time, its backups)
-_listed: Dict[pathlib.Path, Tuple[int, List[Backup]]] = {}
+# folder -> (its modification time, time.monotonic() of the listing, its backups)
+_listed: Dict[pathlib.Path, Tuple[int, float, List[Backup]]] = {}
+# backup without a reliable name -> (modification time, size, date)
+_dates_read: Dict[pathlib.Path, Tuple[int, int, Optional[int]]] = {}
 
 
 def _to_days(date: Optional[str]) -> Optional[int]:
@@ -101,50 +112,68 @@ def _to_days(date: Optional[str]) -> Optional[int]:
         return None
 
 
-def _date_in_name(name: str) -> Optional[str]:
-    match = _DATE_RE.search(name)
-    return match.group(1) if match else None
+def _date_of(path: pathlib.Path, version: _Version) -> Optional[int]:
+    """The in-game date of a backup, which is only opened if its name does not tell it."""
+    if match := _RELIABLE_NAME_RE.fullmatch(path.name):
+        return _to_days(match.group(1))
+    read = _dates_read.get(path)
+    if read is None or read[:2] != version:
+        date = save_copies.read_save_meta(path)[0]
+        if date is None and (dates := _DATE_RE.findall(path.stem)):
+            date = dates[-1]
+        read = _dates_read[path] = (*version, _to_days(date))
+    return read[2]
 
 
 def _list_folder(folder: pathlib.Path) -> List[Backup]:
-    """The backups in the folder of a game. Only opens saves without a date in their name."""
+    """The backups in the folder of a game."""
     mtime_ns = folder.stat().st_mtime_ns
     listed = _listed.get(folder)
-    if listed is not None and listed[0] == mtime_ns:
-        return listed[1]
+    if listed is not None and listed[0] == mtime_ns and time.monotonic() - listed[1] < _MAX_LISTED_SECONDS:
+        return listed[2]
     backups = []
     with os.scandir(folder) as entries:
         for entry in entries:
-            if entry.name.endswith(".sav") and entry.is_file():
+            if not entry.name.endswith(".sav"):
+                continue
+            try:
                 path, stat = pathlib.Path(entry.path), entry.stat()
-                date = _date_in_name(entry.name) or save_copies.read_save_meta(path)[0]
-                backups.append(Backup(path, _to_days(date), stat.st_size, stat.st_mtime_ns))
+                version = stat.st_mtime_ns, stat.st_size
+                backups.append(Backup(path, _date_of(path, version), stat.st_size, stat.st_mtime_ns))
+            except FileNotFoundError:
+                pass  # deleted meanwhile
     if abs(time.time_ns() - mtime_ns) > _MTIME_TOLERANCE_NS:
         # otherwise the folder may change again without a new modification time
-        _listed[folder] = mtime_ns, backups
+        _listed[folder] = mtime_ns, time.monotonic(), backups
     return backups
 
 
-def list_backups() -> Dict[str, List[Backup]]:
-    """The backups of all games by game ID."""
+def list_backups(only_game_id: Optional[str] = None) -> Dict[str, List[Backup]]:
+    """The backups of all games by game ID, or only of one game."""
     base = backup_path()
     result = {}
     try:
         with os.scandir(base) as entries:
-            names = [entry.name for entry in entries if entry.is_dir()]
-        for name in names:
-            if backups := _list_folder(base / name):
-                result[name] = backups
+            # the ID can come from a request: only look it up, never make a path of it
+            names = [e.name for e in entries if only_game_id in (None, e.name) and e.is_dir()]
     except FileNotFoundError:
-        pass
+        return {}
     except OSError as e:
         logger.warning(f"Could not list the save backups in {base}: {e}")
+        return {}
+    for name in names:
+        try:
+            if backups := _list_folder(base / name):
+                result[name] = backups
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            logger.warning(f"Could not list the save backups in {base / name}: {e}")
     return result
 
 
 def list_game_backups(game_id: str) -> List[Backup]:
-    # the ID can come from a request: only look it up, never make a path of it
-    return list_backups().get(game_id, [])
+    return list_backups(game_id).get(game_id, [])
 
 
 # ------------------------------------------------------------------------------------------- sampling
@@ -179,6 +208,23 @@ def select_backups(backups: Iterable[Backup], months: int) -> Set[pathlib.Path]:
     return keep
 
 
+def _is_newer(mtime_ns: int, date: Optional[int], than: Optional[Backup]) -> bool:
+    """Whether a save was made after a backup. Within the precision of the times, the later date decides."""
+    if than is None or abs(mtime_ns - than.mtime_ns) > _MTIME_TOLERANCE_NS:
+        return than is None or mtime_ns > than.mtime_ns
+    return date is not None and (than.date is None or date > than.date)
+
+
+def _newest(backups: Iterable[Backup]) -> Optional[Backup]:
+    newest = None
+    latest_possible = time.time_ns() + _MTIME_TOLERANCE_NS
+    for b in backups:
+        # a wrong time in the future must not keep all following saves from being the newest
+        if b.mtime_ns <= latest_possible and _is_newer(b.mtime_ns, b.date, newest):
+            newest = b
+    return newest
+
+
 # --------------------------------------------------------------------------------------- the backup loop
 
 
@@ -191,15 +237,19 @@ def is_inside(path: pathlib.Path, folder: pathlib.Path) -> bool:
 
 def _scan(folder: pathlib.Path) -> Iterator[Tuple[pathlib.Path, _Version]]:
     try:
-        with os.scandir(folder) as entries:
-            for entry in entries:
-                if entry.is_dir():
-                    yield from _scan(pathlib.Path(entry.path))
-                elif entry.name.endswith(".sav"):
-                    stat = entry.stat()
-                    yield pathlib.Path(entry.path), (stat.st_mtime_ns, stat.st_size)
+        with os.scandir(folder) as found:
+            entries = list(found)
     except OSError:
-        pass  # deleted or locked meanwhile; look again next time
+        return  # deleted or locked meanwhile; look again next time
+    for entry in entries:
+        try:
+            if entry.is_dir(follow_symlinks=False):
+                yield from _scan(pathlib.Path(entry.path))
+            elif entry.name.endswith(".sav"):
+                stat = entry.stat()
+                yield pathlib.Path(entry.path), (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            pass
 
 
 def _version(path: pathlib.Path) -> _Version:
@@ -209,7 +259,8 @@ def _version(path: pathlib.Path) -> _Version:
 
 def _backup_name(save_file: pathlib.Path, date: Optional[str], version: _Version) -> str:
     """The name of the save, with its date, so that saves that reuse a name are all kept (ironman.sav)."""
-    if date is None or date in save_file.stem:
+    match = _RELIABLE_NAME_RE.fullmatch(save_file.name)
+    if date is None or save_file.stem == "ironman" or (match and match.group(1) == date):
         return save_copies.copy_name(save_file, date, version[0] / 1e9)
     return f"{save_file.stem}_{date}{save_file.suffix}"
 
@@ -290,21 +341,23 @@ class SaveBackup:
         periods = {
             _period(b.date, months) for b in existing.values() if b.date is not None and b is not marked
         } if months else set()
-        newest_ns = max((b.mtime_ns for b in existing.values()), default=0)
+        newest = _newest(existing.values())
+        # not the one with the latest date, after loading an older save
+        candidates = [Backup(path, days, version[1], version[0]) for path, version, _date, days in saves]
+        newest_save = _newest(candidates) or max(candidates, key=lambda b: b.mtime_ns)
         num_copied = 0
-        for i, (path, version, date, days) in enumerate(saves):
+        for path, version, date, days in saves:
             name = _backup_name(path, date, version)
             backup = existing.get(name)
             if backup is not None and (
-                abs(backup.mtime_ns - version[0]) <= _MTIME_TOLERANCE_NS and backup.size == version[1]
-                or backup.mtime_ns > version[0] + _MTIME_TOLERANCE_NS
+                backup.is_copy_of(version) or backup.mtime_ns > version[0] + _MTIME_TOLERANCE_NS
             ):
                 self._done[path] = version  # there already, or a newer save of that name
                 continue
             replaces_sample = backup is not None and backup is not marked
             is_sample = not months or days is None or replaces_sample or _period(days, months) not in periods
-            is_newest = i == len(saves) - 1 and version[0] > newest_ns
-            if not is_sample and not is_newest:
+            is_newest = _is_newer(version[0], days, newest)
+            if not is_sample and not (is_newest and path == newest_save.path):
                 self._done[path] = version
                 continue
             try:
@@ -324,17 +377,22 @@ class SaveBackup:
                 continue
             if is_sample and days is not None:
                 periods.add(_period(days, months))
-            if version[0] > newest_ns:
-                newest_ns = version[0]
+            if is_newest:
+                newest = Backup(folder / name, days, version[1], version[0])
                 if is_sample:
                     marker.unlink(missing_ok=True)
                 else:
                     marker.write_text(name, encoding="utf-8")
-                if marked is not None and marked.path.name != name:
+                # after a change of the interval, it can be the only one of its period
+                if marked is not None and marked.path.name != name and (
+                    marked.date is not None and _period(marked.date, months) in periods
+                ):
                     marked.path.unlink(missing_ok=True)
                 marked = None
         if not months:
             marker.unlink(missing_ok=True)  # every save is kept now, also this one
+        if num_copied:
+            _listed.pop(folder, None)
         return num_copied
 
 
@@ -389,6 +447,7 @@ class ThinOutPlan:
     game_id: str
     interval: str  # one of config.BACKUP_INTERVAL_MONTHS
     num_backups: int
+    total_size: int
     to_delete: List[Backup]
 
     @property
@@ -400,7 +459,9 @@ def plan_thin_out(game_id: str, interval: str) -> ThinOutPlan:
     """What applying the interval to the existing backups of a game would delete."""
     backups = list_game_backups(game_id)
     keep = select_backups(backups, config.BACKUP_INTERVAL_MONTHS.get(interval, 0))
-    return ThinOutPlan(game_id, interval, len(backups), [b for b in backups if b.path not in keep])
+    return ThinOutPlan(
+        game_id, interval, len(backups), sum(b.size for b in backups), [b for b in backups if b.path not in keep]
+    )
 
 
 def thin_out(game_id: str, interval: str, num_confirmed: int) -> ThinOutPlan:
@@ -412,7 +473,8 @@ def thin_out(game_id: str, interval: str, num_confirmed: int) -> ThinOutPlan:
     """
     with _LOCK:
         plan = plan_thin_out(game_id, interval)
-        if len(plan.to_delete) == num_confirmed:
+        if plan.to_delete and len(plan.to_delete) == num_confirmed:
+            _listed.pop(plan.to_delete[0].path.parent, None)
             for backup in plan.to_delete:
                 backup.path.unlink(missing_ok=True)
             logger.info(

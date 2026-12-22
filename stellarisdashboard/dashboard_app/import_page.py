@@ -1,5 +1,6 @@
 """The import page: bulk-import the existing save files of a game in the background."""
 
+import hashlib
 import logging
 
 from flask import render_template, request, redirect
@@ -36,17 +37,27 @@ def _status_fragment(error: str = ""):
 
 
 def _backup_fragment():
-    backups = [b for game_backups in save_backup.list_backups().values() for b in game_backups]
     return render_template(
-        "import_backup.html",
+        "import_backup.html", enabled=config.CONFIG.backup_saves, backup_status=_backup_status_fragment()
+    )
+
+
+def _backup_status_fragment(known: str = ""):
+    """None if the page shows this already, which has the version `known`."""
+    backups = [b for game_backups in save_backup.list_backups().values() for b in game_backups]
+    status = save_backup.STATUS
+    shown = dict(
         enabled=config.CONFIG.backup_saves,
         folder=save_backup.backup_path(),
         interval=settings.backup_interval_labels()[config.CONFIG.backup_interval],
         num_backups=len(backups),
         total_size=format_bytes(sum(b.size for b in backups)),
-        status=save_backup.STATUS,
-        last_time=format_when(save_backup.STATUS.last_time),
+        problem=status.translated_problem(),
+        last_name=status.last_name,
+        last_time=format_when(status.last_time),
     )
+    version = hashlib.sha1(repr(shown).encode()).hexdigest()[:12]
+    return None if version == known else render_template("import_backup_status.html", version=version, **shown)
 
 
 @flask_app.route("/import/")
@@ -66,6 +77,11 @@ def import_page():
 
 @flask_app.route("/import/plan/<game_id>")
 def import_plan(game_id):
+    return _plan_fragment(game_id)
+
+
+def _plan_fragment(game_id: str, **thin_out):
+    """:param thin_out: Arguments of _thin_out_fragment."""
     try:
         plan = bulk_import.get_import_plan(game_id)
     except bulk_import.ImportRefused as e:
@@ -75,7 +91,7 @@ def import_plan(game_id):
         plan=plan,
         error="",
         skip_saves=config.CONFIG.skip_saves,
-        thin_out=_thin_out_fragment(game_id),
+        thin_out=_thin_out_fragment(game_id, **thin_out),
     )
 
 
@@ -88,7 +104,7 @@ def _thin_out_fragment(game_id: str, interval: str = "", error: str = "", delete
     return render_template(
         "import_thin_out.html",
         plan=plan,
-        total_size=format_bytes(sum(b.size for b in save_backup.list_game_backups(game_id))),
+        total_size=format_bytes(plan.total_size),
         size=format_bytes(plan.size),
         intervals={k: v for k, v in settings.backup_interval_labels().items() if k != "all"},
         selected=interval or (config.CONFIG.backup_interval if config.CONFIG.backup_interval != "all" else "year"),
@@ -123,7 +139,9 @@ def start_rebuild():
 
 @flask_app.route("/import/backup")
 def import_backup():
-    return _backup_fragment()
+    """Polled by the page. No content if nothing changed, so that the page is left alone."""
+    fragment = _backup_status_fragment(request.args.get("known", ""))
+    return ("", 204) if fragment is None else fragment
 
 
 @flask_app.route("/import/backup/turn-on", methods=["POST"])
@@ -140,19 +158,24 @@ def thin_out_backups(game_id):
     interval = request.values.get("interval", "")
     if request.method == "GET":
         return _thin_out_fragment(game_id, interval)
+    result = _thin_out(game_id, interval, request.form.get("num", -1, type=int))
+    if request.headers.get("HX-Request"):
+        return _plan_fragment(game_id, **result)  # the other numbers in the plan changed as well
+    return redirect("/import/")
+
+
+def _thin_out(game_id: str, interval: str, num_confirmed: int) -> dict:
+    """Delete backups, returns the arguments of _thin_out_fragment to show the result."""
     worker = import_worker.current_import_worker()
     if worker is not None and worker.num_waiting:
-        return _thin_out_fragment(
-            game_id, interval, error=_("Saves are being imported. Try again when this is finished.")
-        )
-    num_confirmed = request.form.get("num", -1, type=int)
+        return dict(interval=interval, error=_("Saves are being imported. Try again when this is finished."))
     try:
         plan = save_backup.thin_out(game_id, interval, num_confirmed)
     except OSError as e:
-        return _thin_out_fragment(game_id, interval, error=str(e))
-    if len(plan.to_delete) != num_confirmed:
-        return _thin_out_fragment(game_id, interval, error=_("The backups changed meanwhile. Check the number again."))
-    return _thin_out_fragment(game_id, deleted=format_bytes(plan.size))
+        return dict(interval=interval, error=str(e))
+    if not plan.to_delete or len(plan.to_delete) != num_confirmed:
+        return dict(interval=interval, error=_("The backups changed meanwhile. Check the number again."))
+    return dict(deleted=format_bytes(plan.size))
 
 
 @flask_app.route("/import/cancel", methods=["POST"])

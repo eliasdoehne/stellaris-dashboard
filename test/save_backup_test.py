@@ -1,7 +1,9 @@
 import os
 import pathlib
 import shutil
+import re
 import sqlite3
+import sys
 import threading
 import time
 import zipfile
@@ -33,6 +35,7 @@ def settings(tmp_path, monkeypatch):
     monkeypatch.setattr(save_backup, "MIN_FREE_BYTES", 0)
     monkeypatch.setattr(bulk_import, "_current_job", None)
     monkeypatch.setattr(bulk_import, "_automatic_rebuilds", set())
+    monkeypatch.setattr(bulk_import, "_automatic_jobs", [])
     (tmp_path / "saves").mkdir()
     yield config.CONFIG
     import_worker.shutdown_import_worker()
@@ -171,11 +174,12 @@ def test_a_backup_folder_inside_of_the_save_folder_is_refused(backup, saves, set
 def test_nothing_is_copied_to_a_full_disk(saves, monkeypatch):
     make_save(saves, "2200.01.01")
     monkeypatch.setattr(save_backup, "MIN_FREE_BYTES", 2**70)
-    save_backup._sync_and_report(save_backup.SaveBackup(saves))
+    backup = save_backup.SaveBackup(saves)
+    save_backup._sync_and_report(backup)
     assert names() == []
     assert "almost full" in save_backup.STATUS.translated_problem()
     monkeypatch.setattr(save_backup, "MIN_FREE_BYTES", 0)
-    save_backup._sync_and_report(save_backup.SaveBackup(saves))
+    save_backup._sync_and_report(backup)
     assert save_backup.STATUS.problem is None
     assert len(names()) == 1
 
@@ -209,7 +213,55 @@ def test_after_turning_off_sampling_every_save_is_kept(backup, saves, settings, 
     monkeypatch.setattr(settings, "backup_interval", "all")
     play(backup, saves, months(2200, 2200)[8:])
     # those that were still there when the setting changed
-    assert dates() == ["2200.01.01"] + months(2200, 2200)[3:]
+    kept = ["2200.01.01"] + months(2200, 2200)[3:]
+    assert dates() == kept
+    # the save that was only kept as the newest is a normal backup now
+    monkeypatch.setattr(settings, "backup_interval", "year")
+    play(backup, saves, ["2201.01.01"])
+    assert dates() == kept + ["2201.01.01"]
+
+
+def test_a_finer_interval_does_not_delete_the_only_save_of_a_period(backup, saves, settings, monkeypatch):
+    monkeypatch.setattr(settings, "backup_interval", "five_years")
+    play(backup, saves, ["2200.01.01", "2201.01.01"], keep=1)
+    monkeypatch.setattr(settings, "backup_interval", "year")
+    play(backup, saves, ["2202.01.01"], keep=1)
+    assert dates() == ["2200.01.01", "2201.01.01", "2202.01.01"]
+
+
+@pytest.mark.parametrize("other", ["2202.05.01", None])
+def test_the_newest_save_is_the_one_saved_last(saves, settings, monkeypatch, other):
+    monkeypatch.setattr(settings, "backup_interval", "year")
+    make_save(saves, "2201.01.01")
+    if other is None:
+        with zipfile.ZipFile(saves / "game1" / "no date.sav", "w") as z:
+            z.writestr("gamestate", "")
+        os.utime(saves / "game1" / "no date.sav", (START - 100, START - 100))
+    else:
+        make_save(saves, other)
+    make_save(saves, "2201.07.01")  # after loading an older save
+    save_backup.SaveBackup(saves).sync()  # the first look at all of them
+    assert "autosave_2201.07.01.sav" in names()
+
+
+@pytest.mark.parametrize("seconds", [0, -1])
+def test_a_save_with_the_same_time_is_newer_if_its_date_is(backup, saves, settings, monkeypatch, seconds):
+    monkeypatch.setattr(settings, "backup_interval", "year")
+    play(backup, saves, ["2200.01.01", "2200.02.01"])
+    last = (saves / "game1" / "autosave_2200.02.01.sav").stat().st_mtime
+    new = make_save(saves, "2200.03.01")
+    os.utime(new, (last + seconds, last + seconds))  # e.g. rounded by the file system
+    backup.sync()
+    assert dates() == ["2200.01.01", "2200.03.01"]
+
+
+def test_a_backup_from_the_future_does_not_stop_sampling(backup, saves, settings, monkeypatch):
+    monkeypatch.setattr(settings, "backup_interval", "year")
+    play(backup, saves, ["2200.01.01"])
+    future = time.time() + 10**6
+    os.utime(save_backup.backup_path() / "game1" / "autosave_2200.01.01.sav", (future, future))
+    play(backup, saves, ["2200.02.01", "2200.03.01"])
+    assert dates() == ["2200.01.01", "2200.03.01"]
 
 
 def test_sampling_follows_the_player_back_to_an_older_save(backup, saves, settings, monkeypatch):
@@ -236,6 +288,60 @@ def test_only_backups_of_known_games_are_found(saves, backup, game_id):
     make_save(saves, "2200.01.01")
     backup.sync()
     assert save_backup.list_game_backups(game_id) == []
+
+
+# ---- listing
+
+
+def test_the_date_is_not_taken_from_a_misleading_name(backup, saves):
+    make_save(saves, "2200.01.01")
+    backup.sync()
+    make_save(saves, "2250.03.01", name="autosave_2200.01.01.sav")  # the player saved over it
+    make_save(saves, "2260.01.01", name="2200.01.01 before the war 2210.01.01.sav")
+    backup.sync()
+    copied = {b.path.name: datamodel.days_to_date(b.date) for b in save_backup.list_game_backups("game1")}
+    assert copied == {
+        "autosave_2200.01.01.sav": "2200.01.01",
+        "autosave_2200.01.01_2250.03.01.sav": "2250.03.01",
+        "2200.01.01 before the war 2210.01.01_2260.01.01.sav": "2260.01.01",
+    }
+    plan = bulk_import.get_import_plan("game1")
+    assert [s.date_str for s in plan.to_import] == ["2200.01.01", "2250.03.01", "2260.01.01"]
+    assert plan.to_import[0].path.name == "autosave_2200.01.01.sav"
+
+
+def test_a_folder_that_disappears_does_not_hide_the_other_games(backup, saves, monkeypatch):
+    for game_id in ("a", "b", "c"):
+        make_save(saves, "2200.01.01", game_id=game_id)
+    backup.sync()
+    list_folder = save_backup._list_folder
+
+    def disappears(folder):
+        if folder.name == "b":
+            raise FileNotFoundError(folder)
+        return list_folder(folder)
+
+    monkeypatch.setattr(save_backup, "_list_folder", disappears)
+    assert list(save_backup.list_backups()) == ["a", "c"]
+
+
+def test_the_listing_is_cached_but_notices_changes(backup, saves, monkeypatch):
+    make_save(saves, "2200.01.01")
+    backup.sync()
+    folder = save_backup.backup_path() / "game1"
+    os.utime(folder, (START, START))
+    first = save_backup.list_game_backups("game1")
+    assert save_backup.list_game_backups("game1") is first
+    # overwritten by another program, which leaves the time of the folder alone
+    (folder / "autosave_2200.01.01.sav").write_bytes(b"other content")
+    os.utime(folder, (START, START))
+    monkeypatch.setattr(save_backup, "_MAX_LISTED_SECONDS", 0)
+    assert save_backup.list_game_backups("game1")[0].size == len(b"other content")
+    monkeypatch.setattr(save_backup, "_MAX_LISTED_SECONDS", 1000)
+    make_save(saves, "2200.02.01")
+    backup.sync()
+    os.utime(folder, (START, START))
+    assert len(save_backup.list_game_backups("game1")) == 2
 
 
 # ---- importing the backups
@@ -303,29 +409,173 @@ def test_rebuild_puts_the_database_aside(backup, saves):
     connection.close()
 
 
-def test_a_rebuild_cancelled_before_it_starts_changes_nothing(backup, saves, monkeypatch):
-    play(backup, saves, months(2200, 2200))
-    wait_for(bulk_import.start_import("game1"))
+@pytest.fixture
+def busy_worker(saves, monkeypatch):
+    """The import worker, which imports a save of another game until go_on() is called."""
     worker = import_worker.get_import_worker()
-    go_on, started, do_import = threading.Event(), threading.Event(), worker._import
+    event, started, do_import = threading.Event(), threading.Event(), worker._import
 
     def hold(chunk):
-        started.set()
-        go_on.wait(30)
+        if chunk[0].game_id == "other":
+            started.set()
+            event.wait(30)
         return do_import(chunk)
 
     monkeypatch.setattr(worker, "_import", hold)
-    other = worker.submit(make_save(saves, "2200.01.01", game_id="game2"), "game2", activity.SOURCE_IMPORT)
+    worker.submit(make_save(saves, "2200.01.01", game_id="other"), "other", activity.SOURCE_IMPORT)
     started.wait(30)
+    worker.go_on = event.set
+    yield worker
+    event.set()
+
+
+def outdated_files():
+    return sorted(p.name for p in config.CONFIG.db_path.glob("*.outdated*"))
+
+
+@pytest.fixture
+def imported(backup, saves):
+    """A game with 12 saves in the backups and in the database."""
+    play(backup, saves, months(2200, 2200))
+    wait_for(bulk_import.start_import("game1"))
+    assert imported_dates() == months(2200, 2200)
+
+
+def test_a_rebuild_cancelled_while_it_waits_changes_nothing(imported, busy_worker, saves):
+    new = busy_worker.submit(make_save(saves, "2201.01.01"), "game1", activity.SOURCE_WATCHER)
     job = bulk_import.start_rebuild("game1")
-    assert "game1" not in datamodel.get_available_games_dict()
+    assert "game1" in datamodel.get_available_games_dict()
     job.cancel()
-    go_on.set()
-    other.result(60)
+    busy_worker.go_on()
+    assert new.result(60).imported
     wait_for(job)
     assert job.status == job.CANCELLED and job.done == 0
+    assert imported_dates() == months(2200, 2200) + ["2201.01.01"]
+    assert outdated_files() == []
+
+
+def test_a_rebuild_includes_the_saves_that_waited_before_it(imported, busy_worker, saves, monkeypatch):
+    plan = bulk_import.get_import_plan("game1", from_scratch=True)
+    new = busy_worker.submit(make_save(saves, "2201.01.01"), "game1", activity.SOURCE_WATCHER)
+    # found by the watcher just after the plan was made
+    plans = iter([plan, bulk_import.get_import_plan("game1", from_scratch=True)])
+    monkeypatch.setattr(bulk_import, "get_import_plan", lambda *args, **kwargs: next(plans))
+    job = bulk_import.start_rebuild("game1")
+    busy_worker.go_on()
+    new.result(60)
+    wait_for(job)
+    while busy_worker.num_waiting:
+        time.sleep(0.02)
+    assert imported_dates() == months(2200, 2200) + ["2201.01.01"]
+    assert outdated_files() == ["game1.db.outdated1"]
+
+
+def test_shutdown_before_a_rebuild_starts_changes_nothing(imported, busy_worker):
+    job = bulk_import.start_rebuild("game1")
+    threading.Timer(0.2, busy_worker.go_on).start()
+    import_worker.shutdown_import_worker()
+    wait_for(job)
+    assert job.status == job.FAILED
     assert imported_dates() == months(2200, 2200)
-    assert not list(config.CONFIG.db_path.glob("*.outdated*"))
+
+
+def test_a_failed_rebuild_changes_nothing(imported, monkeypatch):
+    worker = import_worker.get_import_worker()
+    get_executor = worker._get_executor
+
+    def fail_once():
+        monkeypatch.setattr(worker, "_get_executor", get_executor)
+        raise OSError("the file is open")
+
+    monkeypatch.setattr(worker, "_get_executor", fail_once)
+    job = wait_for(bulk_import.start_rebuild("game1"))
+    assert (job.status, job.done, job.num_errors) == (job.FAILED, 0, 1)
+    while worker.num_waiting:
+        time.sleep(0.02)
+    assert imported_dates() == months(2200, 2200)
+    assert outdated_files() == []
+    assert not (config.CONFIG.base_output_path / "failed_saves").exists()
+    # and it works the next time
+    job = wait_for(bulk_import.start_rebuild("game1"))
+    assert (job.status, job.done) == (job.FINISHED, 12)
+
+
+def test_the_worker_survives_a_rebuild_that_cannot_be_undone(imported, monkeypatch):
+    set_schema_version = import_worker.set_schema_version
+
+    def cannot_restore(db_file, version):
+        if version != 0:
+            raise sqlite3.OperationalError("database is locked")
+        return set_schema_version(db_file, version)
+
+    def fail():
+        raise OSError("the file is open")
+
+    with monkeypatch.context() as m:
+        m.setattr(import_worker, "set_schema_version", cannot_restore)
+        m.setattr(import_worker.get_import_worker(), "_get_executor", fail)
+        assert wait_for(bulk_import.start_rebuild("game1")).status == bulk_import.ImportJob.FAILED
+    job = wait_for(bulk_import.start_rebuild("game1"))
+    assert (job.status, job.done) == (job.FINISHED, 12)
+
+
+def test_a_page_that_is_being_loaded_does_not_block_the_rebuild(imported):
+    with datamodel.get_db_session("game1") as session:
+        session.query(datamodel.GameState).first()
+        job = bulk_import.start_rebuild("game1")
+        time.sleep(0.5)
+    wait_for(job)
+    assert (job.status, job.done, job.num_errors) == (job.FINISHED, 12, 0)
+    assert imported_dates() == months(2200, 2200)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows refuses to rename open files")
+def test_a_database_that_stays_open_is_not_rebuilt(imported):
+    connection = sqlite3.connect(config.CONFIG.db_path / "game1.db")
+    connection.execute("SELECT * FROM gamestate").fetchone()
+    job = wait_for(bulk_import.start_rebuild("game1"))
+    connection.close()
+    assert (job.status, job.done, job.num_errors) == (job.FAILED, 0, 1)
+    assert imported_dates() == months(2200, 2200)
+
+
+def test_a_rebuild_ignores_skip_saves(imported, settings, monkeypatch):
+    monkeypatch.setattr(settings, "backup_saves", False)
+    monkeypatch.setattr(settings, "skip_saves", 5)
+    assert wait_for(bulk_import.start_rebuild("game1")).done == 12
+
+
+def test_undated_backups_are_imported_too(backup, saves):
+    path = saves / "game1" / "no date.sav"
+    path.parent.mkdir()
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("gamestate", GAMESTATE.replace("{date}", "2200.01.01"))
+    backup.sync()
+    assert [s.path.parent.parent for s in bulk_import.get_import_plan("game1").to_import] == [
+        save_backup.backup_path()
+    ]
+    path.unlink()
+    assert len(bulk_import.get_import_plan("game1").to_import) == 1
+
+
+def test_of_two_saves_of_a_date_the_later_one_is_imported(backup, saves):
+    old = make_save(saves, "2200.01.01")
+    backup.sync()
+    ns = old.stat().st_mtime_ns
+    new = make_save(saves, "2200.01.01", name="2200.01.01.sav")
+    with zipfile.ZipFile(new, "a") as z:
+        z.writestr("more", "x")
+    os.utime(new, ns=(ns + 5 * 10**8, ns + 5 * 10**8))
+    assert [s.path for s in bulk_import.get_import_plan("game1").to_import] == [new]
+
+
+def test_a_save_deleted_while_the_games_are_listed(saves, monkeypatch):
+    make_save(saves, "2200.01.01")
+    gone = saves / "game1" / "gone.sav"
+    monkeypatch.setattr(
+        bulk_import, "_save_files_by_game", lambda _path: {"game1": [gone, *(saves / "game1").glob("*.sav")]}
+    )
+    assert [g.game_id for g in bulk_import.list_save_games()] == ["game1"]
 
 
 def make_outdated(game_id="game1"):
@@ -372,15 +622,37 @@ def test_watcher_rebuilds_the_history_of_an_outdated_game(backup, saves, monkeyp
     assert ordered == sorted(ordered)
 
 
-def test_an_outdated_game_is_only_rebuilt_once(backup, saves, monkeypatch):
-    play(backup, saves, months(2200, 2200)[:3])
-    wait_for(bulk_import.start_import("game1"))
+def test_an_outdated_game_is_only_rebuilt_once(imported, saves, monkeypatch):
     make_outdated()
+    plan = bulk_import.get_import_plan("game1")
     monkeypatch.setattr(datamodel, "get_outdated_games", lambda: ["game1"])  # as if it had failed
-    new = make_save(saves, "2200.04.01")
-    assert bulk_import.rebuild_if_outdated(new) is True
+    monkeypatch.setattr(bulk_import, "get_import_plan", lambda game_id: plan)
+    assert bulk_import.rebuild_if_outdated(plan.saves[-1].path) is True
+    job = wait_for(bulk_import.get_current_job())
+    assert bulk_import.rebuild_if_outdated(make_save(saves, "2201.01.01")) is False
+    assert bulk_import.get_current_job() is job
+
+
+def test_an_automatic_rebuild_does_not_disturb_a_running_import(imported, saves):
+    make_outdated()
+    for date in months(2200, 2202):
+        make_save(saves, date, game_id="game2")
+    first = bulk_import.start_import("game2")
+    assert bulk_import.rebuild_if_outdated(make_save(saves, "2201.01.01")) is True
+    assert bulk_import.get_current_job() is first or not first.is_active
+    with pytest.raises(bulk_import.ImportRefused):
+        bulk_import.start_rebuild("game1")
+    wait_for(first)
+    second = wait_for(bulk_import.get_current_job())
+    assert second.game_id == "game1"
+    assert imported_dates() == months(2200, 2200) + ["2201.01.01"]
+
+
+def test_the_new_save_of_an_outdated_game_can_disappear(imported, saves):
+    make_outdated()
+    new = make_save(saves, "2201.01.01")
+    new.unlink()
     assert bulk_import.rebuild_if_outdated(new) is False
-    wait_for(bulk_import.get_current_job())
 
 
 def test_a_save_deleted_while_it_waits_is_imported_from_its_backup(backup, saves):
@@ -405,25 +677,38 @@ def client(monkeypatch, tmp_path):
 def test_backups_can_be_turned_on_from_the_import_page(client, settings, monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "backup_saves", False)
     page = client.get("/import/").text
-    assert 'action="/import/backup/turn-on"' in page and 'hx-get="/import/backup"' not in page
+    assert 'action="/import/backup/turn-on"' in page and 'hx-get="/import/backup' not in page
     fragment = client.post("/import/backup/turn-on", headers={"HX-Request": "true"}).text
-    assert 'hx-get="/import/backup"' in fragment and str(save_backup.backup_path()) in fragment
+    assert 'hx-get="/import/backup?known=' in fragment and str(save_backup.backup_path()) in fragment
     assert settings.backup_saves is True
     assert "backup_saves: true" in (tmp_path / "config.yml").read_text()
 
 
-def test_thin_out_from_the_import_page(client, backup, saves):
-    play(backup, saves, months(2200, 2201))
+def test_the_backup_status_is_only_sent_again_if_it_changed(client, backup, saves):
+    make_save(saves, "2200.01.01")
+    backup.sync()
+    url = re.search(r'hx-get="(/import/backup[^"]*)"', client.get("/import/").text).group(1)
+    assert client.get(url).status_code == 204
+    make_save(saves, "2200.02.01")
+    backup.sync()
+    response = client.get(url)
+    assert response.status_code == 200 and "autosave_2200.02.01.sav" in response.text
+
+
+def test_thin_out_from_the_import_page(client, imported):
     assert "import-thin-out" in client.get("/import/plan/game1").text
-    url = "/import/thin-out/game1"
+    url, htmx = "/import/thin-out/game1", {"HX-Request": "true"}
     preview = client.get(url, query_string={"interval": "year"}).text
-    assert 'name="num" value="21"' in preview
-    assert len(names()) == 24
-    assert 'role="alert"' in client.post(url, data={"interval": "year", "num": 5}).text
-    assert 'role="alert"' in client.post(url, data={"interval": "junk", "num": 5}).text
-    assert len(names()) == 24
-    assert 'role="status"' in client.post(url, data={"interval": "year", "num": 21}).text
-    assert len(names()) == 3
+    assert 'name="num" value="10"' in preview
+    for interval, num in [("year", 5), ("junk", 5), ("junk", 0), ("all", 0)]:
+        response = client.post(url, data={"interval": interval, "num": num}, headers=htmx).text
+        assert 'role="alert"' in response and 'role="status"' not in response, interval
+    assert len(names()) == 12
+    response = client.post(url, data={"interval": "year", "num": 10}, headers=htmx).text
+    assert 'role="status"' in response
+    assert names() == ["autosave_2200.01.01.sav", "autosave_2200.12.01.sav"]
+    # the whole plan is shown again: a rebuild would lose dates now (four more are in the save folder)
+    assert "6 imported dates have no save anymore" in response
 
 
 def test_rebuild_from_the_import_page(client, backup, saves):
