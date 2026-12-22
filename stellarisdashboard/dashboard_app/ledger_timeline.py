@@ -16,7 +16,9 @@ import collections
 import dataclasses
 from typing import Optional
 
+import sqlalchemy
 from flask import request, url_for
+from sqlalchemy.orm import joinedload, selectinload
 
 from stellarisdashboard import datamodel
 from stellarisdashboard.dashboard_app import ledger_index
@@ -146,6 +148,51 @@ def _int_arg(name, bits: int = 64) -> Optional[int]:
     return value if -(2 ** (bits - 1)) <= value < 2 ** (bits - 1) else None
 
 
+def _load_related(session, events) -> list:
+    """The entities that the rows of these events show, with one query per table. While they are referenced,
+    the session finds them when a relationship is read, instead of querying each of them."""
+    related = []
+
+    def load(model, ids, *options) -> list:
+        primary_key = sqlalchemy.inspect(model).primary_key[0]
+        found, missing = [], []
+        for i in sorted(set(ids) - {None}):
+            entity = session.identity_map.get(session.identity_key(model, i))
+            missing.append(i) if entity is None else found.append(entity)
+        for start in range(0, len(missing), _MAX_IDS):
+            chunk = missing[start:start + _MAX_IDS]
+            found.extend(session.query(model).options(*options).filter(primary_key.in_(chunk)))
+        related.extend(found)
+        return found
+
+    storylines = load(datamodel.Storyline, (e.storyline_id for e in events))
+    shown = [*events, *storylines]  # both have a country, target country, leader, system and planet
+    combats = load(
+        datamodel.Combat, (e.combat_id for e in events),
+        selectinload(datamodel.Combat.participants).joinedload(datamodel.CombatParticipant.war_participant),
+    )
+    federations = load(datamodel.Federation, (e.federation_id for e in events),
+                       selectinload(datamodel.Federation.memberships))
+    load(datamodel.PoliticalFaction, (e.faction_id for e in events),
+         joinedload(datamodel.PoliticalFaction.db_faction_type))
+    load(datamodel.War, (e.war_id for e in events))
+    load(datamodel.Fleet, (e.fleet_id for e in events))
+    load(datamodel.SharedDescription, (e.description_id for e in events))
+    load(datamodel.Leader, (x.leader_id for x in shown))
+    planets = {p.planet_id: p for p in load(datamodel.Planet, (x.planet_id for x in shown))}
+    # an event without a system shows its planet's
+    systems = {planets[e.planet_id].system_id for e in events if e.system_id is None and e.planet_id in planets}
+    load(datamodel.System, systems.union(x.system_id for x in shown))
+    countries = {c for x in shown for c in (x.country_id, x.target_country_id)}
+    countries.update(p.war_participant.country_id for combat in combats for p in combat.participants
+                     if p.war_participant is not None)
+    countries.update(m.country_id for federation in federations for m in federation.memberships)
+    reformed = {e.country_id for e in events if e.event_type == datamodel.HistoricalEventType.government_reform}
+    load(datamodel.Country, reformed, selectinload(datamodel.Country.governments))
+    load(datamodel.Country, countries)
+    return related
+
+
 class LedgerQuery:
     """The rows of a ledger page, for a state of the game (see serving_cache.game_state)."""
 
@@ -158,6 +205,7 @@ class LedgerQuery:
             player = session.query(datamodel.Country.country_id).filter(datamodel.Country.is_player).first()
             if player:
                 params.focus_kind, params.focus_id = "country", player[0]
+        self._related = []  # see events_of
         self.focus = None
         if params.focus_kind:
             model, _ = FOCUS_KINDS[params.focus_kind]
@@ -214,12 +262,14 @@ class LedgerQuery:
 
     def events_of(self, refs) -> dict:
         """row -> its events, chronologically; storylines and envoy assignments come with all of their events, also
-        those of other years."""
+        those of other years. What the rows show of other tables is loaded with them."""
         row_of = {i: ref for ref in refs for i in ref.ids}
         ids = sorted(row_of)
         events = []
         for start in range(0, len(ids), _MAX_IDS):
             events.extend(self.session.query(HE).filter(HE.historical_event_id.in_(ids[start:start + _MAX_IDS])))
+        # the session only holds weak references
+        self._related += _load_related(self.session, events)
         events.sort(key=lambda e: (e.start_date_days, e.event_type.name, e.historical_event_id))
         result = collections.defaultdict(list)
         for event in events:

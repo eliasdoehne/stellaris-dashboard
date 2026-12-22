@@ -265,6 +265,7 @@ class EventTemplateDictBuilder:
         self.game_id = game_id
         self.links = {}  # entity -> its HTML link, for the entities of the items built so far
         self._session = db_session
+        self._contacts = None  # see _contact_storylines
         self._most_recent_date = utils.get_most_recent_date(db_session)
 
     def build_item(self, ref: RowRef, events: list) -> dict:
@@ -318,18 +319,25 @@ class EventTemplateDictBuilder:
         return item
 
     def _contact_storylines(self, storyline: datamodel.Storyline) -> list:
-        """The first contact storylines of both countries that overlap this one, also those hidden from this view."""
-        S = datamodel.Storyline
-        pair = (storyline.country_id, storyline.target_country_id)
-        storylines = self._session.query(S).filter(
-            S.storyline_type == storyline.storyline_type, S.country_id.in_(pair), S.target_country_id.in_(pair)
-        )
-        return [s for s in storylines if event_grouping.spans_overlap(s, storyline)]
+        """The state and dates of the first contact storylines of both countries that overlap this one, also those
+        hidden from this view."""
+        if self._contacts is None:
+            S = datamodel.Storyline
+            self._contacts = collections.defaultdict(list)
+            for row in self._session.query(
+                S.state, S.start_date_days, S.end_date_days, S.country_id, S.target_country_id
+            ).filter(
+                S.storyline_type == datamodel.StorylineType.first_contact,
+                S.country_id.is_not(None), S.target_country_id.is_not(None),
+            ):
+                self._contacts[event_grouping.contact_pair(row)].append(row)
+        contacts = self._contacts.get(event_grouping.contact_pair(storyline), ())
+        return [s for s in contacts if event_grouping.spans_overlap(s, storyline)]
 
     def _combine_contact_sides(self, item, sides):
         """One first contact card for both sides: the state and end of the contact as a whole, both envoys,
         and the system where contact was made."""
-        everything = {*sides, *self._contact_storylines(sides[0])}
+        everything = [*sides, *self._contact_storylines(sides[0])]
         state = event_grouping.combined_contact_state([s.state for s in everything])
         item["state"] = str(state)
         item["is_active"] = state == datamodel.StorylineState.active

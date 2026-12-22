@@ -3,6 +3,7 @@
 They are checked on a synthetic game with all the kinds of rows the ledger groups: single events, mirrored first contact events, storylines (also first contacts seen from both
 sides), runs of envoy assignments, events of several empires, leaders, systems and a hidden empire.
 """
+import contextlib
 import datetime
 import html
 import logging
@@ -10,6 +11,7 @@ import random
 import re
 
 import pytest
+import sqlalchemy
 
 from stellarisdashboard import config, datamodel, serving_cache
 from stellarisdashboard.dashboard_app import flask_app, history_ledger, ledger_index, ledger_timeline as lt
@@ -253,6 +255,28 @@ def test_unknown_events_need_show_everything(game, monkeypatch):
     known = count()
     monkeypatch.setattr(config.CONFIG, "show_everything", True)
     assert count() > known
+
+
+@contextlib.contextmanager
+def _counted_queries():
+    queries = []
+
+    def count(_connection, _cursor, statement, *_args):
+        queries.append(statement)
+
+    sqlalchemy.event.listen(sqlalchemy.Engine, "before_cursor_execute", count)
+    try:
+        yield queries
+    finally:
+        sqlalchemy.event.remove(sqlalchemy.Engine, "before_cursor_execute", count)
+
+
+@pytest.mark.parametrize("query, rows", [("level=everything", 100), ("level=everything&cat=diplomacy", 5)])
+def test_the_number_of_queries_does_not_depend_on_the_number_of_rows(game, query, rows):
+    with _counted_queries() as queries:
+        page = _get(f"/history/{GAME}?{query}").get_data(as_text=True)
+    assert page.count('<li class="ledger-item') > rows
+    assert len(queries) < 25, "\n".join(queries)
 
 
 # ---- keys and invalidation
