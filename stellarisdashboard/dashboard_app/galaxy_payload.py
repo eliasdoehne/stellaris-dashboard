@@ -15,22 +15,17 @@ Payload layout (JSON; ``i`` is the index into the sorted-by-in-game-ID systems):
 * ``owners[i]``: flat pairs ``(day, countryKey)`` sorted by day: who owns the system from that day
   on. The key is null if it is unclaimed, as it is before the first pair.
 * ``countries``: ``{countryKey: [name, [r, g, b], database country_id]}``. The space of a country
-  that is not visible (see ``is_country_shown``) is unclaimed.
+  that is hidden (see visibility.py) is unclaimed.
 """
 import json
 from typing import Any, Dict, Hashable, List, Optional, Set, Tuple
 
 import rust_parser
 
-from stellarisdashboard import activity, datamodel, game_info, serving_cache
+from stellarisdashboard import activity, datamodel, game_info, serving_cache, visibility
 from stellarisdashboard.dashboard_app import visualization_data
 
 _MAPS = serving_cache.GameCache(8)  # (game ID, state) -> JSON document
-
-
-def is_country_shown(show_everything: bool, is_player, first_player_contact_date) -> bool:
-    """The space of a country that is not shown is displayed as unclaimed."""
-    return bool(show_everything or is_player or first_player_contact_date is not None)
 
 
 def _round1(v: float) -> float:
@@ -102,7 +97,8 @@ def build_payload(game_id: str) -> Dict[str, Any]:
     shown = {
         key_by_db_id[db_id]
         for db_id, _key, _name, is_player, first_contact in countries
-        if is_country_shown(show_everything, is_player, first_contact)
+        # visibility differs: the map shows other players, whatever the setting hide_other_players
+        if not visibility.is_hidden_country(is_player, False, first_contact, show_everything, hide_other_players=False)
     }
     owners = [
         _owner_changes(own[i], key_by_db_id.get(system[-1]), shown) for i, system in enumerate(systems)

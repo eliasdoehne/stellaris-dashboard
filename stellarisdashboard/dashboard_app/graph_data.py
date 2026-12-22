@@ -23,7 +23,7 @@ import logging
 import sqlite3
 from typing import Any, Dict, Hashable, Iterable, List, Optional, Tuple
 
-from stellarisdashboard import activity, config, datamodel, game_info, serving_cache
+from stellarisdashboard import activity, config, datamodel, game_info, serving_cache, visibility
 from stellarisdashboard.dashboard_app import visualization_data as vd
 from stellarisdashboard.i18n import N_, gettext as _
 
@@ -34,13 +34,6 @@ _FRAGMENTS = serving_cache.GameCache(64 * 1024 * 1024, size_of=len)
 
 # What the market price graphs show instead of a value for the periods of a market
 MARKET_INDICATOR_VALUE = -0.001
-
-# Attitudes towards the player that reveal information, as stored in the database
-_MILITARY_ATTITUDES = frozenset(a.name for a in datamodel.Attitude if a.reveals_military_info())
-_TECHNOLOGY_ATTITUDES = frozenset(a.name for a in datamodel.Attitude if a.reveals_technology_info())
-_ECONOMY_ATTITUDES = frozenset(a.name for a in datamodel.Attitude if a.reveals_economy_info())
-
-_CATEGORY_INDEX = {vd.GEOGRAPHY: 0, vd.TECHNOLOGY: 1, vd.ECONOMY: 2, vd.MILITARY: 3}
 
 # legend labels of the research fields and the ship classes, translated when displayed
 SCIENCE_LABELS = {
@@ -100,27 +93,7 @@ def resolve_tab(tab: Optional[str]) -> str:
     return tab if tab in names else names[0]
 
 
-# ---------------------------------------------------------------------------------- settings
-
-
-@dataclasses.dataclass(frozen=True)
-class GraphSettings:
-    """The settings that decide which data the graphs show."""
-
-    show_everything: bool  # also true for observer games
-    show_all_country_types: bool
-    hide_other_players: bool
-    time_resolution: int
-
-    @classmethod
-    def current(cls, is_observer: bool) -> "GraphSettings":
-        cfg = config.CONFIG
-        return cls(
-            show_everything=bool(cfg.show_everything or is_observer),
-            show_all_country_types=bool(cfg.show_all_country_types),
-            hide_other_players=bool(cfg.hide_other_players),
-            time_resolution=int(cfg.plot_time_resolution),
-        )
+# ------------------------------------------------------------------------------- the gamestates
 
 
 def sample_indices(count: int, resolution: int) -> List[int]:
@@ -138,9 +111,9 @@ def sample_indices(count: int, resolution: int) -> List[int]:
 # -------------------------------------------------------------------------------- connection
 
 
-def _is_observer_game(game_id: str) -> bool:
-    with datamodel.get_db_session(game_id) as session:  # this also sets the database up
-        return datamodel.is_observer_game(session)
+def _show_everything(game_id: str) -> bool:
+    with datamodel.get_db_session(game_id) as session:
+        return datamodel.effective_show_everything(session)
 
 
 def _connect(game_id: str) -> sqlite3.Connection:
@@ -165,40 +138,28 @@ class CountryInfo:
     name: str
     country_type: str
     is_player: bool
-    is_other_player: bool
-    has_met_player: bool
-    hidden: bool  # is_hidden_country: not shown unless a treaty or the like reveals it
-    override: bool  # everything is shown, because of show_everything
+    hidden: bool  # see visibility.is_hidden_country
+    fully_visible: bool  # see visibility.is_fully_visible
     keep: bool  # whether plots with a trace per country include it
 
-    @property
-    def is_real_country(self) -> bool:
-        return self.country_type in game_info.real_country_types()
 
-
-def _country_infos(conn: sqlite3.Connection, settings: GraphSettings) -> Dict[int, CountryInfo]:
-    # fallen empires are so strong that the other lines of a graph would be flat
-    shown_types = game_info.real_country_types() - {"fallen_empire", "awakened_fallen_empire"}
+def _country_infos(conn: sqlite3.Connection, show_everything: bool) -> Dict[int, CountryInfo]:
+    cfg = config.CONFIG
     infos = {}
     for (cid, id_in_game, name, ctype, is_player, is_other, contact) in conn.execute(
         "SELECT country_id, country_id_in_game, country_name, country_type, is_player, is_other_player,"
         " first_player_contact_date FROM country ORDER BY country_id"
     ):
-        has_met = bool(is_player) or contact is not None
-        hidden = (bool(is_other) and settings.hide_other_players) or (
-            not has_met and not settings.show_everything
-        )
+        hidden = visibility.is_hidden_country(is_player, is_other, contact, show_everything, cfg.hide_other_players)
         infos[cid] = CountryInfo(
             country_id=cid,
             id_in_game=id_in_game,
             name=name,
             country_type=ctype,
             is_player=bool(is_player),
-            is_other_player=bool(is_other),
-            has_met_player=has_met,
             hidden=hidden,
-            override=settings.show_everything and not hidden,
-            keep=settings.show_all_country_types or ctype in shown_types,
+            fully_visible=visibility.is_fully_visible(is_player, hidden, show_everything),
+            keep=visibility.is_plotted_type(ctype, cfg.show_all_country_types),
         )
     return infos
 
@@ -207,21 +168,21 @@ class _Request:
     """What the computation of the plots of a request shares: the connection with its snapshot,
     the sampled gamestates and the countries."""
 
-    def __init__(self, game_id: str, conn: sqlite3.Connection, settings: GraphSettings):
+    def __init__(self, game_id: str, conn: sqlite3.Connection, show_everything: bool):
         self.game_id = game_id
         self.conn = conn
-        self.settings = settings
         gamestates = conn.execute("SELECT gamestate_id, date FROM gamestate ORDER BY date, gamestate_id").fetchall()
-        chosen = [gamestates[i] for i in sample_indices(len(gamestates), settings.time_resolution)]
+        chosen = [gamestates[i] for i in sample_indices(len(gamestates), int(config.CONFIG.plot_time_resolution))]
         self.dates = [date for _gs_id, date in chosen]
         self.n = len(chosen)
         self.index_of = {gs_id: i for i, (gs_id, _date) in enumerate(chosen)}
         self.id_list = _sql_list(self.index_of)
-        self.countries = _country_infos(conn, settings)
+        self.countries = _country_infos(conn, show_everything)
         self._colors: Dict[Any, str] = {}
 
     def perspective_country(self, perspective: Optional[int]) -> Optional[CountryInfo]:
         """The country whose data the plots of the perspective show, None if the player is not to see it."""
+        # visibility differs: all data of a country that is not hidden, whatever its relation reveals
         for info in self.countries.values():
             if info.hidden:
                 continue
@@ -333,39 +294,35 @@ def _country_plots(req: _Request, items: List[Tuple[vd.PlotSpecification, vd.Cou
     columns = ", ".join(f"{sql} AS m{i}" for sql, i in expressions.items())
     shown = _sql_list(cid for cid, info in req.countries.items() if info.keep)
     rows = req.conn.execute(
-        "SELECT cd.game_state_id, cd.country_id, cd.attitude_towards_player,"
-        " cd.has_research_agreement_with_player, cd.has_sensor_link_with_player,"
-        " cd.has_defensive_pact_with_player, cd.has_federation_with_player, "
-        f"{columns} FROM country_data cd WHERE cd.game_state_id IN ({req.id_list})"
+        f"SELECT cd.game_state_id, cd.country_id, {', '.join('cd.' + c for c in visibility.RELATION_COLUMNS)},"
+        f" {columns} FROM country_data cd WHERE cd.game_state_id IN ({req.id_list})"
         f" AND +cd.country_id IN ({shown})"  # the + keeps SQLite on the index of game_state_id
         " ORDER BY cd.game_state_id, cd.country_data_id"
     ).fetchall()
     index_of, countries, n = req.index_of, req.countries, req.n
     rows = _sorted_by_gamestate(rows, lambda row: index_of[row[0]])
 
+    first_metric = 2 + len(visibility.RELATION_COLUMNS)
     plots = [
-        (_Series(spec, n, _NAN), 7 + expressions[source.sql], _CATEGORY_INDEX[source.category])
+        (_Series(spec, n, _NAN), first_metric + expressions[source.sql], source.category)
         for spec, source in items
     ]
-    military, technology, economy = _MILITARY_ATTITUDES, _TECHNOLOGY_ATTITUDES, _ECONOMY_ATTITUDES
     for row in rows:
         info = countries[row[1]]
         i = index_of[row[0]]
-        if info.override or info.is_player:
-            visible = (True, True, True, True)
+        # visibility differs: a hidden country has a line where its relation to the player reveals the data
+        if info.fully_visible:
+            visible = visibility.ALL_CATEGORIES
         else:
-            # what the attitude and the treaties with the player reveal; without an attitude only
-            # what comes first in the checks of datamodel.CountryData.show_*_info does
-            attitude, research, sensor_link, pact, federation = row[2], row[3], row[4], row[5], row[6]
-            visible = (
-                attitude is not None and attitude != "unknown",
-                bool(research) or attitude in technology,
-                bool(sensor_link) or attitude in economy,
-                bool(sensor_link) or (attitude is not None and (attitude in military or bool(pact) or bool(federation))),
-            )
+            relation = row[2:first_metric]
+            if relation[0] is None:  # visibility differs: a pact or federation reveals nothing without an attitude
+                relation = (*relation[:4], None, None)
+            visible = visibility.revealed_categories(*relation)
+            if not visible:
+                continue
         key = info.id_in_game
         for series, column, category in plots:
-            if not visible[category]:
+            if category not in visible:
                 continue
             value = row[column]
             if value is None:
@@ -746,7 +703,7 @@ def get_tab(game_id: str, tab: str, perspective: Optional[int], state: Hashable)
     :param state: The serving_cache.game_state of the game"""
     specs = tab_specs(tab)
     keys = [(game_id, spec.plot_id, perspective if is_perspective_plot(spec) else None, state) for spec in specs]
-    settings = GraphSettings.current(_is_observer_game(game_id))
+    show_everything = _show_everything(game_id)
     conn = _connect(game_id)
     try:
         with _FRAGMENTS.building(game_id):
@@ -755,7 +712,7 @@ def get_tab(game_id: str, tab: str, perspective: Optional[int], state: Hashable)
             if missing:
                 with activity.timed(activity.TIMING_GRAPHS, game_id):
                     computed = _compute_fragments(
-                        _Request(game_id, conn, settings), perspective, [spec for _key, spec in missing]
+                        _Request(game_id, conn, show_everything), perspective, [spec for _key, spec in missing]
                     )
                 for key, spec in missing:
                     fragments[key] = computed[spec.plot_id]
@@ -779,15 +736,15 @@ def _player_key(conn: sqlite3.Connection) -> Optional[int]:
 def perspective_options(game_id: str) -> List[Tuple[int, str]]:
     """The countries that can be chosen as the perspective, as (in-game ID, name): the real countries
     that the player is allowed to see, in the order of the database."""
-    observer = _is_observer_game(game_id)
+    show_everything = _show_everything(game_id)
     conn = _connect(game_id)
     try:
-        settings = GraphSettings.current(observer)
-        infos = _country_infos(conn, settings)
+        infos = _country_infos(conn, show_everything)
     finally:
         conn.close()
     options = []
     for info in infos.values():
-        if info.is_real_country and not info.hidden:
+        # visibility differs: the setting show_all_country_types does not add the other types
+        if visibility.is_listed_type(info.country_type, False) and not info.hidden:
             options.append((info.id_in_game, f"{game_info.render_name_or_prettify(info.name)} ({info.id_in_game})"))
     return options
