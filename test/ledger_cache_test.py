@@ -378,6 +378,17 @@ def test_the_prewarm_leaves_the_recently_viewed_pages_ready(game, monkeypatch):
     assert history_ledger._VIEWED._pages[GAME] == seen
 
 
+def test_the_page_says_whether_its_rows_changed(game):
+    def rows_of(url):
+        return re.search(r'<div class="ledger" data-rows="(\w+)">', _get(url).get_data(as_text=True)).group(1)
+
+    urls = [f"/history/{GAME}?level=everything{args}" for args in ("", "&before=2225")]
+    before = [rows_of(url) for url in urls]
+    assert before[0] != before[1]
+    serving_cache.game_imported(GAME)
+    assert [rows_of(url) for url in urls] == before
+
+
 # ---- ETags
 
 def test_pages_and_fragments_answer_conditional_requests(game):

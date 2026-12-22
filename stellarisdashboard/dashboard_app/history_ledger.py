@@ -96,6 +96,7 @@ def history_page(game_id="", version=None):
                 category_counts=query.category_counts(),
                 decades=query.decades(query.year_counts()),
                 focus=_focus_header(query, builder),
+                rows_hash=utils.make_etag([row.html for rows in timeline["by_year"].values() for row in rows]),
                 show_old_version_notice=version is not None and utils.is_old_version(version),
                 version=utils.VERSION,
                 update_version_id=version,
