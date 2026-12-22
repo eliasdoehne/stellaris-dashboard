@@ -91,3 +91,59 @@ test("budgets stack income and expenses apart, with the net result", () => {
   assert.deepEqual(build(p, { hidden: [0] }).net, [2, -7]);
   assert.equal(build(p, { hidden: [logic.NET_TRACE] }).net, null);
 });
+
+test("the layout of a chart is about everything but the values", () => {
+  const traces = (...ys) => ys.map((y, i) => ({ key: i, name: `T${i}`, color: "#000000", y }));
+  const layout = (p, options) => logic.chartLayout(p, build(p, options).layers, options && options.normalize);
+  const p = { title: "Budget", style: "budget", x: [0, 1], traces: traces([1, 2], [-1, -2]) };
+  const longer = { ...p, x: [0, 1, 2], traces: traces([1, 2, 3], [-1, -2, -3]) };
+  assert.equal(layout(longer), layout(p));
+  const others = [
+    { ...p, traces: traces([1, 2]) },
+    { ...p, traces: traces([1, 2], [-1, 2]) }, // now both income and expense: two layers
+    { ...p, traces: traces([1, 2], [-1, -2], [0, 1]) },
+    { ...p, traces: p.traces.map((t) => ({ ...t, color: "#ffffff" })) },
+    { ...p, traces: p.traces.slice().reverse() },
+  ];
+  for (const other of others) assert.notEqual(layout(other), layout(p));
+  assert.notEqual(layout(p, { hidden: [0] }), layout(p));
+  const stacked = { ...p, style: "stacked" };
+  assert.notEqual(layout(stacked, { normalize: true }), layout(stacked));
+});
+
+test("traces stay hidden when new data moves them", () => {
+  const p = (...keys) => ({ traces: keys.map((key) => ({ key })) });
+  const remap = (from, to, hidden) => [...logic.remapHidden(from, to, new Set(hidden))].sort((a, b) => a - b);
+  assert.deepEqual(remap(p("a", "b"), p("c", "b", "a"), [0]), [2]);
+  assert.deepEqual(remap(p("a", "b"), p("b"), [0]), []);
+  assert.deepEqual(remap(p("a"), p("a", "b"), [logic.NET_TRACE, 0]), [logic.NET_TRACE, 0]);
+});
+
+test("a chart is zoomed if it does not show all of the x axis", () => {
+  assert.equal(logic.zoomedRange(0, 10, [0, 5, 10]), null);
+  assert.equal(logic.zoomedRange(-0.5, 0.5, [0]), null);
+  assert.deepEqual(logic.zoomedRange(2, 10, [0, 5, 10]), { min: 2, max: 10 });
+  assert.deepEqual(logic.zoomedRange(0, 9, [0, 5, 10]), { min: 0, max: 9 });
+  assert.equal(logic.zoomedRange(null, null, [0, 5]), null);
+  assert.equal(logic.zoomedRange(0, 1, []), null);
+});
+
+test("a page is refreshed once per import, and seldom while many are imported", () => {
+  const page = { importNumber: "3", refreshedAt: 100000 };
+  const due = (importNumber, importing, now, visible = true) =>
+    logic.isRefreshDue(page, { importNumber, importing }, now, visible);
+  assert.equal(due("3", false, 200000), false);
+  assert.equal(due("4", false, 100001), true);
+  assert.equal(due("1", false, 100001), true); // the dashboard was restarted
+  assert.equal(due("", false, 200000), false);
+  assert.equal(due("4", false, 200000, false), false);
+  assert.equal(due("9", true, 104000), false);
+  assert.equal(due("9", true, 115000), true);
+});
+
+test("which ledger pages start with the latest events", () => {
+  for (const search of ["", "?level=everything&cat=war", "?country=3"]) assert.ok(logic.startsWithLatestEvents(search), search);
+  for (const search of ["?order=oldest", "?before=2240", "?level=notable&year=2230", "?after=2200"]) {
+    assert.ok(!logic.startsWithLatestEvents(search), search);
+  }
+});

@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from stellarisdashboard import activity, config, datamodel, import_worker
+from stellarisdashboard import activity, config, datamodel, import_worker, serving_cache
 from stellarisdashboard.dashboard_app import activity_page, flask_app
 
 
@@ -231,6 +231,23 @@ def test_chip_poll_swaps_after_a_new_import_then_settles(client):
     assert response.status_code == 200 and "is-fresh" not in response.get_data(as_text=True)
     html = response.get_data(as_text=True)
     assert client.get(f"/activity/chip?game=game1&date=2230.01.01&seen={seen}&v={_chip_version(html)}").status_code == 204
+
+
+def test_chip_tells_the_page_of_an_import_of_its_game(client, monkeypatch):
+    monkeypatch.setattr(serving_cache, "_imports", {})
+
+    def poll(version=""):
+        response = client.get(f"/activity/chip?game=game1&date=2210.01.01&v={version}")
+        return response.status_code, response.get_data(as_text=True)
+
+    record(date="2210.01.01")
+    html = poll()[1]
+    assert 'data-import=""' in html
+    serving_cache.game_imported("another_game")
+    assert poll(_chip_version(html))[0] == 204
+    serving_cache.game_imported("game1")
+    status, html = poll(_chip_version(html))
+    assert status == 200 and f'data-import="{serving_cache.import_number("game1")}"' in html
 
 
 def test_chip_poll_with_a_problem_always_swaps_and_toasts(client):

@@ -1,7 +1,7 @@
-// The logic of the graphs page and the galaxy map that needs no page: dates, owners and stacking.
+// The logic of the scripts that needs no page: dates, owners, stacking, and what happens after an import.
 //
-// A plain script that defines window.dashboardLogic. Pages load it before the scripts that use it, and
-// Node loads it with require() for the tests in test/js.
+// A plain script that defines window.dashboardLogic. It comes before the scripts that use it, and Node
+// loads it with require() for the tests in test/js.
 (function () {
     "use strict";
 
@@ -104,6 +104,50 @@
         return {layers: layers, net: net};
     }
 
+    // What tells apart two charts of a plot apart from their values: with the same description, a chart can
+    // show new data in place.
+    function chartLayout(plot, layers, normalize) {
+        return JSON.stringify([plot.title, plot.style, Boolean(normalize), layers.map(function (layer) {
+            var trace = plot.traces[layer.trace];
+            return trace ? [trace.key, trace.name, trace.color, layer.group] : layer.trace;
+        })]);
+    }
+
+    // The hidden traces (indices) of a plot after its data was replaced: the traces with the same keys.
+    function remapHidden(oldPlot, newPlot, hidden) {
+        var keys = new Set();
+        hidden.forEach(function (index) {
+            if (index !== NET_TRACE) keys.add(oldPlot.traces[index].key);
+        });
+        var result = new Set(hidden.has(NET_TRACE) ? [NET_TRACE] : []);
+        newPlot.traces.forEach(function (trace, index) {
+            if (keys.has(trace.key)) result.add(index);
+        });
+        return result;
+    }
+
+    // The section of the x axis that a chart was zoomed to, null if it shows everything.
+    function zoomedRange(min, max, x) {
+        if (!x.length || min == null || max == null || (min <= x[0] && max >= x[x.length - 1])) return null;
+        return {min: min, max: max};
+    }
+
+    // While many saves are imported, a page is not refreshed for each of them.
+    var BULK_REFRESH_MS = 15000;
+
+    // Whether a page has to load its data again. `page` has the number of the import that it shows and the
+    // time of its last refresh; `chip` is what the status in the topbar says now.
+    function isRefreshDue(page, chip, now, visible) {
+        if (!visible || chip.importNumber === "" || chip.importNumber === page.importNumber) return false;
+        return !chip.importing || now - page.refreshedAt >= BULK_REFRESH_MS;
+    }
+
+    // Whether the query string of a ledger page is one that starts with the latest events.
+    function startsWithLatestEvents(search) {
+        var params = new URLSearchParams(search);
+        return params.get("order") !== "oldest" && !["before", "after", "year"].some(function (name) { return params.has(name); });
+    }
+
     var logic = {
         START_YEAR: START_YEAR,
         DAYS_PER_YEAR: DAYS_PER_YEAR,
@@ -113,6 +157,11 @@
         ownerAt: ownerAt,
         timelapseDays: timelapseDays,
         buildLayers: buildLayers,
+        chartLayout: chartLayout,
+        remapHidden: remapHidden,
+        zoomedRange: zoomedRange,
+        isRefreshDue: isRefreshDue,
+        startsWithLatestEvents: startsWithLatestEvents,
     };
     if (typeof module === "object") module.exports = logic;
     else window.dashboardLogic = logic;
