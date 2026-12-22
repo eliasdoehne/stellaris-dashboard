@@ -81,8 +81,11 @@ def _save_files_by_game(save_path: pathlib.Path) -> Dict[str, List[pathlib.Path]
 def _imported_dates(game_id: str) -> Set[int]:
     if not (config.CONFIG.db_path / f"{game_id}.db").exists():
         return set()  # don't create a database just by looking
-    with datamodel.get_db_session(game_id) as session:
-        return {date for (date,) in session.query(datamodel.GameState.date)}
+    try:
+        with datamodel.get_db_session(game_id) as session:
+            return {date for (date,) in session.query(datamodel.GameState.date)}
+    except datamodel.OutdatedDatabaseError:
+        return set()  # the importer replaces it
 
 
 @dataclasses.dataclass
