@@ -32,7 +32,7 @@
         tab: meta.tab,
         perspective: meta.perspective,
         normalize: false,
-        cards: [], // {plot, chart, element, observer}
+        cards: [], // {plot, playerKey, element, body, observer} and what showChart adds
         loads: 0, // identifies the latest load, to ignore answers that come late
         views: new Map(), // URL -> {etag, payload}: what the tabs seen on this page showed
         modal: null,
@@ -91,7 +91,7 @@
         return scale; // else uPlot's automatic range
     }
 
-    // The data and the options of a chart.
+    // The data and the options of a chart. `view` is what the tooltip reads: the plot and, per series, its layer.
     function chartSetup(plot, options) {
         var hidden = options.hidden || new Set();
         var built = logic.buildLayers(plot, hidden, options.normalize);
@@ -187,14 +187,39 @@
                     labelFont: FONT,
                 },
             ],
-            plugins: [tooltipPlugin(plot, infos, hidden, options)],
         };
-        return {data: data, options: uOptions, infos: infos};
+        var view = {plot: plot, infos: infos};
+        uOptions.plugins = [tooltipPlugin(view)];
+        return {data: data, options: uOptions, view: view, layout: logic.chartLayout(plot, infos, options.normalize)};
+    }
+
+    // Shows the plot of a card or of the modal in its chart: in place if only the values differ from those it
+    // shows, else in a new chart. Both keep the zoom and the position of the pointer.
+    function showChart(holder, container, options) {
+        var setup = chartSetup(holder.plot, options);
+        var chart = holder.chart;
+        var zoom = null, pointer = null;
+        if (chart) {
+            zoom = logic.zoomedRange(chart.scales.x.min, chart.scales.x.max, chart.data[0]);
+            if (chart.cursor.left >= 0) pointer = {left: chart.cursor.left, top: chart.cursor.top};
+        }
+        if (chart && holder.layout === setup.layout) {
+            Object.assign(holder.view, setup.view);
+            chart.setData(setup.data, !zoom);
+            if (zoom) chart.redraw();
+        } else {
+            if (chart) chart.destroy();
+            chart = holder.chart = new uPlot(setup.options, setup.data, container);
+            holder.view = setup.view;
+            holder.layout = setup.layout;
+            if (zoom) chart.setScale("x", zoom);
+        }
+        if (pointer) chart.setCursor(pointer);
     }
 
     // ------------------------------------------------------------------- tooltip
 
-    function tooltipPlugin(plot, infos, hidden, options) {
+    function tooltipPlugin(view) {
         var tip = element("div", "tl-tooltip");
         tip.hidden = true;
         var focused = 0;
@@ -243,6 +268,7 @@
                 focus(u, 0);
                 return;
             }
+            var plot = view.plot, infos = view.infos;
             var day = plot.x[idx];
             tip.textContent = "";
             if (plot.style === "line") {
@@ -276,7 +302,7 @@
         }
 
         function focus(u, s) {
-            if (plot.style !== "line" || s === focused) return;
+            if (view.plot.style !== "line" || s === focused) return;
             focused = s;
             u.setSeries(s || null, {focus: true}, false);
         }
@@ -291,11 +317,14 @@
 
     // ------------------------------------------------------------------ the cards
 
+    function removeCard(card) {
+        card.observer.disconnect();
+        card.chart.destroy();
+        card.element.remove();
+    }
+
     function clearCards() {
-        state.cards.forEach(function (card) {
-            if (card.observer) card.observer.disconnect();
-            if (card.chart) card.chart.destroy();
-        });
+        state.cards.forEach(removeCard);
         state.cards = [];
         grid.textContent = "";
         grid.removeAttribute("data-graphs-ready");
@@ -324,50 +353,63 @@
     }
 
     function drawCard(card) {
-        if (card.chart) card.chart.destroy();
-        var setup = chartSetup(card.plot, {
+        showChart(card, card.body, {
             compact: true,
             normalize: state.normalize,
             playerKey: card.playerKey,
             width: chartWidth(card.body),
             height: meta.compact_height,
         });
-        card.chart = new uPlot(setup.options, setup.data, card.body);
     }
 
+    function makeCard(plot) {
+        var card = {plot: plot, chart: null, observer: null};
+        var el = card.element = element("div", "tl-card tl-plot-card");
+        var header = element("div", "tl-plot-card__header");
+        header.title = T.enlarge;
+        header.tabIndex = 0;
+        header.setAttribute("role", "button");
+        header.appendChild(element("span", "tl-plot-card__title", plot.title));
+        header.appendChild(element("span", "tl-expand-icon", "⤢"));
+        header.addEventListener("click", function () { openModal(card.plot); });
+        header.addEventListener("keydown", function (e) {
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                openModal(card.plot);
+            }
+        });
+        card.body = element("div", "tl-graph tl-graph--compact");
+        card.body.style.height = meta.compact_height + "px";
+        el.appendChild(header);
+        el.appendChild(card.body);
+        return card;
+    }
+
+    // Shows the plots of a tab. The cards of plots that are on the page already are updated in place.
     function showPlots(payload) {
-        clearCards();
         if (!payload.plots.length) {
+            clearCards();
             setMessage(T.no_data);
             return;
         }
         setMessage("");
-        payload.plots.forEach(function (plot) {
-            var card = {plot: plot, chart: null, playerKey: payload.player_key};
-            var el = element("div", "tl-card tl-plot-card");
-            var header = element("div", "tl-plot-card__header");
-            header.title = T.enlarge;
-            header.tabIndex = 0;
-            header.setAttribute("role", "button");
-            header.appendChild(element("span", "tl-plot-card__title", plot.title));
-            header.appendChild(element("span", "tl-expand-icon", "⤢"));
-            header.addEventListener("click", function () { openModal(plot, payload.player_key); });
-            header.addEventListener("keydown", function (e) {
-                if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    openModal(plot, payload.player_key);
-                }
-            });
-            card.body = element("div", "tl-graph tl-graph--compact");
-            card.body.style.height = meta.compact_height + "px";
-            el.appendChild(header);
-            el.appendChild(card.body);
-            grid.appendChild(el);
-            state.cards.push(card);
+        if (!state.cards.length) grid.textContent = ""; // the skeleton
+        var old = new Map(state.cards.map(function (card) { return [card.plot.id, card]; }));
+        state.cards = payload.plots.map(function (plot) {
+            var card = old.get(plot.id) || makeCard(plot);
+            old.delete(plot.id);
+            card.plot = plot;
+            card.playerKey = payload.player_key;
+            return card;
+        });
+        old.forEach(removeCard);
+        state.cards.forEach(function (card, position) {
+            if (grid.children[position] !== card.element) grid.insertBefore(card.element, grid.children[position] || null);
         });
         // all cards are in the page before the first chart is drawn, so that the layout is settled
         state.cards.forEach(function (card) {
             drawCard(card);
+            if (card.observer) return;
             var lastWidth = chartWidth(card.body);
             card.observer = new ResizeObserver(function () {
                 var width = chartWidth(card.body);
@@ -390,14 +432,21 @@
 
     // Draws what this page showed before at once and asks the server whether it is still current.
     function load() {
-        var token = ++state.loads;
-        var url = apiUrl(state.tab, state.perspective);
-        var known = state.views.get(url);
+        var known = state.views.get(apiUrl(state.tab, state.perspective));
         if (known) {
+            clearCards();
             showPlots(known.payload);
         } else {
             showSkeleton(state.tab);
         }
+        revalidate();
+    }
+
+    // Asks the server for the plots on the page and shows them if they are new.
+    function revalidate() {
+        var token = ++state.loads;
+        var url = apiUrl(state.tab, state.perspective);
+        var known = state.views.get(url);
         fetch(url, {cache: "no-cache", headers: {Accept: "application/json"}})
             .then(function (response) {
                 if (!response.ok) throw new Error("HTTP " + response.status);
@@ -409,6 +458,7 @@
                 if (!view || token !== state.loads) return;
                 state.views.set(url, view);
                 showPlots(view.payload);
+                updateModal(view.payload);
             })
             .catch(function (error) {
                 if (token !== state.loads) return;
@@ -434,34 +484,52 @@
 
     function drawModalChart() {
         var m = state.modal;
-        if (m.chart) m.chart.destroy();
-        var setup = chartSetup(m.plot, {
+        var isLine = m.plot.style === "line";
+        showChart(m, modalChart, {
             compact: false,
             normalize: state.normalize,
-            hidden: m.hidden,
+            hidden: isLine ? null : m.hidden, // the chart of a line plot has all lines, see applyHidden
             width: chartWidth(modalChart),
             height: modalHeight(),
         });
-        m.chart = new uPlot(setup.options, setup.data, modalChart);
+        if (isLine) {
+            m.chart.batch(function () {
+                m.plot.traces.forEach(function (t, index) {
+                    var show = !m.hidden.has(index);
+                    if (m.chart.series[index + 1].show !== show) m.chart.setSeries(index + 1, {show: show});
+                });
+            });
+        }
+    }
+
+    // Shows the new data of the enlarged plot; it stays as it is if the tab has no data for it any more.
+    function updateModal(payload) {
+        var m = state.modal;
+        var plot = m && payload.plots.find(function (p) { return p.id === m.plot.id; });
+        if (!plot) return;
+        var described = function (t) { return [t.key, t.name, t.color]; };
+        var sameLegend = JSON.stringify(m.plot.traces.map(described)) === JSON.stringify(plot.traces.map(described));
+        m.hidden = logic.remapHidden(m.plot, plot, m.hidden);
+        m.plot = plot;
+        if (!sameLegend) {
+            var scroll = modalLegend.scrollTop;
+            buildLegend(plot);
+            filterLegend();
+            modalLegend.scrollTop = scroll;
+        }
+        applyHidden();
     }
 
     // Shows or hides traces. Stacked plots are stacked again without them.
     function applyHidden() {
         var m = state.modal;
         m.items.forEach(function (item, trace) { item.classList.toggle("is-off", m.hidden.has(trace)); });
-        if (m.plot.style === "line") {
-            m.chart.batch(function () {
-                m.plot.traces.forEach(function (t, index) { m.chart.setSeries(index + 1, {show: !m.hidden.has(index)}); });
-            });
-        } else {
-            drawModalChart();
-        }
+        drawModalChart();
     }
 
     function buildLegend(plot) {
         var m = state.modal;
         modalLegend.textContent = "";
-        legendFilter.value = "";
         m.items = new Map();
         var entries = plot.traces.map(function (t, index) { return {index: index, name: t.name, color: t.color}; });
         if (plot.style === "budget") entries.push({index: NET_TRACE, name: T.net_result, color: "#ffffff"});
@@ -490,11 +558,12 @@
         });
     }
 
-    function openModal(plot, playerKey) {
+    function openModal(plot) {
         closeModal();
         document.getElementById("modal-title").textContent = plot.title;
         modal.classList.remove("tl-modal--hidden");
-        state.modal = {plot: plot, chart: null, hidden: new Set(), items: new Map(), playerKey: playerKey};
+        state.modal = {plot: plot, chart: null, hidden: new Set(), items: new Map()};
+        legendFilter.value = "";
         buildLegend(plot);
         drawModalChart();
         document.getElementById("modal-close").focus();
@@ -549,13 +618,14 @@
             closeModal();
         }
     }, true);
-    legendFilter.addEventListener("input", function () {
+    function filterLegend() {
         var needle = legendFilter.value.trim().toLowerCase();
         if (!state.modal) return;
         state.modal.items.forEach(function (item) {
             item.hidden = needle !== "" && item.title.toLowerCase().indexOf(needle) < 0;
         });
-    });
+    }
+    legendFilter.addEventListener("input", filterLegend);
     window.addEventListener("resize", function () {
         var m = state.modal;
         if (m && m.chart) m.chart.setSize({width: chartWidth(modalChart), height: modalHeight()});
@@ -626,6 +696,9 @@
         navigate();
     });
     window.addEventListener("popstate", navigate);
+
+    // live.js: a save was imported. The other tabs are asked for when they are opened (see load).
+    document.addEventListener("dashboard:imported", revalidate);
 
     fillPerspectives();
     readLocation();
