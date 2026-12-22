@@ -1,11 +1,11 @@
-"""The hover previews: which data of an empire the charts show."""
+"""The hover previews: which data of an empire the charts show, and when a browser has to load a card again."""
 import itertools
 
 import pytest
 import sqlalchemy
 
 from stellarisdashboard import datamodel, serving_cache
-from stellarisdashboard.dashboard_app import entity_preview
+from stellarisdashboard.dashboard_app import entity_preview, flask_app
 from game_db import write_session
 
 GAME = "previewgame"
@@ -75,3 +75,25 @@ def test_the_charts_do_not_load_the_history_as_objects(countries):
         sqlalchemy.event.listen(session, "loaded_as_persistent", lambda _session, entity: loaded.append(entity))
         assert len(entity_preview._sparks(session, country)) == 2
         assert not [entity for entity in loaded if isinstance(entity, CD)]
+
+
+def test_the_browser_asks_before_it_reuses_a_card(countries):
+    client = flask_app.test_client()
+    url = f"/history/{GAME}/preview/country/{countries[1]}"
+    first = client.get(url)
+    assert first.status_code == 200 and first.mimetype == "text/html"
+    assert first.headers["Cache-Control"] == "no-cache"
+    condition = {"If-None-Match": first.headers["ETag"]}
+    again = client.get(url, headers=condition)
+    assert again.status_code == 304 and again.get_data() == b""
+    assert client.get(f"/history/{GAME}/preview/country/{countries[0]}", headers=condition).status_code == 200
+
+
+def test_an_import_changes_the_etag(countries):
+    client = flask_app.test_client()
+    url = f"/history/{GAME}/preview/country/{countries[1]}"
+    condition = {"If-None-Match": client.get(url).headers["ETag"]}
+    serving_cache.game_imported(GAME)
+    changed = client.get(url, headers=condition)
+    assert changed.status_code == 200
+    assert client.get(url, headers={"If-None-Match": changed.headers["ETag"]}).status_code == 304

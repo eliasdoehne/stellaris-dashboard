@@ -59,6 +59,10 @@ def entity_preview(game_id, kind, entity_id):
     with datamodel.get_db_session(game_id) as session:
         state = serving_cache.game_state(session, game_id)
         key = (game_id, state, kind, entity_id)
+        etag = utils.make_etag("preview", *key)
+        unchanged = utils.not_modified(etag)
+        if unchanged:
+            return unchanged
         preview = _PREVIEWS.get(key)
         if preview is None:
             entity = session.get(ledger_timeline.FOCUS_KINDS[kind][0], entity_id)
@@ -66,7 +70,7 @@ def entity_preview(game_id, kind, entity_id):
                 abort(404)
             preview = _render_preview(session, game_id, state, kind, entity_id, entity)
             _PREVIEWS.put(key, preview)
-    return preview, 200, {"Cache-Control": "private, max-age=60"}
+    return utils.with_etag(preview, etag)
 
 
 def _render_preview(session, game_id: str, state, kind: str, entity_id: int, entity) -> str:
