@@ -17,7 +17,7 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import relationship
 
 import rust_parser
-from stellarisdashboard import config, game_info
+from stellarisdashboard import config, game_info, visibility
 from stellarisdashboard.i18n import N_, gettext as _, pgettext
 
 logger = logging.getLogger(__name__)
@@ -930,21 +930,17 @@ class Country(Base):
             return None
         return max(self.governments, key=lambda gov: gov.end_date_days)
 
-    def has_met_player(self) -> bool:
-        return self.is_player or self.first_player_contact_date is not None
-
     def is_real_country(self):
         return self.country_type in game_info.real_country_types()
 
     def is_crisis_country(self):
         return self.country_type in game_info.crisis_country_types()
 
-    def is_hidden_country(self):
-        if self.is_other_player and config.CONFIG.hide_other_players:
-            return True
-        if not self.has_met_player() and not effective_show_everything(country=self):
-            return True
-        return False
+    def is_hidden_country(self) -> bool:
+        return visibility.is_hidden_country(
+            self.is_player, self.is_other_player, self.first_player_contact_date,
+            effective_show_everything(country=self), config.CONFIG.hide_other_players,
+        )
 
     def diplo_relation_details(self):
         countries_by_relation = {}
