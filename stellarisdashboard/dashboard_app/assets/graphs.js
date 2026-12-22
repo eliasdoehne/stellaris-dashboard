@@ -10,17 +10,16 @@
     if (!metaElement || !window.uPlot) return;
     var meta = JSON.parse(metaElement.textContent);
     var T = meta.i18n;
+    var logic = window.dashboardLogic; // logic.js
+    var NET_TRACE = logic.NET_TRACE;
 
     var TEXT_COLOR = "rgba(217,217,217,1)"; // --text
     var TEXT_DIM = "rgba(151,163,156,1)"; // --text-dim
     var GRID_COLOR = "rgba(58,79,71,0.6)"; // --line
     var FONT = "12px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-    var START_YEAR = 2200;
-    var DAYS_PER_YEAR = 360;
     var SUBDUED_ALPHA = 0.28; // the other countries, in a plot in which the player stands out
     var PLAYER_WIDTH = 2.6;
     var TOOLTIP_MAX_ROWS = 30;
-    var NET_TRACE = -1; // the index of the net result line of a budget in the legend
     var NORMALIZE_KEY = "sd.graphs.normalize";
 
     var grid = document.getElementById("graph-grid");
@@ -45,19 +44,6 @@
 
     // ------------------------------------------------------------------ helpers
 
-    function pad2(n) {
-        return n < 10 ? "0" + n : String(n);
-    }
-
-    // The in-game date of a day count, as in datamodel.days_to_date
-    function daysToDate(days) {
-        days = Math.floor(days);
-        var year = Math.floor(days / DAYS_PER_YEAR);
-        var month = Math.floor((days - DAYS_PER_YEAR * year) / 30);
-        var day = days - DAYS_PER_YEAR * year - 30 * month + 1;
-        return String(START_YEAR + year).padStart(4, "0") + "." + pad2(month + 1) + "." + pad2(day);
-    }
-
     function hexToRgba(hex, alpha) {
         var n = parseInt(hex.slice(1), 16);
         return "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + alpha + ")";
@@ -72,7 +58,7 @@
     }
 
     function hoverText(day, value, name) {
-        return format(T.hover, {date: daysToDate(day), value: value.toFixed(2), label: name});
+        return format(T.hover, {date: logic.daysToDate(day), value: value.toFixed(2), label: name});
     }
 
     function element(tag, className, text) {
@@ -83,70 +69,10 @@
     }
 
     function years(plot) {
-        return plot.x.map(function (day) { return START_YEAR + day / DAYS_PER_YEAR; });
+        return plot.x.map(function (day) { return logic.START_YEAR + day / logic.DAYS_PER_YEAR; });
     }
 
-    // ------------------------------------------------------------ series building
-
-    // The layers that are drawn for the traces of a plot: one per trace, two for a budget item that is
-    // both income and expense. Stacked plots and budgets get their cumulative values here, with the
-    // hidden traces left out.
-    function buildLayers(plot, hidden, normalize) {
-        var count = plot.x.length;
-        var visible = [];
-        plot.traces.forEach(function (trace, index) {
-            if (!hidden.has(index)) visible.push({trace: trace, index: index});
-        });
-        var layers = [];
-        if (plot.style === "line") {
-            visible.forEach(function (entry) {
-                layers.push({trace: entry.index, group: null, values: entry.trace.y});
-            });
-            return {layers: layers, net: null};
-        }
-        var totals = null;
-        if (normalize && plot.style === "stacked") {
-            totals = new Array(count).fill(0);
-            visible.forEach(function (entry) {
-                entry.trace.y.forEach(function (v, i) { totals[i] += v || 0; });
-            });
-        }
-        var sums = {pos: new Array(count).fill(0), neg: new Array(count).fill(0)};
-        var net = plot.style === "budget" && !hidden.has(NET_TRACE) ? new Array(count).fill(0) : null;
-
-        function addLayer(group, source, entry, scale) {
-            var sum = sums[group];
-            var values = new Array(count);
-            for (var i = 0; i < count; i++) {
-                var v = source[i] || 0;
-                if (scale) v = scale[i] ? (v / scale[i]) * 100 : 0;
-                sum[i] += v;
-                values[i] = sum[i];
-            }
-            layers.push({trace: entry.index, group: group, values: values});
-        }
-
-        visible.forEach(function (entry) {
-            var y = entry.trace.y;
-            var min = 0, max = 0;
-            for (var i = 0; i < count; i++) {
-                var v = y[i] || 0;
-                if (v < min) min = v;
-                if (v > max) max = v;
-                if (net) net[i] += v;
-            }
-            if (plot.style === "stacked") {
-                addLayer("pos", y, entry, totals);
-            } else if (min < 0 && max > 0) {
-                // an item that is income at times and expense at others: both parts, one legend entry
-                addLayer("pos", y.map(function (v) { return v > 0 ? v : 0; }), entry);
-                addLayer("neg", y.map(function (v) { return v < 0 ? v : 0; }), entry);
-            } else {
-                addLayer(min < 0 ? "neg" : "pos", y, entry);
-            }
-        });
-        return {layers: layers, net: net};
-    }
+    // ------------------------------------------------------------ chart options
 
     function yScale(plot, normalize) {
         var scale = {};
@@ -168,7 +94,7 @@
     // The data and the options of a chart.
     function chartSetup(plot, options) {
         var hidden = options.hidden || new Set();
-        var built = buildLayers(plot, hidden, options.normalize);
+        var built = logic.buildLayers(plot, hidden, options.normalize);
         var layers = built.layers;
         var player = options.compact && plot.style === "line" && options.playerKey != null
             ? layers.findIndex(function (layer) { return plot.traces[layer.trace].key === options.playerKey; })

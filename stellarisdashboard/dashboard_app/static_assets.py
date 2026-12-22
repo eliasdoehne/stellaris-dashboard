@@ -25,7 +25,7 @@ HASH_LENGTH = 12
 # The bundles replace the <link>/<script> tags layout.html used to carry, in the same order.
 # Concatenating is safe for these scripts: they are deferred, none reads document.currentScript,
 # and htmx is first so the other scripts find it (as before). Page specific files
-# (galaxy_map.js/css, vendor/*) are not bundled.
+# (logic.js, graphs.js, galaxy_map.js/css, vendor/*) are not bundled.
 BUNDLES: Dict[str, List[str]] = {
     "app.css": ["theme.css", "style.css", "ledger.css", "overview.css", "preview.css", "activity.css"],
     "app.js": [

@@ -14,6 +14,7 @@
   if (!root) return;
 
   const cfg = JSON.parse(root.dataset.galaxyConfig);
+  const { daysToDate, dateToDays, ownerAt } = window.dashboardLogic; // logic.js
 
   // Translated texts from galaxy_map.html, with English fallbacks.
   const labels = Object.assign(
@@ -109,29 +110,6 @@
   let vh = 0;
   let dpr = 1;
   let fitted = false;
-
-  // ---------------------------------------------------------------- dates
-  function daysToDate(days) {
-    days = Math.trunc(days);
-    const yearOffset = Math.floor(days / 360);
-    days -= 360 * yearOffset;
-    const monthOffset = Math.floor(days / 30);
-    const day = days - 30 * monthOffset + 1;
-    const pad = (v, w) => String(v).padStart(w, "0");
-    return `${pad(2200 + yearOffset, 4)}.${pad(1 + monthOffset, 2)}.${pad(day, 2)}`;
-  }
-
-  function dateToDays(date) {
-    const [year, month, day] = date.split(".").map(Number);
-    return 360 * (year - 2200) + 30 * (month - 1) + day - 1;
-  }
-
-  // The key of the country that owns a system at a date, or null. changes: flat (day, key) pairs.
-  function ownerAt(changes, days) {
-    let owner = null;
-    for (let j = 0; j < changes.length && changes[j] <= days; j += 2) owner = changes[j + 1];
-    return owner;
-  }
 
   // ---------------------------------------------------------------- per date
   function brighten(rgb, t) {

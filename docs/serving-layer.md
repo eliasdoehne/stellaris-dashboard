@@ -32,6 +32,11 @@ costs a 304. Scripts and styles have content-hashed URLs that the browser keeps 
 Databases with another schema than this version's are left out (`stellarisdashboard/schema.py`). There are no
 migrations: the importer renames such a database and starts a new one.
 
+The scripts are plain files without a build step. What needs no page (dates, owners, stacking) is in
+`assets/logic.js`, which both the pages and the tests in `test/js` load. Run the tests with
+`node --test test/js/*.test.js`, or without an installed Node with
+`uv run --no-project --with nodejs-wheel node --test test/js/*.test.js`.
+
 ## Rules
 
 - **Read columns, not objects.** Queries over all gamestates or events use SQL through the SQLAlchemy connection.
