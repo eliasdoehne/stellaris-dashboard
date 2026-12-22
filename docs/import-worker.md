@@ -17,6 +17,22 @@ The save watcher, the import page (bulk import and reprocessing) and the CLI com
 `reprocess-failed-saves` all use the same path: `ImportWorker.submit(save_file, game_id, source)`
 returns a future of an `ImportResult`.
 
+## Finding new saves
+
+The save watcher polls the save folder twice a second while the game runs, with
+`save_parser.SavePathMonitor`:
+
+- It only lists folders whose modification time changed, or is so recent that another file may not
+  change it. All folders are listed every 30 seconds, for file systems that do not update these times.
+  `ironman.sav` is overwritten in place, so its time and size are checked on every poll.
+- A new save is imported once the end of the zip file is there, which the game writes last. A save that
+  stays unreadable and unchanged for 10 seconds is submitted anyway, so that a corrupt save is reported
+  as failed. It gets another chance if it changes.
+- Saves that exist when the dashboard starts are left to the import page, except one that is just being
+  written.
+
+`parse-saves` takes all saves of a single scan, without these checks.
+
 ## Order and chunks
 
 - There is **one worker process**, so a database never has two writers.

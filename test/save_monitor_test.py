@@ -1,13 +1,27 @@
 import concurrent.futures
+import io
 import os
 import pathlib
 import threading
 import time
+import types
+import zipfile
 
 import pytest
 
 from stellarisdashboard import activity, cli, config, import_worker
 from stellarisdashboard.parsing import save_parser
+
+
+def _zip(content=b"x"):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as z:
+        z.writestr("meta", content)
+        z.writestr("gamestate", content)
+    return buffer.getvalue()
+
+
+SAVE = _zip()
 
 
 class FakeWorker:
@@ -65,7 +79,7 @@ def monitor_env(tmp_path, monkeypatch):
     def add(game, name):
         path = saves / game / name
         path.parent.mkdir(exist_ok=True)
-        path.write_bytes(b"save")
+        path.write_bytes(SAVE)
         return path
 
     env.add = add
@@ -139,7 +153,7 @@ def test_the_monitor_reports_every_new_save_once(tmp_path, monkeypatch):
     for game, name in [("g1", "b.sav"), ("g1", "a.sav"), ("g2", "c.sav"), ("g1", "ironman.sav")]:
         path = tmp_path / game / name
         path.parent.mkdir(exist_ok=True)
-        path.write_bytes(b"x")
+        path.write_bytes(SAVE)
         made.append(path)
     new = monitor.get_new_savefiles()
     assert new == sorted(made)  # all of them, however many: nothing is skipped
@@ -156,14 +170,14 @@ def test_the_monitor_applies_skip_saves(tmp_path, monkeypatch):
     for name in ("a.sav", "b.sav", "c.sav", "d.sav"):
         path = tmp_path / "g" / name
         path.parent.mkdir(exist_ok=True)
-        path.write_bytes(b"x")
+        path.write_bytes(SAVE)
     assert [p.name for p in monitor.get_new_savefiles()] == ["b.sav", "d.sav"]
 
 
 # --- detection does not depend on wall-clock timestamps ---
 
 
-def _write(path, data=b"x"):
+def _write(path, data=SAVE):
     path.parent.mkdir(exist_ok=True, parents=True)
     path.write_bytes(data)
     return path
@@ -188,15 +202,17 @@ def test_a_save_renamed_into_place_during_a_scan_is_reported(tmp_path, monkeypat
     monitor = save_parser.SavePathMonitor(tmp_path)
     monitor.mark_all_existing_saves_processed()
     part = _write(game / "second.part")
-    real_glob = pathlib.Path.glob
+    real_list_folder = save_parser.SavePathMonitor._list_folder
 
-    def glob_then_rename(self, pattern, *args, **kwargs):
-        found = list(real_glob(self, pattern, *args, **kwargs))  # the directory is listed ...
-        part.rename(game / "second.sav")  # ... and the save appears afterwards
-        return iter(found)
+    def list_then_rename(self, path):
+        found = real_list_folder(self, path)  # the directory is listed ...
+        if path == game:
+            part.rename(game / "second.sav")  # ... and the save appears afterwards
+        return found
 
-    monkeypatch.setattr(pathlib.Path, "glob", glob_then_rename)
+    monkeypatch.setattr(save_parser.SavePathMonitor, "_list_folder", list_then_rename)
     assert monitor.get_new_savefiles() == []
+    assert (game / "second.sav").exists()
     monkeypatch.undo()
     assert monitor.get_new_savefiles() == [game / "second.sav"]
 
@@ -213,7 +229,7 @@ def test_a_skipped_save_is_never_reported_later_and_counted_once(tmp_path, monke
     assert monitor.get_new_savefiles() == [b]
     assert monitor.num_encountered_saves == 2
     assert monitor.get_new_savefiles() == []
-    assert a in monitor.processed_saves
+    assert monitor.processed_saves[a.parent] == {"a.sav", "b.sav"}
 
 
 def test_a_skipped_save_is_counted_once_by_the_batch_monitor(tmp_path, monkeypatch):
@@ -234,7 +250,7 @@ def test_an_ironman_save_is_reported_when_rewritten_only(tmp_path, monkeypatch):
     monitor.mark_all_existing_saves_processed()
     assert monitor.get_new_savefiles() == []  # not at startup
     assert monitor.get_new_savefiles() == []  # not while unchanged
-    iron.write_bytes(b"longer content")  # new size
+    iron.write_bytes(_zip(b"longer content"))  # new size
     assert monitor.get_new_savefiles() == [iron]
     assert monitor.get_new_savefiles() == []
     stat = iron.stat()
@@ -248,7 +264,7 @@ def test_an_ironman_save_that_disappears_is_skipped(tmp_path, monkeypatch):
     iron = _write(tmp_path / "g" / "ironman.sav", b"one")
     monitor = save_parser.SavePathMonitor(tmp_path)
     monitor.mark_all_existing_saves_processed()
-    iron.write_bytes(b"two!")
+    iron.write_bytes(_zip(b"two!"))
     real_stat = pathlib.Path.stat
 
     def failing_stat(self, *args, **kwargs):
@@ -287,3 +303,236 @@ def test_the_game_name_prefix_is_applied(tmp_path, monkeypatch):
     _write(tmp_path / "other" / "a.sav")
     wanted = _write(tmp_path / "united_1" / "a.sav")
     assert monitor.get_new_savefiles() == [wanted]
+
+
+# --- incomplete saves ---
+
+
+class Clock:
+    """Stands in for the time module in save_parser; it starts at the real time and only moves when told to."""
+
+    def __init__(self):
+        self.now_ns = time.time_ns()
+
+    def time_ns(self):
+        return self.now_ns
+
+    def time(self):
+        return self.now_ns / 1e9
+
+    monotonic = time
+
+    def advance(self, seconds):
+        self.now_ns += int(seconds * 1e9)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    monkeypatch.setattr(config.CONFIG, "skip_saves", 0)
+    clock = Clock()
+    monkeypatch.setattr(save_parser, "time", clock)
+    return clock
+
+
+@pytest.fixture
+def opened(monkeypatch):
+    """The saves that were opened to check whether they are complete."""
+    opened = []
+
+    def is_zipfile(path):
+        opened.append(path)
+        return zipfile.is_zipfile(path)
+
+    monkeypatch.setattr(save_parser, "zipfile", types.SimpleNamespace(is_zipfile=is_zipfile))
+    return opened
+
+
+@pytest.fixture
+def listed(monkeypatch):
+    """The folders that were listed."""
+    listed = []
+    real_scandir = os.scandir
+
+    def scandir(path):
+        listed.append(path)
+        return real_scandir(path)
+
+    monkeypatch.setattr(save_parser.os, "scandir", scandir)
+    return listed
+
+
+def _started_monitor(path, **kwargs):
+    monitor = save_parser.SavePathMonitor(path, **kwargs)
+    monitor.mark_all_existing_saves_processed()
+    return monitor
+
+
+def _age(*paths, seconds=1000):
+    for path in paths:
+        os.utime(path, (time.time() - seconds,) * 2)
+
+
+@pytest.mark.parametrize("name", ["a.sav", "ironman.sav"])
+def test_a_save_is_reported_when_it_is_complete(tmp_path, clock, name):
+    monitor = _started_monitor(tmp_path)
+    path = _write(tmp_path / "g" / name, b"")
+    for size in (0, 10, len(SAVE) // 2, len(SAVE) - 1):
+        path.write_bytes(SAVE[:size])
+        assert monitor.get_new_savefiles() == []
+        clock.advance(save_parser.UNREADABLE_SECONDS - 1)  # slow, but it is still growing
+    path.write_bytes(SAVE)
+    assert monitor.get_new_savefiles() == [path]
+    clock.advance(100)
+    assert monitor.get_new_savefiles() == []
+
+
+@pytest.mark.parametrize("name", ["a.sav", "ironman.sav"])
+def test_a_corrupt_save_is_reported_once_until_it_changes(tmp_path, clock, opened, name):
+    monitor = _started_monitor(tmp_path)
+    path = _write(tmp_path / "g" / name, SAVE[:-5])
+    assert monitor.get_new_savefiles() == []
+    clock.advance(save_parser.UNREADABLE_SECONDS - 1)
+    assert monitor.get_new_savefiles() == []
+    clock.advance(1)
+    assert monitor.get_new_savefiles() == [path]
+    opened.clear()
+    clock.advance(100)
+    assert monitor.get_new_savefiles() == []
+    assert opened == []
+    path.write_bytes(SAVE)
+    assert monitor.get_new_savefiles() == [path]
+    clock.advance(100)
+    assert monitor.get_new_savefiles() == []
+
+
+def test_an_incomplete_save_that_is_deleted_is_forgotten(tmp_path, clock):
+    monitor = _started_monitor(tmp_path)
+    path = _write(tmp_path / "g" / "a.sav", b"")
+    assert monitor.get_new_savefiles() == []
+    path.unlink()
+    assert monitor.get_new_savefiles() == []
+    assert not monitor._open_saves and not monitor._incomplete_saves
+    _write(path)
+    assert monitor.get_new_savefiles() == [path]
+
+
+def test_an_incomplete_save_is_not_counted_by_skip_saves(tmp_path, clock, monkeypatch):
+    monkeypatch.setattr(config.CONFIG, "skip_saves", 1)
+    monitor = _started_monitor(tmp_path)
+    a = _write(tmp_path / "g" / "a.sav", b"")
+    assert monitor.get_new_savefiles() == []
+    assert monitor.num_encountered_saves == 0
+    b = _write(tmp_path / "g" / "b.sav")
+    a.write_bytes(SAVE)
+    assert monitor.get_new_savefiles() == [b]
+
+
+def test_the_first_call_returns_corrupt_saves_too(tmp_path, clock, opened):
+    names = ("a.sav", "b.sav", "ironman.sav")
+    paths = [_write(tmp_path / "g" / name, data) for name, data in zip(names, (b"", SAVE, b"x"))]
+    monitor = save_parser.SavePathMonitor(tmp_path)
+    assert monitor.get_new_savefiles() == paths
+    assert opened == []
+    assert monitor.get_new_savefiles() == []
+
+
+@pytest.mark.parametrize("name", ["a.sav", "ironman.sav"])
+def test_a_save_being_written_at_startup_is_reported_when_complete(tmp_path, clock, opened, name):
+    old = _write(tmp_path / "g" / "old.sav", b"corrupt")
+    _age(old)
+    recent = _write(tmp_path / "g" / "recent.sav")
+    path = _write(tmp_path / "g" / name, SAVE[:20])
+    monitor = _started_monitor(tmp_path)
+    assert sorted(opened) == sorted([path, recent])  # not the old one
+    assert monitor.get_new_savefiles() == []
+    path.write_bytes(SAVE)
+    assert monitor.get_new_savefiles() == [path]
+
+
+# --- only changed folders are listed ---
+
+
+def test_only_changed_folders_are_listed(tmp_path, clock, listed):
+    folders = [tmp_path / "g1", tmp_path / "g2", tmp_path / "g2" / "nested"]
+    for folder in folders:
+        _age(_write(folder / "a.sav"))
+    _age(*folders, tmp_path)
+    monitor = _started_monitor(tmp_path)
+    assert sorted(listed) == [tmp_path, *folders]
+    listed.clear()
+    assert monitor.get_new_savefiles() == []
+    assert listed == []
+    new = _write(folders[2] / "b.sav")
+    assert monitor.get_new_savefiles() == [new]
+    assert listed == [folders[2]]
+
+
+def test_a_recently_changed_folder_is_listed_again(tmp_path, clock, listed):
+    game = tmp_path / "g"
+    _write(game / "a.sav")
+    _age(tmp_path)
+    monitor = _started_monitor(tmp_path)
+    before = game.stat()
+    # within the granularity of the timestamps, another file does not change that of the folder
+    path = _write(game / "b.sav")
+    os.utime(game, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert monitor.get_new_savefiles() == [path]
+    clock.advance(save_parser.FOLDER_MTIME_GRANULARITY_SECONDS + 1)
+    assert monitor.get_new_savefiles() == []
+    listed.clear()
+    assert monitor.get_new_savefiles() == []
+    assert listed == []
+
+
+def test_an_ironman_save_overwritten_in_an_unchanged_folder_is_reported(tmp_path, clock, listed):
+    iron = _write(tmp_path / "g" / "ironman.sav")
+    _age(iron, iron.parent, tmp_path)
+    monitor = _started_monitor(tmp_path)
+    listed.clear()
+    iron.write_bytes(_zip(b"next month"))
+    assert monitor.get_new_savefiles() == [iron]
+    assert monitor.get_new_savefiles() == []
+    assert listed == []
+
+
+def test_all_folders_are_listed_now_and_then(tmp_path, clock):
+    game = tmp_path / "g"
+    _write(game / "a.sav")
+    _age(game, tmp_path)
+    monitor = _started_monitor(tmp_path)
+    before = game.stat()
+    path = _write(game / "b.sav")
+    os.utime(game, ns=(before.st_atime_ns, before.st_mtime_ns))  # a file system that does not update it
+    assert monitor.get_new_savefiles() == []
+    clock.advance(save_parser.FULL_SCAN_INTERVAL)
+    assert monitor.get_new_savefiles() == [path]
+
+
+def test_new_renamed_and_deleted_folders(tmp_path, clock):
+    _write(tmp_path / "g1" / "a.sav")
+    _age(tmp_path / "g1", tmp_path)
+    monitor = _started_monitor(tmp_path)
+    nested = _write(tmp_path / "g2" / "x" / "y" / "a.sav")
+    assert monitor.get_new_savefiles() == [nested]
+    (tmp_path / "g1").rename(tmp_path / "g3")
+    assert monitor.get_new_savefiles() == [tmp_path / "g3" / "a.sav"]
+    (tmp_path / "g3" / "a.sav").unlink()
+    (tmp_path / "g3").rmdir()
+    assert monitor.get_new_savefiles() == []
+    assert tmp_path / "g3" not in monitor._folders
+    again = _write(tmp_path / "g3" / "b.sav")
+    assert monitor.get_new_savefiles() == [again]
+
+
+def test_the_save_path_can_appear_later_and_disappear(tmp_path, clock):
+    root = tmp_path / "saves"
+    monitor = _started_monitor(root)
+    assert monitor.get_new_savefiles() == []
+    path = _write(root / "g" / "a.sav")
+    assert monitor.get_new_savefiles() == [path]
+    root.rename(tmp_path / "elsewhere")
+    assert monitor.get_new_savefiles() == []
+    (tmp_path / "elsewhere").rename(root)
+    assert monitor.get_new_savefiles() == []  # the same saves
+    new = _write(root / "g" / "b.sav")
+    assert monitor.get_new_savefiles() == [new]
