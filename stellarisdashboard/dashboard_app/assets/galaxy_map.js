@@ -101,7 +101,8 @@
   let dotsByCountry = []; // arrays of system indices per country
   let unownedDots = [];
   let countryLabels = []; // {name, x, y, color}
-  let currentDays = cfg.maxDate;
+  let latestDays = cfg.maxDate; // the end of the slider
+  let selectedSystem = null; // database ID
 
   // view: world point at the canvas centre, and pixels per world unit
   let view = { cx: 0, cy: 0, scale: 1 };
@@ -118,7 +119,6 @@
   }
 
   function applyDate(days) {
-    currentDays = days;
     const { owners, terr, verts, ridges, lanes } = map;
     const nc = countryKeys.length;
 
@@ -401,7 +401,9 @@
     return c >= 0 ? countryInfo[c].name : labels.unclaimed;
   }
 
+  let tooltipAt = null; // {px, py} while it is shown
   function showTooltip(i, px, py) {
+    tooltipAt = i < 0 ? null : { px, py };
     if (i < 0) {
       tooltip.style.display = "none";
       return;
@@ -416,6 +418,7 @@
 
   function showSelection(i) {
     if (i < 0) return;
+    selectedSystem = map.sysids[i];
     const sysHref = `${cfg.historyUrl}?system=${map.sysids[i]}`;
     const c = ownerIdx[i];
     let ownerHtml = escapeHtml(labels.unclaimed);
@@ -475,7 +478,7 @@
       const [a, b] = [...pointers.values()];
       pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
     }
-    tooltip.style.display = "none";
+    showTooltip(-1);
   });
 
   canvas.addEventListener("pointermove", (e) => {
@@ -526,7 +529,7 @@
   canvas.addEventListener("pointerup", endPointer);
   canvas.addEventListener("pointercancel", endPointer);
   canvas.addEventListener("pointerleave", () => {
-    if (pointers.size === 0) tooltip.style.display = "none";
+    if (pointers.size === 0) showTooltip(-1);
   });
 
   canvas.addEventListener(
@@ -537,7 +540,7 @@
       const pos = localPos(e);
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
       zoomAt(pos.x, pos.y, Math.pow(2, (-e.deltaY * unit) / 300));
-      tooltip.style.display = "none";
+      showTooltip(-1);
       requestDraw();
     },
     { passive: false }
@@ -705,13 +708,15 @@
     setTimeout(() => URL.revokeObjectURL(link.href), 60000);
   }
 
+  let recording = false;
+  let refreshAfterRecording = false;
+
   function setUpTimelapse(form) {
     const { start, end, step, frame_time: frameTime } = form.elements;
     const button = form.querySelector("button");
     const buttonLabel = button.textContent;
     const progress = form.querySelector("progress");
     const message = form.querySelector("[role=alert]");
-    let recording = false;
     let stopped = false;
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -745,6 +750,7 @@
       recording = false;
       progress.hidden = true;
       button.textContent = buttonLabel;
+      if (refreshAfterRecording) refresh();
     });
     findEncoder(videoSize(), Number(frameTime.value)).then(showTimelapseHint);
   }
@@ -777,16 +783,39 @@
     });
   }
 
-  async function init() {
+  // The slider and the end of the timelapse follow the latest date if they were there.
+  function setLatestDate(days) {
+    const end = document.getElementById("galaxy-timelapse-form").elements.end;
+    if (end.value === daysToDate(latestDays)) end.value = daysToDate(days);
+    const follow = Number(slider.value) >= latestDays;
+    latestDays = days;
+    slider.max = days;
+    if (follow) slider.value = days;
+  }
+
+  let etag = null; // of the payload on screen
+
+  // The map from the server, null if it is the one on screen.
+  async function load() {
     const res = await fetch(cfg.mapUrl);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    prepare(await res.json());
+    const newTag = res.headers.get("ETag");
+    if (newTag && newTag === etag) return null;
+    const payload = await res.json();
+    etag = newTag;
+    return payload;
+  }
+
+  async function init() {
+    const payload = await load();
+    setLatestDate(payload.date);
+    prepare(payload);
     resize();
     if (!fitted && vw && vh) {
       fitView();
       fitted = true;
     }
-    applyDate(cfg.maxDate);
+    applyDate(Number(slider.value));
     draw();
     if (loadingEl) loadingEl.style.display = "none";
   }
@@ -796,8 +825,34 @@
   window.addEventListener("resize", resize);
   resize();
 
-  init().catch((err) => {
+  let loading = init().catch((err) => {
     console.error("Galaxy map failed to load", err);
     if (loadingEl) loadingEl.textContent = labels.loadFailed;
   });
+
+  // After an import: the new map with the same section, selection and, unless it is the latest, date.
+  async function update() {
+    if (!map) return; // it could not be loaded
+    const payload = await load();
+    if (!payload) return;
+    if (recording) {
+      // the export needs the map that it started with
+      refreshAfterRecording = true;
+      etag = null;
+      return;
+    }
+    setLatestDate(payload.date);
+    prepare(payload);
+    applyDate(Number(slider.value));
+    showSelection(map.sysids.indexOf(selectedSystem));
+    if (tooltipAt) showTooltip(nearestSystem(tooltipAt.px, tooltipAt.py), tooltipAt.px, tooltipAt.py);
+    draw();
+  }
+
+  function refresh() {
+    refreshAfterRecording = recording;
+    if (recording) return;
+    loading = loading.then(update).catch((err) => console.error("Refreshing the galaxy map failed", err));
+  }
+  document.addEventListener("dashboard:imported", refresh); // live.js
 })();

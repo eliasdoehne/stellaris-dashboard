@@ -3,6 +3,8 @@
 ``build_payload`` turns the database into one compact, date-independent structure, which
 ``assets/galaxy_map.js`` draws.
 
+The only thing that depends on the date is ``date``, the day of the latest gamestate.
+
 Payload layout (JSON; ``i`` is the index into the sorted-by-in-game-ID systems):
 
 * ``names[i]``, ``sysids[i]`` (database ``system_id``, for ledger links), ``xy`` (flat x, y;
@@ -53,6 +55,7 @@ def build_payload(game_id: str) -> Dict[str, Any]:
             "SELECT country_id, country_id_in_game, country_name, is_player, first_player_contact_date "
             "FROM country ORDER BY country_id ASC"
         ).fetchall()
+        latest_date = conn.exec_driver_sql("SELECT coalesce(max(date), 0) FROM gamestate").scalar()
         show_everything = bool(datamodel.effective_show_everything(session))
 
     sys_idx_by_db_id: Dict[int, int] = {}
@@ -118,6 +121,7 @@ def build_payload(game_id: str) -> Dict[str, Any]:
         ]
 
     payload = dict(
+        date=latest_date,
         names=[game_info.render_name(name) for name in raw_names],
         sysids=sysids,
         xy=xy,
