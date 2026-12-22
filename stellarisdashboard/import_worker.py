@@ -294,6 +294,8 @@ class ImportWorker:
             try:
                 results = self._import(chunk)
             except ImportWorkerError as e:
+                with self._changed:
+                    self._running = []
                 for job in chunk:
                     job.future.set_exception(e)
                 return
