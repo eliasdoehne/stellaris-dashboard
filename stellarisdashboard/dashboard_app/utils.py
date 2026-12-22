@@ -52,6 +52,20 @@ def find_game(prefix: str) -> Dict[str, str]:
     flask.abort(flask.make_response(flask.render_template("404_page.html", missing_game=prefix), 404))
 
 
+def is_hidden_entity(entity) -> bool:
+    """Whether an entity has no ledger page and no preview: a hidden empire, its leaders, and wars only hidden
+    empires fight."""
+    if isinstance(entity, datamodel.Country):
+        return entity.is_hidden_country()
+    if isinstance(entity, datamodel.Leader):
+        # visibility differs: the creator of a leader without a country does not count, unlike in the search
+        return entity.country is not None and entity.country.is_hidden_country()
+    if isinstance(entity, datamodel.War):
+        # visibility differs: participants without a country do not count, unlike in the search
+        return visibility.is_hidden_war(p.country.is_hidden_country() for p in entity.participants if p.country is not None)
+    return False
+
+
 def get_most_recent_date(session):
     most_recent_gs = (
         session.query(datamodel.GameState).order_by(datamodel.GameState.date.desc()).first()

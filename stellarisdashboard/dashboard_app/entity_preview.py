@@ -56,7 +56,7 @@ def entity_preview(game_id, kind, entity_id):
         preview = _PREVIEWS.get(key)
         if preview is None:
             entity = session.get(ledger_timeline.FOCUS_KINDS[kind][0], entity_id)
-            if entity is None or _is_hidden(entity):
+            if entity is None or utils.is_hidden_entity(entity):
                 abort(404)
             preview = _render_preview(session, game_id, state, kind, entity_id, entity)
             _PREVIEWS.put(key, preview)
@@ -92,20 +92,6 @@ def _render_preview(session, game_id: str, state, kind: str, entity_id: int, ent
         links=builder.links,
         ledger_url=url_for("history_page", game_id=game_id, **{kind: entity_id}),
     )
-
-
-def _is_hidden(entity) -> bool:
-    """The search's rules: no previews of hidden empires, their leaders, or wars only they fight."""
-    # visibility differs: the ledger page of such an entity opens, with its details
-    if isinstance(entity, datamodel.Country):
-        return entity.is_hidden_country()
-    if isinstance(entity, datamodel.Leader):
-        # visibility differs: the creator of a leader without a country does not count, unlike in the search
-        return entity.country is not None and entity.country.is_hidden_country()
-    if isinstance(entity, datamodel.War):
-        # visibility differs: participants without a country do not count, unlike in the search
-        return visibility.is_hidden_war(p.country.is_hidden_country() for p in entity.participants if p.country is not None)
-    return False
 
 
 def _recent(session, game_id, state, builder, kind, entity_id) -> list:

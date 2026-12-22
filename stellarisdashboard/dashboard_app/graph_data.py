@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 
 # The JSON of single plots (a tab is 0.1 to 0.6 MB)
 _FRAGMENTS = serving_cache.GameCache(64 * 1024 * 1024, size_of=len)
-# The values of single plots that stay when saves are added: (game ID, plot ID, country ID of the perspective,
+# The values of single plots that stay when saves are added: (game ID, plot ID, country of the perspective,
 # serving_cache.GameState.lasting) -> _KeptPlot
 _KEPT = serving_cache.GameCache(32 * 1024 * 1024, size_of=lambda kept: kept.size, outlives_imports=True)
 
@@ -244,7 +244,6 @@ class _Request:
 
     def perspective_country(self, perspective: Optional[int]) -> Optional[CountryInfo]:
         """The country whose data the plots of the perspective show, None if the player is not to see it."""
-        # visibility differs: all data of a country that is not hidden, whatever its relation reveals
         for info in self.countries.values():
             if info.hidden:
                 continue
@@ -377,7 +376,7 @@ def _country_plots(req: _Request, items: List[Tuple[vd.PlotSpecification, vd.Cou
     for _spec, source in items:
         expressions.setdefault(source.sql, len(expressions))
     columns = ", ".join(f"{sql} AS m{i}" for sql, i in expressions.items())
-    shown = _sql_list(cid for cid, info in req.countries.items() if info.keep)
+    shown = _sql_list(cid for cid, info in req.countries.items() if info.keep and not info.hidden)
     rows = req.conn.execute(
         f"SELECT cd.game_state_id, cd.country_id, {', '.join('cd.' + c for c in visibility.RELATION_COLUMNS)},"
         f" {columns} FROM country_data cd WHERE cd.game_state_id IN ({req.id_list})"
@@ -395,7 +394,6 @@ def _country_plots(req: _Request, items: List[Tuple[vd.PlotSpecification, vd.Cou
     for row in rows:
         info = countries[row[1]]
         i = index_of[row[0]]
-        # visibility differs: a hidden country has a line where its relation to the player reveals the data
         if info.fully_visible:
             visible = visibility.ALL_CATEGORIES
         else:
@@ -496,6 +494,15 @@ class _Perspective:
     country: CountryInfo
     rows: Dict[int, tuple]  # sampled gamestate index -> (country_data_id, ...columns of _PERSPECTIVE_COLUMNS)
     index_of_cd: Dict[int, int]  # country_data_id -> sampled gamestate index
+    visible: Dict[int, frozenset]  # sampled gamestate index -> what the player sees, see visibility.py
+
+    def limited_to(self, category: str) -> "_Perspective":
+        """Only the gamestates in which the player sees this category of the country's data."""
+        return dataclasses.replace(
+            self,
+            rows={i: row for i, row in self.rows.items() if category in self.visible[i]},
+            index_of_cd={cd: i for cd, i in self.index_of_cd.items() if category in self.visible[i]},
+        )
 
     @property
     def cd_list(self) -> str:
@@ -512,20 +519,28 @@ _PC = {name: 1 + i for i, name in enumerate(_PERSPECTIVE_COLUMNS)}
 
 def _load_perspective(req: _Request, country: CountryInfo) -> _Perspective:
     rows = req.conn.execute(
-        f"SELECT cd.game_state_id, cd.country_data_id, {', '.join('cd.' + c for c in _PERSPECTIVE_COLUMNS)}"
+        "SELECT cd.game_state_id, cd.country_data_id,"
+        f" {', '.join('cd.' + c for c in (*_PERSPECTIVE_COLUMNS, *visibility.RELATION_COLUMNS))}"
         f" FROM country_data cd WHERE cd.country_id = ? AND cd.game_state_id IN ({req.id_list})"
         " ORDER BY cd.game_state_id, cd.country_data_id",
         (country.country_id,),
     ).fetchall()
     by_index: Dict[int, tuple] = {}
     index_of_cd: Dict[int, int] = {}
+    visible: Dict[int, frozenset] = {}
+    first_relation = 2 + len(_PERSPECTIVE_COLUMNS)
     for row in rows:
         i = req.index_of[row[0]]
         if i not in by_index:  # the first row of the country in a gamestate
-            by_index[i] = row[1:]
+            by_index[i] = row[1:first_relation]
             index_of_cd[row[1]] = i
+            visible[i] = (
+                visibility.ALL_CATEGORIES
+                if country.fully_visible
+                else visibility.revealed_categories(*row[first_relation:])
+            )
     # in the order of the gamestates, which decides the order of the traces
-    return _Perspective(country, dict(sorted(by_index.items())), index_of_cd)
+    return _Perspective(country, dict(sorted(by_index.items())), index_of_cd, visible)
 
 
 def _budget_plots(req: _Request, persp: _Perspective, items) -> Dict[str, bytes]:
@@ -748,15 +763,15 @@ def _perspective_plots(req: _Request, country: Optional[CountryInfo], items) -> 
             by_kind[type(source)].append((spec, source))
     for kind, group in by_kind.items():
         if isinstance(kind, tuple):
-            result.update(_pop_stats_plots(req, persp, kind[1], group))
+            result.update(_pop_stats_plots(req, persp.limited_to(visibility.DEMOGRAPHICS), kind[1], group))
         elif kind is vd.BudgetByItem:
-            result.update(_budget_plots(req, persp, group))
+            result.update(_budget_plots(req, persp.limited_to(visibility.ECONOMY), group))
         elif kind is vd.ScienceByField:
-            result.update(_research_plots(req, persp, group))
+            result.update(_research_plots(req, persp.limited_to(visibility.TECHNOLOGY), group))
         elif kind is vd.FleetComposition:
-            result.update(_fleet_plots(req, persp, group))
+            result.update(_fleet_plots(req, persp.limited_to(visibility.MILITARY), group))
         elif kind is vd.MarketPrice:
-            result.update(_market_plots(req, persp, group))
+            result.update(_market_plots(req, persp.limited_to(visibility.ECONOMY), group))
         else:
             logger.warning(f"Unknown source of graphs {kind}")
             result.update({spec.plot_id: b"" for spec, _source in group})
@@ -774,8 +789,10 @@ def _compute_fragments(
     country = req.perspective_country(perspective)
 
     def kept_key(spec) -> tuple:
-        country_id = country.country_id if country is not None and is_perspective_plot(spec) else None
-        return req.game_id, spec.plot_id, country_id, lasting_state
+        perspective_key = None
+        if country is not None and is_perspective_plot(spec):
+            perspective_key = country.country_id, country.fully_visible
+        return req.game_id, spec.plot_id, perspective_key, lasting_state
 
     by_first = collections.defaultdict(list)  # index of the first gamestate to compute -> plots
     for spec in specs:

@@ -11,6 +11,7 @@ be evaluated for usefulness before expanding to other entity kinds.
 import logging
 
 from flask import render_template
+from sqlalchemy.orm import selectinload
 
 from stellarisdashboard import datamodel
 from stellarisdashboard.dashboard_app import flask_app, utils
@@ -52,10 +53,10 @@ def _gather_empires(session, game_id):
 
 
 def _gather_wars(session, game_id):
-    """All wars in the game, earliest first."""
-    # visibility differs: also the wars that only hidden countries fight, unlike in the search and the previews
+    """The wars that have a ledger page, earliest first."""
     wars = (
         session.query(datamodel.War)
+        .options(selectinload(datamodel.War.participants).joinedload(datamodel.WarParticipant.country))
         .order_by(datamodel.War.start_date_days.asc())
         .all()
     )
@@ -72,4 +73,5 @@ def _gather_wars(session, game_id):
             ),
         )
         for w in wars
+        if not utils.is_hidden_entity(w)
     ]

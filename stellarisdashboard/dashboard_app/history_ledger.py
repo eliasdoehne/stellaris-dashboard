@@ -5,7 +5,7 @@ import logging
 from typing import Dict, Iterable, List, NamedTuple, Optional
 
 import markupsafe
-from flask import render_template, request
+from flask import abort, render_template, request
 
 from stellarisdashboard import datamodel, game_info, serving_cache
 from stellarisdashboard.dashboard_app import (
@@ -79,6 +79,8 @@ def history_page(game_id="", version=None):
         if unchanged:
             return unchanged
         query = ledger_timeline.LedgerQuery(session, game_id, params, state)
+        if utils.is_hidden_entity(query.focus):
+            abort(404)
         builder = EventTemplateDictBuilder(session, game_id)
         timeline = _timeline(query, builder)
         if params.part == "year" and params.year is not None:
@@ -442,6 +444,8 @@ class EventTemplateDictBuilder:
     def get_link(self, entity) -> markupsafe.Markup:
         """The name of an entity, linked to its ledger page if it has one."""
         kind = ledger_timeline.focus_kind(entity)
+        if kind is not None and utils.is_hidden_entity(entity):
+            return markupsafe.escape(entity.rendered_name)
         if kind is None:
             return markupsafe.escape(str(entity))
         return utils.preformat_history_url(

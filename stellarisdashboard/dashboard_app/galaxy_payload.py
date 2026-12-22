@@ -24,7 +24,7 @@ from typing import Any, Dict, Hashable, List, Optional, Set, Tuple
 
 import rust_parser
 
-from stellarisdashboard import activity, datamodel, game_info, serving_cache, visibility
+from stellarisdashboard import activity, config, datamodel, game_info, serving_cache, visibility
 from stellarisdashboard.dashboard_app import visualization_data
 
 _MAPS = serving_cache.GameCache(8)  # (game ID, state) -> JSON document
@@ -52,11 +52,12 @@ def build_payload(game_id: str) -> Dict[str, Any]:
             "ORDER BY system_id ASC, start_date_days ASC, system_ownership_id ASC"
         ).fetchall()
         countries = conn.exec_driver_sql(
-            "SELECT country_id, country_id_in_game, country_name, is_player, first_player_contact_date "
+            "SELECT country_id, country_id_in_game, country_name, is_player, is_other_player, first_player_contact_date "
             "FROM country ORDER BY country_id ASC"
         ).fetchall()
         latest_date = conn.exec_driver_sql("SELECT coalesce(max(date), 0) FROM gamestate").scalar()
         show_everything = bool(datamodel.effective_show_everything(session))
+        hide_other_players = config.CONFIG.hide_other_players
 
     sys_idx_by_db_id: Dict[int, int] = {}
     coords: List[Tuple[float, float]] = []
@@ -88,7 +89,7 @@ def build_payload(game_id: str) -> Dict[str, Any]:
             lanes.append(i1)
             lanes.append(i2)
 
-    key_by_db_id = {db_id: (key if key is not None else 0) for db_id, key, _name, _ip, _fc in countries}
+    key_by_db_id = {db_id: (key if key is not None else 0) for db_id, key, *_rest in countries}
     own: List[List[tuple]] = [[] for _ in systems]
     for sys_id, start_d, end_d, owner_db_id in ownership:
         i = sys_idx_by_db_id.get(sys_id)
@@ -99,9 +100,8 @@ def build_payload(game_id: str) -> Dict[str, Any]:
 
     shown = {
         key_by_db_id[db_id]
-        for db_id, _key, _name, is_player, first_contact in countries
-        # visibility differs: the map shows other players, whatever the setting hide_other_players
-        if not visibility.is_hidden_country(is_player, False, first_contact, show_everything, hide_other_players=False)
+        for db_id, _key, _name, is_player, is_other, first_contact in countries
+        if not visibility.is_hidden_country(is_player, is_other, first_contact, show_everything, hide_other_players)
     }
     owners = [
         _owner_changes(own[i], key_by_db_id.get(system[-1]), shown) for i, system in enumerate(systems)
@@ -109,7 +109,7 @@ def build_payload(game_id: str) -> Dict[str, Any]:
     referenced = {key for changes in owners for key in changes[1::2]}
 
     country_entries = {}
-    for db_id, raw_key, name, _is_player, _first_contact in countries:
+    for db_id, raw_key, name, *_rest in countries:
         key = raw_key if raw_key is not None else 0
         if key not in referenced:
             continue
