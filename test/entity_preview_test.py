@@ -1,4 +1,5 @@
 """The hover previews: which data of an empire the charts show, and when a browser has to load a card again."""
+import datetime
 import itertools
 
 import pytest
@@ -18,7 +19,9 @@ def countries():
     datamodel.dispose_engines()
     relations = list(itertools.product(datamodel.Attitude, (None, False, True), (False, True), (False, True)))
     with write_session(GAME) as s:
-        game = datamodel.Game(game_name=GAME, player_country_name="Alpha")
+        game = datamodel.Game(
+            game_name=GAME, player_country_name="Alpha", db_galaxy_template="medium", db_galaxy_shape="elliptical",
+            db_difficulty="normal", db_last_updated=datetime.datetime(2300, 1, 1))
         s.add(game)
         s.flush()
         ids = []
