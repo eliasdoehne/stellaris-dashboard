@@ -55,9 +55,10 @@ def is_listed_type(country_type: str, show_all_country_types) -> bool:
 
 def is_plotted_type(country_type: str, show_all_country_types) -> bool:
     """Whether the graphs that compare countries have a line for countries of the type."""
-    # fallen empires are so strong that the other lines of a graph would be flat
+    # these are so strong, or so deep in debt, that the other lines of a graph would be flat
+    out_of_scale = ("fallen_empire", "awakened_fallen_empire", "awakened_marauders")
     return is_listed_type(country_type, show_all_country_types) and (
-        bool(show_all_country_types) or country_type not in ("fallen_empire", "awakened_fallen_empire")
+        bool(show_all_country_types) or country_type not in out_of_scale
     )
 
 

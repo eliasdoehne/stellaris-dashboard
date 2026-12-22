@@ -8,7 +8,8 @@ import rust_parser
 
 from game_db import write_session
 from importer_helpers import import_gamestate_dict
-from stellarisdashboard import config, datamodel, schema
+from stellarisdashboard import bulk_import, config, datamodel, schema
+from stellarisdashboard.dashboard_app import flask_app
 
 
 @pytest.fixture(autouse=True)
@@ -59,6 +60,16 @@ def test_outdated_databases_are_not_shown(caplog):
     for _ in range(2):
         assert list(datamodel.get_available_games_dict()) == ["new"]
     assert [r.levelname for r in caplog.records if "another version" in r.getMessage()] == ["WARNING"]
+
+
+def test_the_saves_of_a_game_with_an_outdated_database_can_be_imported(tmp_path, monkeypatch):
+    _outdated_database()
+    save_file = tmp_path / "saves" / "old" / "autosave_2200.02.01.sav"
+    save_file.parent.mkdir(parents=True)
+    save_file.touch()
+    monkeypatch.setattr(config.CONFIG, "save_file_path", tmp_path / "saves")
+    assert [s.path for s in bulk_import.get_import_plan("old").to_import] == [save_file]
+    assert flask_app.test_client().get("/import/plan/old").status_code == 200
 
 
 def test_the_importer_renames_an_outdated_database():

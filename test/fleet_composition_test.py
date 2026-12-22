@@ -80,7 +80,8 @@ def test_fleet_composition_hull(tmp_path, ship_size, expected):
         "player": [{"name": "p", "country": 0}],
     }
     db = tmp_path / "fleet.db"
-    import_gamestate_dict(db, gs)
+    # the built-in rules only: the game files would add hulls, if the game is installed
+    import_gamestate_dict(db, gs, ship_size_hulls={})
     with open_session(db) as session:
         cd = session.query(datamodel.CountryData).one()
         counts = {hull: getattr(cd, col) for hull, col in HULL_COLS.items()}
