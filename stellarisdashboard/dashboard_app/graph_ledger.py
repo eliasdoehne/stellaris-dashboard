@@ -60,10 +60,6 @@ def _tabs_meta() -> Dict[str, List[dict]]:
     return tabs
 
 
-def _perspective_meta(game_id: str) -> List[dict]:
-    return [{"value": value, "label": label} for value, label in graph_data.perspective_options(game_id)]
-
-
 @flask_app.route("/timeline/")
 def timeline_page():
     game = utils.find_game(flask.request.args.get("game_name", ""))
@@ -76,7 +72,7 @@ def timeline_page():
         tabs=_tabs_meta(),
         tab_labels={name: shell.graph_tab_label(name) for name in graph_data.tab_names()},
         perspective=perspective,
-        perspectives=_perspective_meta(game_id),
+        perspectives=graph_data.perspective_options(game_id),
         plot_height=config.CONFIG.plot_height,
         compact_height=COMPACT_PLOT_HEIGHT,
         i18n=_page_texts(),

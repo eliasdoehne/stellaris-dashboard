@@ -100,7 +100,7 @@ def test_where_the_pages_differ(tmp_path, monkeypatch):
         # a pact reveals the military strength, but in the graphs not without an attitude
         assert [spark["label"] for spark in entity_preview._sparks(s, s.get(datamodel.Country, 3))] == ["Military power"]
     graphs = load_tab("visibility", "Military").decode()
-    assert "Pact" not in graphs
+    assert "Pact" not in json.dumps(json.loads(graphs)["plots"])
     # other players are hidden everywhere
     assert "Other" not in graphs
     assert set(galaxy_payload.build_payload("visibility")["countries"]) == {1, 3}
@@ -114,7 +114,9 @@ def test_where_the_pages_differ(tmp_path, monkeypatch):
     with flask_app.test_request_context(), datamodel.get_db_session("visibility") as s:
         builder = history_ledger.EventTemplateDictBuilder(s, "visibility")
         assert ["href" in builder.get_link(s.get(datamodel.Country, i)) for i in (1, 2, 3)] == [True, False, True]
-    assert [name for _key, name in graph_data.perspective_options("visibility")] == ["Player (1)", "Pact (3)"]
+    perspectives = graph_data.perspective_options("visibility")
+    assert perspectives == [{"value": 1, "label": "Player (1)"}, {"value": 3, "label": "Pact (3)"}]
+    assert json.loads(graphs)["perspectives"] == perspectives
     monkeypatch.setattr(config.CONFIG, "hide_other_players", False)
     assert "Other" in load_tab("visibility", "Military").decode()
     assert set(galaxy_payload.build_payload("visibility")["countries"]) == {1, 2, 3}

@@ -457,6 +457,7 @@
             .then(function (view) {
                 if (!view || token !== state.loads) return;
                 state.views.set(url, view);
+                updatePerspectives(view.payload.perspectives);
                 showPlots(view.payload);
                 updateModal(view.payload);
             })
@@ -645,6 +646,13 @@
         });
         perspectiveSelect.value = state.perspective == null ? "" : String(state.perspective);
         if (perspectiveSelect.value === "" && state.perspective != null) state.perspective = null;
+    }
+
+    // The player may have met more empires since the page was loaded.
+    function updatePerspectives(perspectives) {
+        if (JSON.stringify(perspectives) === JSON.stringify(meta.perspectives)) return;
+        meta.perspectives = perspectives;
+        fillPerspectives();
     }
 
     function readLocation() {

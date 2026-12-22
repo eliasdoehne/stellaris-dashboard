@@ -19,6 +19,9 @@ The payload of a plot has the form
      "x": [days since 2200.01.01, ...],
      "traces": [{"key", "name", "color": "#rrggbb", "y": [number or null, ...]}, ...]}
 
+The payload of a tab also has the options for the perspective, for pages that stay open while the player
+meets more empires.
+
 The browser (assets/graphs.js) does the rest: stacking, normalizing, the net result of a budget.
 """
 
@@ -846,6 +849,7 @@ def get_tab(game_id: str, tab: str, perspective: Optional[int], state: serving_c
                     fragments[key] = computed[spec.plot_id]
                     _FRAGMENTS.put(key, fragments[key])
         header = {"game": game_id, "tab": tab, "perspective": perspective, "player_key": _player_key(conn)}
+        header["perspectives"] = _perspective_options(conn, state.show_everything)
     finally:
         conn.close()
     head = json.dumps(header, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -861,19 +865,23 @@ def _player_key(conn: sqlite3.Connection) -> Optional[int]:
 # ----------------------------------------------------------------------- data for the page itself
 
 
-def perspective_options(game_id: str) -> List[Tuple[int, str]]:
-    """The countries that can be chosen as the perspective, as (in-game ID, name): the real countries
-    that the player is allowed to see, in the order of the database."""
+def perspective_options(game_id: str) -> List[Dict[str, Any]]:
+    """The countries that can be chosen as the perspective, as {"value": in-game ID, "label": name}: the
+    real countries that the player is allowed to see, in the order of the database."""
     with datamodel.get_db_session(game_id) as session:
         show_everything = datamodel.effective_show_everything(session)
     conn = _connect(game_id)
     try:
-        infos = _country_infos(conn, show_everything)
+        return _perspective_options(conn, show_everything)
     finally:
         conn.close()
+
+
+def _perspective_options(conn: sqlite3.Connection, show_everything: bool) -> List[Dict[str, Any]]:
     options = []
-    for info in infos.values():
+    for info in _country_infos(conn, show_everything).values():
         # visibility differs: the setting show_all_country_types does not add the other types
         if visibility.is_listed_type(info.country_type, False) and not info.hidden:
-            options.append((info.id_in_game, f"{game_info.render_name_or_prettify(info.name)} ({info.id_in_game})"))
+            label = f"{game_info.render_name_or_prettify(info.name)} ({info.id_in_game})"
+            options.append({"value": info.id_in_game, "label": label})
     return options
