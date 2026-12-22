@@ -58,13 +58,18 @@
                         <input type="number" name="frame_time" value="100" min="20" required>
                     </label>
                     <button type="submit" class="galaxy-button">{{ _("Export Timelapse") }}</button>
+                    <progress class="galaxy-progress" max="1" aria-label="{{ _("Timelapse Export") }}" hidden></progress>
                     <p class="galaxy-hint" role="alert"></p>
-                    <p class="galaxy-hint tl-hint">{{ _("Plays the map as you see it here and saves it as a video in your downloads. Keep this tab open and visible until it is done.") }}</p>
+                    {# galaxy_map.js shows the hint that is true for this browser #}
+                    <p id="galaxy-timelapse-hint" class="galaxy-hint tl-hint" hidden>{{ _("Saves the map as you see it here as a video in your downloads. Keep this tab open until it is done.") }}</p>
+                    <p id="galaxy-timelapse-hint-visible" class="galaxy-hint tl-hint" hidden>{{ _("Plays the map as you see it here and saves it as a video in your downloads. Keep this tab open and visible until it is done.") }}</p>
                 </form>
             </details>
         </section>
     </aside>
 </div>
 
-<script src="{{ asset_url('galaxy_map.js') }}"></script>
+{# deferred, so that they run after the shared scripts (logic.js) #}
+<script src="{{ asset_url('webm.js') }}" defer></script>
+<script src="{{ asset_url('galaxy_map.js') }}" defer></script>
 {% endblock %}

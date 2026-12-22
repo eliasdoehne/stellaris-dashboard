@@ -163,6 +163,8 @@
         if (e.key === "Escape" && card && !card.hidden) hide();
     });
 
+    document.addEventListener("dashboard:imported", function () { cache = {}; });
+
     // following a link, scrolling or a page swap leaves the card stale
     document.addEventListener("click", hide, true);
     window.addEventListener("scroll", function (e) {

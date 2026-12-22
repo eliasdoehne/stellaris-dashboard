@@ -5,7 +5,7 @@ import logging
 from typing import Dict, Iterable, List, NamedTuple, Optional
 
 import markupsafe
-from flask import render_template, request
+from flask import abort, render_template, request
 
 from stellarisdashboard import datamodel, game_info, serving_cache
 from stellarisdashboard.dashboard_app import (
@@ -14,7 +14,6 @@ from stellarisdashboard.dashboard_app import (
     event_registry,
     flask_app,
     ledger_index,
-    ledger_search,
     ledger_timeline,
     utils,
 )
@@ -55,6 +54,7 @@ class LedgerRow(NamedTuple):
 
 _ROWS = serving_cache.GameCache(32 * 2**20, size_of=lambda row: len(row.html) + 400)  # bytes, roughly
 _FOCUS_HEADERS = serving_cache.GameCache(256)
+_VIEWED = serving_cache.RecentViews()  # URLs of ledger pages
 
 
 @flask_app.route("/history")
@@ -65,6 +65,8 @@ def history_page(game_id="", version=None):
     game = utils.find_game(game_id)
     game_id = game["game_id"]
     params = ledger_timeline.LedgerParams.from_request(game_id)
+    if params.part is None and _PREWARM not in request.environ:
+        _VIEWED.add(game_id, request.full_path)
     with datamodel.get_db_session(game_id) as session:
         state = serving_cache.game_state(session, game_id)
         depends_on = [state, game_id, version, request.full_path]
@@ -77,6 +79,8 @@ def history_page(game_id="", version=None):
         if unchanged:
             return unchanged
         query = ledger_timeline.LedgerQuery(session, game_id, params, state)
+        if utils.is_hidden_entity(query.focus):
+            abort(404)
         builder = EventTemplateDictBuilder(session, game_id)
         timeline = _timeline(query, builder)
         if params.part == "year" and params.year is not None:
@@ -94,6 +98,7 @@ def history_page(game_id="", version=None):
                 category_counts=query.category_counts(),
                 decades=query.decades(query.year_counts()),
                 focus=_focus_header(query, builder),
+                rows_hash=utils.make_etag([row.html for rows in timeline["by_year"].values() for row in rows]),
                 show_old_version_notice=version is not None and utils.is_old_version(version),
                 version=utils.VERSION,
                 update_version_id=version,
@@ -211,12 +216,14 @@ def _ledger_row(ref: RowRef, item: dict) -> dict:
     return row
 
 
+_PREWARM = "dashboard.prewarm"  # marks the requests of _prewarm in the WSGI environment
+
+
 def _prewarm(game_id: str) -> None:
-    """Render what the first visit of the ledger opens: the latest years of the galaxy and of the player."""
-    ledger_search.get_index(game_id)
+    """Render the ledger pages that were viewed lately."""
     client = flask_app.test_client()
-    for query in ("", "?focus=player"):
-        client.get(f"/history/{game_id}{query}")
+    for url in _VIEWED.get(game_id):
+        client.get(url, environ_overrides={_PREWARM: True})
 
 
 serving_cache.PREWARMER.hooks.append(_prewarm)
@@ -265,6 +272,7 @@ class EventTemplateDictBuilder:
         self.game_id = game_id
         self.links = {}  # entity -> its HTML link, for the entities of the items built so far
         self._session = db_session
+        self._contacts = None  # see _contact_storylines
         self._most_recent_date = utils.get_most_recent_date(db_session)
 
     def build_item(self, ref: RowRef, events: list) -> dict:
@@ -318,18 +326,25 @@ class EventTemplateDictBuilder:
         return item
 
     def _contact_storylines(self, storyline: datamodel.Storyline) -> list:
-        """The first contact storylines of both countries that overlap this one, also those hidden from this view."""
-        S = datamodel.Storyline
-        pair = (storyline.country_id, storyline.target_country_id)
-        storylines = self._session.query(S).filter(
-            S.storyline_type == storyline.storyline_type, S.country_id.in_(pair), S.target_country_id.in_(pair)
-        )
-        return [s for s in storylines if event_grouping.spans_overlap(s, storyline)]
+        """The state and dates of the first contact storylines of both countries that overlap this one, also those
+        hidden from this view."""
+        if self._contacts is None:
+            S = datamodel.Storyline
+            self._contacts = collections.defaultdict(list)
+            for row in self._session.query(
+                S.state, S.start_date_days, S.end_date_days, S.country_id, S.target_country_id
+            ).filter(
+                S.storyline_type == datamodel.StorylineType.first_contact,
+                S.country_id.is_not(None), S.target_country_id.is_not(None),
+            ):
+                self._contacts[event_grouping.contact_pair(row)].append(row)
+        contacts = self._contacts.get(event_grouping.contact_pair(storyline), ())
+        return [s for s in contacts if event_grouping.spans_overlap(s, storyline)]
 
     def _combine_contact_sides(self, item, sides):
         """One first contact card for both sides: the state and end of the contact as a whole, both envoys,
         and the system where contact was made."""
-        everything = {*sides, *self._contact_storylines(sides[0])}
+        everything = [*sides, *self._contact_storylines(sides[0])]
         state = event_grouping.combined_contact_state([s.state for s in everything])
         item["state"] = str(state)
         item["is_active"] = state == datamodel.StorylineState.active
@@ -429,6 +444,8 @@ class EventTemplateDictBuilder:
     def get_link(self, entity) -> markupsafe.Markup:
         """The name of an entity, linked to its ledger page if it has one."""
         kind = ledger_timeline.focus_kind(entity)
+        if kind is not None and utils.is_hidden_entity(entity):
+            return markupsafe.escape(entity.rendered_name)
         if kind is None:
             return markupsafe.escape(str(entity))
         return utils.preformat_history_url(

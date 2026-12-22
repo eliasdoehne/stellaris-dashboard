@@ -10,6 +10,7 @@ from typing import Any, Dict, Iterable, List, Set, Tuple, Union
 
 from stellarisdashboard import config, datamodel, game_info, serving_cache
 from stellarisdashboard.i18n import gettext as _, N_
+from stellarisdashboard.visibility import ECONOMY, GEOGRAPHY, MILITARY, TECHNOLOGY
 
 logger = logging.getLogger(__name__)
 
@@ -27,13 +28,6 @@ class PlotStyle(enum.Enum):
     line = 0
     stacked = 1
     budget = 2
-
-
-# Which of the information a country reveals to the player a per-country plot shows (see graph_data).
-GEOGRAPHY = "geography"
-TECHNOLOGY = "technology"
-ECONOMY = "economy"
-MILITARY = "military"
 
 
 @dataclasses.dataclass(frozen=True)

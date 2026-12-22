@@ -1,7 +1,7 @@
 {% extends "layout.html" %}
 
 {% block body %}
-<div class="ledger">
+<div class="ledger" data-rows="{{ rows_hash }}">
     <div class="page-head ledger-head">
         <div>
             {% if focus %}
@@ -58,7 +58,7 @@
     </div>
 
     <div class="ledger-body">
-        <div class="ledger-timeline">
+        <div class="ledger-timeline" tabindex="-1">
             {% if not by_year %}
             <p class="ledger-empty">{{ _("No events match these filters.") }}</p>
             {% endif %}
@@ -80,6 +80,12 @@
             {% endfor %}
         </nav>
         {% endif %}
+    </div>
+
+    {# shown by ledger.js when an import changed the rows while the reader is further down #}
+    <div class="ledger-news" role="status">
+        {# Translators: button on an event ledger page that is open while the game runs: loads the events since then #}
+        <button type="button" class="button ledger-news-button" data-ledger-news hidden>{{ _("Show new events") }}</button>
     </div>
 </div>
 {% endblock %}

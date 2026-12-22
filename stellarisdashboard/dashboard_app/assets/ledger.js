@@ -37,7 +37,7 @@
     });
 })();
 
-// 2. Filter changes (detail level, categories, order, decade jumps, "Back to the galaxy", the Galaxy /
+// 2. Region swaps. Filter changes (detail level, categories, order, decade jumps, "Back to the galaxy", the Galaxy /
 // Your empire links in the sidebar) replace only the .ledger region instead of the whole body: fetch the
 // same URL the link points to (links keep their real hrefs, so without JS they still navigate), swap the
 // region and push the URL. Back and forward refetch the region. Anything unexpected falls back to a normal
@@ -45,6 +45,7 @@
 // re-processes the whole page and snapshots it for the history cache.
 (function () {
     "use strict";
+    var logic = window.dashboardLogic;
     var inflight = null;
 
     function region() { return document.querySelector(".ledger"); }
@@ -103,21 +104,18 @@
         document.dispatchEvent(new CustomEvent("ledger:swapped"));
     }
 
-    // mode: "push" (a clicked link) or "pop" (back / forward: the URL is already the new one)
+    // mode: "push" (a clicked link), or "pop" (back / forward) and "refresh": the URL is already the new one
     function go(url, mode, scrollY) {
         if (inflight) inflight.abort();
         var controller = inflight = new AbortController();
         region().setAttribute("aria-busy", "true");
-        fetch(url.href, {signal: controller.signal, headers: {"Accept": "text/html"}}).then(function (response) {
-            if (!response.ok) throw new Error(response.status);
-            return response.text();
-        }).then(function (text) {
-            var doc = new DOMParser().parseFromString(text, "text/html");
+        window.dashboardFetchPage(url.href, controller.signal).then(function (doc) {
             if (mode === "push") {
                 history.replaceState(Object.assign({}, history.state, {sdScroll: window.scrollY}), "");
                 history.pushState({sdLedger: true}, "", url.pathname + url.search + url.hash);
             }
             show(doc, url, scrollY);
+            if (mode === "refresh") region().querySelector(".ledger-timeline").focus({preventScroll: true});
             inflight = null;
         }).catch(function (error) {
             if (error && error.name === "AbortError") return;
@@ -149,6 +147,52 @@
         e.stopImmediatePropagation();
         go(new URL(window.location.href), "pop", e.state && e.state.sdScroll);
     }, true);
+
+    // After an import (live.js): refresh the region if that changes nothing for the reader, else offer it.
+    var TOP_PX = 40;
+
+    // Whether something of the region is in use that would move or get lost.
+    function isInUse(r) {
+        var active = document.activeElement;
+        var selection = window.getSelection();
+        return window.scrollY > TOP_PX || r.sdExtended || Boolean(r.querySelector("details[open]")) ||
+            (r.contains(active) && !active.matches("[data-ledger-nav] *, .ledger-timeline")) ||
+            (!selection.isCollapsed && r.contains(selection.anchorNode)) ||
+            Boolean(document.querySelector(".preview-card:not([hidden])"));
+    }
+
+    document.addEventListener("dashboard:imported", function () {
+        var current = region();
+        if (!current || inflight) return; // a region that is on its way is a new one
+        var url = new URL(window.location.href);
+        url.hash = "";
+        var controller = inflight = new AbortController();
+        window.dashboardFetchPage(url.href, controller.signal).then(function (doc) {
+            inflight = null;
+            var next = doc.querySelector(".ledger");
+            if (!next || region() !== current) return;
+            if (logic.startsWithLatestEvents(url.search) && !isInUse(current)) {
+                show(doc, url, window.scrollY);
+            } else {
+                current.querySelector("[data-ledger-news]").hidden = next.dataset.rows === current.dataset.rows;
+            }
+        }).catch(function () {
+            if (inflight === controller) inflight = null; // offline: the page stays as it is until the next import
+        });
+    });
+
+    document.addEventListener("click", function (e) {
+        if (!e.target.closest || !e.target.closest("[data-ledger-news]")) return;
+        var url = new URL(window.location.href);
+        url.hash = "";
+        go(url, "refresh", logic.startsWithLatestEvents(url.search) ? 0 : window.scrollY);
+    });
+
+    // years that were expanded or appended are not part of the page's own content
+    document.addEventListener("htmx:beforeSwap", function (e) {
+        var r = region();
+        if (r && r.contains(e.detail.target)) r.sdExtended = true;
+    });
 
     document.addEventListener("htmx:afterSettle", stamp);
     document.addEventListener("DOMContentLoaded", stamp);

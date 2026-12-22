@@ -49,6 +49,7 @@ class ImportResult:
     parse_seconds: float = 0.0
     import_seconds: float = 0.0
     save_size: Optional[int] = None  # bytes
+    replace_existing: bool = False  # it replaced the gamestate of its date, if there was one
 
 
 class ImportWorkerError(RuntimeError):
@@ -165,6 +166,7 @@ def _import_saves(
             parse_seconds=outcome["timings"]["parse"],
             import_seconds=outcome["timings"]["import"],
             save_size=_size(save_file),
+            replace_existing=replace_existing,
         )
         if result.error is not None:
             _failed(result)
@@ -209,7 +211,7 @@ def after_import(result: ImportResult, source: str) -> None:
 
     if result.imported:
         datamodel.invalidate_game(result.game_id)
-        serving_cache.game_imported(result.game_id)
+        serving_cache.game_imported(result.game_id, may_replace=result.replace_existing)
     activity.STORE.record_import(result, source)
 
 

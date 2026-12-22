@@ -10,7 +10,7 @@ sides' CPU and memory count.
 | Galaxy map | `galaxy_payload.py`: `GET /galaxy/<game>/map.json`, the map at every date | `assets/galaxy_map.js` (canvas) |
 | Event ledger | `ledger_index.py` (which rows), `ledger_timeline.py` (the page), `history_ledger.py` (the rows) | Jinja, with htmx fragments |
 | Search, previews | `ledger_search.py`, `entity_preview.py` | Jinja fragments |
-| Timelapse export | the galaxy map payload | `assets/galaxy_map.js` (records the canvas) |
+| Timelapse export | the galaxy map payload | `assets/galaxy_map.js` (encodes the canvas), `assets/webm.js` (the file) |
 
 ## One state, one cache
 
@@ -22,8 +22,9 @@ sides' CPU and memory count.
 - `GameCache` is the only cache class: a thread-safe LRU cache with a size limit, which builds an entry once
   for simultaneous requests.
 - `game_imported(game_id)` runs after each imported save. It frees the entries of the game and asks the
-  `Prewarmer` to render the first ledger page, once the imports have paused for two seconds. A bulk
-  import therefore prepares the pages once, not once per save.
+  `Prewarmer` to prepare the ledger pages and the search index, once the imports have paused for two seconds
+  (a bulk import prepares them once, not once per save), and only if somebody used them in the last ten
+  minutes (`RecentViews`). The game runs on the same computer, so work that nobody may need is not free.
 
 Pages and APIs answer with an ETag and `Cache-Control: no-cache` (`utils.with_etag`), so an unchanged page
 costs a 304. Scripts and styles have content-hashed URLs that the browser keeps (`static_assets.py`).
@@ -32,10 +33,56 @@ costs a 304. Scripts and styles have content-hashed URLs that the browser keeps 
 Databases with another schema than this version's are left out (`stellarisdashboard/schema.py`). There are no
 migrations: the importer renames such a database and starts a new one.
 
+The timelapse is encoded with WebCodecs, as fast as the frames can be drawn, and `assets/webm.js` writes the
+WebM file with its duration and a seek index. WebCodecs needs a secure context (`localhost` or https). Over
+http from another computer, or without a supported codec, a `MediaRecorder` records the map in real time
+instead, which needs a visible tab.
+
+The scripts are plain files without a build step. What needs no page (dates, owners, stacking, when to
+refresh) is in `assets/logic.js`, which both the pages and the tests in `test/js` load. Run the tests with
+`node --test test/js/*.test.js`, or without an installed Node with
+`uv run --no-project --with nodejs-wheel node --test test/js/*.test.js`.
+
+## After an import
+
+Only the graphs keep something of the state before (`graph_data._KEPT`): the finished values of each plot at the
+gamestates that stay in it. The next request reads the new gamestates and appends their values; a request without
+anything kept runs the same code for all gamestates. This is correct because the importer never changes the rows
+of an earlier gamestate, unless it replaces the gamestate. What is kept is not used if
+
+- a save may have replaced a gamestate (`game_imported(may_replace=True)`), or a setting or the language changed:
+  `GameState.lasting` is part of the key;
+- the sampled gamestates are not a continuation of the kept ones: the sampling step doubled, or a save from before
+  the latest date was added. The last gamestate, which is shown even if it is not a multiple of the step, is never
+  kept;
+- the importer changed something that decides what earlier values mean (`_KeptPlot.depends_on`): whether a country is
+  visible, or the name of a species, faction or planet, which is the key of its trace.
+
+Names, colors and the order of the plots are not kept. A new query for the graphs may only read rows that belong to
+a gamestate, or has to add what else it reads to `depends_on`. `test/graph_append_test.py` compares both ways.
+
+The other pages are computed again: the map and the overview take about 12 ms, and a ledger row can change with any
+import (a name, a link, an event that ended), which is as expensive to find out as to render the row.
+
+Open pages refresh themselves. The status chip in the topbar polls every four seconds and has the number of the
+game's latest import. When it changes, `assets/live.js` dispatches `dashboard:imported` on the document: once per
+poll at most, every 15 seconds during a bulk import, and not before a hidden tab is visible again. Each page
+listens for it and asks for its own data:
+
+| Page | After an import |
+|---|---|
+| Graphs | New data in the same charts, with their zoom, pointer and hidden traces. Only a chart whose traces changed is replaced. |
+| Galaxy map | The slider follows if it was at the latest date. Not during a timelapse export, but after it. |
+| Overview | The content is replaced. |
+| Event ledger | Refreshed in place if the reader is at its top and uses nothing of it. Otherwise nothing moves, and a button offers the new events if the rows of the page changed (`data-rows`). |
+| Search, previews | What the page remembers is dropped. |
+
 ## Rules
 
 - **Read columns, not objects.** Queries over all gamestates or events use SQL through the SQLAlchemy connection.
   ORM objects are only loaded for the rows that are shown.
+- **`visibility.py` decides what the player may see**: which countries are hidden or listed, and which data of a
+  country its relation to the player reveals. Where a page deviates, a comment says "visibility differs".
 - **The ledger index decides which events are visible** and which of them share a row. `build_item` makes
   one row of the events that it is given.
 - **The payloads do not depend on the date or the view.** The browser resolves owners, stacks and normalizes
@@ -55,4 +102,5 @@ migrations: the importer renames such a database and starts a new one.
 
 For a game with 1,968 saves (a 310 MB database), a graph tab takes 30–75 ms for the first request and 3 ms after
 that, the galaxy map 20 ms, and a ledger page 6 ms once its index exists. The index takes about 300 ms, which
-the prewarm hides.
+the prewarm hides from those who use the ledger. After an import, a graph tab that was viewed before takes 4 to
+12 ms (with 1,801 gamestates).

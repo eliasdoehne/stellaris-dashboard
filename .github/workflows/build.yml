@@ -63,6 +63,10 @@ jobs:
         working-directory: "stellarisdashboard/parsing/rust_parser"
       - name: Tests
         run: uv run python -m pytest -m "not skip_github_actions" --verbose
+      - name: JavaScript tests
+        # The Node of the runner; the tests need no packages. They don't depend on the OS.
+        if: matrix.os == 'ubuntu-latest'
+        run: node --test test/js/*.test.js
       - name: pyInstaller build
         run: uv run pyinstaller pyinstaller-package.spec
       # Boot the frozen exe to catch runtime-only import failures the static

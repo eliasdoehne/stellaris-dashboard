@@ -1,4 +1,4 @@
-// Overview KPI tiles: hovering a sparkline moves a cursor and dot to the nearest sample and shows its
+// Overview: refreshing after an import, and the KPI tiles: hovering a sparkline moves a cursor and dot to the nearest sample and shows its
 // date and value under it. Delegated on document so it survives hx-boost swaps.
 (function () {
     "use strict";
@@ -45,5 +45,27 @@
 
     document.addEventListener("pointerleave", function () {
         document.querySelectorAll(".kpi-spark.is-hovered").forEach(reset);
+    });
+
+    // After an import: the new content in place of the old, with the open menu and the keyboard focus kept.
+    var inflight = null;
+
+    function controls(overview) { return Array.prototype.slice.call(overview.querySelectorAll("a, summary")); }
+
+    document.addEventListener("dashboard:imported", function () {
+        var current = document.querySelector(".overview");
+        if (!current) return;
+        if (inflight) inflight.abort();
+        inflight = new AbortController();
+        window.dashboardFetchPage(window.location.href, inflight.signal).then(function (doc) {
+            var next = doc.querySelector(".overview");
+            if (!next || !current.isConnected) return;
+            var focused = controls(current).indexOf(document.activeElement);
+            var menu = next.querySelector(".overview-pick");
+            if (menu) menu.open = Boolean(current.querySelector(".overview-pick[open]"));
+            current.replaceWith(next);
+            if (window.htmx) window.htmx.process(next);
+            if (focused >= 0 && controls(next)[focused]) controls(next)[focused].focus({preventScroll: true});
+        }).catch(function () { /* aborted or offline: the page stays as it is until the next import */ });
     });
 })();

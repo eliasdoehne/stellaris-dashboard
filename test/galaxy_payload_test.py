@@ -113,6 +113,8 @@ def test_payload_structure():
     _seed()
     payload = galaxy_payload.build_payload(GAME)
     n = N_SYSTEMS
+    with datamodel.get_db_session(GAME) as session:
+        assert payload["date"] == max(gs.date for gs in session.query(datamodel.GameState))
     assert len(payload["names"]) == len(payload["sysids"]) == len(payload["terr"]) == len(payload["owners"]) == n
     assert len(payload["xy"]) == 2 * n
     assert payload["names"][0] == "Sys0"

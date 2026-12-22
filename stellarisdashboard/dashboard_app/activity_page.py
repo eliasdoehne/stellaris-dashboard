@@ -25,7 +25,7 @@ import flask
 from flask import render_template, request
 from markupsafe import escape
 
-from stellarisdashboard import activity, bulk_import, config, datamodel, import_worker
+from stellarisdashboard import activity, bulk_import, config, datamodel, import_worker, serving_cache
 from stellarisdashboard.dashboard_app import flask_app, utils
 from stellarisdashboard.i18n import gettext as _, ngettext, pgettext
 from stellarisdashboard.parsing import save_copies
@@ -247,6 +247,7 @@ def run_chip(game_id: Optional[str] = None, date: Optional[str] = None, seen: Op
         label=labels[status.state],
         title=status.summary,
         seq=seq,
+        import_number=(serving_cache.import_number(game_id) if game_id else None) or "",
         fresh=bool(fresh),
         problems=problems,
         href=flask.url_for("activity_page", game_id=game_id) if game_id else flask.url_for("activity_page"),
@@ -258,7 +259,7 @@ def run_chip(game_id: Optional[str] = None, date: Optional[str] = None, seen: Op
 def chip_version(chip: Dict[str, Any]) -> str:
     """A short fingerprint of what the chip shows. The chip sends the one it was rendered with, and a poll
     that finds the same one has nothing to swap."""
-    shown = (chip["href"], chip["state"], chip["label"], chip["title"], chip["date"], chip["seq"], chip["fresh"])
+    shown = [chip[key] for key in ("href", "state", "label", "title", "date", "seq", "import_number", "fresh")]
     return hashlib.blake2s(repr(shown).encode(), digest_size=6).hexdigest()
 
 

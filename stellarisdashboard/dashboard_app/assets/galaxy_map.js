@@ -4,8 +4,8 @@
  * geometry, the changes of ownership per system and the visible countries. Everything that
  * depends on the selected date (who owns which system, territory colours, hyperlane
  * colours, borders, empire labels) is resolved here, so moving the date slider needs no
- * network request and only redraws the canvas. The timelapse export plays the map from one date
- * to another and records it with the browser's MediaRecorder.
+ * network request and only redraws the canvas. The timelapse export draws the map from one date
+ * to another and encodes it with WebCodecs, or records it with a MediaRecorder where that is missing.
  */
 (function () {
   "use strict";
@@ -14,6 +14,7 @@
   if (!root) return;
 
   const cfg = JSON.parse(root.dataset.galaxyConfig);
+  const { daysToDate, dateToDays, ownerAt, timelapseDays } = window.dashboardLogic; // logic.js
 
   // Translated texts from galaxy_map.html, with English fallbacks.
   const labels = Object.assign(
@@ -100,7 +101,8 @@
   let dotsByCountry = []; // arrays of system indices per country
   let unownedDots = [];
   let countryLabels = []; // {name, x, y, color}
-  let currentDays = cfg.maxDate;
+  let latestDays = cfg.maxDate; // the end of the slider
+  let selectedSystem = null; // database ID
 
   // view: world point at the canvas centre, and pixels per world unit
   let view = { cx: 0, cy: 0, scale: 1 };
@@ -110,29 +112,6 @@
   let dpr = 1;
   let fitted = false;
 
-  // ---------------------------------------------------------------- dates
-  function daysToDate(days) {
-    days = Math.trunc(days);
-    const yearOffset = Math.floor(days / 360);
-    days -= 360 * yearOffset;
-    const monthOffset = Math.floor(days / 30);
-    const day = days - 30 * monthOffset + 1;
-    const pad = (v, w) => String(v).padStart(w, "0");
-    return `${pad(2200 + yearOffset, 4)}.${pad(1 + monthOffset, 2)}.${pad(day, 2)}`;
-  }
-
-  function dateToDays(date) {
-    const [year, month, day] = date.split(".").map(Number);
-    return 360 * (year - 2200) + 30 * (month - 1) + day - 1;
-  }
-
-  // The key of the country that owns a system at a date, or null. changes: flat (day, key) pairs.
-  function ownerAt(changes, days) {
-    let owner = null;
-    for (let j = 0; j < changes.length && changes[j] <= days; j += 2) owner = changes[j + 1];
-    return owner;
-  }
-
   // ---------------------------------------------------------------- per date
   function brighten(rgb, t) {
     const c = rgb.map((v) => Math.round(v + (255 - v) * t));
@@ -140,7 +119,6 @@
   }
 
   function applyDate(days) {
-    currentDays = days;
     const { owners, terr, verts, ridges, lanes } = map;
     const nc = countryKeys.length;
 
@@ -423,7 +401,9 @@
     return c >= 0 ? countryInfo[c].name : labels.unclaimed;
   }
 
+  let tooltipAt = null; // {px, py} while it is shown
   function showTooltip(i, px, py) {
+    tooltipAt = i < 0 ? null : { px, py };
     if (i < 0) {
       tooltip.style.display = "none";
       return;
@@ -438,6 +418,7 @@
 
   function showSelection(i) {
     if (i < 0) return;
+    selectedSystem = map.sysids[i];
     const sysHref = `${cfg.historyUrl}?system=${map.sysids[i]}`;
     const c = ownerIdx[i];
     let ownerHtml = escapeHtml(labels.unclaimed);
@@ -497,7 +478,7 @@
       const [a, b] = [...pointers.values()];
       pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
     }
-    tooltip.style.display = "none";
+    showTooltip(-1);
   });
 
   canvas.addEventListener("pointermove", (e) => {
@@ -548,7 +529,7 @@
   canvas.addEventListener("pointerup", endPointer);
   canvas.addEventListener("pointercancel", endPointer);
   canvas.addEventListener("pointerleave", () => {
-    if (pointers.size === 0) tooltip.style.display = "none";
+    if (pointers.size === 0) showTooltip(-1);
   });
 
   canvas.addEventListener(
@@ -559,7 +540,7 @@
       const pos = localPos(e);
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
       zoomAt(pos.x, pos.y, Math.pow(2, (-e.deltaY * unit) / 300));
-      tooltip.style.display = "none";
+      showTooltip(-1);
       requestDraw();
     },
     { passive: false }
@@ -583,32 +564,91 @@
   }
 
   // ---------------------------------------------------------------- timelapse export
-  const VIDEO_TYPES = ["video/webm;codecs=vp9", "video/webm", "video/mp4"];
   const VIDEO_BITS_PER_SECOND = 10e6;
+  const KEY_FRAME_INTERVAL = 2000; // ms of video: seeking decodes at most this much
+  const MAX_QUEUED_FRAMES = 4; // frames that wait for the encoder
+  // VP9, 8 bit, up to 4096 x 2176 at 60 frames per second. (VP8 cannot store the color range that Chromium
+  // encodes a canvas with, its videos are too dark.)
+  const VIDEO_CODEC = "vp09.00.51.08";
+  const RECORDER_TYPES = ["video/webm;codecs=vp9", "video/webm", "video/mp4"];
 
-  // Plays the map and records it with the current section and size. Recording takes as long as the
-  // video. `isStopped` ends it early.
-  async function recordTimelapse(start, end, stepDays, frameMs, isStopped) {
-    const video = document.createElement("canvas");
-    video.width = canvas.width & ~1; // some encoders need even sizes
-    video.height = canvas.height & ~1;
-    const vctx = video.getContext("2d");
-    const background = getComputedStyle(stage).backgroundColor;
-    const drawFrame = (days) => {
-      applyDate(days);
-      slider.value = days;
-      draw();
-      vctx.fillStyle = background;
-      vctx.fillRect(0, 0, video.width, video.height);
-      vctx.drawImage(canvas, 0, 0);
-      vctx.font = `${16 * dpr}px ${fontFamily}`;
-      vctx.fillStyle = SYS_LABEL_COLOR;
-      vctx.fillText(daysToDate(days), 16 * dpr, video.height - 16 * dpr);
+  // some encoders need even sizes
+  const videoSize = () => ({ width: canvas.width & ~1, height: canvas.height & ~1 });
+
+  // The settings for a VideoEncoder, or null if this browser has no encoder for them. There is none on pages
+  // opened over http from another computer.
+  async function findEncoder({ width, height }, frameMs) {
+    if (!window.VideoEncoder) return null;
+    const config = {
+      codec: VIDEO_CODEC,
+      width,
+      height,
+      bitrate: VIDEO_BITS_PER_SECOND,
+      framerate: 1000 / frameMs,
     };
+    try {
+      return (await VideoEncoder.isConfigSupported(config)).supported ? config : null;
+    } catch (err) {
+      return null; // the browser does not know such settings
+    }
+  }
 
-    drawFrame(start);
+  // Lets the page handle input and draw. Unlike timers, messages are not slowed down in a hidden tab.
+  const yieldChannel = new MessageChannel();
+  function yieldToPage() {
+    return new Promise((resolve) => {
+      yieldChannel.port1.onmessage = resolve;
+      yieldChannel.port2.postMessage(null);
+    });
+  }
+
+  // Encodes the frames as fast as they can be drawn.
+  async function encodeTimelapse(config, video, drawFrame, days, frameMs, isStopped) {
+    const frames = [];
+    let failure = null;
+    let wake = () => {};
+    const encoder = new VideoEncoder({
+      output: (chunk) => {
+        const data = new Uint8Array(chunk.byteLength);
+        chunk.copyTo(data);
+        frames.push({ time: Math.round(chunk.timestamp / 1000), key: chunk.type === "key", data });
+      },
+      error: (err) => {
+        failure = err;
+        wake();
+      },
+    });
+    encoder.ondequeue = () => wake();
+    try {
+      encoder.configure(config);
+      const keyFrameEvery = Math.max(1, Math.round(KEY_FRAME_INTERVAL / frameMs));
+      for (let i = 0; i < days.length && (i === 0 || !isStopped()); i++) {
+        drawFrame(i);
+        const frame = new VideoFrame(video, { timestamp: i * frameMs * 1000, duration: frameMs * 1000 });
+        try {
+          encoder.encode(frame, { keyFrame: i % keyFrameEvery === 0 });
+        } finally {
+          frame.close();
+        }
+        await yieldToPage();
+        while (encoder.encodeQueueSize > MAX_QUEUED_FRAMES && !failure) {
+          await new Promise((resolve) => (wake = resolve));
+        }
+        if (failure) throw failure;
+      }
+      await encoder.flush();
+    } finally {
+      if (encoder.state !== "closed") encoder.close();
+    }
+    return new Blob(webmFile({ width: config.width, height: config.height, frameMs }, frames), { type: "video/webm" });
+  }
+
+  // The fallback: plays the frames into a MediaRecorder. This takes as long as the video, and the browser
+  // slows it down in a hidden tab.
+  async function recordTimelapse(video, drawFrame, days, frameMs, isStopped) {
+    drawFrame(0);
     const recorder = new MediaRecorder(video.captureStream(), {
-      mimeType: VIDEO_TYPES.find((type) => MediaRecorder.isTypeSupported(type)),
+      mimeType: RECORDER_TYPES.find((type) => MediaRecorder.isTypeSupported(type)),
       videoBitsPerSecond: VIDEO_BITS_PER_SECOND,
     });
     const chunks = [];
@@ -619,15 +659,45 @@
     });
     recorder.start();
     const startTime = performance.now();
-    for (let frame = 1, days = start; ; frame++) {
-      await new Promise((resolve) => setTimeout(resolve, startTime + frame * frameMs - performance.now()));
-      if (days >= end || isStopped()) break;
-      days = Math.min(days + stepDays, end);
-      drawFrame(days);
+    for (let i = 1; ; i++) {
+      await new Promise((resolve) => setTimeout(resolve, startTime + i * frameMs - performance.now()));
+      if (i === days.length || isStopped()) break;
+      drawFrame(i);
     }
     recorder.stop();
     await finished;
     return new Blob(chunks, { type: recorder.mimeType });
+  }
+
+  // Makes a video of the map with the current section and size. `isStopped` ends it early.
+  async function exportTimelapse(days, frameMs, onProgress, isStopped) {
+    const video = document.createElement("canvas");
+    Object.assign(video, videoSize());
+    const vctx = video.getContext("2d");
+    const background = getComputedStyle(stage).backgroundColor;
+    const drawFrame = (i) => {
+      applyDate(days[i]);
+      slider.value = days[i];
+      draw();
+      vctx.fillStyle = background;
+      vctx.fillRect(0, 0, video.width, video.height);
+      vctx.drawImage(canvas, 0, 0);
+      vctx.font = `${16 * dpr}px ${fontFamily}`;
+      vctx.fillStyle = SYS_LABEL_COLOR;
+      vctx.fillText(daysToDate(days[i]), 16 * dpr, video.height - 16 * dpr);
+      onProgress((i + 1) / days.length);
+    };
+    const config = await findEncoder(video, frameMs);
+    showTimelapseHint(config);
+    return config
+      ? encodeTimelapse(config, video, drawFrame, days, frameMs, isStopped)
+      : recordTimelapse(video, drawFrame, days, frameMs, isStopped);
+  }
+
+  // Only the fallback needs a visible tab.
+  function showTimelapseHint(encoderConfig) {
+    document.getElementById("galaxy-timelapse-hint").hidden = !encoderConfig;
+    document.getElementById("galaxy-timelapse-hint-visible").hidden = Boolean(encoderConfig);
   }
 
   function download(blob, name) {
@@ -638,12 +708,15 @@
     setTimeout(() => URL.revokeObjectURL(link.href), 60000);
   }
 
+  let recording = false;
+  let refreshAfterRecording = false;
+
   function setUpTimelapse(form) {
     const { start, end, step, frame_time: frameTime } = form.elements;
     const button = form.querySelector("button");
     const buttonLabel = button.textContent;
+    const progress = form.querySelector("progress");
     const message = form.querySelector("[role=alert]");
-    let recording = false;
     let stopped = false;
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -659,8 +732,15 @@
       recording = true;
       stopped = false;
       button.textContent = labels.stopRecording;
+      progress.value = 0;
+      progress.hidden = false;
       try {
-        const video = await recordTimelapse(from, to, Number(step.value), Number(frameTime.value), () => stopped);
+        const video = await exportTimelapse(
+          timelapseDays(from, to, Number(step.value)),
+          Number(frameTime.value),
+          (part) => (progress.value = part),
+          () => stopped
+        );
         const extension = video.type.startsWith("video/mp4") ? "mp4" : "webm";
         download(video, `${cfg.gameName}-${start.value}-${end.value}.${extension}`);
       } catch (err) {
@@ -668,7 +748,9 @@
         message.textContent = labels.notSupported;
       }
       recording = false;
+      progress.hidden = true;
       button.textContent = buttonLabel;
+      if (refreshAfterRecording) refresh();
     });
   }
   setUpTimelapse(document.getElementById("galaxy-timelapse-form"));
@@ -700,16 +782,39 @@
     });
   }
 
-  async function init() {
+  // The slider and the end of the timelapse follow the latest date if they were there.
+  function setLatestDate(days) {
+    const end = document.getElementById("galaxy-timelapse-form").elements.end;
+    if (end.value === daysToDate(latestDays)) end.value = daysToDate(days);
+    const follow = Number(slider.value) >= latestDays;
+    latestDays = days;
+    slider.max = days;
+    if (follow) slider.value = days;
+  }
+
+  let etag = null; // of the payload on screen
+
+  // The map from the server, null if it is the one on screen.
+  async function load() {
     const res = await fetch(cfg.mapUrl);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    prepare(await res.json());
+    const newTag = res.headers.get("ETag");
+    if (newTag && newTag === etag) return null;
+    const payload = await res.json();
+    etag = newTag;
+    return payload;
+  }
+
+  async function init() {
+    const payload = await load();
+    setLatestDate(payload.date);
+    prepare(payload);
     resize();
     if (!fitted && vw && vh) {
       fitView();
       fitted = true;
     }
-    applyDate(cfg.maxDate);
+    applyDate(Number(slider.value));
     draw();
     if (loadingEl) loadingEl.style.display = "none";
   }
@@ -718,9 +823,38 @@
   new ResizeObserver(resize).observe(stage);
   window.addEventListener("resize", resize);
   resize();
+  // after resize(): whether there is an encoder depends on the size of the video
+  const { frame_time: initialFrameTime } = document.getElementById("galaxy-timelapse-form").elements;
+  findEncoder(videoSize(), Number(initialFrameTime.value)).then(showTimelapseHint);
 
-  init().catch((err) => {
+  let loading = init().catch((err) => {
     console.error("Galaxy map failed to load", err);
     if (loadingEl) loadingEl.textContent = labels.loadFailed;
   });
+
+  // After an import: the new map with the same section, selection and, unless it is the latest, date.
+  async function update() {
+    if (!map) return; // it could not be loaded
+    const payload = await load();
+    if (!payload) return;
+    if (recording) {
+      // the export needs the map that it started with
+      refreshAfterRecording = true;
+      etag = null;
+      return;
+    }
+    setLatestDate(payload.date);
+    prepare(payload);
+    applyDate(Number(slider.value));
+    showSelection(map.sysids.indexOf(selectedSystem));
+    if (tooltipAt) showTooltip(nearestSystem(tooltipAt.px, tooltipAt.py), tooltipAt.px, tooltipAt.py);
+    draw();
+  }
+
+  function refresh() {
+    refreshAfterRecording = recording;
+    if (recording) return;
+    loading = loading.then(update).catch((err) => console.error("Refreshing the galaxy map failed", err));
+  }
+  document.addEventListener("dashboard:imported", refresh); // live.js
 })();

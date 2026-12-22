@@ -6,13 +6,14 @@ each state of the game (see serving_cache). The topbar search box (assets/search
 results as an HTML fragment while the user types.
 """
 import dataclasses
+import functools
 import unicodedata
 from typing import Dict, List, Optional, Tuple
 
 from flask import render_template, request, url_for
 from sqlalchemy.orm import load_only, selectinload
 
-from stellarisdashboard import activity, config, datamodel, game_info, serving_cache
+from stellarisdashboard import activity, config, datamodel, game_info, serving_cache, visibility
 from stellarisdashboard.dashboard_app import event_registry, flask_app
 from stellarisdashboard.i18n import N_, gettext as _, ngettext, pgettext
 
@@ -51,9 +52,12 @@ class Hit:
 
 def normalize(text: str) -> str:
     """Case- and accent-insensitive form of a name, same length as the input."""
+    if text.isascii():
+        return text.lower()  # what _fold does to ASCII, and most names are ASCII
     return "".join(_fold(c) for c in text)
 
 
+@functools.lru_cache(maxsize=4096)
 def _fold(char: str) -> str:
     folded = "".join(c for c in unicodedata.normalize("NFKD", char) if not unicodedata.combining(c)).casefold()
     # keep one character per input character, so match positions map back to the name
@@ -132,6 +136,7 @@ def highlight(name: str, query: str) -> Tuple[str, str, str]:
 # ---- Index ------------------------------------------------------------------
 
 _INDEXES = serving_cache.GameCache(3)  # (game ID, state) -> entries
+_VIEWED = serving_cache.RecentViews()  # whether the game was searched
 
 
 def get_index(game_id: str) -> List[Entry]:
@@ -142,6 +147,14 @@ def get_index(game_id: str) -> List[Entry]:
                 return _build_index(session)
 
         return _INDEXES.get_or_build((game_id, serving_cache.game_state(session, game_id)), build)
+
+
+def _prewarm(game_id: str) -> None:
+    if _VIEWED.get(game_id):
+        get_index(game_id)
+
+
+serving_cache.PREWARMER.hooks.append(_prewarm)
 
 
 def _country_label(country: datamodel.Country) -> str:
@@ -159,6 +172,7 @@ def _build_index(session) -> List[Entry]:
     player = {c.country_id for c in countries if c.is_player}
 
     # scripted leaders come from nameless "faction" countries of the game's scripts
+    # visibility differs: the previews and the ledger do name them as the owner of a system
     unnamed = hidden | {c.country_id for c in countries if c.country_type == "faction"}
 
     def owner_name(country_id) -> Optional[str]:
@@ -170,7 +184,7 @@ def _build_index(session) -> List[Entry]:
 
     # empires: the Codex's rules
     for c in countries:
-        if c.country_id in hidden or (not config.CONFIG.show_all_country_types and not c.is_real_country()):
+        if c.country_id in hidden or not visibility.is_listed_type(c.country_type, config.CONFIG.show_all_country_types):
             continue
         add("country", c.country_id, names[c.country_id], _country_label(c), (not c.is_player, not c.is_real_country()))
 
@@ -181,7 +195,7 @@ def _build_index(session) -> List[Entry]:
     ))
     for leader in leaders:
         owner = leader.country_id if leader.country_id is not None else leader.creator_id
-        if owner in hidden:
+        if owner in hidden:  # visibility differs: also by the creator, unlike in the previews
             continue
         meta = [event_registry.leader_class_label(leader.leader_class) or _("Leader")]
         if owner_name(owner):
@@ -197,7 +211,7 @@ def _build_index(session) -> List[Entry]:
     )
     for war in wars:
         sides = {p.country_id for p in war.participants}
-        if sides and sides <= hidden:
+        if visibility.is_hidden_war(country_id in hidden for country_id in sides):
             continue
         start = war.start_date or "?"
         if war.end_date:
@@ -252,6 +266,8 @@ def ledger_search(game_id):
     kind = kind if kind in _KIND_ORDER else None
     groups = []
     known = game_id in datamodel.get_available_games_dict()
+    if known:
+        _VIEWED.add(game_id, "search")
     if known and query.strip():
         groups = search(get_index(game_id), query, kind)
     elif known and "warm" in request.args:

@@ -4,13 +4,13 @@ import math
 import pytest
 from sqlalchemy import func
 
-from stellarisdashboard import config, datamodel
+from stellarisdashboard import config, datamodel, visibility
 from stellarisdashboard.dashboard_app import overview
 from game_db import write_session
 
 
 def _kpi(style="count", higher_is_better=True):
-    return overview.Kpi("k", "K", None, "show_economic_info", "plot", style, higher_is_better)
+    return overview.Kpi("k", "K", None, visibility.ECONOMY, "plot", style, higher_is_better)
 
 
 @pytest.mark.parametrize(

@@ -7,11 +7,20 @@ one JSON fragment per plot, which is cached on its own (see _FRAGMENTS), so that
 the perspective only recomputes the plots that depend on it, and a tab that was seen before is
 assembled from the cache.
 
+After an import, the values of the earlier gamestates are not computed again: the importer never changes
+the rows that belong to a gamestate, except when it replaces the gamestate. _KEPT has the finished values
+of each plot, and only those of the new gamestates are read and added. What the importer does change
+(names, colors) is read for every fragment; where it decides what the earlier values are, it is
+compared (see _KeptPlot.depends_on). A computation from scratch is the same, with nothing kept.
+
 The payload of a plot has the form
 
     {"id", "title", "style": "line" | "stacked" | "budget", "x_label", "y_label", "y_reversed",
      "x": [days since 2200.01.01, ...],
      "traces": [{"key", "name", "color": "#rrggbb", "y": [number or null, ...]}, ...]}
+
+The payload of a tab also has the options for the perspective, for pages that stay open while the player
+meets more empires.
 
 The browser (assets/graphs.js) does the rest: stacking, normalizing, the net result of a budget.
 """
@@ -21,9 +30,9 @@ import dataclasses
 import json
 import logging
 import sqlite3
-from typing import Any, Dict, Hashable, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Hashable, Iterable, List, NamedTuple, Optional, Tuple
 
-from stellarisdashboard import activity, config, datamodel, game_info, serving_cache
+from stellarisdashboard import activity, config, datamodel, game_info, serving_cache, visibility
 from stellarisdashboard.dashboard_app import visualization_data as vd
 from stellarisdashboard.i18n import N_, gettext as _
 
@@ -31,16 +40,12 @@ logger = logging.getLogger(__name__)
 
 # The JSON of single plots (a tab is 0.1 to 0.6 MB)
 _FRAGMENTS = serving_cache.GameCache(64 * 1024 * 1024, size_of=len)
+# The values of single plots that stay when saves are added: (game ID, plot ID, country of the perspective,
+# serving_cache.GameState.lasting) -> _KeptPlot
+_KEPT = serving_cache.GameCache(32 * 1024 * 1024, size_of=lambda kept: kept.size, outlives_imports=True)
 
 # What the market price graphs show instead of a value for the periods of a market
 MARKET_INDICATOR_VALUE = -0.001
-
-# Attitudes towards the player that reveal information, as stored in the database
-_MILITARY_ATTITUDES = frozenset(a.name for a in datamodel.Attitude if a.reveals_military_info())
-_TECHNOLOGY_ATTITUDES = frozenset(a.name for a in datamodel.Attitude if a.reveals_technology_info())
-_ECONOMY_ATTITUDES = frozenset(a.name for a in datamodel.Attitude if a.reveals_economy_info())
-
-_CATEGORY_INDEX = {vd.GEOGRAPHY: 0, vd.TECHNOLOGY: 1, vd.ECONOMY: 2, vd.MILITARY: 3}
 
 # legend labels of the research fields and the ship classes, translated when displayed
 SCIENCE_LABELS = {
@@ -100,47 +105,25 @@ def resolve_tab(tab: Optional[str]) -> str:
     return tab if tab in names else names[0]
 
 
-# ---------------------------------------------------------------------------------- settings
-
-
-@dataclasses.dataclass(frozen=True)
-class GraphSettings:
-    """The settings that decide which data the graphs show."""
-
-    show_everything: bool  # also true for observer games
-    show_all_country_types: bool
-    hide_other_players: bool
-    time_resolution: int
-
-    @classmethod
-    def current(cls, is_observer: bool) -> "GraphSettings":
-        cfg = config.CONFIG
-        return cls(
-            show_everything=bool(cfg.show_everything or is_observer),
-            show_all_country_types=bool(cfg.show_all_country_types),
-            hide_other_players=bool(cfg.hide_other_players),
-            time_resolution=int(cfg.plot_time_resolution),
-        )
+# ------------------------------------------------------------------------------- the gamestates
 
 
 def sample_indices(count: int, resolution: int) -> List[int]:
     """The indices of the gamestates to show, from `count` ordered by date, at most about
     `resolution` of them. The gamestates are thinned out evenly, by a power of two, so that the
     chosen ones stay the same while a game grows, until the step doubles. The last is always kept."""
-    if resolution <= 0 or count <= resolution:
-        return list(range(count))
-    step = 1
-    while -(-count // step) > resolution:
-        step *= 2
+    step = _sample_step(count, resolution)
     return [i for i in range(count) if i % step == 0 or i == count - 1]
 
 
+def _sample_step(count: int, resolution: int) -> int:
+    step = 1
+    while resolution > 0 and -(-count // step) > resolution:
+        step *= 2
+    return step
+
+
 # -------------------------------------------------------------------------------- connection
-
-
-def _is_observer_game(game_id: str) -> bool:
-    with datamodel.get_db_session(game_id) as session:  # this also sets the database up
-        return datamodel.is_observer_game(session)
 
 
 def _connect(game_id: str) -> sqlite3.Connection:
@@ -165,60 +148,102 @@ class CountryInfo:
     name: str
     country_type: str
     is_player: bool
-    is_other_player: bool
-    has_met_player: bool
-    hidden: bool  # is_hidden_country: not shown unless a treaty or the like reveals it
-    override: bool  # everything is shown, because of show_everything
+    hidden: bool  # see visibility.is_hidden_country
+    fully_visible: bool  # see visibility.is_fully_visible
     keep: bool  # whether plots with a trace per country include it
 
-    @property
-    def is_real_country(self) -> bool:
-        return self.country_type in game_info.real_country_types()
 
-
-def _country_infos(conn: sqlite3.Connection, settings: GraphSettings) -> Dict[int, CountryInfo]:
-    # these are so strong, or so deep in debt, that the other lines of a graph would be flat
-    shown_types = game_info.real_country_types() - {"fallen_empire", "awakened_fallen_empire", "awakened_marauders"}
+def _country_infos(conn: sqlite3.Connection, show_everything: bool) -> Dict[int, CountryInfo]:
+    cfg = config.CONFIG
     infos = {}
     for (cid, id_in_game, name, ctype, is_player, is_other, contact) in conn.execute(
         "SELECT country_id, country_id_in_game, country_name, country_type, is_player, is_other_player,"
         " first_player_contact_date FROM country ORDER BY country_id"
     ):
-        has_met = bool(is_player) or contact is not None
-        hidden = (bool(is_other) and settings.hide_other_players) or (
-            not has_met and not settings.show_everything
-        )
+        hidden = visibility.is_hidden_country(is_player, is_other, contact, show_everything, cfg.hide_other_players)
         infos[cid] = CountryInfo(
             country_id=cid,
             id_in_game=id_in_game,
             name=name,
             country_type=ctype,
             is_player=bool(is_player),
-            is_other_player=bool(is_other),
-            has_met_player=has_met,
             hidden=hidden,
-            override=settings.show_everything and not hidden,
-            keep=settings.show_all_country_types or ctype in shown_types,
+            fully_visible=visibility.is_fully_visible(is_player, hidden, show_everything),
+            keep=visibility.is_plotted_type(ctype, cfg.show_all_country_types),
         )
     return infos
 
 
+@dataclasses.dataclass(slots=True)
+class _KeptTrace:
+    values: str  # the JSON of the values, each followed by a comma
+    shown: bool  # whether there is a value that makes the trace visible
+
+
+@dataclasses.dataclass(slots=True)
+class _KeptPlot:
+    """The values of a plot at the gamestates that are also shown once the game has more of them."""
+
+    gamestates: List[Tuple[int, int]]  # the sampled gamestates it covers, as in _Request.sampled
+    # what decides besides the rows of the gamestates which values they have in the plot: by the ID of the
+    # country, species, planet, ..., as in _Request.present_facts
+    depends_on: Dict[int, tuple]
+    x: List[int]
+    traces: Dict[Any, _KeptTrace]
+
+    @property
+    def size(self) -> int:  # bytes, roughly
+        return 100 * len(self.x) + sum(len(trace.values) + 200 for trace in self.traces.values())
+
+
+_NOTHING_KEPT = _KeptPlot([], {}, [], {})
+
+
 class _Request:
     """What the computation of the plots of a request shares: the connection with its snapshot,
-    the sampled gamestates and the countries."""
+    the sampled gamestates and the countries.
 
-    def __init__(self, game_id: str, conn: sqlite3.Connection, settings: GraphSettings):
+    The plots are computed for the gamestates of select(): dates, n, index_of and id_list are about those."""
+
+    def __init__(self, game_id: str, conn: sqlite3.Connection, show_everything: bool):
         self.game_id = game_id
         self.conn = conn
-        self.settings = settings
         gamestates = conn.execute("SELECT gamestate_id, date FROM gamestate ORDER BY date, gamestate_id").fetchall()
-        chosen = [gamestates[i] for i in sample_indices(len(gamestates), settings.time_resolution)]
+        resolution = int(config.CONFIG.plot_time_resolution)
+        self.sampled = [gamestates[i] for i in sample_indices(len(gamestates), resolution)]
+        # all but the last one if that is only shown because it is the last
+        self.num_lasting = -(-len(gamestates) // _sample_step(len(gamestates), resolution))
+        self.countries = _country_infos(conn, show_everything)
+        self.kept: Dict[str, _KeptPlot] = {}  # plot ID -> what is kept of it, updated by _build_fragment
+        self._colors: Dict[Any, str] = {}
+        self._unchanged: Dict[int, bool] = {}
+
+    def select(self, first: int) -> None:
+        """Compute the plots for the sampled gamestates from this index on."""
+        chosen = self.sampled[first:]
         self.dates = [date for _gs_id, date in chosen]
         self.n = len(chosen)
         self.index_of = {gs_id: i for i, (gs_id, _date) in enumerate(chosen)}
         self.id_list = _sql_list(self.index_of)
-        self.countries = _country_infos(conn, settings)
-        self._colors: Dict[Any, str] = {}
+
+    def present_facts(self, spec: vd.PlotSpecification, ids: Iterable[int]) -> Dict[int, tuple]:
+        """What a _KeptPlot depends on, as it is now."""
+        if isinstance(spec.source, vd.CountryMetric):
+            return {c.country_id: (c.id_in_game, c.hidden, c.fully_visible, c.keep) for c in self.countries.values()}
+        if isinstance(spec.source, vd.PopStatsPlot):
+            return _pop_stats_names(self.conn, spec.source.table, ids)
+        return {}
+
+    def is_valid(self, spec: vd.PlotSpecification, kept: _KeptPlot) -> bool:
+        """Whether the plot starts with the kept values."""
+        count = len(kept.gamestates)
+        if count > self.num_lasting or kept.gamestates != self.sampled[:count]:
+            return False
+        unchanged = self._unchanged.get(id(kept.depends_on))  # the plots of a table share it
+        if unchanged is None:
+            unchanged = kept.depends_on.items() <= self.present_facts(spec, kept.depends_on).items()
+            self._unchanged[id(kept.depends_on)] = unchanged
+        return unchanged
 
     def perspective_country(self, perspective: Optional[int]) -> Optional[CountryInfo]:
         """The country whose data the plots of the perspective show, None if the player is not to see it."""
@@ -245,16 +270,18 @@ class _Request:
 
 
 class _Series:
-    """The values of one plot: a list per key, with one value for each sampled gamestate, in the
-    order in which the keys first had a value other than the default."""
+    """The values of one plot: a list per key, with one value for each selected gamestate, in the
+    order in which the keys first had a value other than the default. The keys that are kept of the plot
+    are there from the start."""
 
     __slots__ = ("spec", "default", "count", "values", "present")
 
-    def __init__(self, spec: vd.PlotSpecification, count: int, default: float):
+    def __init__(self, req: _Request, spec: vd.PlotSpecification, default: float):
         self.spec = spec
         self.default = default
-        self.count = count
-        self.values: Dict[Any, list] = {}
+        self.count = count = req.n
+        kept = req.kept.get(spec.plot_id, _NOTHING_KEPT)
+        self.values: Dict[Any, list] = {key: [_UNSET] * count for key in kept.traces}
         self.present = [False] * count  # the gamestates that the plot has data for
 
     def add(self, i: int, key, value) -> None:
@@ -272,43 +299,64 @@ def _plot_numbers(values: list) -> list:
     return [round(v, 2 if v >= 1 or v <= -1 else 4) if v - v == 0 else None for v in values]
 
 
-def _build_fragment(req: _Request, series: _Series, label_of) -> bytes:
-    """The JSON of the plot of a series; empty if the plot has no data."""
+def _json(value) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def _build_fragment(req: _Request, series: _Series, label_of, depends_on: Optional[Dict[int, tuple]] = None) -> bytes:
+    """The JSON of the plot of a series, which continues what is kept of the plot; empty if it has no data.
+
+    :param depends_on: see _KeptPlot"""
     spec = series.spec
-    rows = [i for i, present in enumerate(series.present) if present]
-    if not rows:
-        return b""
-    is_line = spec.style == vd.PlotStyle.line
+    kept = req.kept.get(spec.plot_id, _NOTHING_KEPT)
     default = series.default
+    # a line needs any value, an area one other than zero
+    is_visible = (lambda v: v == v) if spec.style == vd.PlotStyle.line else bool
+    num_lasting = req.num_lasting - (len(req.sampled) - req.n)
+    rows = [i for i, present in enumerate(series.present) if present]
+    lasting = [i for i in rows if i < num_lasting]
+    others = rows[len(lasting):]  # the last gamestate, if the next save takes its place
+
+    def continued(trace: _KeptTrace, values: list, rows: List[int]) -> _KeptTrace:
+        if not rows:
+            return trace
+        y = [default if (v := values[i]) is _UNSET else v for i in rows]
+        return _KeptTrace(
+            trace.values + _json(_plot_numbers(y))[1:-1] + ",", trace.shown or any(is_visible(v) for v in y)
+        )
+
+    before = _KeptTrace(_json(_plot_numbers([default]))[1:-1] + ",", is_visible(default))  # of a key that is new
+    before = _KeptTrace(before.values * len(kept.x), before.shown and bool(kept.x))
+    lasting_traces: Dict[Any, _KeptTrace] = {}
     traces = []
     for key, values in series.values.items():
-        y = [default if (v := values[i]) is _UNSET else v for i in rows]
-        if is_line:
-            if all(v != v for v in y):  # no value at all
-                continue
-        elif not any(y):
-            continue
-        traces.append(
-            {
-                "key": key,
-                "name": dict_key_to_legend_label(label_of(key)),
-                "color": req.color(key),
-                "y": _plot_numbers(y),
-            }
-        )
+        trace = continued(kept.traces.get(key, before), values, lasting)
+        if key in kept.traces or any(values[i] is not _UNSET for i in lasting):
+            lasting_traces[key] = trace
+        trace = continued(trace, values, others)
+        if trace.shown:
+            head = _json({"key": key, "name": dict_key_to_legend_label(label_of(key)), "color": req.color(key)})
+            traces.append(f'{head[:-1]},"y":[{trace.values[:-1]}]}}')
+    req.kept[spec.plot_id] = _KeptPlot(
+        req.sampled[: req.num_lasting],
+        depends_on or {},
+        kept.x + [req.dates[i] for i in lasting],
+        lasting_traces,
+    )
     if not traces:
         return b""
-    plot = {
-        "id": spec.plot_id,
-        "title": spec.display_title(),
-        "style": spec.style.name,
-        "x_label": spec.display_x_axis_label(),
-        "y_label": spec.display_y_axis_label(),
-        "y_reversed": bool(spec.y_axis_reversed),
-        "x": [req.dates[i] for i in rows],
-        "traces": traces,
-    }
-    return json.dumps(plot, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    head = _json(
+        {
+            "id": spec.plot_id,
+            "title": spec.display_title(),
+            "style": spec.style.name,
+            "x_label": spec.display_x_axis_label(),
+            "y_label": spec.display_y_axis_label(),
+            "y_reversed": bool(spec.y_axis_reversed),
+            "x": kept.x + [req.dates[i] for i in rows],
+        }
+    )
+    return f'{head[:-1]},"traces":[{",".join(traces)}]}}'.encode("utf-8")
 
 
 def _sorted_by_gamestate(rows: list, index_of_row) -> list:
@@ -331,41 +379,36 @@ def _country_plots(req: _Request, items: List[Tuple[vd.PlotSpecification, vd.Cou
     for _spec, source in items:
         expressions.setdefault(source.sql, len(expressions))
     columns = ", ".join(f"{sql} AS m{i}" for sql, i in expressions.items())
-    shown = _sql_list(cid for cid, info in req.countries.items() if info.keep)
+    shown = _sql_list(cid for cid, info in req.countries.items() if info.keep and not info.hidden)
     rows = req.conn.execute(
-        "SELECT cd.game_state_id, cd.country_id, cd.attitude_towards_player,"
-        " cd.has_research_agreement_with_player, cd.has_sensor_link_with_player,"
-        " cd.has_defensive_pact_with_player, cd.has_federation_with_player, "
-        f"{columns} FROM country_data cd WHERE cd.game_state_id IN ({req.id_list})"
+        f"SELECT cd.game_state_id, cd.country_id, {', '.join('cd.' + c for c in visibility.RELATION_COLUMNS)},"
+        f" {columns} FROM country_data cd WHERE cd.game_state_id IN ({req.id_list})"
         f" AND +cd.country_id IN ({shown})"  # the + keeps SQLite on the index of game_state_id
         " ORDER BY cd.game_state_id, cd.country_data_id"
     ).fetchall()
     index_of, countries, n = req.index_of, req.countries, req.n
     rows = _sorted_by_gamestate(rows, lambda row: index_of[row[0]])
 
+    first_metric = 2 + len(visibility.RELATION_COLUMNS)
     plots = [
-        (_Series(spec, n, _NAN), 7 + expressions[source.sql], _CATEGORY_INDEX[source.category])
+        (_Series(req, spec, _NAN), first_metric + expressions[source.sql], source.category)
         for spec, source in items
     ]
-    military, technology, economy = _MILITARY_ATTITUDES, _TECHNOLOGY_ATTITUDES, _ECONOMY_ATTITUDES
     for row in rows:
         info = countries[row[1]]
         i = index_of[row[0]]
-        if info.override or info.is_player:
-            visible = (True, True, True, True)
+        if info.fully_visible:
+            visible = visibility.ALL_CATEGORIES
         else:
-            # what the attitude and the treaties with the player reveal; without an attitude only
-            # what comes first in the checks of datamodel.CountryData.show_*_info does
-            attitude, research, sensor_link, pact, federation = row[2], row[3], row[4], row[5], row[6]
-            visible = (
-                attitude is not None and attitude != "unknown",
-                bool(research) or attitude in technology,
-                bool(sensor_link) or attitude in economy,
-                bool(sensor_link) or (attitude is not None and (attitude in military or bool(pact) or bool(federation))),
-            )
+            relation = row[2:first_metric]
+            if relation[0] is None:  # visibility differs: a pact or federation reveals nothing without an attitude
+                relation = (*relation[:4], None, None)
+            visible = visibility.revealed_categories(*relation)
+            if not visible:
+                continue
         key = info.id_in_game
         for series, column, category in plots:
-            if not visible[category]:
+            if category not in visible:
                 continue
             value = row[column]
             if value is None:
@@ -378,8 +421,9 @@ def _country_plots(req: _Request, items: List[Tuple[vd.PlotSpecification, vd.Cou
                 values[i] = value
 
     by_id_in_game = {c.id_in_game: c for c in countries.values()}
+    facts = req.present_facts(items[0][0], ())
     return {
-        series.spec.plot_id: _build_fragment(req, series, lambda key: req.country_label(by_id_in_game[key]))
+        series.spec.plot_id: _build_fragment(req, series, lambda key: req.country_label(by_id_in_game[key]), facts)
         for series, _column, _category in plots
     }
 
@@ -391,43 +435,39 @@ def _sql_list(ids: Iterable[int]) -> str:
     return ",".join(map(str, ids))
 
 
-_POP_STATS_QUERIES = {
-    # table: (query: country data id, the columns of the key, then the values; number of key columns)
-    "species": (
-        "SELECT p.country_data_id, k.species_name, k.species_id_in_game, {values} FROM popstats_species p"
-        " JOIN species k ON k.species_id = p.species_id WHERE p.country_data_id IN ({cds}) ORDER BY p.rowid",
-        2,
-    ),
-    "faction": (
-        "SELECT p.country_data_id, k.faction_name, {values} FROM popstats_faction p"
-        " JOIN political_faction k ON k.faction_id = p.faction_id WHERE p.country_data_id IN ({cds})"
-        " ORDER BY p.rowid",
-        1,
-    ),
-    "job": (
-        "SELECT p.country_data_id, k.text, {values} FROM popstats_job p"
-        " JOIN shared_description k ON k.description_id = p.job_description_id WHERE p.country_data_id IN ({cds})"
-        " ORDER BY p.rowid",
-        1,
-    ),
-    "stratum": (
-        "SELECT p.country_data_id, k.text, {values} FROM popstats_stratum p"
-        " JOIN shared_description k ON k.description_id = p.stratum_description_id"
-        " WHERE p.country_data_id IN ({cds}) ORDER BY p.rowid",
-        1,
-    ),
-    "ethos": (
-        "SELECT p.country_data_id, k.text, {values} FROM popstats_ethos p"
-        " JOIN shared_description k ON k.description_id = p.ethos_description_id"
-        " WHERE p.country_data_id IN ({cds}) ORDER BY p.rowid",
-        1,
-    ),
-    "planet": (
-        "SELECT p.countrydata_id, k.planet_name, k.planet_id_in_game, {values} FROM planetstats p"
-        " JOIN planet k ON k.planet_id = p.planet_id WHERE p.countrydata_id IN ({cds}) ORDER BY p.rowid",
-        2,
-    ),
-}
+class _PopStatsTable(NamedTuple):
+    name: str
+    country_data_id: str
+    entity_id: str  # what a row is about, a row of the entity table
+    entity_table: str
+    primary_key: str
+    key_columns: Tuple[str, ...]  # of the entity table; they make the key of a trace, see _pop_stats_key
+
+
+_TEXT = ("shared_description", "description_id", ("text",))
+_POP_STATS_TABLES = {
+    "species": _PopStatsTable("popstats_species", "country_data_id", "species_id",
+                              "species", "species_id", ("species_name", "species_id_in_game")),
+    "faction": _PopStatsTable("popstats_faction", "country_data_id", "faction_id",
+                              "political_faction", "faction_id", ("faction_name",)),
+    "job": _PopStatsTable("popstats_job", "country_data_id", "job_description_id", *_TEXT),
+    "stratum": _PopStatsTable("popstats_stratum", "country_data_id", "stratum_description_id", *_TEXT),
+    "ethos": _PopStatsTable("popstats_ethos", "country_data_id", "ethos_description_id", *_TEXT),
+    "planet": _PopStatsTable("planetstats", "countrydata_id", "planet_id",
+                             "planet", "planet_id", ("planet_name", "planet_id_in_game")),
+}  # fmt: skip
+
+
+def _pop_stats_names(conn: sqlite3.Connection, table: str, ids: Iterable[int]) -> Dict[int, tuple]:
+    """The key columns of these species, factions, ..."""
+    t = _POP_STATS_TABLES[table]
+    return {
+        row[0]: row[1:]
+        for row in conn.execute(
+            f"SELECT {t.primary_key}, {', '.join(t.key_columns)} FROM {t.entity_table}"
+            f" WHERE {t.primary_key} IN ({_sql_list(ids)})"
+        )
+    }
 
 
 def _pop_stats_key(table: str, key_columns: tuple) -> str:
@@ -457,6 +497,15 @@ class _Perspective:
     country: CountryInfo
     rows: Dict[int, tuple]  # sampled gamestate index -> (country_data_id, ...columns of _PERSPECTIVE_COLUMNS)
     index_of_cd: Dict[int, int]  # country_data_id -> sampled gamestate index
+    visible: Dict[int, frozenset]  # sampled gamestate index -> what the player sees, see visibility.py
+
+    def limited_to(self, category: str) -> "_Perspective":
+        """Only the gamestates in which the player sees this category of the country's data."""
+        return dataclasses.replace(
+            self,
+            rows={i: row for i, row in self.rows.items() if category in self.visible[i]},
+            index_of_cd={cd: i for cd, i in self.index_of_cd.items() if category in self.visible[i]},
+        )
 
     @property
     def cd_list(self) -> str:
@@ -473,19 +522,28 @@ _PC = {name: 1 + i for i, name in enumerate(_PERSPECTIVE_COLUMNS)}
 
 def _load_perspective(req: _Request, country: CountryInfo) -> _Perspective:
     rows = req.conn.execute(
-        f"SELECT cd.game_state_id, cd.country_data_id, {', '.join('cd.' + c for c in _PERSPECTIVE_COLUMNS)}"
+        "SELECT cd.game_state_id, cd.country_data_id,"
+        f" {', '.join('cd.' + c for c in (*_PERSPECTIVE_COLUMNS, *visibility.RELATION_COLUMNS))}"
         f" FROM country_data cd WHERE cd.country_id = ? AND cd.game_state_id IN ({req.id_list})"
         " ORDER BY cd.game_state_id, cd.country_data_id",
         (country.country_id,),
     ).fetchall()
     by_index: Dict[int, tuple] = {}
     index_of_cd: Dict[int, int] = {}
+    visible: Dict[int, frozenset] = {}
+    first_relation = 2 + len(_PERSPECTIVE_COLUMNS)
     for row in rows:
         i = req.index_of[row[0]]
         if i not in by_index:  # the first row of the country in a gamestate
-            by_index[i] = row[1:]
+            by_index[i] = row[1:first_relation]
             index_of_cd[row[1]] = i
-    return _Perspective(country, by_index, index_of_cd)
+            visible[i] = (
+                visibility.ALL_CATEGORIES
+                if country.fully_visible
+                else visibility.revealed_categories(*row[first_relation:])
+            )
+    # in the order of the gamestates, which decides the order of the traces
+    return _Perspective(country, dict(sorted(by_index.items())), index_of_cd, visible)
 
 
 def _budget_plots(req: _Request, persp: _Perspective, items) -> Dict[str, bytes]:
@@ -498,7 +556,7 @@ def _budget_plots(req: _Request, persp: _Perspective, items) -> Dict[str, bytes]
     index_of_cd = persp.index_of_cd
     rows = _sorted_by_gamestate(rows, lambda row: index_of_cd[row[0]])
     n = req.n
-    plots = [(_Series(spec, n, 0.0), 2 + columns.index(source.column)) for spec, source in items]
+    plots = [(_Series(req, spec, 0.0), 2 + columns.index(source.column)) for spec, source in items]
     has_items = set()
     for row in rows:
         i = index_of_cd[row[0]]
@@ -523,43 +581,48 @@ def _budget_plots(req: _Request, persp: _Perspective, items) -> Dict[str, bytes]
 
 def _pop_stats_plots(req: _Request, persp: _Perspective, table: str, items) -> Dict[str, bytes]:
     columns = sorted({source.column for _spec, source in items})
-    template, key_width = _POP_STATS_QUERIES[table]
+    t = _POP_STATS_TABLES[table]
     rows = req.conn.execute(
-        template.format(values=", ".join("p." + c for c in columns), cds=persp.cd_list)
+        f"SELECT {t.country_data_id}, {t.entity_id}, {', '.join(columns)} FROM {t.name}"
+        f" WHERE {t.country_data_id} IN ({persp.cd_list}) ORDER BY rowid"
     ).fetchall()
+    names = _pop_stats_names(req.conn, table, {row[1] for row in rows} - {None})
     index_of_cd = persp.index_of_cd
     rows = _sorted_by_gamestate(rows, lambda row: index_of_cd[row[0]])
     n = req.n
-    keys: Dict[tuple, str] = {}
+    keys = {entity_id: _pop_stats_key(table, name) for entity_id, name in names.items()}
     plots = [
-        (_Series(spec, n, 0.0 if source.zero_default else _NAN), 1 + key_width + columns.index(source.column))
+        (_Series(req, spec, 0.0 if source.zero_default else _NAN), 2 + columns.index(source.column))
         for spec, source in items
     ]
     has_rows = set()
     for row in rows:
+        key = keys.get(row[1])
+        if key is None:  # about nothing that is in the database
+            continue
         i = index_of_cd[row[0]]
         has_rows.add(i)
-        key_columns = row[1 : 1 + key_width]
-        key = keys.get(key_columns)
-        if key is None:
-            key = keys[key_columns] = _pop_stats_key(table, key_columns)
         for series, column in plots:
             value = row[column]
             if value is not None:
                 series.add(i, key, value)
     label_of = _pop_stats_label_function(table)
+    # the plots of a table are usually computed together, and then share what they depend on
+    shared: Dict[int, Dict[int, tuple]] = {}
     result = {}
     for series, _column in plots:
         for i in has_rows:
             series.present[i] = True
-        result[series.spec.plot_id] = _build_fragment(req, series, label_of)
+        before = req.kept.get(series.spec.plot_id, _NOTHING_KEPT).depends_on
+        depends_on = shared.setdefault(id(before), {**before, **names})
+        result[series.spec.plot_id] = _build_fragment(req, series, label_of, depends_on)
     return result
 
 
 def _research_plots(req: _Request, persp: _Perspective, items) -> Dict[str, bytes]:
     result = {}
     for spec, _source in items:
-        series = _Series(spec, req.n, 0.0)
+        series = _Series(req, spec, 0.0)
         for i, row in persp.rows.items():
             series.present[i] = True
             series.add(i, "Physics", row[_PC["net_physics_research"]])
@@ -572,7 +635,7 @@ def _research_plots(req: _Request, persp: _Perspective, items) -> Dict[str, byte
 def _fleet_plots(req: _Request, persp: _Perspective, items) -> Dict[str, bytes]:
     result = {}
     for spec, _source in items:
-        series = _Series(spec, req.n, 0.0)
+        series = _Series(req, spec, 0.0)
         for i, row in persp.rows.items():
             series.present[i] = True
             for key, column, factor in (
@@ -657,7 +720,7 @@ def _market_plots(req: _Request, persp: _Perspective, items) -> Dict[str, bytes]
     n = req.n
     result = {}
     for spec, source in items:
-        series = _Series(spec, n, _NAN)
+        series = _Series(req, spec, _NAN)
         name = source.resource_name
         for i in persp.rows:
             series.present[i] = True
@@ -690,13 +753,10 @@ def _market_plots(req: _Request, persp: _Perspective, items) -> Dict[str, bytes]
     return result
 
 
-def _perspective_plots(req: _Request, perspective: Optional[int], items) -> Dict[str, bytes]:
-    country = req.perspective_country(perspective)
+def _perspective_plots(req: _Request, country: Optional[CountryInfo], items) -> Dict[str, bytes]:
     if country is None:
         return {spec.plot_id: b"" for spec, _source in items}
     persp = _load_perspective(req, country)
-    if not persp.rows:
-        return {spec.plot_id: b"" for spec, _source in items}
     result: Dict[str, bytes] = {}
     by_kind = collections.defaultdict(list)
     for spec, source in items:
@@ -706,39 +766,65 @@ def _perspective_plots(req: _Request, perspective: Optional[int], items) -> Dict
             by_kind[type(source)].append((spec, source))
     for kind, group in by_kind.items():
         if isinstance(kind, tuple):
-            result.update(_pop_stats_plots(req, persp, kind[1], group))
+            result.update(_pop_stats_plots(req, persp.limited_to(visibility.DEMOGRAPHICS), kind[1], group))
         elif kind is vd.BudgetByItem:
-            result.update(_budget_plots(req, persp, group))
+            result.update(_budget_plots(req, persp.limited_to(visibility.ECONOMY), group))
         elif kind is vd.ScienceByField:
-            result.update(_research_plots(req, persp, group))
+            result.update(_research_plots(req, persp.limited_to(visibility.TECHNOLOGY), group))
         elif kind is vd.FleetComposition:
-            result.update(_fleet_plots(req, persp, group))
+            result.update(_fleet_plots(req, persp.limited_to(visibility.MILITARY), group))
         elif kind is vd.MarketPrice:
-            result.update(_market_plots(req, persp, group))
+            result.update(_market_plots(req, persp.limited_to(visibility.ECONOMY), group))
         else:
             logger.warning(f"Unknown source of graphs {kind}")
             result.update({spec.plot_id: b"" for spec, _source in group})
     return result
 
 
-def _compute_fragments(req: _Request, perspective: Optional[int], specs: List[vd.PlotSpecification]) -> Dict[str, bytes]:
-    """The JSON of the plots (empty for plots without data)."""
+def _compute_fragments(
+    req: _Request, perspective: Optional[int], specs: List[vd.PlotSpecification], lasting_state: Hashable
+) -> Dict[str, bytes]:
+    """The JSON of the plots (empty for plots without data).
+
+    :param lasting_state: The serving_cache.GameState.lasting of the game"""
     STATS["compute_calls"] += 1
     STATS["computed_plots"] += len(specs)
-    country_items = [(spec, spec.source) for spec in specs if isinstance(spec.source, vd.CountryMetric)]
-    perspective_items = [(spec, spec.source) for spec in specs if not isinstance(spec.source, vd.CountryMetric)]
+    country = req.perspective_country(perspective)
+
+    def kept_key(spec) -> tuple:
+        perspective_key = None
+        if country is not None and is_perspective_plot(spec):
+            perspective_key = country.country_id, country.fully_visible
+        return req.game_id, spec.plot_id, perspective_key, lasting_state
+
+    by_first = collections.defaultdict(list)  # index of the first gamestate to compute -> plots
+    for spec in specs:
+        kept = _KEPT.get(kept_key(spec))
+        if kept is not None and req.is_valid(spec, kept):
+            req.kept[spec.plot_id] = kept
+            by_first[len(kept.gamestates)].append(spec)
+        else:
+            by_first[0].append(spec)
     result: Dict[str, bytes] = {}
-    if country_items:
-        result.update(_country_plots(req, country_items))
-    if perspective_items:
-        result.update(_perspective_plots(req, perspective, perspective_items))
+    for first, group in by_first.items():
+        STATS["computed_values"] += (len(req.sampled) - first) * len(group)
+        req.select(first)
+        country_items = [(spec, spec.source) for spec in group if not is_perspective_plot(spec)]
+        perspective_items = [(spec, spec.source) for spec in group if is_perspective_plot(spec)]
+        if country_items:
+            result.update(_country_plots(req, country_items))
+        if perspective_items:
+            result.update(_perspective_plots(req, country, perspective_items))
+    for spec in specs:
+        if spec.plot_id in req.kept:
+            _KEPT.put(kept_key(spec), req.kept[spec.plot_id])
     return result
 
 
 # ------------------------------------------------------------------------------ the response
 
 
-def get_tab(game_id: str, tab: str, perspective: Optional[int], state: Hashable) -> bytes:
+def get_tab(game_id: str, tab: str, perspective: Optional[int], state: serving_cache.GameState) -> bytes:
     """The plots of a tab of a game as the JSON document of the graphs API.
 
     :param tab: A tab of the tab layout
@@ -746,7 +832,6 @@ def get_tab(game_id: str, tab: str, perspective: Optional[int], state: Hashable)
     :param state: The serving_cache.game_state of the game"""
     specs = tab_specs(tab)
     keys = [(game_id, spec.plot_id, perspective if is_perspective_plot(spec) else None, state) for spec in specs]
-    settings = GraphSettings.current(_is_observer_game(game_id))
     conn = _connect(game_id)
     try:
         with _FRAGMENTS.building(game_id):
@@ -755,12 +840,16 @@ def get_tab(game_id: str, tab: str, perspective: Optional[int], state: Hashable)
             if missing:
                 with activity.timed(activity.TIMING_GRAPHS, game_id):
                     computed = _compute_fragments(
-                        _Request(game_id, conn, settings), perspective, [spec for _key, spec in missing]
+                        _Request(game_id, conn, state.show_everything),
+                        perspective,
+                        [spec for _key, spec in missing],
+                        state.lasting,
                     )
                 for key, spec in missing:
                     fragments[key] = computed[spec.plot_id]
                     _FRAGMENTS.put(key, fragments[key])
         header = {"game": game_id, "tab": tab, "perspective": perspective, "player_key": _player_key(conn)}
+        header["perspectives"] = _perspective_options(conn, state.show_everything)
     finally:
         conn.close()
     head = json.dumps(header, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -776,18 +865,23 @@ def _player_key(conn: sqlite3.Connection) -> Optional[int]:
 # ----------------------------------------------------------------------- data for the page itself
 
 
-def perspective_options(game_id: str) -> List[Tuple[int, str]]:
-    """The countries that can be chosen as the perspective, as (in-game ID, name): the real countries
-    that the player is allowed to see, in the order of the database."""
-    observer = _is_observer_game(game_id)
+def perspective_options(game_id: str) -> List[Dict[str, Any]]:
+    """The countries that can be chosen as the perspective, as {"value": in-game ID, "label": name}: the
+    real countries that the player is allowed to see, in the order of the database."""
+    with datamodel.get_db_session(game_id) as session:
+        show_everything = datamodel.effective_show_everything(session)
     conn = _connect(game_id)
     try:
-        settings = GraphSettings.current(observer)
-        infos = _country_infos(conn, settings)
+        return _perspective_options(conn, show_everything)
     finally:
         conn.close()
+
+
+def _perspective_options(conn: sqlite3.Connection, show_everything: bool) -> List[Dict[str, Any]]:
     options = []
-    for info in infos.values():
-        if info.is_real_country and not info.hidden:
-            options.append((info.id_in_game, f"{game_info.render_name_or_prettify(info.name)} ({info.id_in_game})"))
+    for info in _country_infos(conn, show_everything).values():
+        # visibility differs: the setting show_all_country_types does not add the other types
+        if visibility.is_listed_type(info.country_type, False) and not info.hidden:
+            label = f"{game_info.render_name_or_prettify(info.name)} ({info.id_in_game})"
+            options.append({"value": info.id_in_game, "label": label})
     return options

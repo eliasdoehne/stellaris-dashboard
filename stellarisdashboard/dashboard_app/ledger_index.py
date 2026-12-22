@@ -10,7 +10,7 @@ import dataclasses
 import threading
 from typing import Dict, List, NamedTuple, Optional
 
-from stellarisdashboard import activity, config, datamodel, game_info, serving_cache
+from stellarisdashboard import activity, config, datamodel, serving_cache, visibility
 from stellarisdashboard.dashboard_app import event_grouping, event_registry
 from stellarisdashboard.dashboard_app.event_registry import Category, Tier
 
@@ -153,25 +153,27 @@ class LedgerIndex:
         show_everything = datamodel.effective_show_everything(session)
         c = config.CONFIG
         leaders = {lid: _Leader(a, ld) for lid, a, ld in run("SELECT leader_id, is_active, last_date FROM leader")}
-        countries = {cid: (ct, bool(p), bool(op))
-                     for cid, ct, p, op in run("SELECT country_id, country_type, is_player, is_other_player FROM country")}
-        players = frozenset(cid for cid, v in countries.items() if v[1])
-        others = {cid for cid, v in countries.items() if v[2]}
-        shown_types = game_info.real_country_types() | game_info.crisis_country_types()
-        special = {cid for cid, v in countries.items() if v[0] not in shown_types}
-        other_combats = set()
-        if show_everything and c.hide_other_players and others:
-            other_combats = {cid for (cid,) in run(
-                "SELECT cp.combat_id FROM combat_participant cp"
+        players, hidden, unlisted = set(), set(), set()
+        for cid, ctype, is_player, is_other, contact in run(
+            "SELECT country_id, country_type, is_player, is_other_player, first_player_contact_date FROM country"
+        ):
+            if is_player:
+                players.add(cid)
+            if visibility.is_hidden_country(is_player, is_other, contact, show_everything, c.hide_other_players):
+                hidden.add(cid)
+            if not visibility.is_ledger_type(ctype, c.show_all_country_types):
+                unlisted.add(cid)
+        hidden_combats = set()
+        if show_everything and hidden:
+            hidden_combats = {combat for combat, cid in run(
+                "SELECT cp.combat_id, wp.country_id FROM combat_participant cp"
                 " JOIN war_participant wp ON cp.war_participant_id = wp.warparticipant_id"
-                " WHERE wp.country_id IN (SELECT country_id FROM country WHERE is_other_player)")}
+                " WHERE cp.combat_id IS NOT NULL") if cid in hidden}
         storylines = {r[0]: _Storyline(r[0], datamodel.StorylineType[r[1]], *r[2:]) for r in run(
             "SELECT storyline_id, storyline_type, start_date_days, end_date_days, country_id, target_country_id"
             " FROM storyline")}
         info = _shown_event_types()
         any_types = {t.name for t in _ANY_COUNTRY_EVENT_TYPES}
-        hide_others = show_everything and c.hide_other_players and others
-        only_shown_types = not c.show_all_country_types
         evs = []
         for (hid, et, country, target, did, start, end, lid, sid, combat, known, war, system, planet) in run(
             "SELECT historical_event_id, event_type, country_id, target_country_id, description_id, start_date_days,"
@@ -181,16 +183,12 @@ class LedgerIndex:
             ti = info.get(et)
             if ti is None:
                 continue
-            # which events the ledger shows
-            if not show_everything:
-                if not known:
-                    continue
-            elif hide_others:
-                if not (known or country is None or (
-                        country not in others and (target is None or target not in others)
-                        and (combat is None or combat not in other_combats))):
-                    continue
-            if only_shown_types and not (country is None or country not in special or et in any_types):
+            # Which events the ledger shows. visibility differs: those that the player knows of are shown even if
+            # the country is hidden, and those without a country even if the target or the combat is.
+            if not known and (not show_everything or country is not None and (
+                    country in hidden or target in hidden or combat in hidden_combats)):
+                continue
+            if country in unlisted and et not in any_types:  # visibility differs: with the crises, unlike the lists
                 continue
             leader = None
             if lid is not None:
@@ -202,7 +200,7 @@ class LedgerIndex:
             for rank, (start, _, hid, t, country, target, did, end, leader, sid, lid, war, system, planet, ti)
             in enumerate(evs)
         ]
-        return cls(ordered, storylines, players)
+        return cls(ordered, storylines, frozenset(players))
 
     def _build_view(self, min_tier: int, focus) -> View:
         """The rows of a level of the galaxy (focus None) or of an entity (focus: (kind, id))."""

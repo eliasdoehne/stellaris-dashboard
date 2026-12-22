@@ -8,7 +8,7 @@ from typing import Dict, Optional
 import flask
 from markupsafe import Markup
 
-from stellarisdashboard import datamodel
+from stellarisdashboard import config, datamodel, visibility
 from stellarisdashboard.version import VERSION
 
 logger = logging.getLogger(__name__)
@@ -52,6 +52,20 @@ def find_game(prefix: str) -> Dict[str, str]:
     flask.abort(flask.make_response(flask.render_template("404_page.html", missing_game=prefix), 404))
 
 
+def is_hidden_entity(entity) -> bool:
+    """Whether an entity has no ledger page and no preview: a hidden empire, its leaders, and wars only hidden
+    empires fight."""
+    if isinstance(entity, datamodel.Country):
+        return entity.is_hidden_country()
+    if isinstance(entity, datamodel.Leader):
+        # visibility differs: the creator of a leader without a country does not count, unlike in the search
+        return entity.country is not None and entity.country.is_hidden_country()
+    if isinstance(entity, datamodel.War):
+        # visibility differs: participants without a country do not count, unlike in the search
+        return visibility.is_hidden_war(p.country.is_hidden_country() for p in entity.participants if p.country is not None)
+    return False
+
+
 def get_most_recent_date(session):
     most_recent_gs = (
         session.query(datamodel.GameState).order_by(datamodel.GameState.date.desc()).first()
@@ -61,6 +75,15 @@ def get_most_recent_date(session):
     else:
         most_recent_date = most_recent_gs.date
     return most_recent_date
+
+
+def known_empires(session) -> list:
+    """The empires that the player can see, for the Codex and the overview: the player's first, then alphabetical."""
+    empires = [
+        c for c in session.query(datamodel.Country)
+        if visibility.is_listed_type(c.country_type, config.CONFIG.show_all_country_types) and not c.is_hidden_country()
+    ]
+    return sorted(empires, key=lambda c: (not c.is_player, c.rendered_name.lower()))
 
 
 def make_etag(*parts) -> str:

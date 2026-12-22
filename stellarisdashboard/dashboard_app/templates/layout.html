@@ -10,7 +10,7 @@
        which is cheaper than serialising a large ledger page into localStorage on every navigation #}
     <meta name="htmx-config" content='{"defaultSettleDelay": 0, "historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
     {# app.css / app.js bundle the shared stylesheets and scripts (see static_assets.py): theme, style, ledger,
-       overview, preview, activity / htmx, shell, search, ledger, overview, preview, settings, activity.
+       overview, preview, activity / htmx, logic, live, shell, search, ledger, overview, preview, settings, activity.
        Global rather than per page: hx-boost navigation swaps only the body. #}
     <link rel="stylesheet" type="text/css" href="{{ asset_url('app.css') }}">
     <script src="{{ asset_url('app.js') }}" defer></script>

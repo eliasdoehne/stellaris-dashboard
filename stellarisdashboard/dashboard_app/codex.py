@@ -11,8 +11,9 @@ be evaluated for usefulness before expanding to other entity kinds.
 import logging
 
 from flask import render_template
+from sqlalchemy.orm import selectinload
 
-from stellarisdashboard import config, datamodel
+from stellarisdashboard import datamodel
 from stellarisdashboard.dashboard_app import flask_app, utils
 
 logger = logging.getLogger(__name__)
@@ -39,19 +40,6 @@ def codex_page(game_id=""):
 
 
 def _gather_empires(session, game_id):
-    """Empires the player can see, player's own first, then alphabetical.
-
-    Mirrors the ledger's country visibility rules: skip country types the
-    ledger hides (unless ``show_all_country_types``) and skip hidden countries
-    (un-met / other-player, per ``show_everything`` / ``hide_other_players``)."""
-    empires = []
-    for c in session.query(datamodel.Country).all():
-        if not config.CONFIG.show_all_country_types and not c.is_real_country():
-            continue
-        if c.is_hidden_country():
-            continue
-        empires.append(c)
-    empires.sort(key=lambda c: (not c.is_player, c.rendered_name.lower()))
     return [
         dict(
             link=utils.preformat_history_url(
@@ -60,14 +48,15 @@ def _gather_empires(session, game_id):
             country_type=c.rendered_type,
             is_player=bool(c.is_player),
         )
-        for c in empires
+        for c in utils.known_empires(session)
     ]
 
 
 def _gather_wars(session, game_id):
-    """All wars in the game, earliest first."""
+    """The wars that have a ledger page, earliest first."""
     wars = (
         session.query(datamodel.War)
+        .options(selectinload(datamodel.War.participants).joinedload(datamodel.WarParticipant.country))
         .order_by(datamodel.War.start_date_days.asc())
         .all()
     )
@@ -84,4 +73,5 @@ def _gather_wars(session, game_id):
             ),
         )
         for w in wars
+        if not utils.is_hidden_entity(w)
     ]

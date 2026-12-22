@@ -105,6 +105,12 @@
         a.click();  // a boosted link swaps the page via htmx, a plain one navigates
     }
 
+    // the next time the box is used, it asks the server again
+    document.addEventListener("dashboard:imported", function () {
+        var root = document.querySelector(".topsearch");
+        if (root && root._search) Object.assign(root._search, {shownFor: null, warmed: false});
+    });
+
     document.addEventListener("input", function (e) {
         if (!e.target.classList.contains("topsearch-input")) return;
         var s = state(e.target.closest(".topsearch"));

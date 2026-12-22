@@ -3,6 +3,7 @@
 They are checked on a synthetic game with all the kinds of rows the ledger groups: single events, mirrored first contact events, storylines (also first contacts seen from both
 sides), runs of envoy assignments, events of several empires, leaders, systems and a hidden empire.
 """
+import contextlib
 import datetime
 import html
 import logging
@@ -10,9 +11,10 @@ import random
 import re
 
 import pytest
+import sqlalchemy
 
 from stellarisdashboard import config, datamodel, serving_cache
-from stellarisdashboard.dashboard_app import flask_app, history_ledger, ledger_index, ledger_timeline as lt
+from stellarisdashboard.dashboard_app import flask_app, history_ledger, ledger_index, ledger_search, ledger_timeline as lt
 from game_db import write_session
 
 ET = datamodel.HistoricalEventType
@@ -255,6 +257,28 @@ def test_unknown_events_need_show_everything(game, monkeypatch):
     assert count() > known
 
 
+@contextlib.contextmanager
+def _counted_queries():
+    queries = []
+
+    def count(_connection, _cursor, statement, *_args):
+        queries.append(statement)
+
+    sqlalchemy.event.listen(sqlalchemy.Engine, "before_cursor_execute", count)
+    try:
+        yield queries
+    finally:
+        sqlalchemy.event.remove(sqlalchemy.Engine, "before_cursor_execute", count)
+
+
+@pytest.mark.parametrize("query, rows", [("level=everything", 100), ("level=everything&cat=diplomacy", 5)])
+def test_the_number_of_queries_does_not_depend_on_the_number_of_rows(game, query, rows):
+    with _counted_queries() as queries:
+        page = _get(f"/history/{GAME}?{query}").get_data(as_text=True)
+    assert page.count('<li class="ledger-item') > rows
+    assert len(queries) < 25, "\n".join(queries)
+
+
 # ---- keys and invalidation
 
 def _cached_rows():
@@ -323,14 +347,46 @@ def test_the_ui_locale_is_part_of_the_keys(game, monkeypatch):
     assert _get(url).get_data(as_text=True) == english
 
 
-def test_the_prewarm_leaves_the_default_views_ready(game, monkeypatch):
-    history_ledger._prewarm(GAME)
+def test_the_prewarm_leaves_the_recently_viewed_pages_ready(game, monkeypatch):
+    monkeypatch.setattr(history_ledger, "_VIEWED", serving_cache.RecentViews())
+    monkeypatch.setattr(ledger_search, "_VIEWED", serving_cache.RecentViews())
+
+    def after_import():
+        serving_cache.game_imported(GAME)
+        ledger_search._prewarm(GAME)
+        history_ledger._prewarm(GAME)
+
+    after_import()
+    assert not _cached_rows() and len(ledger_search._INDEXES) == 0  # nobody looks at the ledger or searches
+    viewed = [f"/history/{GAME}", f"/history/{GAME}?focus=player"]
+    for url in viewed:
+        _get(url)
+    _get(f"/history/{GAME}?part=page&before=2230")  # a part of a page
+    _get(f"/history/{GAME}/search?q=a")
+    after_import()
     builds = _count_builds(monkeypatch)
     rows = _cached_rows()
-    assert rows
-    _get(f"/history/{GAME}")
-    _get(f"/history/{GAME}?focus=player")
+    assert rows and len(ledger_search._INDEXES) == 1
+    for url in viewed:
+        _get(url)
     assert len(_cached_rows()) == len(rows) and not builds
+    # preparing a page is no view
+    history_ledger._VIEWED = serving_cache.RecentViews()
+    _get(viewed[0])
+    seen = dict(history_ledger._VIEWED._pages[GAME])
+    history_ledger._prewarm(GAME)
+    assert history_ledger._VIEWED._pages[GAME] == seen
+
+
+def test_the_page_says_whether_its_rows_changed(game):
+    def rows_of(url):
+        return re.search(r'<div class="ledger" data-rows="(\w+)">', _get(url).get_data(as_text=True)).group(1)
+
+    urls = [f"/history/{GAME}?level=everything{args}" for args in ("", "&before=2225")]
+    before = [rows_of(url) for url in urls]
+    assert before[0] != before[1]
+    serving_cache.game_imported(GAME)
+    assert [rows_of(url) for url in urls] == before
 
 
 # ---- ETags

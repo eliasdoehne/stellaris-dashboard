@@ -81,3 +81,25 @@ def test_the_prewarm_waits_for_the_last_of_a_series_of_imports():
     while len(prepared) < 3 and time.monotonic() < deadline:
         time.sleep(0.01)
     assert prepared[2:] == ["a"]
+
+
+def test_only_the_latest_views_count(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(serving_cache.time, "monotonic", lambda: now[0])
+    views = serving_cache.RecentViews(seconds=60, max_pages=2)
+    assert views.get("a") == []
+    for page in ("1", "2", "3", "2"):
+        views.add("a", page)
+        now[0] += 1
+    assert views.get("a") == ["2", "3"] and views.get("b") == []
+    now[0] += 58.5
+    assert views.get("a") == ["2"]
+    now[0] += 60
+    assert views.get("a") == []
+
+
+def test_the_lasting_part_of_the_state():
+    state = serving_cache.GameState((1, 2), 5, None, False, "settings")
+    assert state.lasting == state._replace(database=(2, 3), import_number=6).lasting
+    for change in (dict(replacement_number=6), dict(show_everything=True), dict(settings="others")):
+        assert state.lasting != state._replace(**change).lasting

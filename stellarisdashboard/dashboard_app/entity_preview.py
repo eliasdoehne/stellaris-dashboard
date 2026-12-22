@@ -8,12 +8,14 @@ from typing import Optional
 
 from flask import abort, render_template, url_for
 
-from stellarisdashboard import datamodel, serving_cache
+from stellarisdashboard import datamodel, serving_cache, visibility
 from stellarisdashboard.dashboard_app import flask_app, history_ledger, ledger_timeline, utils
 from stellarisdashboard.dashboard_app.ledger_index import year_of
 from stellarisdashboard.i18n import N_, gettext as _, pgettext
 
 logger = logging.getLogger(__name__)
+
+CD = datamodel.CountryData
 
 # the ledger details shown per kind, by their untranslated label (see history_ledger.EventTemplateDictBuilder)
 FACTS = {
@@ -28,12 +30,12 @@ RECENT_EVENTS = 3
 RECENT_LEVELS = ("notable", "detailed")
 SPARK_POINTS = 60
 
-# (CountryData column, label, visibility check); the labels are translated where they are shown
+# (CountryData column, label, category of the information); the labels are translated where they are shown
 SPARKS = [
     # Translators: label of a small chart in the hover preview of an empire
-    ("victory_score", N_("Victory score"), datamodel.CountryData.show_geography_info),
+    ("victory_score", N_("Victory score"), visibility.GEOGRAPHY),
     # Translators: label of a small chart in the hover preview of an empire
-    ("military_power", N_("Military power"), datamodel.CountryData.show_military_info),
+    ("military_power", N_("Military power"), visibility.MILITARY),
 ]
 
 _PREVIEWS = serving_cache.GameCache(512)
@@ -47,14 +49,18 @@ def entity_preview(game_id, kind, entity_id):
     with datamodel.get_db_session(game_id) as session:
         state = serving_cache.game_state(session, game_id)
         key = (game_id, state, kind, entity_id)
+        etag = utils.make_etag("preview", *key)
+        unchanged = utils.not_modified(etag)
+        if unchanged:
+            return unchanged
         preview = _PREVIEWS.get(key)
         if preview is None:
             entity = session.get(ledger_timeline.FOCUS_KINDS[kind][0], entity_id)
-            if entity is None or _is_hidden(entity):
+            if entity is None or utils.is_hidden_entity(entity):
                 abort(404)
             preview = _render_preview(session, game_id, state, kind, entity_id, entity)
             _PREVIEWS.put(key, preview)
-    return preview, 200, {"Cache-Control": "private, max-age=60"}
+    return utils.with_etag(preview, etag)
 
 
 def _render_preview(session, game_id: str, state, kind: str, entity_id: int, entity) -> str:
@@ -88,18 +94,6 @@ def _render_preview(session, game_id: str, state, kind: str, entity_id: int, ent
     )
 
 
-def _is_hidden(entity) -> bool:
-    """The search's rules: no previews of hidden empires, their leaders, or wars only they fight."""
-    if isinstance(entity, datamodel.Country):
-        return entity.is_hidden_country()
-    if isinstance(entity, datamodel.Leader):
-        return entity.country is not None and entity.country.is_hidden_country()
-    if isinstance(entity, datamodel.War):
-        sides = [p.country for p in entity.participants if p.country is not None]
-        return bool(sides) and all(c.is_hidden_country() for c in sides)
-    return False
-
-
 def _recent(session, game_id, state, builder, kind, entity_id) -> list:
     """The entity's latest ledger rows, newest first, as (date, item) pairs."""
     for level in RECENT_LEVELS:
@@ -123,17 +117,21 @@ def _recent(session, game_id, state, builder, kind, entity_id) -> list:
 def _sparks(session, country) -> list:
     """Small charts of an empire's strength over time, as far as the player can see it."""
     rows = (
-        session.query(datamodel.CountryData)
-        .filter(datamodel.CountryData.country_id == country.country_id)
-        .order_by(datamodel.CountryData.date.asc())
+        session.query(CD.date, *(getattr(CD, column) for column, _label, _category in SPARKS), *datamodel.RELATION_COLUMNS)
+        .filter(CD.country_id == country.country_id)
+        .order_by(CD.date.asc())
         .all()
     )
-    # the graphs' rule: show_everything reveals the data of every empire that isn't hidden
-    override = datamodel.effective_show_everything(session, country) and not country.is_hidden_country()
+    fully_visible = visibility.is_fully_visible(
+        country.is_player, country.is_hidden_country(), datamodel.effective_show_everything(session)
+    )
     sparks = []
-    for column, label, visible in SPARKS:
-        points = [(cd.date, getattr(cd, column)) for cd in rows if override or visible(cd)]
-        points = [(d, v) for d, v in points if v is not None]
+    for i, (_column, label, category) in enumerate(SPARKS, 1):
+        points = [
+            (row[0], row[i]) for row in rows
+            if row[i] is not None and (
+                fully_visible or category in visibility.revealed_categories(*row[1 + len(SPARKS):]))
+        ]
         if len(points) < 2:
             continue
         sparks.append(dict(

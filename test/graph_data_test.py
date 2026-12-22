@@ -56,6 +56,11 @@ def _plots(game_id, perspective=None):
     return plots
 
 
+def _hidden_countries(game_id):
+    with datamodel.get_db_session(game_id) as session:
+        return {c.country_id_in_game for c in session.query(datamodel.Country) if c.is_hidden_country()}
+
+
 def _hex(rgb):
     return "#%02x%02x%02x" % tuple(rgb)
 
@@ -75,8 +80,11 @@ def test_plots_equal_those_of_the_former_dash_graphs(scenario, monkeypatch):
     for setting, value in expected["settings"].items():
         monkeypatch.setattr(config.CONFIG, setting, value)
     plots = _plots(expected["game"], expected["perspective"])
+    hidden = _hidden_countries(expected["game"])
 
     for plot_id, old in expected["plots"].items():
+        # the former graphs showed hidden countries where an attitude or a treaty revealed their data
+        old["traces"] = [t for t in old["traces"] if t["key"] not in hidden]
         if not old["traces"]:
             assert plot_id not in plots, f"{scenario}: {plot_id} should have no data"
             continue
