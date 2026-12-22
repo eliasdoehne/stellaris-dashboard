@@ -331,6 +331,15 @@ def test_after_import_clears_the_caches(monkeypatch):
     assert stale == ["g"]
 
 
+@pytest.mark.parametrize("replace_existing", [False, True])
+def test_only_an_import_that_adds_a_gamestate_spares_lasting_entries(monkeypatch, replace_existing):
+    cache = serving_cache.GameCache(10, outlives_imports=True)
+    cache.put(("g", 1), "part of a page")
+    result = import_worker.ImportResult("g", pathlib.Path("x.sav"), imported=True, replace_existing=replace_existing)
+    import_worker.after_import(result, IMPORT)
+    assert len(cache) == (0 if replace_existing else 1)
+
+
 def test_get_import_worker_makes_one_worker(monkeypatch):
     monkeypatch.setattr(import_worker, "_worker", None)
     worker = import_worker.get_import_worker()

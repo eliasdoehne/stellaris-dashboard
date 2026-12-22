@@ -3,6 +3,8 @@
 Every cache is a GameCache whose keys start with the game ID and contain the game_state(): whatever can
 change a page (an import, a setting, the language) changes the state, so stale entries are never found.
 Clearing a game after an import only frees their memory early.
+
+The one exception holds parts of pages that an import only adds to (see GameCache.outlives_imports).
 """
 
 import collections
@@ -11,7 +13,7 @@ import itertools
 import logging
 import secrets
 import threading
-from typing import Any, Callable, Dict, Hashable, List
+from typing import Any, Callable, Dict, Hashable, List, NamedTuple, Optional
 
 from stellarisdashboard import config, datamodel, i18n
 
@@ -22,14 +24,22 @@ _PROCESS_TOKEN = secrets.token_hex(6)
 
 _caches: List["GameCache"] = []
 _imports: Dict[str, int] = {}  # game ID -> number of its latest import in this process
+_replacements: Dict[str, int] = {}  # game ID -> number of its latest import that may have replaced a gamestate
 _import_numbers = itertools.count(1)
 
 
 class GameCache:
-    """A thread-safe LRU cache with keys (game ID, ...), limited by the sum of size_of(value)."""
+    """A thread-safe LRU cache with keys (game ID, ...), limited by the sum of size_of(value).
 
-    def __init__(self, max_size: int, size_of: Callable[[Any], int] = lambda value: 1):
+    :param outlives_imports: Keep the entries when a save is added to the game. Their keys contain
+        GameState.lasting instead of the state, and whoever reads an entry has to check that it is a part of
+        the present state."""
+
+    def __init__(
+        self, max_size: int, size_of: Callable[[Any], int] = lambda value: 1, outlives_imports: bool = False
+    ):
         self.max_size = max_size
+        self.outlives_imports = outlives_imports
         self.size = 0
         self._size_of = size_of
         self._entries: "collections.OrderedDict[tuple, Any]" = collections.OrderedDict()
@@ -104,15 +114,36 @@ def settings_signature() -> str:
     return hashlib.sha1(repr(values).encode()).hexdigest()[:16]
 
 
-def game_state(session, game_id: str) -> Hashable:
-    """Identifies everything that the pages of the game depend on."""
+class GameState(NamedTuple):
+    """Identifies everything that the pages of a game depend on."""
+    database: tuple  # counts and latest IDs
+    import_number: Optional[int]  # tells apart imports that replace a gamestate
+    replacement_number: Optional[int]
+    show_everything: bool  # see datamodel.effective_show_everything
+    settings: str  # see settings_signature
+
+    @property
+    def lasting(self) -> Hashable:
+        """The part that stays the same while saves are only added to the game."""
+        return self.replacement_number, self.show_everything, self.settings
+
+
+def import_number(game_id: str) -> Optional[int]:
+    """Identifies the latest import of the game in this process, None if there was none."""
+    return _imports.get(game_id)
+
+
+def game_state(session, game_id: str) -> GameState:
+    # read before the database: an import that ends in between makes this state old, not its content stale
+    numbers = _imports.get(game_id), _replacements.get(game_id)
     database = session.connection().exec_driver_sql(
         "SELECT (SELECT count(*) FROM gamestate), (SELECT max(gamestate_id) FROM gamestate),"
         " (SELECT max(date) FROM gamestate), (SELECT max(historical_event_id) FROM historical_event),"
         " (SELECT max(storyline_id) FROM storyline)"
     ).fetchone()
-    # the number of the import tells apart imports that replace a gamestate
-    return (*database, _imports.get(game_id), datamodel.effective_show_everything(session), settings_signature())
+    return GameState(
+        tuple(database), *numbers, datamodel.effective_show_everything(session), settings_signature()
+    )
 
 
 # --------------------------------------------------------------------------------------- imports
@@ -157,9 +188,15 @@ class Prewarmer:
 PREWARMER = Prewarmer()
 
 
-def game_imported(game_id: str) -> None:
-    """After a save was imported (UI process)."""
-    _imports[game_id] = next(_import_numbers)
+def game_imported(game_id: str, may_replace: bool = True) -> None:
+    """After a save was imported (UI process).
+
+    :param may_replace: Whether it may have replaced a gamestate, rather than only added one."""
+    number = next(_import_numbers)
+    if may_replace:
+        _replacements[game_id] = number
+    _imports[game_id] = number
     for cache in _caches:
-        cache.clear_game(game_id)
+        if may_replace or not cache.outlives_imports:
+            cache.clear_game(game_id)
     PREWARMER.request(game_id)

@@ -81,3 +81,10 @@ def test_the_prewarm_waits_for_the_last_of_a_series_of_imports():
     while len(prepared) < 3 and time.monotonic() < deadline:
         time.sleep(0.01)
     assert prepared[2:] == ["a"]
+
+
+def test_the_lasting_part_of_the_state():
+    state = serving_cache.GameState((1, 2), 5, None, False, "settings")
+    assert state.lasting == state._replace(database=(2, 3), import_number=6).lasting
+    for change in (dict(replacement_number=6), dict(show_everything=True), dict(settings="others")):
+        assert state.lasting != state._replace(**change).lasting
