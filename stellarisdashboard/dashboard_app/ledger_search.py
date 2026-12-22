@@ -6,6 +6,7 @@ each state of the game (see serving_cache). The topbar search box (assets/search
 results as an HTML fragment while the user types.
 """
 import dataclasses
+import functools
 import unicodedata
 from typing import Dict, List, Optional, Tuple
 
@@ -51,9 +52,12 @@ class Hit:
 
 def normalize(text: str) -> str:
     """Case- and accent-insensitive form of a name, same length as the input."""
+    if text.isascii():
+        return text.lower()  # what _fold does to ASCII, and most names are ASCII
     return "".join(_fold(c) for c in text)
 
 
+@functools.lru_cache(maxsize=4096)
 def _fold(char: str) -> str:
     folded = "".join(c for c in unicodedata.normalize("NFKD", char) if not unicodedata.combining(c)).casefold()
     # keep one character per input character, so match positions map back to the name

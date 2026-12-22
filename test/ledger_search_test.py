@@ -32,6 +32,16 @@ def test_normalize_keeps_length():
         assert len(ls.normalize(name)) == len(name)
 
 
+def test_normalize_folds_ascii_and_other_names_alike():
+    ascii_chars = "".join(map(chr, range(128)))
+    names = [ascii_chars, "United Nations of Earth", "Kel-Sol 3b", "", "Ḱalé'Vön", "STRASSE Straße", "İstanbul", "ﬁn Ⅷ", "火星 Mars", "e\u0301"]
+    for name in names:
+        folded = ls.normalize(name)
+        assert folded == "".join(ls._fold(c) for c in name)
+        assert len(folded) == len(name)
+    assert ls.normalize("Ḱalé'Vön ÆON") == "kale'von æon"
+
+
 def test_search_ranks_and_groups():
     entries = [
         entry("leader", "Florence Plimsoll"),
