@@ -3,14 +3,12 @@
 assets/preview.js fetches the card as an HTML fragment when the pointer rests on a
 link to an entity's ledger page (an empire, leader, war, system or planet).
 """
-import functools
 import logging
-from types import SimpleNamespace
 from typing import Optional
 
 from flask import abort, render_template, url_for
 
-from stellarisdashboard import datamodel, serving_cache
+from stellarisdashboard import datamodel, serving_cache, visibility
 from stellarisdashboard.dashboard_app import flask_app, history_ledger, ledger_timeline, utils
 from stellarisdashboard.dashboard_app.ledger_index import year_of
 from stellarisdashboard.i18n import N_, gettext as _, pgettext
@@ -32,20 +30,12 @@ RECENT_EVENTS = 3
 RECENT_LEVELS = ("notable", "detailed")
 SPARK_POINTS = 60
 
-# (CountryData column, label, visibility check); the labels are translated where they are shown
+# (CountryData column, label, category of the information); the labels are translated where they are shown
 SPARKS = [
     # Translators: label of a small chart in the hover preview of an empire
-    ("victory_score", N_("Victory score"), CD.show_geography_info),
+    ("victory_score", N_("Victory score"), visibility.GEOGRAPHY),
     # Translators: label of a small chart in the hover preview of an empire
-    ("military_power", N_("Military power"), CD.show_military_info),
-]
-
-# what the visibility checks read
-_VISIBILITY_COLUMNS = [
-    CD.attitude_towards_player,
-    CD.has_sensor_link_with_player,
-    CD.has_defensive_pact_with_player,
-    CD.has_federation_with_player,
+    ("military_power", N_("Military power"), visibility.MILITARY),
 ]
 
 _PREVIEWS = serving_cache.GameCache(512)
@@ -106,13 +96,15 @@ def _render_preview(session, game_id: str, state, kind: str, entity_id: int, ent
 
 def _is_hidden(entity) -> bool:
     """The search's rules: no previews of hidden empires, their leaders, or wars only they fight."""
+    # visibility differs: the ledger page of such an entity opens, with its details
     if isinstance(entity, datamodel.Country):
         return entity.is_hidden_country()
     if isinstance(entity, datamodel.Leader):
+        # visibility differs: the creator of a leader without a country does not count, unlike in the search
         return entity.country is not None and entity.country.is_hidden_country()
     if isinstance(entity, datamodel.War):
-        sides = [p.country for p in entity.participants if p.country is not None]
-        return bool(sides) and all(c.is_hidden_country() for c in sides)
+        # visibility differs: participants without a country do not count, unlike in the search
+        return visibility.is_hidden_war(p.country.is_hidden_country() for p in entity.participants if p.country is not None)
     return False
 
 
@@ -139,25 +131,20 @@ def _recent(session, game_id, state, builder, kind, entity_id) -> list:
 def _sparks(session, country) -> list:
     """Small charts of an empire's strength over time, as far as the player can see it."""
     rows = (
-        session.query(CD.date, *(getattr(CD, column) for column, _label, _visible in SPARKS), *_VISIBILITY_COLUMNS)
+        session.query(CD.date, *(getattr(CD, column) for column, _label, _category in SPARKS), *datamodel.RELATION_COLUMNS)
         .filter(CD.country_id == country.country_id)
         .order_by(CD.date.asc())
         .all()
     )
-    # the graphs' rule: show_everything reveals the data of every empire that isn't hidden
-    override = datamodel.effective_show_everything(session, country) and not country.is_hidden_country()
-
-    @functools.lru_cache(maxsize=None)  # the relation to the player rarely changes
-    def is_visible(check, *relation) -> bool:
-        cd = SimpleNamespace(country=country, **dict(zip((c.key for c in _VISIBILITY_COLUMNS), relation)))
-        cd.attitude_towards_player = cd.attitude_towards_player or datamodel.Attitude.unknown
-        return bool(check(cd))
-
+    fully_visible = visibility.is_fully_visible(
+        country.is_player, country.is_hidden_country(), datamodel.effective_show_everything(session)
+    )
     sparks = []
-    for i, (_column, label, visible) in enumerate(SPARKS, 1):
+    for i, (_column, label, category) in enumerate(SPARKS, 1):
         points = [
             (row[0], row[i]) for row in rows
-            if row[i] is not None and (override or is_visible(visible, *row[1 + len(SPARKS):]))
+            if row[i] is not None and (
+                fully_visible or category in visibility.revealed_categories(*row[1 + len(SPARKS):]))
         ]
         if len(points) < 2:
             continue

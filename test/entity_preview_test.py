@@ -5,7 +5,7 @@ import itertools
 import pytest
 import sqlalchemy
 
-from stellarisdashboard import datamodel, serving_cache
+from stellarisdashboard import datamodel, serving_cache, visibility
 from stellarisdashboard.dashboard_app import entity_preview, flask_app
 from game_db import write_session
 
@@ -56,7 +56,7 @@ def fresh_caches():
 
 
 @pytest.mark.parametrize("who", [0, 1])
-def test_the_charts_follow_the_visibility_rules_of_the_model(countries, monkeypatch, who):
+def test_the_charts_follow_the_visibility_rules(countries, monkeypatch, who):
     shown = []
     monkeypatch.setattr(entity_preview, "_spark_path", lambda points: shown.append([tuple(p) for p in points]) or "")
     with datamodel.get_db_session(GAME) as session:
@@ -64,8 +64,12 @@ def test_the_charts_follow_the_visibility_rules_of_the_model(countries, monkeypa
         entity_preview._sparks(session, country)
         rows = session.query(CD).filter_by(country_id=countries[who]).order_by(CD.date).all()
         expected = [
-            [(cd.date, getattr(cd, column)) for cd in rows if visible(cd) and getattr(cd, column) is not None]
-            for column, _label, visible in entity_preview.SPARKS
+            [
+                (cd.date, getattr(cd, column)) for cd in rows
+                if getattr(cd, column) is not None and (who == 0 or category in visibility.revealed_categories(
+                    cd.attitude_towards_player.name, *(getattr(cd, c) for c in visibility.RELATION_COLUMNS[1:])))
+            ]
+            for column, _label, category in entity_preview.SPARKS
         ]
     assert shown == expected
     assert (len(expected[0]) == len(rows)) == (who == 0)  # the player sees all of their own data

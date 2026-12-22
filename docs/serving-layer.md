@@ -46,6 +46,8 @@ The scripts are plain files without a build step. What needs no page (dates, own
 
 - **Read columns, not objects.** Queries over all gamestates or events use SQL through the SQLAlchemy connection.
   ORM objects are only loaded for the rows that are shown.
+- **`visibility.py` decides what the player may see**: which countries are hidden or listed, and which data of a
+  country its relation to the player reveals. Where a page deviates, a comment says "visibility differs".
 - **The ledger index decides which events are visible** and which of them share a row. `build_item` makes
   one row of the events that it is given.
 - **The payloads do not depend on the date or the view.** The browser resolves owners, stacks and normalizes

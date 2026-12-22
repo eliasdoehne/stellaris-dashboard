@@ -106,10 +106,7 @@ def test_pure_observer_game_reveals_data_without_mutating_global_setting():
         cd = session.query(datamodel.CountryData).filter_by(country_id=c.country_id).one()
 
         # overview._visible_keys exposes all KPIs
-        row = session.query(
-            *[kpi.column.label(kpi.key) for kpi in overview.KPIS],
-            *overview._VISIBILITY_COLUMNS,
-        ).filter(datamodel.CountryData.country_id == c.country_id).one()
+        row = session.query(*overview._row_columns()).filter(datamodel.CountryData.country_id == c.country_id).one()
         assert overview._visible_keys(row, c) == {kpi.key for kpi in overview.KPIS}
 
         # history_ledger includes events even though event_is_known_to_player=False

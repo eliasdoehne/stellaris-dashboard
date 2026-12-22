@@ -4,16 +4,16 @@ import dataclasses
 import json
 import logging
 import math
-from types import SimpleNamespace
 from typing import List, Optional, Tuple
 
 import flask
 from flask import render_template, request
 from sqlalchemy import func, select
 
-from stellarisdashboard import config, datamodel
+from stellarisdashboard import datamodel, visibility
 from stellarisdashboard.dashboard_app import flask_app, shell, utils, visualization_data
 from stellarisdashboard.i18n import N_, gettext as _, ngettext
+from stellarisdashboard.visibility import DEMOGRAPHICS, ECONOMY, GEOGRAPHY, MILITARY, TECHNOLOGY
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ class Kpi:
     key: str
     label: str
     column: object  # SQL expression over CountryData
-    visibility: str  # CountryData.show_*_info method that reveals it for other empires
+    category: str  # of the information, see visibility.py
     plot_id: str  # the graph the tile links to
     style: str = "count"  # count, income or rank
     higher_is_better: Optional[bool] = True
@@ -54,42 +54,32 @@ GROUPS = [
     (
         N_("Standing"),
         [
-            Kpi("victory_rank", N_("Victory rank"), CD.victory_rank, "show_geography_info", "victory-rank", "rank", False),
-            Kpi("economy", N_("Economic power"), CD.economy_power, "show_geography_info", "victory-economy-score"),
-            Kpi("military", N_("Military strength"), CD.military_power, "show_military_info", "military-power"),
-            Kpi("techs", N_("Technologies"), CD.tech_count, "show_tech_info", "tech-count"),
+            Kpi("victory_rank", N_("Victory rank"), CD.victory_rank, GEOGRAPHY, "victory-rank", "rank", False),
+            Kpi("economy", N_("Economic power"), CD.economy_power, GEOGRAPHY, "victory-economy-score"),
+            Kpi("military", N_("Military strength"), CD.military_power, MILITARY, "military-power"),
+            Kpi("techs", N_("Technologies"), CD.tech_count, TECHNOLOGY, "tech-count"),
         ],
     ),
     (
         N_("Monthly income"),
         [
-            Kpi("energy", N_("Energy"), CD.net_energy, "show_economic_info", "net-energy-income", "income"),
-            Kpi("minerals", N_("Minerals"), CD.net_minerals, "show_economic_info", "net-mineral-income", "income"),
-            Kpi("alloys", N_("Alloys"), CD.net_alloys, "show_economic_info", "net-alloys-income", "income"),
-            Kpi("research", N_("Research"), _RESEARCH, "show_tech_info", "empire-research-output-comparison", "income"),
+            Kpi("energy", N_("Energy"), CD.net_energy, ECONOMY, "net-energy-income", "income"),
+            Kpi("minerals", N_("Minerals"), CD.net_minerals, ECONOMY, "net-mineral-income", "income"),
+            Kpi("alloys", N_("Alloys"), CD.net_alloys, ECONOMY, "net-alloys-income", "income"),
+            Kpi("research", N_("Research"), _RESEARCH, TECHNOLOGY, "empire-research-output-comparison", "income"),
         ],
     ),
     (
         N_("Realm"),
         [
-            Kpi("pops", N_("Pops"), _POPS, "show_demographic_info", "empire-species-distribution"),
-            Kpi("systems", N_("Systems"), CD.controlled_systems, "show_geography_info", "system-count"),
-            Kpi("planets", N_("Planets"), CD.owned_planets, "show_geography_info", "planet-count"),
-            Kpi("empire_size", N_("Empire size"), CD.empire_size, "show_economic_info", "empire-size", higher_is_better=None),
+            Kpi("pops", N_("Pops"), _POPS, DEMOGRAPHICS, "empire-species-distribution"),
+            Kpi("systems", N_("Systems"), CD.controlled_systems, GEOGRAPHY, "system-count"),
+            Kpi("planets", N_("Planets"), CD.owned_planets, GEOGRAPHY, "planet-count"),
+            Kpi("empire_size", N_("Empire size"), CD.empire_size, ECONOMY, "empire-size", higher_is_better=None),
         ],
     ),
 ]
 KPIS = [kpi for _group, kpis in GROUPS for kpi in kpis]
-
-_VISIBILITY_COLUMNS = [
-    CD.attitude_towards_player,
-    CD.has_sensor_link_with_player,
-    CD.has_research_agreement_with_player,
-    CD.has_migration_treaty_with_player,
-    CD.has_defensive_pact_with_player,
-    CD.has_federation_with_player,
-]
-
 
 @flask_app.route("/overview")
 @flask_app.route("/overview/<game_id>")
@@ -101,7 +91,7 @@ def overview_page(game_id=""):
         span = DEFAULT_SPAN
 
     with datamodel.get_db_session(game_id) as session:
-        empires = _known_empires(session)
+        empires = utils.known_empires(session)
         if not empires:
             return render_template(
                 "overview_page.html", game_name=game_id, country=game["country_name"],
@@ -141,17 +131,6 @@ def overview_page(game_id=""):
     )
 
 
-def _known_empires(session) -> list:
-    """The empires shown in the Codex: the player's first, then alphabetical."""
-    empires = [
-        c
-        for c in session.query(datamodel.Country).all()
-        if (config.CONFIG.show_all_country_types or c.is_real_country()) and not c.is_hidden_country()
-    ]
-    empires.sort(key=lambda c: (not c.is_player, c.rendered_name.lower()))
-    return empires
-
-
 def _selected_empire(empires):
     """The empire in the URL, or the player's."""
     country_id = request.args.get("country", type=int)
@@ -159,18 +138,18 @@ def _selected_empire(empires):
 
 
 def _row_columns():
-    return [kpi.column.label(kpi.key) for kpi in KPIS] + _VISIBILITY_COLUMNS
+    return [kpi.column.label(kpi.key) for kpi in KPIS] + datamodel.RELATION_COLUMNS
 
 
 def _visible_keys(row, country) -> set:
     """The KPIs of this row the player may see, by the same rules as the graphs."""
-    if country.is_player or (datamodel.effective_show_everything(country=country) and not country.is_hidden_country()):
-        return {kpi.key for kpi in KPIS}
-    cd = SimpleNamespace(country=country, **{c.key: getattr(row, c.key) for c in _VISIBILITY_COLUMNS})
-    if cd.attitude_towards_player is None:
-        cd.attitude_towards_player = datamodel.Attitude.unknown
-    visible = {name: getattr(CD, name)(cd) for name in {kpi.visibility for kpi in KPIS}}
-    return {kpi.key for kpi in KPIS if visible[kpi.visibility]}
+    if visibility.is_fully_visible(
+        country.is_player, country.is_hidden_country(), datamodel.effective_show_everything(country=country)
+    ):
+        visible = visibility.ALL_CATEGORIES
+    else:
+        visible = visibility.revealed_categories(*row[-len(datamodel.RELATION_COLUMNS):])
+    return {kpi.key for kpi in KPIS if kpi.category in visible}
 
 
 def _series(session, country, since: int) -> list:

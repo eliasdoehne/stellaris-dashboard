@@ -157,33 +157,6 @@ class Attitude(enum.Enum):
 
     other = enum.auto()
 
-    def reveals_military_info(self) -> bool:
-        return self in {
-            Attitude.friendly,
-            Attitude.loyal,
-            Attitude.disloyal,
-            Attitude.overlord,
-            Attitude.is_player,
-        }
-
-    def reveals_technology_info(self) -> bool:
-        return self.reveals_military_info() or (
-            self in {Attitude.protective, Attitude.disloyal}
-        )
-
-    def reveals_economy_info(self) -> bool:
-        return self.reveals_technology_info() or (
-            self in {Attitude.cordial, Attitude.receptive}
-        )
-
-    def reveals_demographic_info(self) -> bool:
-        return self.reveals_economy_info() or (
-            self in {Attitude.neutral, Attitude.wary}
-        )
-
-    def is_known(self) -> bool:
-        return self != Attitude.unknown
-
     def __str__(self):
         return self.name.capitalize()
 
@@ -1314,39 +1287,12 @@ class CountryData(Base):
         "PlanetStats", back_populates="country_data", cascade="all,delete,delete-orphan"
     )
 
-    def show_geography_info(self):
-        return self.country.is_player or self.attitude_towards_player.is_known()
 
-    def show_tech_info(self):
-        return (
-            self.country.is_player
-            or self.has_research_agreement_with_player
-            or self.attitude_towards_player.reveals_technology_info()
-        )
-
-    def show_economic_info(self):
-        return (
-            self.country.is_player
-            or self.has_sensor_link_with_player
-            or self.attitude_towards_player.reveals_economy_info()
-        )
-
-    def show_demographic_info(self):
-        return (
-            self.country.is_player
-            or self.attitude_towards_player.reveals_demographic_info()
-            or self.has_sensor_link_with_player
-            or self.has_migration_treaty_with_player
-        )
-
-    def show_military_info(self):
-        return (
-            self.country.is_player
-            or self.has_sensor_link_with_player
-            or self.attitude_towards_player.reveals_military_info()
-            or self.has_defensive_pact_with_player
-            or self.has_federation_with_player
-        )
+# What visibility.revealed_categories() takes, for queries; the attitude as its name
+RELATION_COLUMNS = [
+    sqlalchemy.type_coerce(CountryData.attitude_towards_player, String),
+    *(getattr(CountryData, column) for column in visibility.RELATION_COLUMNS[1:]),
+]
 
 
 class GalacticMarketResource(Base):

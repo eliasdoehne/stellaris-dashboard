@@ -8,7 +8,7 @@ from typing import Dict, Optional
 import flask
 from markupsafe import Markup
 
-from stellarisdashboard import datamodel
+from stellarisdashboard import config, datamodel, visibility
 from stellarisdashboard.version import VERSION
 
 logger = logging.getLogger(__name__)
@@ -61,6 +61,15 @@ def get_most_recent_date(session):
     else:
         most_recent_date = most_recent_gs.date
     return most_recent_date
+
+
+def known_empires(session) -> list:
+    """The empires that the player can see, for the Codex and the overview: the player's first, then alphabetical."""
+    empires = [
+        c for c in session.query(datamodel.Country)
+        if visibility.is_listed_type(c.country_type, config.CONFIG.show_all_country_types) and not c.is_hidden_country()
+    ]
+    return sorted(empires, key=lambda c: (not c.is_player, c.rendered_name.lower()))
 
 
 def make_etag(*parts) -> str:

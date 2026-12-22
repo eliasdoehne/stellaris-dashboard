@@ -13,7 +13,7 @@ from typing import Dict, List, Optional, Tuple
 from flask import render_template, request, url_for
 from sqlalchemy.orm import load_only, selectinload
 
-from stellarisdashboard import activity, config, datamodel, game_info, serving_cache
+from stellarisdashboard import activity, config, datamodel, game_info, serving_cache, visibility
 from stellarisdashboard.dashboard_app import event_registry, flask_app
 from stellarisdashboard.i18n import N_, gettext as _, ngettext, pgettext
 
@@ -163,6 +163,7 @@ def _build_index(session) -> List[Entry]:
     player = {c.country_id for c in countries if c.is_player}
 
     # scripted leaders come from nameless "faction" countries of the game's scripts
+    # visibility differs: the previews and the ledger do name them as the owner of a system
     unnamed = hidden | {c.country_id for c in countries if c.country_type == "faction"}
 
     def owner_name(country_id) -> Optional[str]:
@@ -174,7 +175,7 @@ def _build_index(session) -> List[Entry]:
 
     # empires: the Codex's rules
     for c in countries:
-        if c.country_id in hidden or (not config.CONFIG.show_all_country_types and not c.is_real_country()):
+        if c.country_id in hidden or not visibility.is_listed_type(c.country_type, config.CONFIG.show_all_country_types):
             continue
         add("country", c.country_id, names[c.country_id], _country_label(c), (not c.is_player, not c.is_real_country()))
 
@@ -185,7 +186,7 @@ def _build_index(session) -> List[Entry]:
     ))
     for leader in leaders:
         owner = leader.country_id if leader.country_id is not None else leader.creator_id
-        if owner in hidden:
+        if owner in hidden:  # visibility differs: also by the creator, unlike in the previews
             continue
         meta = [event_registry.leader_class_label(leader.leader_class) or _("Leader")]
         if owner_name(owner):
@@ -201,7 +202,7 @@ def _build_index(session) -> List[Entry]:
     )
     for war in wars:
         sides = {p.country_id for p in war.participants}
-        if sides and sides <= hidden:
+        if visibility.is_hidden_war(country_id in hidden for country_id in sides):
             continue
         start = war.start_date or "?"
         if war.end_date:
