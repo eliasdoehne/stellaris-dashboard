@@ -1,0 +1,77 @@
+"""The hover previews: which data of an empire the charts show."""
+import itertools
+
+import pytest
+import sqlalchemy
+
+from stellarisdashboard import datamodel, serving_cache
+from stellarisdashboard.dashboard_app import entity_preview
+from game_db import write_session
+
+GAME = "previewgame"
+CD = datamodel.CountryData
+
+
+@pytest.fixture(scope="module")
+def countries():
+    """The player and an empire whose relation to the player takes every combination that matters."""
+    datamodel.dispose_engines()
+    relations = list(itertools.product(datamodel.Attitude, (None, False, True), (False, True), (False, True)))
+    with write_session(GAME) as s:
+        game = datamodel.Game(game_name=GAME, player_country_name="Alpha")
+        s.add(game)
+        s.flush()
+        ids = []
+        for n, name in enumerate(("Alpha", "Beta")):
+            country = datamodel.Country(game_id=game.game_id, country_name=name, country_type="default",
+                                        is_player=n == 0, is_other_player=False, country_id_in_game=n,
+                                        first_player_contact_date=0)
+            s.add(country)
+            s.flush()
+            ids.append(country.country_id)
+        for day, (attitude, sensor_link, pact, federation) in enumerate(relations):
+            state = datamodel.GameState(game_id=game.game_id, date=day * 30)
+            s.add(state)
+            s.flush()
+            for country_id in ids:
+                s.add(CD(
+                    country_id=country_id, game_state_id=state.gamestate_id, date=state.date,
+                    victory_score=day, military_power=None if day % 7 == 0 else day * 10,
+                    attitude_towards_player=attitude, has_sensor_link_with_player=sensor_link,
+                    has_defensive_pact_with_player=pact, has_federation_with_player=federation,
+                ))
+        s.commit()
+    yield ids
+    datamodel.dispose_engines()
+
+
+@pytest.fixture(autouse=True)
+def fresh_caches():
+    serving_cache.clear_all()
+    yield
+    serving_cache.clear_all()
+
+
+@pytest.mark.parametrize("who", [0, 1])
+def test_the_charts_follow_the_visibility_rules_of_the_model(countries, monkeypatch, who):
+    shown = []
+    monkeypatch.setattr(entity_preview, "_spark_path", lambda points: shown.append([tuple(p) for p in points]) or "")
+    with datamodel.get_db_session(GAME) as session:
+        country = session.get(datamodel.Country, countries[who])
+        entity_preview._sparks(session, country)
+        rows = session.query(CD).filter_by(country_id=countries[who]).order_by(CD.date).all()
+        expected = [
+            [(cd.date, getattr(cd, column)) for cd in rows if visible(cd) and getattr(cd, column) is not None]
+            for column, _label, visible in entity_preview.SPARKS
+        ]
+    assert shown == expected
+    assert (len(expected[0]) == len(rows)) == (who == 0)  # the player sees all of their own data
+
+
+def test_the_charts_do_not_load_the_history_as_objects(countries):
+    with datamodel.get_db_session(GAME) as session:
+        country = session.get(datamodel.Country, countries[1])
+        loaded = []
+        sqlalchemy.event.listen(session, "loaded_as_persistent", lambda _session, entity: loaded.append(entity))
+        assert len(entity_preview._sparks(session, country)) == 2
+        assert not [entity for entity in loaded if isinstance(entity, CD)]

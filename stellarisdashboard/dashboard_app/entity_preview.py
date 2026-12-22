@@ -3,7 +3,9 @@
 assets/preview.js fetches the card as an HTML fragment when the pointer rests on a
 link to an entity's ledger page (an empire, leader, war, system or planet).
 """
+import functools
 import logging
+from types import SimpleNamespace
 from typing import Optional
 
 from flask import abort, render_template, url_for
@@ -14,6 +16,8 @@ from stellarisdashboard.dashboard_app.ledger_index import year_of
 from stellarisdashboard.i18n import N_, gettext as _, pgettext
 
 logger = logging.getLogger(__name__)
+
+CD = datamodel.CountryData
 
 # the ledger details shown per kind, by their untranslated label (see history_ledger.EventTemplateDictBuilder)
 FACTS = {
@@ -31,9 +35,17 @@ SPARK_POINTS = 60
 # (CountryData column, label, visibility check); the labels are translated where they are shown
 SPARKS = [
     # Translators: label of a small chart in the hover preview of an empire
-    ("victory_score", N_("Victory score"), datamodel.CountryData.show_geography_info),
+    ("victory_score", N_("Victory score"), CD.show_geography_info),
     # Translators: label of a small chart in the hover preview of an empire
-    ("military_power", N_("Military power"), datamodel.CountryData.show_military_info),
+    ("military_power", N_("Military power"), CD.show_military_info),
+]
+
+# what the visibility checks read
+_VISIBILITY_COLUMNS = [
+    CD.attitude_towards_player,
+    CD.has_sensor_link_with_player,
+    CD.has_defensive_pact_with_player,
+    CD.has_federation_with_player,
 ]
 
 _PREVIEWS = serving_cache.GameCache(512)
@@ -123,17 +135,26 @@ def _recent(session, game_id, state, builder, kind, entity_id) -> list:
 def _sparks(session, country) -> list:
     """Small charts of an empire's strength over time, as far as the player can see it."""
     rows = (
-        session.query(datamodel.CountryData)
-        .filter(datamodel.CountryData.country_id == country.country_id)
-        .order_by(datamodel.CountryData.date.asc())
+        session.query(CD.date, *(getattr(CD, column) for column, _label, _visible in SPARKS), *_VISIBILITY_COLUMNS)
+        .filter(CD.country_id == country.country_id)
+        .order_by(CD.date.asc())
         .all()
     )
     # the graphs' rule: show_everything reveals the data of every empire that isn't hidden
     override = datamodel.effective_show_everything(session, country) and not country.is_hidden_country()
+
+    @functools.lru_cache(maxsize=None)  # the relation to the player rarely changes
+    def is_visible(check, *relation) -> bool:
+        cd = SimpleNamespace(country=country, **dict(zip((c.key for c in _VISIBILITY_COLUMNS), relation)))
+        cd.attitude_towards_player = cd.attitude_towards_player or datamodel.Attitude.unknown
+        return bool(check(cd))
+
     sparks = []
-    for column, label, visible in SPARKS:
-        points = [(cd.date, getattr(cd, column)) for cd in rows if override or visible(cd)]
-        points = [(d, v) for d, v in points if v is not None]
+    for i, (_column, label, visible) in enumerate(SPARKS, 1):
+        points = [
+            (row[0], row[i]) for row in rows
+            if row[i] is not None and (override or is_visible(visible, *row[1 + len(SPARKS):]))
+        ]
         if len(points) < 2:
             continue
         sparks.append(dict(
