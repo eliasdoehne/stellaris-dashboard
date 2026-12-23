@@ -34,3 +34,13 @@ events = [
     "2307.02",  # Voidworm Plague ends
     "2315.05",  # Great Khan rises
 ]
+
+[[game]]
+id = "fderiertetheianischebewahrer_338164140"
+notes = ["observer-run-9/RUN.md", "observer-run-9/game_setup.json"]
+# no saves between 2200.05 and 2200.08
+events = [
+    "2280.09",  # 12 systems secede at once and found an empire, war of independence
+    "2298.10",  # a vassal is gone after rebels took its only colony, an ark: not integrated
+    "2317.12",  # a vassal is integrated by its overlord; Voidworm Plague starts
+]
