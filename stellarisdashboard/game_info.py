@@ -11,7 +11,8 @@ logger = logging.getLogger(__name__)
 loc_re = re.compile(r'\s*(?P<key>\S+?):\d*\s*"(?P<value>.*)"\s*(#.*)?')
 var_re = re.compile(r"\$(?P<key>\S+)\$")
 scripted_re = re.compile(r"\[([A-Za-z_][\w.:&<>]*)\]")  # e.g. [Root.GetName] or [event_target:x.GetName&NOM]
-concept_re = re.compile(r"\['(\w+)'(?:,\s*([^\]]*))?\]")  # e.g. ['concept_pop'] or ['concept_pop', Pops]
+# e.g. ['concept_pop'], ['concept_pop', Pops] or ['civic:civic_anglers']
+concept_re = re.compile(r"\[\s*'(?:\w+:)*(\w+)'\s*(?:,\s*([^\]]*))?\]")
 icon_re = re.compile(r"£(\w+)(?:\|[^£]*)?£")  # e.g. £energy£
 # icons whose name has another localisation key
 ICON_KEYS = {
