@@ -202,25 +202,37 @@
         });
     }
 
-    // the total size of the backups at the time under the pointer
+    // The total size of the backups of a game at the in-game date under the pointer, or of the game that is
+    // pointed at in the list.
     function readBackups() {
         var section = document.querySelector("[data-backup-chart]");
         if (!section) return;
         var target = pointer && document.elementFromPoint(pointer.x, pointer.y);
-        var plot = section.querySelector(".act-plot"), reading = Boolean(target && plot.contains(target));
+        var plot = section.querySelector(".act-plot"), row = target && target.closest("[data-backup-game]");
         var cursor = plot.querySelector(".act-cursor"), dot = plot.querySelector(".act-point");
-        var found = ["", "", "", ""];
-        if (reading) {
-            section._points = section._points || JSON.parse(section.dataset.points);
-            var box = plot.getBoundingClientRect(), x = 100 * (pointer.x - box.left) / box.width;
-            // the last backup before that time
-            found = section._points.filter(function (p) { return p[0] <= x; }).pop() || section._points[0];
-            cursor.style.left = dot.style.left = found[0] + "%";
-            dot.style.top = found[1] + "%";
+        var lines = section._lines = section._lines || JSON.parse(section.dataset.points); // [game ID, name, points]
+        var line = -1, point = ["", "", "", ""];
+        if (target && plot.contains(target)) {
+            var box = plot.getBoundingClientRect();
+            var found = window.dashboardLogic.nearestBackup(
+                lines.map(function (l) { return l[2]; }), pointer.x - box.left, pointer.y - box.top, box.width, box.height);
+            line = found[0];
+            point = lines[line][2][found[1]];
+        } else if (row) {
+            line = lines.findIndex(function (l) { return l[0] === row.dataset.backupGame; });
+            if (line >= 0) point = lines[line][2][lines[line][2].length - 1];
         }
-        cursor.hidden = dot.hidden = !reading;
-        section.querySelector("[data-backup-time]").textContent = found[3];
-        section.querySelector("[data-backup-size]").textContent = found[2];
+        cursor.hidden = dot.hidden = line < 0;
+        cursor.style.left = dot.style.left = point[0] + "%";
+        dot.style.top = point[1] + "%";
+        section.classList.toggle("is-reading", line >= 0);
+        plot.querySelectorAll(".act-line, .act-dots").forEach(function (path, index) {
+            path.classList.toggle("is-current", index === line);
+        });
+        var name = section.querySelector("[data-backup-name]"); // only with several games
+        if (name) name.textContent = line < 0 ? "" : lines[line][1];
+        section.querySelector("[data-backup-date]").textContent = point[3];
+        section.querySelector("[data-backup-size]").textContent = point[2];
     }
 
     ["pointermove", "pointerdown"].forEach(function (type) {

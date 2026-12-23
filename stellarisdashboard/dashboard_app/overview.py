@@ -1,5 +1,5 @@
 """Flask route for the Overview: an empire's headline numbers as KPI tiles, each with its change
-over the selected period, its rank among the known empires and a sparkline."""
+over the selected period, its rank among the known empires and a chart."""
 import dataclasses
 import json
 import logging
@@ -11,7 +11,7 @@ from flask import render_template, request
 from sqlalchemy import func, select
 
 from stellarisdashboard import datamodel, visibility
-from stellarisdashboard.dashboard_app import flask_app, shell, utils, visualization_data
+from stellarisdashboard.dashboard_app import flask_app, import_charts, shell, utils, visualization_data
 from stellarisdashboard.i18n import N_, gettext as _, ngettext
 from stellarisdashboard.visibility import DEMOGRAPHICS, ECONOMY, GEOGRAPHY, MILITARY, TECHNOLOGY
 
@@ -19,8 +19,8 @@ logger = logging.getLogger(__name__)
 
 CD = datamodel.CountryData
 
-SPARK_POINTS = 60  # samples per sparkline at most, picked in SQL
-SPARK_HEIGHT = 32  # viewBox units; the width is 100
+CHART_POINTS = 120  # samples per chart at most, picked in SQL
+MAX_Y_STEPS = 4
 
 # (URL value, years, label); None covers the whole game
 SPANS = [
@@ -153,7 +153,7 @@ def _visible_keys(row, country) -> set:
 
 
 def _series(session, country, since: int) -> list:
-    """Up to SPARK_POINTS rows of the country's data since the given day, evenly spread.
+    """Up to CHART_POINTS rows of the country's data since the given day, evenly spread.
 
     Two steps: pick the sampled rows from the (country_id, date) index alone, then compute the
     columns (including the per-row pop sum) for those few rows only."""
@@ -166,7 +166,7 @@ def _series(session, country, since: int) -> list:
     if not dates:
         return []
     first, last = dates[0][1], dates[-1][1]
-    bucket = max(1, math.ceil((last - first + 1) / SPARK_POINTS))
+    bucket = max(1, math.ceil((last - first + 1) / CHART_POINTS))
     # the last row of each bucket, as the max() of an aggregate query would pick
     picked = {}
     for country_data_id, date in dates:
@@ -219,6 +219,8 @@ def _build_tiles(session, empire, empires, span, game_id) -> Tuple[list, Optiona
         visible = _visible_keys(row, empire)
         for kpi in KPIS:
             value = getattr(row, kpi.key) if kpi.key in visible else None
+            if kpi.style == "rank" and not value:
+                value = None  # the importer writes 0 for a country without a rank
             points[kpi.key].append((row.date, value))
 
     # ranks only for values known on the latest date, so they compare like with like
@@ -258,7 +260,7 @@ def _first_value(series):
 def _tile(kpi: Kpi, series, rank, href) -> dict:
     last = _last_value(series)
     first = _first_value(series)
-    tile = dict(key=kpi.key, label=_(kpi.label), href=href, value=None, delta=None, rank=None, spark=None, stale=None)
+    tile = dict(key=kpi.key, label=_(kpi.label), href=href, value=None, delta=None, rank=None, chart=None, stale=None)
     if last is None:
         return tile
     tile["value"] = format_value(last[1], kpi.style)
@@ -270,7 +272,7 @@ def _tile(kpi: Kpi, series, rank, href) -> dict:
     if rank:
         # Translators: an empire's place among the empires whose value the player knows, e.g. "#3 of 12"
         tile["rank"] = _("#%(rank)s of %(total)s", rank=rank[0], total=rank[1])
-    tile["spark"] = sparkline(series, kpi.style, invert=kpi.style == "rank")
+    tile["chart"] = tile_chart(series, kpi.style)
     return tile
 
 
@@ -326,34 +328,63 @@ def format_delta(kpi: Kpi, old: float, new: float) -> dict:
     )
 
 
-def sparkline(series: List[Tuple[int, Optional[float]]], style: str, invert: bool = False) -> Optional[dict]:
-    """Geometry for a 100 × SPARK_HEIGHT sparkline; gaps where the value isn't known."""
-    known = [(d, v) for d, v in series if v is not None]
+def _tick_texts(ticks: List[float], style: str) -> List[str]:
+    if style == "rank":
+        return [f"#{t}" for t in ticks]
+    highest = max(abs(t) for t in ticks)
+    unit, suffix = (1e6, "M") if highest >= 1e6 else (1e3, "K") if highest >= 1e5 else (1, "")
+    precision = (ticks[1] - ticks[0]) / unit / 100
+    decimals = next(n for n in range(20) if all(abs(round(t / unit, n) - t / unit) < precision for t in ticks))
+    return [f"{t / unit:,.{decimals}f}{suffix}".replace("-", "−") if t else "0" for t in ticks]
+
+
+def y_axis(values: List[float], style: str) -> Tuple[float, float, List[float]]:
+    """The lowest and highest value of the axis around the values, and its round ticks. Ranks are 1 or more."""
+    lowest, highest = min(values), max(values)
+    # an axis of tiny changes of a large value would need ticks with many digits
+    margin = max(lowest == highest, 0.01 * max(abs(lowest), abs(highest)) - (highest - lowest) / 2)
+    lo, hi = lowest - margin, highest + margin
+    if lo < 0 <= lowest:
+        lo = 0
+    step = import_charts.round_step((hi - lo) / MAX_Y_STEPS)
+    if all(v == int(v) for v in values):
+        step = math.ceil(step)
+    ticks = [i * step for i in range(math.floor(lo / step + 1e-9), math.ceil(hi / step - 1e-9) + 1)]
+    if style == "rank":
+        ticks = [t for t in ticks if t >= 1]  # there is no rank 0
+        return min(max(lo, 1), ticks[0]), ticks[-1], ticks
+    return ticks[0], ticks[-1], ticks
+
+
+def tile_chart(series: List[Tuple[int, Optional[float]]], style: str) -> Optional[dict]:
+    """The chart of a tile in percent of the plot; gaps where the value isn't known. The best rank is on top."""
+    known = [v for _d, v in series if v is not None]
     if len(known) < 2:
         return None
-    d0, d1 = series[0][0], series[-1][0]
-    lo, hi = min(v for _d, v in known), max(v for _d, v in known)
-    if hi == lo:
-        lo, hi = lo - 1, hi + 1
-    pad = 3
+    first, last, x_ticks = import_charts.x_axis(series[0][0], series[-1][0])
+    lo, hi, y_ticks = y_axis(known, style)
 
-    def xy(d, v):
-        frac = (v - lo) / (hi - lo)
-        return 100 * (d - d0) / (d1 - d0), pad + (frac if invert else 1 - frac) * (SPARK_HEIGHT - 2 * pad)
+    def x_of(day):
+        return 100 * (day - first) / (last - first) if last > first else 50.0
+
+    def y_of(value):
+        frac = (value - lo) / (hi - lo)
+        return 100 * (frac if style == "rank" else 1 - frac)
 
     path, pen_down, points = [], False, []
     for d, v in series:
         if v is None:
             pen_down = False
             continue
-        x, y = xy(d, v)
-        path.append(f"{'L' if pen_down else 'M'}{x:.2f} {y:.2f}")
+        x, y = round(x_of(d), 2), round(y_of(v), 2)
+        path.append(f"L{x} {y}" if pen_down else f"M{x} {y}h0")  # h0: a dot, if the next value is not known
         pen_down = True
-        points.append([round(x, 2), round(100 * y / SPARK_HEIGHT, 2), f"{datamodel.days_to_date(d)} · {format_value(v, style)}"])
-    zero = xy(d0, 0)[1] if lo < 0 < hi else None
+        points.append([x, y, f"{datamodel.days_to_date(d)} · {format_value(v, style)}"])
     return dict(
         path=" ".join(path),
-        zero=f"{zero:.2f}" if zero is not None else None,
+        zero=y_of(0) if lo < 0 < hi else None,
         end=points[-1][:2],
+        y_ticks=[(y_of(t), text) for t, text in zip(y_ticks, _tick_texts(y_ticks, style))],
+        x_ticks=[(x_of(day), text) for day, text in x_ticks],
         points=json.dumps(points),
     )

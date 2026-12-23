@@ -162,6 +162,23 @@
         return best;
     }
 
+    // [index of the line, index of its point] that the pointer (in pixels) is closest to in the chart of the
+    // backups. lines: the points of each game, see backup_chart.py. Only the date matters if there is one line.
+    function nearestBackup(lines, left, top, width, height) {
+        var best = null, bestDistance = Infinity;
+        lines.forEach(function (points, line) {
+            points.forEach(function (point, index) {
+                var y = lines.length > 1 ? point[1] / 100 * height - top : 0;
+                var distance = Math.hypot(point[0] / 100 * width - left, y);
+                if (distance < bestDistance) {
+                    best = [line, index];
+                    bestDistance = distance;
+                }
+            });
+        });
+        return best;
+    }
+
     var logic = {
         START_YEAR: START_YEAR,
         DAYS_PER_YEAR: DAYS_PER_YEAR,
@@ -177,6 +194,7 @@
         isRefreshDue: isRefreshDue,
         startsWithLatestEvents: startsWithLatestEvents,
         nearestSave: nearestSave,
+        nearestBackup: nearestBackup,
     };
     if (typeof module === "object") module.exports = logic;
     else window.dashboardLogic = logic;
