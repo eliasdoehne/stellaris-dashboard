@@ -11,7 +11,7 @@ import math
 import statistics
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
-from stellarisdashboard import activity, datamodel
+from stellarisdashboard import datamodel
 from stellarisdashboard.i18n import gettext as _
 
 MAX_POINTS_WITH_DOTS = 40  # with more, the dots would hide the line
@@ -26,12 +26,9 @@ _X_MARGIN = 0.04
 _MAX_Y_STEPS = 4
 
 
-def latest_per_date(records: Iterable[activity.ImportRecord]) -> List[activity.ImportRecord]:
-    """The imported saves in the order of their game date. If a date was imported again, the last import counts."""
-    by_date = {
-        r.game_date: r for r in records if r.outcome == activity.OUTCOME_IMPORTED and r.game_date
-    }
-    return sorted(by_date.values(), key=lambda r: datamodel.date_to_days(r.game_date))
+def latest_per_date(imports: Iterable[datamodel.SaveImport]) -> List[datamodel.SaveImport]:
+    """The imports in the order of their game date. If a date was imported again, the last import counts."""
+    return sorted({r.date: r for r in imports}.values(), key=lambda r: r.date)
 
 
 def x_axis(first: int, last: int) -> Tuple[int, int, List[Tuple[int, str]]]:
@@ -158,9 +155,9 @@ class Histogram:
         )
 
 
-def _recent_chart(saves: List[activity.ImportRecord]) -> Dict[str, Any]:
+def _recent_chart(saves: List[datamodel.SaveImport]) -> Dict[str, Any]:
     """The last imports as stacked bars, in the order in which they were imported."""
-    recent = sorted(enumerate(saves), key=lambda s: s[1].seq)[-NUM_RECENT:]
+    recent = sorted(enumerate(saves), key=lambda s: s[1].save_import_id)[-NUM_RECENT:]
     top, ticks = y_axis(max(r.total_seconds for _i, r in recent), _SECONDS)
     last = len(recent) - 1
     return dict(
@@ -176,16 +173,16 @@ def _recent_chart(saves: List[activity.ImportRecord]) -> Dict[str, Any]:
 
 
 def import_charts(
-    records: Iterable[activity.ImportRecord],
+    imports: Iterable[datamodel.SaveImport],
     format_duration: Callable[[Optional[float]], str],
     format_bytes: Callable[[Optional[int]], str],
 ) -> Optional[Dict[str, Any]]:
-    """The charts of the imported saves of a game; None if there are none."""
-    records = list(records)
-    saves = latest_per_date(records)
+    """The charts of the imported saves of a game; None if there are none. `imports`: oldest first."""
+    imports = [r for r in imports if r.failed_stage is None]
+    saves = latest_per_date(imports)
     if not saves:
         return None
-    days = [datamodel.date_to_days(r.game_date) for r in saves]
+    days = [r.date for r in saves]
     first, last, x_ticks = x_axis(days[0], days[-1])
 
     def x_of(day: int) -> float:
@@ -196,8 +193,8 @@ def import_charts(
         (_("Import time"), _SECONDS, format_duration, lambda r: r.total_seconds),
         (_("Database size"), BYTES, format_bytes, lambda r: r.db_size),
     ]
-    latest = saves.index(max(saves, key=lambda r: r.seq))
-    histogram = Histogram([r.total_seconds for r in records if r.outcome == activity.OUTCOME_IMPORTED])
+    latest = saves.index(max(saves, key=lambda r: r.save_import_id))
+    histogram = Histogram([r.total_seconds for r in imports])
     # per save: [x, date, file name, [[y, text] per chart over the date], [parsing, update], bin of the histogram]
     points: List[List[Any]] = [
         [

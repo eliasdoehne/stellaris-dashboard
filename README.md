@@ -95,7 +95,7 @@ Opened from a game, **Activity** stays inside the game's sidebar and shows that 
 
 The small chip at the top right of every page shows the latest save date and import status dot (green: up to date, amber: importing, red: last import failed, hollow: not watching) and links straight to Activity. Failed imports for the open game also show a toast.
 
-The imports and log messages of each game are kept in `activity.db` in the output folder (up to the most recent 5,000 of each per game), so the page of a game also covers earlier sessions. You can delete this file while the dashboard is not running; only this history is lost. The terminal and `log.txt` show the same messages.
+The imports of a game are kept in its database, so its charts and log also cover those of earlier sessions (up to the most recent 5,000). Everything else is kept in memory for the current run (up to the most recent 5,000 log messages). The terminal and `log.txt` show the same messages.
 
 ## Failed Saves and Backups
 

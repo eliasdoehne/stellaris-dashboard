@@ -74,10 +74,10 @@ cached data of the game and records the result for the Activity page. What happe
 in memory (`activity.STORE`, `activity.LOG`); `ImportWorker.snapshot()` tells the page what is queued. The
 worker's log handler adds the game to each record, so that the page can show the messages of a game.
 
-`activity_history.py` also writes the imports and the messages about a game to one database for all games,
-`activity.db` in the output folder, from which the page of a game reads the earlier sessions. Only the
-dashboard process writes to it, in a thread. The databases of the games are not used for this: the importer
-keeps the state of the campaign in memory, and would have to read it again after anyone else wrote to them.
+The importer also adds a row to the table `save_import` of the game's database, in the transaction of the
+save: its timings and sizes, or the error if it failed. The charts of the game's Activity page show these
+rows, and its log starts with those of earlier sessions. Saves that are skipped have no row, and neither
+have failures without a usable database, such as a crash of the worker.
 
 ## Start methods and PyInstaller
 

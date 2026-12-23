@@ -13,7 +13,7 @@ import threading
 
 import click
 
-from stellarisdashboard import activity, activity_history, bulk_import, config, import_worker, save_backup
+from stellarisdashboard import activity, bulk_import, config, import_worker, save_backup
 from stellarisdashboard.parsing import save_copies, save_parser
 
 logger = logging.getLogger(__name__)
@@ -37,7 +37,7 @@ threads_help_string = "The number of CPU cores used to read saves."
 @click.group()
 def cli():
     """Use COMMAND --help for more info on each command."""
-    activity_history.start()
+    pass
 
 
 @cli.command()

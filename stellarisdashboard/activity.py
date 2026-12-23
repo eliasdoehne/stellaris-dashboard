@@ -2,9 +2,9 @@
 What the dashboard did since it started, for the Activity page: the log, the saves it imported
 (with their parse/import timings), the state of the save watcher and how long startup took.
 
-Everything here is kept in memory and bounded. The import worker sends its log records and ImportResults
-to the dashboard process (import_worker), which records them here. activity_history.py keeps those about a
-game for later sessions.
+Everything here is kept in memory, bounded, and lost when the dashboard stops. The import worker
+sends its log records and ImportResults to the dashboard process (import_worker), which
+records them here. The importer also keeps the imports in the database of the game (datamodel.SaveImport).
 
 This module only depends on the standard library, so that config can install the log capture
 before anything else is imported.
@@ -15,10 +15,9 @@ import contextlib
 import dataclasses
 import logging
 import pathlib
-import statistics
 import threading
 import time
-from typing import Any, Callable, Deque, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Deque, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -95,7 +94,6 @@ class LogCapture(logging.Handler):
         self._entries_lock = threading.Lock()
         # renders the traceback of local records; records of the import workers arrive pre-formatted
         self._formatter = logging.Formatter("%(message)s")
-        self.listener: Optional[Callable[[LogEntry], None]] = None  # gets every new entry
 
     def emit(self, record: logging.LogRecord) -> None:
         if record.name == "werkzeug" and record.levelno < logging.WARNING:
@@ -110,19 +108,18 @@ class LogCapture(logging.Handler):
         game_id = getattr(record, GAME_ATTR, None)
         with self._entries_lock:
             self._seq += 1
-            entry = LogEntry(
-                seq=self._seq,
-                time=record.created,
-                level=record.levelno,
-                level_name=record.levelname,
-                logger=record.name,
-                message=first,
-                detail=rest.rstrip(),
-                game_id=str(game_id) if game_id is not None else None,
+            self._entries.append(
+                LogEntry(
+                    seq=self._seq,
+                    time=record.created,
+                    level=record.levelno,
+                    level_name=record.levelname,
+                    logger=record.name,
+                    message=first,
+                    detail=rest.rstrip(),
+                    game_id=str(game_id) if game_id is not None else None,
+                )
             )
-            self._entries.append(entry)
-        if self.listener is not None:
-            self.listener(entry)
 
     @property
     def last_seq(self) -> int:
@@ -181,8 +178,6 @@ class ImportRecord:
     source: str
     outcome: str
     finished_at: float
-    save_size: Optional[int]  # bytes
-    db_size: Optional[int]  # bytes of the game's database after this save
     parse_seconds: float
     import_seconds: float
     error: Optional[str]
@@ -234,7 +229,6 @@ class ActivityStore:
         # what the startup did: (step, seconds, ok), e.g. loading the game's text
         self.startup_steps: List[Tuple[str, float, bool]] = []
         self._timings: Dict[Tuple[Optional[str], str], Timing] = {}  # (game ID or None for all, TIMING_*)
-        self.listener: Optional[Callable[[ImportRecord], None]] = None  # gets every new import
 
     # ---- imports
 
@@ -253,8 +247,6 @@ class ActivityStore:
                 source=source,
                 outcome=outcome,
                 finished_at=time.time(),
-                save_size=result.save_size,
-                db_size=result.db_size,
                 parse_seconds=result.parse_seconds,
                 import_seconds=result.import_seconds,
                 error=f"{result.failed_stage}: {result.error}" if result.error is not None else None,
@@ -264,8 +256,6 @@ class ActivityStore:
             self._outcome_counts[outcome] = self._outcome_counts.get(outcome, 0) + 1
             game_counts = self._game_outcome_counts.setdefault(record.game_id, {})
             game_counts[outcome] = game_counts.get(outcome, 0) + 1
-        if self.listener is not None:
-            self.listener(record)
         return record
 
     @property
@@ -354,19 +344,6 @@ class ActivityStore:
         self.watcher = WatcherState()
         self.started_at = time.time()
         LOG.clear()
-
-
-def summarize_timings(records: Iterable[ImportRecord]) -> Dict[str, Any]:
-    """Typical timings of the imported saves among `records`."""
-    imported = [r for r in records if r.outcome == OUTCOME_IMPORTED]
-    totals = [r.total_seconds for r in imported]
-    return dict(
-        count=len(imported),
-        median=statistics.median(totals) if totals else None,
-        fastest=min(totals) if totals else None,
-        slowest=max(totals) if totals else None,
-        last=totals[-1] if totals else None,
-    )
 
 
 def _is_access_log(record: logging.LogRecord) -> bool:

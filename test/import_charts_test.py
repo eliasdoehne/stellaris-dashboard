@@ -3,23 +3,27 @@ import pathlib
 
 import pytest
 
-from stellarisdashboard import activity, datamodel, import_worker
+from stellarisdashboard import datamodel
 from stellarisdashboard.dashboard_app import activity_page, import_charts
 
 
 @pytest.fixture
 def store():
-    return activity.ActivityStore()
+    """The imports of a game."""
+    return []
 
 
-def add(store, date, game_id="game1", **fields):
-    values = dict(imported=True, parse_seconds=0.2, import_seconds=0.05, save_size=2 * 1024**2, db_size=8 * 1024**2)
-    result = import_worker.ImportResult(game_id, pathlib.Path(f"autosave_{date}.sav"), game_date=date, **{**values, **fields})
-    return store.record_import(result)
+def add(store, date, **fields):
+    values = dict(parse_seconds=0.2, import_seconds=0.05, save_size=2 * 1024**2, db_size=8 * 1024**2)
+    path = str(pathlib.Path("saves") / f"autosave_{date}.sav")
+    store.append(datamodel.SaveImport(
+        save_import_id=len(store) + 1, date=datamodel.date_to_days(date), save_path=path, **{**values, **fields}
+    ))
+    return store[-1]
 
 
 def charts(store):
-    return import_charts.import_charts(store.imports(), activity_page.format_duration, activity_page.format_bytes)
+    return import_charts.import_charts(store, activity_page.format_duration, activity_page.format_bytes)
 
 
 def days(*dates):
@@ -28,8 +32,7 @@ def days(*dates):
 
 def test_no_charts_without_imported_saves(store):
     assert charts(store) is None
-    add(store, "2210.01.01", imported=False)
-    add(store, "2210.02.01", imported=False, failed_stage="parse", error="bad")
+    add(store, "2210.02.01", failed_stage="import", error="bad")
     assert charts(store) is None
 
 

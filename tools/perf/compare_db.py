@@ -11,7 +11,8 @@ Two comparisons per table:
   which also breaks the reference cycles of the schema (country -> planet -> system -> country).
 
 The databases are copied to a temporary directory first (with their WAL files), so the
-originals are never written to. ``game.db_last_updated`` is ignored (wall-clock timestamp).
+originals are never written to. ``game.db_last_updated`` (wall-clock timestamp) and the table
+``save_import`` (timings) are ignored.
 Exit status 1 if any table differs in the resolved comparison.
 """
 
@@ -54,7 +55,7 @@ class Db:
         self.tables = sorted(
             r[0]
             for r in self.con.execute(
-                "select name from sqlite_master where type='table' and name not like 'sqlite_%'"
+                "select name from sqlite_master where type='table' and name not like 'sqlite_%' and name != 'save_import'"
             )
         )
         self.columns = {}

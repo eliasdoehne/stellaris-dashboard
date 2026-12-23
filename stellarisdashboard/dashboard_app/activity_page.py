@@ -3,7 +3,7 @@ The Activity page: what the dashboard did since it started, so nobody needs its 
 
 /activity/<game_id> shows one game: whether its saves are being imported, charts of its imported saves
 (import_charts.py), the size of its save backups (backup_chart.py), where its data is and its log messages.
-Imports and log messages include those of earlier sessions (activity_history.py).
+The charts and the log include the imports of earlier sessions, from the database of the game.
 /activity/ shows the whole dashboard since it started: the save watcher, failed imports, the size of the
 save backups of all games, the settings, startup timings and the log. The topbar of every page has a small
 status chip that links here.
@@ -15,6 +15,7 @@ import io
 import logging
 import platform
 import re
+import statistics
 import sys
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -24,7 +25,7 @@ import sqlalchemy
 from flask import render_template, request
 from markupsafe import escape
 
-from stellarisdashboard import activity, activity_history, bulk_import, config, datamodel, import_worker, serving_cache
+from stellarisdashboard import activity, bulk_import, config, datamodel, import_worker, serving_cache
 from stellarisdashboard.dashboard_app import backup_chart, flask_app, import_charts, open_folder, utils
 from stellarisdashboard.i18n import gettext as _, ngettext, pgettext
 from stellarisdashboard.parsing import save_copies
@@ -34,6 +35,7 @@ logger = logging.getLogger(__name__)
 
 MAX_LISTED_FAILURES = 3
 MAX_LISTED_GAMES = 6  # the others are in an expandable list
+MAX_IMPORTS = 5000  # the last ones of a game, in its charts and log; about 400 years of monthly autosaves
 MAX_LOG_LINES = 600  # sent when the log is (re)loaded; polling then appends
 
 # status of a game (or of the dashboard): the dot in the topbar chip and on the page
@@ -256,7 +258,7 @@ def _game_info(game_id: str) -> Optional[Dict[str, Any]]:
 
 def _database_facts(game_id: str) -> Dict[str, Any]:
     db_file = config.CONFIG.db_path / f"{game_id}.db"
-    facts: Dict[str, Any] = dict(db_file=str(db_file), db_size=None, num_gamestates=0, first_date=None, last_date=None)
+    facts: Dict[str, Any] = dict(db_file=str(db_file), db_size=None, num_gamestates=0, first_date=None, last_date=None, imports=[])
     if not db_file.exists():
         return facts
     try:
@@ -271,6 +273,8 @@ def _database_facts(game_id: str) -> Dict[str, Any]:
             facts["num_gamestates"] = session.query(datamodel.GameState.gamestate_id).count()
             facts["first_date"] = datamodel.days_to_date(first[0]) if first else None
             facts["last_date"] = datamodel.days_to_date(last[0]) if last else None
+            imports = session.query(datamodel.SaveImport).order_by(datamodel.SaveImport.save_import_id.desc())
+            facts["imports"] = imports.limit(MAX_IMPORTS).all()[::-1]  # oldest first
     except datamodel.OutdatedDatabaseError:
         pass  # the next import replaces it
     except Exception:
@@ -315,7 +319,6 @@ def _unresolved_failures(records: List[activity.ImportRecord]) -> List[activity.
 def _kpis(
     game_id: Optional[str],
     counts: Dict[str, int],
-    summary: Optional[Dict[str, Any]],
     db: Optional[Dict[str, Any]] = None,
     saves: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
@@ -361,13 +364,14 @@ def _kpis(
         meta=" · ".join(meta),
         tone="neg" if failed else "",
     ))
-    if summary is not None:
+    if db is not None:
+        totals = [r.total_seconds for r in db["imports"] if r.failed_stage is None]
         tiles.append(dict(
             # Translators: the median time to import a save, a tile on the Activity page
             label=_("Import time"),
-            value=format_duration(summary["median"]),
-            meta=_("last %(last)s · max %(slowest)s", last=format_duration(summary["last"]), slowest=format_duration(summary["slowest"]))
-            if summary["count"] else "",
+            value=format_duration(statistics.median(totals) if totals else None),
+            meta=_("last %(last)s · max %(slowest)s", last=format_duration(totals[-1]), slowest=format_duration(max(totals)))
+            if totals else "",
         ))
     return tiles
 
@@ -383,22 +387,19 @@ def _imports_context(
 ) -> Dict[str, Any]:
     # first: an import that finishes from here on may be missing below, and is then new for the next poll
     imports_seq = activity.STORE.last_import_seq_for(game_id)
-    records = activity.STORE.imports(game_id)
     counts = activity.STORE.outcome_counts(game_id)
-    failures = _unresolved_failures(records)
-    summary = charts = None
+    failures = _unresolved_failures(activity.STORE.imports(game_id))
+    charts = None
     if game_id:
-        records = (activity_history.earlier_imports(game_id) + records)[-activity.MAX_IMPORTS :]
-        summary = activity.summarize_timings(records)
-        charts = import_charts.import_charts(records, format_duration, format_bytes)
         if db is None:
             db = _database_facts(game_id)
         if saves is None:
             saves = _save_folder_facts(game_id)
+        charts = import_charts.import_charts(db["imports"], format_duration, format_bytes)
     return dict(
         game_id=game_id or "",
         imports_seq=imports_seq,
-        kpis=_kpis(game_id, counts, summary, db=db, saves=saves),
+        kpis=_kpis(game_id, counts, db=db, saves=saves),
         charts=charts,
         failures=failures[:MAX_LISTED_FAILURES],
         num_failures=len(failures),
@@ -578,7 +579,7 @@ def activity_page(game_id=""):
         status=get_status(data_scope),
         fact_groups=fact_groups,
         games=_games_list() if data_scope is None else [],
-        log=_log_context(data_scope),
+        log=_log_context(data_scope, db),
         **_imports_context(data_scope, db=db, saves=saves),
         **_backups_context(data_scope),
     )
@@ -635,16 +636,26 @@ def open_backup_folder():
     return "", 204
 
 
-def _log_entries(scope: Optional[str]) -> Tuple[List[activity.LogEntry], int]:
-    """The log of a game, with that of earlier sessions, or of the dashboard; and the latest sequence number."""
+def _earlier_log(game_id: str, imports: List[datamodel.SaveImport]) -> List[activity.LogEntry]:
+    """Log messages about the imports of a game before the dashboard started, like those that were logged then."""
+    earlier = [r for r in imports if r.finished_at < activity.STORE.started_at]
+    entries = []
+    for seq, r in enumerate(earlier, start=-len(earlier)):
+        level, message = logging.INFO, f"Imported {r.save_name} of {game_id} ({r.game_date})"
+        if r.failed_stage is not None:
+            level, message = logging.ERROR, f"Could not {r.failed_stage} save file {r.save_path}: {r.error}"
+        first, _newline, rest = message.partition("\n")
+        entries.append(activity.LogEntry(
+            seq, r.finished_at, level, logging.getLevelName(level), import_worker.__name__, first, rest, game_id
+        ))
+    return entries
+
+
+def _log_context(scope: Optional[str], db: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """The log of the dashboard, or of a game with its earlier imports. `db`: see _database_facts."""
     entries, last_seq = activity.LOG.entries_with_seq(scope)
-    if scope:
-        entries = activity_history.earlier_log(scope) + entries
-    return entries, last_seq
-
-
-def _log_context(scope: Optional[str]) -> Dict[str, Any]:
-    entries, last_seq = _log_entries(scope)
+    if scope and db:
+        entries = _earlier_log(scope, db["imports"]) + entries
     return dict(entries=entries[-MAX_LOG_LINES:], last_seq=last_seq)
 
 
@@ -663,7 +674,9 @@ def activity_log():
 def activity_log_text():
     """The whole kept log as text, e.g. to attach to a bug report."""
     scope = _requested_game()
-    entries, _seq = _log_entries(scope)
+    entries, _seq = activity.LOG.entries_with_seq(scope)
+    if scope:
+        entries = _earlier_log(scope, _database_facts(scope)["imports"]) + entries
     lines = []
     for e in entries:
         stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(e.time))
