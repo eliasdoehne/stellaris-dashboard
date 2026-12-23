@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 02:20+0100\n"
+"POT-Creation-Date: 2026-12-23 02:23+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ko\n"
@@ -96,41 +96,41 @@ msgstr "%(value)s 폴더가 존재하지 않습니다."
 msgid "%(value)s is not one of the available options."
 msgstr "%(value)s은(는) 사용 가능한 옵션이 아닙니다."
 
-#: stellarisdashboard/config.py:461
+#: stellarisdashboard/config.py:454
 #, python-format
 msgid "%(value)s is not a Stellaris language key, such as l_english."
 msgstr "%(value)s은(는) l_english와 같은 Stellaris 언어 키가 아닙니다."
 
-#: stellarisdashboard/config.py:473
+#: stellarisdashboard/config.py:466
 #, python-format
 msgid "%(value)s is not a valid host name or address."
 msgstr "%(value)s은(는) 올바른 호스트 이름 또는 주소가 아닙니다."
 
-#: stellarisdashboard/config.py:509
+#: stellarisdashboard/config.py:497
 msgid "Expected a mapping of tab names to lists of graph IDs."
 msgstr "탭 이름과 그래프 ID 목록의 매핑이 필요합니다."
 
-#: stellarisdashboard/config.py:553 stellarisdashboard/save_backup.py:338
+#: stellarisdashboard/config.py:541 stellarisdashboard/save_backup.py:338
 #, python-format
 msgid "The backup folder %(folder)s is inside of the save files folder. Choose another one."
 msgstr "백업 폴더 %(folder)s이(가) 세이브 파일 폴더 안에 있습니다. 다른 폴더를 선택하세요."
 
-#: stellarisdashboard/config.py:565
+#: stellarisdashboard/config.py:553
 msgid "Expected a list of resources."
 msgstr "자원 목록이 필요합니다."
 
-#: stellarisdashboard/config.py:574
+#: stellarisdashboard/config.py:562
 #, python-format
 msgid ""
 "Every resource needs a name and a base_price (a number, or null if it cannot be traded), got "
 "%(value)s."
 msgstr "모든 자원에는 name과 base_price(숫자, 거래할 수 없으면 null)가 필요하지만 %(value)s이(가) 입력되었습니다."
 
-#: stellarisdashboard/config.py:585
+#: stellarisdashboard/config.py:573
 msgid "Expected a list of market fees."
 msgstr "시장 수수료 목록이 필요합니다."
 
-#: stellarisdashboard/config.py:593
+#: stellarisdashboard/config.py:581
 #, python-format
 msgid "Every market fee needs a date (like 2200.01.01) and a fee (like 0.3), got %(value)s."
 msgstr "모든 시장 수수료에는 date(예: 2200.01.01)와 fee(예: 0.3)가 필요하지만 %(value)s이(가) 입력되었습니다."
@@ -356,7 +356,7 @@ msgid "Running since"
 msgstr "실행 시작"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:452
-#: stellarisdashboard/dashboard_app/settings.py:137
+#: stellarisdashboard/dashboard_app/settings.py:133
 msgid "Log level"
 msgstr "로그 수준"
 
@@ -4006,63 +4006,54 @@ msgid ""
 msgstr "세이브 가져오기 페이지나 명령줄에서 여러 세이브를 가져올 때 동시에 읽는 세이브 수입니다. 많을수록 빠르지만 더 많은 메모리가 필요합니다. 새 세이브는 항상 하나씩 가져옵니다."
 
 #: stellarisdashboard/dashboard_app/settings.py:105
-msgid "Stellaris language"
-msgstr "스텔라리스 언어"
+msgid "Language"
+msgstr "언어"
 
 #: stellarisdashboard/dashboard_app/settings.py:106
 msgid ""
-"The language to use for the names of empires, technologies and other text from the game. By "
-"default, it is the language that is set in the game when the dashboard starts, or English if that"
-" is not found."
-msgstr "제국, 기술 등 게임에서 가져오는 이름과 텍스트에 사용할 언어입니다. 기본값은 대시보드를 시작할 때 게임에 설정되어 있는 언어이며, 찾을 수 없으면 영어입니다."
+"The language of the dashboard and of the names from the game. By default, it is the language that"
+" is set in the game when the dashboard starts, or English if that is not found."
+msgstr "대시보드와 게임에서 가져오는 이름에 사용할 언어입니다. 기본값은 대시보드를 시작할 때 게임에 설정되어 있는 언어이며, 찾을 수 없으면 영어입니다."
 
 #: stellarisdashboard/dashboard_app/settings.py:109
-msgid "Dashboard language"
-msgstr "대시보드 언어"
-
-#: stellarisdashboard/dashboard_app/settings.py:110
-msgid "The language of the dashboard's own text. By default, the same language as the game."
-msgstr "대시보드 자체 텍스트의 언어입니다. 기본값은 게임과 같은 언어입니다."
-
-#: stellarisdashboard/dashboard_app/settings.py:113
 msgid "Graph height"
 msgstr "그래프 높이"
 
-#: stellarisdashboard/dashboard_app/settings.py:114
+#: stellarisdashboard/dashboard_app/settings.py:110
 msgid "Height of graphs in pixels."
 msgstr "그래프의 높이(픽셀)입니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:117
+#: stellarisdashboard/dashboard_app/settings.py:113
 msgid "Initial graph resolution"
 msgstr "초기 그래프 해상도"
 
-#: stellarisdashboard/dashboard_app/settings.py:118
+#: stellarisdashboard/dashboard_app/settings.py:114
 msgid "Number of points used when first loading the graphs. Set to 0 to load full data."
 msgstr "그래프를 처음 불러올 때 사용하는 점의 개수입니다. 0으로 설정하면 전체 데이터를 불러옵니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:121
+#: stellarisdashboard/dashboard_app/settings.py:117
 msgid "Check for new versions"
 msgstr "새 버전 확인"
 
-#: stellarisdashboard/dashboard_app/settings.py:122
+#: stellarisdashboard/dashboard_app/settings.py:118
 msgid ""
 "When using the Workshop mod for in-game access, a message will be displayed if a newer version of"
 " the separate dashboard app is available."
 msgstr "게임 내 접근용 워크숍 모드를 사용할 때, 별도의 대시보드 앱에 새 버전이 있으면 메시지가 표시됩니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:125
+#: stellarisdashboard/dashboard_app/settings.py:121
 msgid "Open in browser on start"
 msgstr "시작 시 브라우저에서 열기"
 
-#: stellarisdashboard/dashboard_app/settings.py:126
+#: stellarisdashboard/dashboard_app/settings.py:122
 msgid "Open the dashboard in your default web browser when the dashboard app starts."
 msgstr "대시보드 앱이 시작될 때 기본 웹 브라우저에서 대시보드를 엽니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:129
+#: stellarisdashboard/dashboard_app/settings.py:125
 msgid "Host"
 msgstr "호스트"
 
-#: stellarisdashboard/dashboard_app/settings.py:130
+#: stellarisdashboard/dashboard_app/settings.py:126
 msgid ""
 "The network address the dashboard listens on. The default, 127.0.0.1, only allows access from "
 "this computer. Use 0.0.0.0 to allow access from other devices in your network."
@@ -4070,136 +4061,132 @@ msgstr ""
 "대시보드가 수신 대기하는 네트워크 주소입니다. 기본값인 127.0.0.1은 이 컴퓨터에서만 접속할 수 있습니다. 네트워크의 다른 기기에서도 접속하려면 0.0.0.0을 "
 "사용하세요."
 
-#: stellarisdashboard/dashboard_app/settings.py:133
+#: stellarisdashboard/dashboard_app/settings.py:129
 msgid "Port"
 msgstr "포트"
 
-#: stellarisdashboard/dashboard_app/settings.py:134
+#: stellarisdashboard/dashboard_app/settings.py:130
 msgid "The port the dashboard listens on, as in http://localhost:28053/."
 msgstr "대시보드가 수신 대기하는 포트입니다(예: http://localhost:28053/)."
 
-#: stellarisdashboard/dashboard_app/settings.py:138
+#: stellarisdashboard/dashboard_app/settings.py:134
 msgid "How much detail is written to the console log. Use DEBUG when reporting a problem."
 msgstr "콘솔 로그에 기록할 상세 수준입니다. 문제를 보고할 때는 DEBUG를 사용하세요."
 
-#: stellarisdashboard/dashboard_app/settings.py:141
+#: stellarisdashboard/dashboard_app/settings.py:137
 msgid "Write log to file"
 msgstr "로그를 파일에 기록"
 
-#: stellarisdashboard/dashboard_app/settings.py:142
+#: stellarisdashboard/dashboard_app/settings.py:138
 msgid "Also write the log to log.txt in the output folder."
 msgstr "로그를 출력 폴더의 log.txt에도 기록합니다."
 
 #. unit after a number input, short for megabytes
-#: stellarisdashboard/dashboard_app/settings.py:153
+#: stellarisdashboard/dashboard_app/settings.py:149
 msgid "MB"
 msgstr "MB"
 
 #. unit after a number input, short for pixels
-#: stellarisdashboard/dashboard_app/settings.py:155
+#: stellarisdashboard/dashboard_app/settings.py:151
 msgid "px"
 msgstr "px"
 
 #. unit after a number input: "Skip saves after processing: [3] saves"
-#: stellarisdashboard/dashboard_app/settings.py:157
+#: stellarisdashboard/dashboard_app/settings.py:153
 msgid "saves"
 msgstr "저장 파일"
 
 #. unit after a number input: the number of data points loaded per graph
-#: stellarisdashboard/dashboard_app/settings.py:159
+#: stellarisdashboard/dashboard_app/settings.py:155
 msgid "points"
 msgstr "포인트"
 
-#: stellarisdashboard/dashboard_app/settings.py:165
+#: stellarisdashboard/dashboard_app/settings.py:161
 msgid "Every save"
 msgstr "모든 세이브"
 
-#: stellarisdashboard/dashboard_app/settings.py:166
+#: stellarisdashboard/dashboard_app/settings.py:162
 msgid "One save every 3 months"
 msgstr "3개월마다 세이브 1개"
 
-#: stellarisdashboard/dashboard_app/settings.py:167
+#: stellarisdashboard/dashboard_app/settings.py:163
 msgid "One save every 6 months"
 msgstr "6개월마다 세이브 1개"
 
-#: stellarisdashboard/dashboard_app/settings.py:168
+#: stellarisdashboard/dashboard_app/settings.py:164
 msgid "One save every year"
 msgstr "1년마다 세이브 1개"
 
-#: stellarisdashboard/dashboard_app/settings.py:169
+#: stellarisdashboard/dashboard_app/settings.py:165
 msgid "One save every 5 years"
 msgstr "5년마다 세이브 1개"
 
-#: stellarisdashboard/dashboard_app/settings.py:170
+#: stellarisdashboard/dashboard_app/settings.py:166
 msgid "One save every 10 years"
 msgstr "10년마다 세이브 1개"
 
-#: stellarisdashboard/dashboard_app/settings.py:178
-msgid "Same as Stellaris language"
-msgstr "스텔라리스 언어와 동일"
-
-#: stellarisdashboard/dashboard_app/settings.py:181
+#: stellarisdashboard/dashboard_app/settings.py:176
 #, python-format
 msgid "Same as in the game (%(language)s)"
 msgstr "게임 설정과 동일 (%(language)s)"
 
-#: stellarisdashboard/dashboard_app/settings.py:192
+#: stellarisdashboard/dashboard_app/settings.py:187
 msgid "Save files found in this folder."
 msgstr "이 폴더에서 저장 파일을 찾았습니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:193
+#: stellarisdashboard/dashboard_app/settings.py:188
 msgid "The Stellaris game files are in this folder."
 msgstr "이 폴더에 Stellaris 게임 파일이 있습니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:194
+#: stellarisdashboard/dashboard_app/settings.py:189
 msgid "The dlc_load.json file is in this folder."
 msgstr "이 폴더에 dlc_load.json 파일이 있습니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:200
+#: stellarisdashboard/dashboard_app/settings.py:195
 msgid ""
 "No save files found. This folder should contain a folder for each game, which each contain .sav "
 "files."
 msgstr "저장 파일을 찾을 수 없습니다. 이 폴더에는 게임마다 폴더가 하나씩 있어야 하며, 각 폴더에 .sav 파일이 들어 있어야 합니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:201
+#: stellarisdashboard/dashboard_app/settings.py:196
 msgid ""
 "The Stellaris game files were not found. This folder should contain the localisation and flags "
 "folders."
 msgstr "Stellaris 게임 파일을 찾을 수 없습니다. 이 폴더에는 localisation 및 flags 폴더가 있어야 합니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:202
+#: stellarisdashboard/dashboard_app/settings.py:197
 msgid "This folder should contain the dlc_load.json file."
 msgstr "이 폴더에는 dlc_load.json 파일이 있어야 합니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:222
+#: stellarisdashboard/dashboard_app/settings.py:217
 msgid "This folder does not exist."
 msgstr "이 폴더가 존재하지 않습니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:398
+#: stellarisdashboard/dashboard_app/settings.py:393
 #, python-format
 msgid "Only applies when “%(setting)s” is turned on."
 msgstr "“%(setting)s”이(가) 켜져 있을 때만 적용됩니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:400
+#: stellarisdashboard/dashboard_app/settings.py:395
 #, python-format
 msgid "Only applies when “%(setting)s” is filled in."
 msgstr "“%(setting)s”이(가) 입력되어 있을 때만 적용됩니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:459
+#: stellarisdashboard/dashboard_app/settings.py:454
 msgid "Some settings were not applied:"
 msgstr "일부 설정이 적용되지 않았습니다:"
 
-#: stellarisdashboard/dashboard_app/settings.py:468
+#: stellarisdashboard/dashboard_app/settings.py:463
 #: stellarisdashboard/dashboard_app/templates/_settings_content.html:109
 #, python-format
 msgid "Restart the dashboard to apply: %(settings)s"
 msgstr "적용하려면 대시보드를 다시 시작하세요: %(settings)s"
 
-#: stellarisdashboard/dashboard_app/settings.py:511
+#: stellarisdashboard/dashboard_app/settings.py:506
 msgid "Settings saved."
 msgstr "설정을 저장했습니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:523
+#: stellarisdashboard/dashboard_app/settings.py:518
 msgid "All settings were reset to their defaults."
 msgstr "모든 설정이 기본값으로 초기화되었습니다."
 

@@ -57,7 +57,7 @@ LANGUAGE_NAMES = {
     "es": "Español",
 }
 
-# Value of the dashboard_language setting that follows stellaris_language, and of that setting to follow the game.
+# Value of the stellaris_language setting that follows the language of the game.
 AUTO = "auto"
 
 # separates context and message ID in catalog keys, like in compiled gettext catalogs
@@ -73,44 +73,13 @@ def N_(message: str) -> str:
 
 
 def current_locale() -> str:
-    """The locale of the dashboard interface, from the dashboard_language setting."""
+    """The locale of the dashboard interface, the one of the names from the game."""
     from stellarisdashboard import config
 
     cfg = config.CONFIG
     if cfg is None:
         return DEFAULT_LOCALE
-    return resolve_locale(cfg.dashboard_language, cfg.game_language)
-
-
-def normalize_dashboard_language(value) -> Optional[str]:
-    """The dashboard_language setting as AUTO or a locale of LANGUAGE_NAMES, accepting
-    other spellings of a locale ("pt-BR", "DE"). None if the value names no known locale."""
-    if value is None or value == "" or value == AUTO:
-        return AUTO
-    if not isinstance(value, str):
-        return None
-    if value in LANGUAGE_NAMES:
-        return value
-    wanted = value.strip().replace("-", "_").lower()
-    for locale in LANGUAGE_NAMES:
-        if locale.lower() == wanted:
-            return locale
-    return None
-
-
-def resolve_locale(dashboard_language: Optional[str], stellaris_language: Optional[str]) -> str:
-    if dashboard_language and dashboard_language != AUTO:
-        if dashboard_language in LANGUAGE_NAMES:
-            return dashboard_language
-        _warn_unknown_dashboard_language(dashboard_language)
-        return DEFAULT_LOCALE
-    return STELLARIS_LANGUAGE_TO_LOCALE.get(stellaris_language, DEFAULT_LOCALE)
-
-
-@functools.lru_cache(maxsize=None)
-def _warn_unknown_dashboard_language(dashboard_language: str):
-    # resolve_locale runs for every translated text, so warn only once per value
-    logger.warning(f"Unknown dashboard language {dashboard_language!r}, using {DEFAULT_LOCALE}")
+    return STELLARIS_LANGUAGE_TO_LOCALE.get(cfg.game_language, DEFAULT_LOCALE)
 
 
 def html_lang(locale: str) -> str:

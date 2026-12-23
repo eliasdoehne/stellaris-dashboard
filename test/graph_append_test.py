@@ -44,7 +44,7 @@ class GrowingGame:
 @pytest.fixture
 def game(tmp_path, monkeypatch):
     monkeypatch.setattr(config.CONFIG, "base_output_path", tmp_path / "out")
-    for key, value in dict(show_everything=False, hide_other_players=True, dashboard_language="en").items():
+    for key, value in dict(show_everything=False, hide_other_players=True, stellaris_language="l_english").items():
         monkeypatch.setattr(config.CONFIG, key, value)
     monkeypatch.setattr(config.CONFIG, "plot_time_resolution", 500)
     monkeypatch.setattr(config.CONFIG, "tab_layout", {"All": list(visualization_data.PLOT_SPECIFICATIONS), config.MARKET_TAB: []})
@@ -114,7 +114,7 @@ def test_changes_of_earlier_data(game, monkeypatch):
     assert _check()
     assert "Renamed (1)" in load_tab(GAME_ID, "All").decode()
 
-    monkeypatch.setattr(config.CONFIG, "dashboard_language", "de")
+    monkeypatch.setattr(config.CONFIG, "stellaris_language", "l_german")
     assert not _check()
     monkeypatch.setattr(config.CONFIG, "show_everything", True)
     assert not _check()
