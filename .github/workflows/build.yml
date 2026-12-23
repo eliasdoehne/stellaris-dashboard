@@ -89,26 +89,30 @@ jobs:
         run: node --test test/js/*.test.js
       - name: pyInstaller build
         run: uv run pyinstaller pyinstaller-package.spec
-      # Catches runtime-only import failures that the static analysis misses.
+      # Catches runtime-only import failures that the static analysis misses, and libraries that are too new
+      # for older Linux systems.
       - name: pyInstaller boot smoke test
         shell: bash
+        env:
+          OLDER_LINUX: ${{ matrix.os == 'ubuntu-latest' && github.event_name != 'pull_request' }}
         run: |
-          dist/stellarisdashboard-build/dashboard &
-          pid=$!
-          trap 'kill $pid 2>/dev/null; wait $pid || true' EXIT
-          for _ in {1..60}; do
-            curl --silent --fail --max-time 5 --output /dev/null http://127.0.0.1:28053/ && exit 0
-            kill -0 $pid || break  # it crashed
-            sleep 1
-          done
-          echo "::error::The dashboard did not start"
-          exit 1
-      - name: Boot on an older Linux
-        if: matrix.os == 'ubuntu-latest' && github.event_name != 'pull_request'
-        # timeout exits with 124 if the dashboard was still running
-        run: |
-          docker run --rm --workdir /tmp --volume "$PWD/dist/stellarisdashboard-build:/app:ro" ubuntu:22.04 \
-            timeout 10 /app/dashboard || [ $? = 124 ]
+          boot() (
+            "$@" &
+            pid=$!
+            trap 'kill $pid 2>/dev/null; wait $pid || true' EXIT
+            for _ in {1..60}; do
+              curl --silent --fail --max-time 5 --output /dev/null http://127.0.0.1:28053/ && exit 0
+              kill -0 $pid || break  # it crashed
+              sleep 1
+            done
+            echo "::error::The dashboard did not start"
+            exit 1
+          )
+          boot dist/stellarisdashboard-build/dashboard
+          if [ "$OLDER_LINUX" = true ]; then
+            boot docker run --rm --init --network host --workdir /tmp \
+              --volume "$PWD/dist/stellarisdashboard-build:/app:ro" public.ecr.aws/ubuntu/ubuntu:22.04 /app/dashboard
+          fi
       # Zip the file, makes a zip containing a zip but fixes download problems due to too many small files
       - name: package files (win)
         if: matrix.os == 'windows-latest'
