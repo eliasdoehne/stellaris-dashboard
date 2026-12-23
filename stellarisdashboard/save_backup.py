@@ -410,7 +410,10 @@ class SaveBackup:
             num_copied += 1
             STATUS.num_copied += 1
             STATUS.last_name, STATUS.last_game_id, STATUS.last_time = name, folder.name, time.time()
-            logger.debug(f"Backed up {path.name} to {folder / name}", extra=activity.game_extra(folder.name))
+            renamed = f" as {name}" if name != path.name else ""
+            logger.info(
+                f"Backed up {path.name} of {folder.name}{renamed}", extra=activity.game_extra(folder.name)
+            )
             if not months:
                 continue
             if is_sample and days is not None:
@@ -459,8 +462,7 @@ def run_backup_loop(save_path: pathlib.Path, stop_event: threading.Event) -> Non
 def _sync_and_report(backup: SaveBackup) -> None:
     problem, params = None, {}
     try:
-        if num_copied := backup.sync():
-            logger.info(f"Backed up {num_copied} save{'s' if num_copied > 1 else ''} to {backup_path()}")
+        backup.sync()
     except BackupProblem as e:
         problem, params = e.message, e.params
     except OSError as e:

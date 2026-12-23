@@ -165,6 +165,18 @@ def test_a_newer_save_of_the_same_date_replaces_the_backup_but_not_an_older_one(
     assert copy.read_bytes() == content
 
 
+def test_each_backup_is_logged(backup, saves, caplog):
+    caplog.set_level("INFO")
+    make_save(saves, "2200.01.01")
+    make_save(saves, "2200.02.01", name="ironman.sav")
+    backup.sync()
+    backup.sync()
+    assert [r.getMessage() for r in caplog.records if r.name == save_backup.logger.name] == [
+        "Backed up autosave_2200.01.01.sav of game1",
+        "Backed up ironman.sav of game1 as ironman_2200.02.01.sav",
+    ]
+
+
 def test_every_replaced_backup_is_kept(backup, saves, caplog):
     for i in range(3):
         with zipfile.ZipFile(make_save(saves, "2200.01.01"), "a") as z:
