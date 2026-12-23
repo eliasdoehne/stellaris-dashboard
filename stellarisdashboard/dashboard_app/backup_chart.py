@@ -100,7 +100,7 @@ def backup_folder(game_id: Optional[str]) -> Optional[pathlib.Path]:
     if game_id is None:
         return base if base.is_dir() else None
     backups = save_backup.list_backups()  # only look the ID up, never make a path of it
-    folder = next((f for f in backups if f in (game_id, game_id + save_backup.REPLACED_SUFFIX)), None)
+    folder = next((f for f in (game_id, game_id + save_backup.REPLACED_SUFFIX) if f in backups), None)
     return base / folder if folder is not None else None
 
 

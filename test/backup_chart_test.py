@@ -135,6 +135,15 @@ def test_folders_can_be_opened(client, add_backup, opened, tmp_path):
     assert opened == [base / "game1", base / ("game2" + save_backup.REPLACED_SUFFIX), base]
 
 
+@pytest.mark.parametrize("order", [1, -1])
+def test_the_folder_of_the_game_comes_before_its_replaced_backups(add_backup, monkeypatch, tmp_path, order):
+    for folder in ("game1", "game1" + save_backup.REPLACED_SUFFIX):
+        add_backup(folder, "2200.01.01", MB, days_ago=1)
+    backups = dict(sorted(save_backup.list_backups().items())[::order])  # the file system decides the order
+    monkeypatch.setattr(save_backup, "list_backups", lambda: backups)
+    assert backup_chart.backup_folder("game1") == tmp_path / "backups" / "game1"
+
+
 @pytest.mark.parametrize("game_id", ["game3", "..", "../backups/game1", "/"])
 def test_only_folders_of_backups_can_be_opened(client, add_backup, opened, game_id):
     add_backup("game1", "2200.01.01", MB, days_ago=1)

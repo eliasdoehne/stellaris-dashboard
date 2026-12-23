@@ -34,7 +34,7 @@ def is_possible() -> bool:
 def open_folder(folder: pathlib.Path) -> None:
     """:raises OSError: if the file manager cannot be started."""
     if sys.platform == "win32":
-        os.startfile(folder)
+        os.startfile(folder.absolute())
         return
     env = dict(os.environ)
     if getattr(sys, "frozen", False):  # PyInstaller's libraries are not for other programs
