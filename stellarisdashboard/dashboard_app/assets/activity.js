@@ -99,7 +99,7 @@
         if (copy && section) {
             var lines = Array.prototype.map.call(section.querySelectorAll(".log-line"), function (li) {
                 var detail = li.querySelector(".log-detail");
-                var head = [".log-time", ".log-level", ".log-msg"].map(function (sel) {
+                var head = [".log-time", ".log-level", ".log-src", ".log-msg"].map(function (sel) {
                     var el = li.querySelector(sel);
                     return el ? el.textContent.trim() : "";
                 }).join("  ");
