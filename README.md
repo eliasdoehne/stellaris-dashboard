@@ -6,31 +6,22 @@ The dashboard has two main components:
 1. A graph-based **graph dashboard** and a historical map of the galaxy.
 2. A text-based **event ledger** listing the events that define your game's history.
 
-You can find some screenshots on the Steam workshop page: https://steamcommunity.com/sharedfiles/filedetails/?id=1466534202 
-
-The dashboard works with Ironman and the mod for in-game access is (currently) **achievement compatible**.
+The dashboard works with Ironman games and does not affect achievements: it only reads the save files. It runs on your computer and does not send any data.
 
 # Installation
 
-If you experience any problems, please start [a new discussion topic in the steam workshop](https://steamcommunity.com/sharedfiles/filedetails/discussions/1466534202) or open a issue on github.
-
-## Mod for in-game access
-
-Before following the instructions below, subscribe to the mod [in the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=1466534202). Remember to activate the mod [in the Stellaris Launcher](https://imgur.com/g7XeZIz). To access the dashboard, you can open the in-game internet browser by clicking on the help icon in the lower right, or pressing shortcut `ALT-B`. If the help button is not accessible, click the "More" button to reveal it:
-
- <img src="https://steamuserimages-a.akamaihd.net/ugc/940589883945878302/66874C499AB7088E309D95FFB5A720F80E229BE0/" height="120" alt="Screenshot of overflow menu that contains the help icon">
-
-The dashboard can then be accessed with the buttons in the top right corner of the browser window:
-
- <img src="https://steamuserimages-a.akamaihd.net/ugc/940589883947546239/330A856DDDEFB565C299CC45D6B2C3CE2B33A9A5/" height="60" alt="Screenshot of navigation buttons added to the browser by the mod">
-
-You can also access the dashboard by opening [http://localhost:28053](http://localhost:28053) in any web browser (maybe you want to use it on a second monitor).
+If you experience any problems, please [open an issue](https://github.com/eliasdoehne/stellaris-dashboard/issues) on GitHub.
 
 ## Dashboard Application
 
 1. Download the latest release of the dashboard from the [releases page](https://github.com/eliasdoehne/stellaris-dashboard/releases) for your OS.
 2. Extract the zip archive to a location of your choice.
-3. Run the `stellarisdashboard` application. What it does (imported saves, errors and its log) is shown on its **Activity** page, see [Activity page](#activity-page).
+3. Run the `dashboard` application (`dashboard.exe` on Windows).
+4. Open [http://localhost:28053](http://localhost:28053) in your web browser, for example on a second monitor. The `Open in browser on start` setting does this at every start. What the dashboard does (imported saves, errors and its log) is shown on its **Activity** page, see [Activity page](#activity-page).
+
+The dashboard does not check for updates. To hear about new versions, watch the releases of this repository on GitHub (*Watch > Custom > Releases*).
+
+The mod in the Steam Workshop that opened the dashboard inside the game is no longer maintained.
 
 The packaged app tracks new saves as they appear while it runs. To import the saves
 a game already has, open the **Import Saves** page, select the game and start the
@@ -239,13 +230,6 @@ Support for Multiplayer is **experimental**. The dashboard will avoid showing in
 Pure Observer Mode games (saved without a player empire) automatically show information for all empires, galaxy borders, and ledger events without changing global settings. On the Graphs page, select an empire in the **Perspective** dropdown to populate single-empire tabs (such as Budget, Pops, and Market).
 
 If you start a game as a regular empire, generate a save, and then switch to observer mode, the database keeps that player empire record and still applies normal visibility filtering; enable the `Show spoilers` setting in that case. The reverse is not detected: a game whose first imported save is in observer mode stays fully visible even if you take over an empire later.
-
-## Update notifications
-If a new version of the dashboard program is released I also release an update in the Steam workshop, and you will then see a notification in the dashboard UI:
-
-<img src=https://i.imgur.com/x2voRoz.png height=100></img>
-
-This notification is shown because the workshop mod has a version ID, allowing the dashboard to compare its own version to this ID. The dashboard program itself does not send any data. It only runs on your computer.
 
 ## Why a separate program?
 The dashboard is quite complex and to my knowledge, making a mod with these features by editing the game files would be impossible, or at least much more difficult. This is why you have to run the external program to use the dashboard.
