@@ -1,15 +1,13 @@
 import json
-import os
 import re
-import time
 
 import pytest
 
 from stellarisdashboard import activity, config, datamodel, save_backup
 from stellarisdashboard.dashboard_app import activity_page, backup_chart, flask_app, open_folder
 
-DAY = 86400
 MB = 10**6
+KB = 1024
 
 
 @pytest.fixture(autouse=True)
@@ -33,13 +31,11 @@ def client():
 
 @pytest.fixture
 def add_backup(tmp_path):
-    def add(folder, date, size, days_ago):
+    def add(folder, date, size):
         path = tmp_path / "backups" / folder / f"autosave_{date}.sav"
         path.parent.mkdir(parents=True, exist_ok=True)
         with open(path, "wb") as f:
             f.truncate(size)
-        mtime = time.time() - days_ago * DAY
-        os.utime(path, (mtime, mtime))
 
     return add
 
@@ -48,33 +44,61 @@ def card(game_id=None):
     return backup_chart.backup_card(game_id, {}, activity_page.format_bytes)
 
 
-NOW = 1_750_000_000
+def backup(day, size):
+    return save_backup.Backup(path=None, date=day, size=size, mtime_ns=0)
 
 
-def backup(timestamp, size):
-    return save_backup.Backup(path=None, date="2200.01.01", size=size, mtime_ns=int(timestamp * 1e9))
-
-
-def test_growth_adds_up_the_sizes_in_the_order_of_time():
-    backups = [backup(NOW - 100, 5), backup(NOW - 300, 1), backup(NOW - 200, 3)]
-    assert backup_chart.growth(backups, NOW) == [(NOW - 300, 1), (NOW - 200, 4), (NOW - 100, 9)]
+def test_growth_adds_up_the_sizes_in_the_order_of_the_game_dates():
+    backups = [backup(90, 5), backup(30, 1), backup(60, 3)]
+    assert backup_chart.growth(backups, 1) == [(30, 1), (60, 4), (90, 9)]
 
 
 def test_growth_of_many_backups_has_few_steps_and_the_whole_size():
-    steps = backup_chart.growth([backup(NOW - i, 2) for i in range(5000)], NOW)
-    assert len(steps) <= backup_chart.MAX_STEPS
-    assert steps[-1] == (NOW, 10000)
+    steps = backup_chart.growth([backup(30 * i, 2) for i in range(5000)], 3000)
+    assert len(steps) == 51
+    assert steps[0] == (0, 2)
+    assert steps[-1] == (30 * 4999, 10000)
     assert steps == sorted(steps)
 
 
-def test_backups_from_the_future_count_as_new():
-    assert backup_chart.growth([backup(NOW + 500, 5)], NOW) == [(NOW, 5)]
+def test_backups_of_an_unknown_date_count_from_the_first_date_on():
+    assert backup_chart.growth([backup(None, 5), backup(30, 1), backup(60, 1)], 1) == [(30, 6), (60, 7)]
+    assert backup_chart.growth([backup(None, 5)], 1) == []
 
 
-@pytest.mark.parametrize("odd_time", [0, -5000])
-def test_impossible_times_do_not_stretch_the_axis(odd_time):
-    assert backup_chart.growth([backup(odd_time, 5), backup(NOW - 60, 1)], NOW) == [(NOW - 60, 6)]
-    assert backup_chart.growth([backup(odd_time, 5)], NOW) == [(NOW, 5)]
+def chart_of(by_game):
+    return backup_chart.growth_chart(by_game, {"a": "Game A"}, str)
+
+
+def test_chart_has_a_line_per_game_over_the_game_date():
+    chart = chart_of({
+        "b": [backup(720, KB)], "a": [backup(0, KB), backup(360, 2 * KB), backup(720, KB)], "c": [backup(None, KB)]
+    })
+    lines = json.loads(chart["points"])
+    assert [(game, name) for game, name, _points in lines] == [("a", "Game A"), ("b", "b")]  # the largest first
+    assert lines[0][2] == [
+        [0, 75, "1024", "2200.01.01"], [50, 25, "3072", "2201.01.01"], [100, 0, "4096", "2202.01.01"]
+    ]
+    assert [line["path"] for line in chart["lines"]] == ["M0.0 75.0L50.0 25.0L100.0 0.0", "M100.0 75.0h0"]
+    assert chart["area"] is None
+    assert chart["x_ticks"][0] == (0, "2200.01") and chart["x_ticks"][-1] == (100, "2202.01")
+
+
+def test_chart_of_one_game_is_filled():
+    assert chart_of({"a": [backup(0, KB), backup(360, KB)]})["area"] == "M0.0 50.0L100.0 0.0L100.0 100L0.0 100Z"
+    assert chart_of({"a": [backup(0, KB)]})["area"] is None
+
+
+def test_no_chart_without_dates():
+    assert chart_of({"a": [backup(None, 5)]}) is None
+    assert chart_of({}) is None
+
+
+def test_chart_of_many_games_has_few_points():
+    games = {str(i): [backup(30 * month, 1) for month in range(1000)] for i in range(100)}
+    lines = json.loads(chart_of(games)["points"])
+    assert len(lines) == 100
+    assert all(len(points) <= backup_chart.MIN_STEPS + 2 for _game, _name, points in lines)
 
 
 def test_no_card_without_backups(client):
@@ -85,9 +109,9 @@ def test_no_card_without_backups(client):
 
 
 def test_card_of_all_games(client, add_backup):
-    add_backup("game1", "2200.01.01", 2 * MB, days_ago=20)
-    add_backup("game1", "2201.01.01", 2 * MB, days_ago=10)
-    add_backup("game2", "2200.01.01", 3 * MB, days_ago=0)
+    add_backup("game1", "2200.01.01", 2 * MB)
+    add_backup("game1", "2201.01.01", 2 * MB)
+    add_backup("game2", "2200.01.01", 3 * MB)
     shown = card()
     assert shown["num"] == 3
     assert shown["size"] == activity_page.format_bytes(7 * MB)
@@ -95,19 +119,16 @@ def test_card_of_all_games(client, add_backup):
     assert [(g["game_id"], g["num"], g["size"], g["share"]) for g in shown["games"]] == [
         ("game1", 2, size(4 * MB), 100), ("game2", 1, size(3 * MB), 75)
     ]
-    chart = backup_chart.growth_chart(shown["backups"], activity_page.format_bytes)
-    points = json.loads(chart["points"])
-    assert [p[2] for p in points] == [activity_page.format_bytes(n * MB) for n in (2, 4, 7)]
-    assert [p[0] for p in points] == pytest.approx([0, 50, 100], abs=0.1)
-    assert chart["line"].endswith("H100")
     html = client.get("/activity/").get_data(as_text=True)
     assert html.index("act-backups-title") < html.index('id="act-log-title"')
+    assert html.count('class="act-line"') == 1 and html.count('class="act-dots"') == 1
+    assert html.count("data-backup-game=") == 2 and "data-backup-name" in html
 
 
 def test_card_of_a_game_includes_its_replaced_backups(add_backup):
-    add_backup("game1", "2200.01.01", 2 * MB, days_ago=3)
-    add_backup("game1" + save_backup.REPLACED_SUFFIX, "2200.01.01", MB, days_ago=2)
-    add_backup("game2", "2200.01.01", 4 * MB, days_ago=1)
+    add_backup("game1", "2200.01.01", 2 * MB)
+    add_backup("game1" + save_backup.REPLACED_SUFFIX, "2200.01.01", MB)
+    add_backup("game2", "2200.01.01", 4 * MB)
     shown = card("game1")
     assert (shown["num"], shown["size"]) == (2, activity_page.format_bytes(3 * MB))
     assert shown["all_games"] == activity_page.format_bytes(7 * MB)
@@ -125,8 +146,8 @@ def opened(monkeypatch):
 
 
 def test_folders_can_be_opened(client, add_backup, opened, tmp_path):
-    add_backup("game1", "2200.01.01", MB, days_ago=1)
-    add_backup("game2" + save_backup.REPLACED_SUFFIX, "2200.01.01", MB, days_ago=1)
+    add_backup("game1", "2200.01.01", MB)
+    add_backup("game2" + save_backup.REPLACED_SUFFIX, "2200.01.01", MB)
     html = client.get("/activity/").get_data(as_text=True)
     assert 'hx-post="/activity/backups/open?game=game1"' in html
     for query in ("?game=game1", "?game=game2", ""):
@@ -138,7 +159,7 @@ def test_folders_can_be_opened(client, add_backup, opened, tmp_path):
 @pytest.mark.parametrize("order", [1, -1])
 def test_the_folder_of_the_game_comes_before_its_replaced_backups(add_backup, monkeypatch, tmp_path, order):
     for folder in ("game1", "game1" + save_backup.REPLACED_SUFFIX):
-        add_backup(folder, "2200.01.01", MB, days_ago=1)
+        add_backup(folder, "2200.01.01", MB)
     backups = dict(sorted(save_backup.list_backups().items())[::order])  # the file system decides the order
     monkeypatch.setattr(save_backup, "list_backups", lambda: backups)
     assert backup_chart.backup_folder("game1") == tmp_path / "backups" / "game1"
@@ -146,7 +167,7 @@ def test_the_folder_of_the_game_comes_before_its_replaced_backups(add_backup, mo
 
 @pytest.mark.parametrize("game_id", ["game3", "..", "../backups/game1", "/"])
 def test_only_folders_of_backups_can_be_opened(client, add_backup, opened, game_id):
-    add_backup("game1", "2200.01.01", MB, days_ago=1)
+    add_backup("game1", "2200.01.01", MB)
     assert client.post("/activity/backups/open", query_string={"game": game_id}).status_code == 404
     assert opened == []
 
@@ -160,7 +181,7 @@ def test_only_folders_of_backups_can_be_opened(client, add_backup, opened, game_
     ],
 )
 def test_folders_are_only_opened_for_the_player_at_this_computer(client, add_backup, opened, request_from):
-    add_backup("game1", "2200.01.01", MB, days_ago=1)
+    add_backup("game1", "2200.01.01", MB)
     assert client.post("/activity/backups/open?game=game1", **request_from).status_code == 403
     assert opened == []
     if "Sec-Fetch-Site" not in request_from.get("headers", {}):
@@ -168,7 +189,7 @@ def test_folders_are_only_opened_for_the_player_at_this_computer(client, add_bac
 
 
 def test_low_disk_space_is_marked(add_backup, monkeypatch):
-    add_backup("game1", "2200.01.01", MB, days_ago=1)
+    add_backup("game1", "2200.01.01", MB)
     monkeypatch.setattr(backup_chart, "_free_space", lambda folder: backup_chart.LOW_SPACE_BYTES - 1)
     assert card()["is_space_low"]
     monkeypatch.setattr(backup_chart, "_free_space", lambda folder: None)
@@ -196,7 +217,7 @@ def test_polling_only_answers_when_something_changed(client, add_backup):
 
     empty = known(client.get("/activity/").get_data(as_text=True))
     assert client.get(f"/activity/backups?known={empty}").status_code == 204
-    add_backup("game1", "2200.01.01", MB, days_ago=1)
+    add_backup("game1", "2200.01.01", MB)
     response = client.get(f"/activity/backups?known={empty}")
     assert response.status_code == 200
     html = response.get_data(as_text=True)
@@ -204,9 +225,21 @@ def test_polling_only_answers_when_something_changed(client, add_backup):
     assert client.get(f"/activity/backups?known={known(html)}").status_code == 204
 
 
+def test_polling_notices_a_replaced_backup_of_about_the_same_size(client, add_backup, tmp_path):
+    def known():
+        return re.search(r'"known": "(\w+)"', client.get("/activity/").get_data(as_text=True)).group(1)
+
+    add_backup("game1", "2200.01.01", 150 * MB)
+    add_backup("game1", "2200.06.01", 2 * MB)
+    before = known()
+    (tmp_path / "backups" / "game1" / "autosave_2200.06.01.sav").unlink()
+    add_backup("game1", "2204.06.01", 2 * MB + 1)
+    assert known() != before
+
+
 def test_polling_keeps_the_game(client, add_backup, monkeypatch):
     monkeypatch.setattr(activity_page, "_is_known_game", lambda game_id: game_id == "game1")
-    add_backup("game1", "2200.01.01", MB, days_ago=1)
+    add_backup("game1", "2200.01.01", MB)
     html = client.get("/activity/backups?game=game1").get_data(as_text=True)
     assert 'hx-get="/activity/backups?game=game1"' in html
     assert client.get("/activity/backups?game=game2").status_code == 404

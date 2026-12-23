@@ -84,6 +84,48 @@ def test_first_contact_stage_summary(stages, stage, values, expected):
     assert game_info.first_contact_stage_summary(stage, values) == expected
 
 
+GERMAN_LOC = {
+    "sum_encountered": "Wir haben Fremde getroffen.",
+    "sum_other": "Ein Wesen erschien.",
+    "sum_we_discovered": "Die Fremden sind unserem Schiff gefolgt.",
+    "sum_critter": "Kontakt zum §H[This.ContactCountry.GetName]§! wurde hergestellt.",
+    "sum_delay": "Die Forscher haben den Sender gefunden.",
+    "sum_broadcast": "Die Forscher haben den Code geknackt.",
+    "sum_ship_best": "Der Versuch, ein Schiff zu kapern, gelang.",
+    "sum_ship_lost": "Der Versuch, ein Schiff zu kapern, schlug fehl.",
+    "sum_comms": "Der Funkkontakt besteht.",
+    "sum_comms_bad": "Der Funkkontakt besteht. Man hält UNSERE Art für feige.",
+    "sum_comms_good": "Der Funkkontakt besteht. Man mag die Art.",
+    "sum_in_system": "Das Signal erreichte uns.",
+}
+
+
+@pytest.mark.parametrize(
+    "stage, expected",
+    [
+        # first person, also inflected
+        ("enclave_stage_1", None),
+        ("default_stage_system", None),
+        # the shared start of the outcomes is no whole sentence
+        ("default_stage_2", None),
+        ("default_hostile_ship_stage", None),
+        # a shared sentence, and single summaries, with their capital
+        ("default_end_stage_mixed", "Der Funkkontakt besteht"),
+        ("default_end_stage_cautious", "Der Funkkontakt besteht"),
+        ("enclave_stage_2", "Kontakt zum Zarg Empire wurde hergestellt"),
+    ],
+)
+def test_first_contact_stage_summary_german(stages, stage, expected):
+    renderer = game_info.get_global_renderer()
+    renderer.language, renderer.name_mapping = "l_german", GERMAN_LOC
+    assert game_info.first_contact_stage_summary(stage, NAMES) == expected
+
+
+def test_first_contact_stage_summary_unsupported_language(stages):
+    game_info.get_global_renderer().language = "l_french"
+    assert game_info.first_contact_stage_summary("default_end_stage_cautious", NAMES) is None
+
+
 @pytest.mark.parametrize(
     "stage, expected",
     [
