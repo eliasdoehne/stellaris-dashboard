@@ -42,14 +42,15 @@ jobs:
           python-version: ${{ matrix.python-version }}
           # downloading the few dependencies is as fast as restoring a cache
           enable-cache: false
-      # Only saved when the whole job passes, so a cached wheel is a tested one.
+      # Only saved when the whole job passes, so a cached wheel is a tested one. Releases are built from source.
       - name: Cache the rust_parser wheel
         id: wheel
+        if: github.ref_type != 'tag'
         uses: actions/cache@v6
         with:
           path: wheels
-          key: rust-parser-${{ matrix.os }}-${{ matrix.python-version }}-${{ hashFiles('stellarisdashboard/parsing/rust_parser/src/**', 'stellarisdashboard/parsing/rust_parser/*.toml', 'stellarisdashboard/parsing/rust_parser/Cargo.lock') }}
-      # These four steps only run when the Rust sources changed.
+          key: rust-parser-${{ matrix.os }}-${{ matrix.python-version }}-${{ hashFiles('stellarisdashboard/parsing/rust_parser/**') }}
+      # Without a cached wheel, i.e. when the crate changed:
       - name: Install rust toolchain
         if: steps.wheel.outputs.cache-hit != 'true'
         uses: dtolnay/rust-toolchain@stable
@@ -58,8 +59,10 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: "stellarisdashboard/parsing/rust_parser"
+          save-if: ${{ github.ref == 'refs/heads/master' }}  # only these caches are visible to other branches
       - name: Run cargo test
-        if: steps.wheel.outputs.cache-hit != 'true'
+        # They don't depend on the OS; the Python tests check the wheel on each one.
+        if: steps.wheel.outputs.cache-hit != 'true' && matrix.os == 'ubuntu-latest'
         run: cargo test
         working-directory: "stellarisdashboard/parsing/rust_parser"
       - name: Build the rust_parser wheel
@@ -72,7 +75,12 @@ jobs:
           uv pip install --no-deps wheels/*.whl
       - name: Tests
         timeout-minutes: 10
-        run: uv run python -m pytest -m "not skip_github_actions" --verbose -n auto --dist worksteal
+        env:
+          # halves the time on windows: the default folder is on the slow C: drive
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        # loadfile: the tests of some files share a database
+        run: uv run python -m pytest -m "not skip_github_actions" --verbose -n auto --dist loadfile
       - name: JavaScript tests
         # The Node of the runner; the tests need no packages. They don't depend on the OS.
         if: matrix.os == 'ubuntu-latest'
@@ -84,9 +92,15 @@ jobs:
         shell: bash
         run: |
           dist/stellarisdashboard-build/dashboard &
-          curl --silent --show-error --fail --output /dev/null \
-            --retry 60 --retry-delay 1 --retry-max-time 60 --retry-connrefused http://127.0.0.1:28053/
-          kill $!
+          pid=$!
+          trap 'kill $pid 2>/dev/null; wait $pid || true' EXIT
+          for _ in {1..60}; do
+            curl --silent --fail --max-time 5 --output /dev/null http://127.0.0.1:28053/ && exit 0
+            kill -0 $pid || break  # it crashed
+            sleep 1
+          done
+          echo "::error::The dashboard did not start"
+          exit 1
       # Zip the file, makes a zip containing a zip but fixes download problems due to too many small files
       - name: package files (win)
         if: matrix.os == 'windows-latest'
@@ -107,7 +121,7 @@ jobs:
           name: stellarisdashboard-${{ matrix.os }}.zip
           path: stellarisdashboard-${{ matrix.os }}.zip
           compression-level: 0  # already a zip
-          retention-days: ${{ github.event_name == 'pull_request' && 7 || 90 }}
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 0 }}  # 0: default of the repository
 
   release:
     needs: build
@@ -123,7 +137,7 @@ jobs:
       - name: Prepare release files
         run: |
           mkdir release_files
-          find artifacts -name "*.zip" -exec cp {} release_files/ \;
+          find artifacts -type f -name "*.zip" -exec cp {} release_files/ \;
           ls -la release_files/
       - name: Create Release Draft or upload to existing release
         env:

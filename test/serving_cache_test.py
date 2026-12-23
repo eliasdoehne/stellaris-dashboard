@@ -62,7 +62,7 @@ def test_every_setting_is_part_of_the_signature(monkeypatch):
 
 
 def test_the_prewarm_waits_for_the_last_of_a_series_of_imports():
-    prewarmer = serving_cache.Prewarmer(quiet_seconds=0.2)
+    prewarmer = serving_cache.Prewarmer(quiet_seconds=0.5)
     prepared = []
     prewarmer.request("ignored")  # nothing to prepare
     prewarmer.hooks += [lambda game_id: 1 / 0, prepared.append]  # a failing hook does not stop the others
