@@ -14,6 +14,10 @@ os.environ["STELLARIS_DASHBOARD_CONFIG"] = str(_TEST_DIR / "config.yml")
 
 from stellarisdashboard import config as dashboard_config  # noqa: E402
 
+# the language and the mods of the installed game must not change the results
+dashboard_config.DEFAULT_SETTINGS["stellaris_user_data_path"] = _TEST_DIR / "user_data"
+dashboard_config.CONFIG.stellaris_user_data_path = _TEST_DIR / "user_data"
+
 
 @pytest.fixture(scope="session", autouse=True)
 def initialize_config():

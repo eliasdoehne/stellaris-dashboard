@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 01:21+0100\n"
+"POT-Creation-Date: 2026-12-23 02:10+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: fr\n"
@@ -41,87 +41,87 @@ msgstr "Il n'y a aucune copie conservée de sauvegardes en échec à retraiter."
 msgid "An import of %(game_id)s is already running. Wait for it to finish or cancel it."
 msgstr "Un import de %(game_id)s est déjà en cours. Attendez qu'il se termine ou annulez-le."
 
-#: stellarisdashboard/config.py:330
+#: stellarisdashboard/config.py:352
 #, python-format
 msgid "Expected true or false, got %(value)s."
 msgstr "Booléen (true ou false) attendu, reçu : %(value)s."
 
-#: stellarisdashboard/config.py:340
+#: stellarisdashboard/config.py:362
 #, python-format
 msgid "Must be between %(min)s and %(max)s."
 msgstr "Doit être compris entre %(min)s et %(max)s."
 
-#: stellarisdashboard/config.py:343
+#: stellarisdashboard/config.py:365
 #, python-format
 msgid "Must be at least %(min)s."
 msgstr "Doit être au moins %(min)s."
 
-#: stellarisdashboard/config.py:344
+#: stellarisdashboard/config.py:366
 #, python-format
 msgid "Must be at most %(max)s."
 msgstr "Doit être au plus %(max)s."
 
-#: stellarisdashboard/config.py:359
+#: stellarisdashboard/config.py:381
 #, python-format
 msgid "%(value)s is not a whole number."
 msgstr "%(value)s n'est pas un nombre entier."
 
-#: stellarisdashboard/config.py:373
+#: stellarisdashboard/config.py:395
 #, python-format
 msgid "%(value)s is not a number."
 msgstr "%(value)s n'est pas un nombre."
 
-#: stellarisdashboard/config.py:382
+#: stellarisdashboard/config.py:404
 #, python-format
 msgid "Expected text, got %(value)s."
 msgstr "Texte attendu, reçu : %(value)s."
 
-#: stellarisdashboard/config.py:387
+#: stellarisdashboard/config.py:409
 #, python-format
 msgid "Expected a folder path, got %(value)s."
 msgstr "Chemin de dossier attendu, reçu : %(value)s."
 
-#: stellarisdashboard/config.py:394 stellarisdashboard/config.py:397
+#: stellarisdashboard/config.py:416 stellarisdashboard/config.py:419
 #, python-format
 msgid "%(value)s is not a folder."
 msgstr "%(value)s n'est pas un dossier."
 
-#: stellarisdashboard/config.py:395
+#: stellarisdashboard/config.py:417
 #, python-format
 msgid "The folder %(value)s does not exist."
 msgstr "Le dossier %(value)s n'existe pas."
 
-#: stellarisdashboard/config.py:404 stellarisdashboard/config.py:425
+#: stellarisdashboard/config.py:426 stellarisdashboard/config.py:447
 #, python-format
 msgid "%(value)s is not one of the available options."
 msgstr "%(value)s ne fait pas partie des options disponibles."
 
-#: stellarisdashboard/config.py:439
+#: stellarisdashboard/config.py:461
 #, python-format
 msgid "%(value)s is not a Stellaris language key, such as l_english."
 msgstr "%(value)s n'est pas une clé de langue de Stellaris, comme l_english."
 
-#: stellarisdashboard/config.py:451
+#: stellarisdashboard/config.py:473
 #, python-format
 msgid "%(value)s is not a valid host name or address."
 msgstr "%(value)s n'est pas un nom d'hôte ou une adresse valide."
 
-#: stellarisdashboard/config.py:485
+#: stellarisdashboard/config.py:509
 msgid "Expected a mapping of tab names to lists of graph IDs."
 msgstr "Une correspondance entre des noms d'onglets et des listes d'ID de graphiques était attendue."
 
-#: stellarisdashboard/config.py:529 stellarisdashboard/save_backup.py:338
+#: stellarisdashboard/config.py:553 stellarisdashboard/save_backup.py:338
 #, python-format
 msgid "The backup folder %(folder)s is inside of the save files folder. Choose another one."
 msgstr ""
 "Le dossier des copies de secours %(folder)s se trouve à l'intérieur du dossier des sauvegardes. "
 "Choisissez-en un autre."
 
-#: stellarisdashboard/config.py:541
+#: stellarisdashboard/config.py:565
 msgid "Expected a list of resources."
 msgstr "Une liste de ressources était attendue."
 
-#: stellarisdashboard/config.py:550
+#: stellarisdashboard/config.py:574
 #, python-format
 msgid ""
 "Every resource needs a name and a base_price (a number, or null if it cannot be traded), got "
@@ -130,11 +130,11 @@ msgstr ""
 "Chaque ressource doit avoir un nom et un base_price (un nombre, ou null si elle ne peut pas être "
 "échangée), reçu : %(value)s."
 
-#: stellarisdashboard/config.py:561
+#: stellarisdashboard/config.py:585
 msgid "Expected a list of market fees."
 msgstr "Une liste de frais de marché était attendue."
 
-#: stellarisdashboard/config.py:569
+#: stellarisdashboard/config.py:593
 #, python-format
 msgid "Every market fee needs a date (like 2200.01.01) and a fee (like 0.3), got %(value)s."
 msgstr ""
@@ -4103,11 +4103,13 @@ msgstr "Langue de Stellaris"
 
 #: stellarisdashboard/dashboard_app/settings.py:58
 msgid ""
-"The language to use for the names of empires, technologies and other text from the game. Use the "
-"same language as in the game."
+"The language to use for the names of empires, technologies and other text from the game. By "
+"default, it is the language that is set in the game when the dashboard starts, or English if that"
+" is not found."
 msgstr ""
-"La langue à utiliser pour les noms des empires, des technologies et les autres textes du jeu. "
-"Utilisez la même langue que dans le jeu."
+"La langue à utiliser pour les noms des empires, des technologies et les autres textes du jeu. Par"
+" défaut, il s'agit de la langue réglée dans le jeu au démarrage du tableau de bord, ou de "
+"l'anglais si elle est introuvable."
 
 #: stellarisdashboard/dashboard_app/settings.py:61
 msgid "Show information for all countries"
@@ -4387,19 +4389,24 @@ msgstr "Une sauvegarde tous les 10 ans"
 msgid "Same as Stellaris language"
 msgstr "Identique à la langue de Stellaris"
 
-#: stellarisdashboard/dashboard_app/settings.py:184
+#: stellarisdashboard/dashboard_app/settings.py:181
+#, python-format
+msgid "Same as in the game (%(language)s)"
+msgstr "Identique à la langue réglée dans le jeu (%(language)s)"
+
+#: stellarisdashboard/dashboard_app/settings.py:192
 msgid "Save files found in this folder."
 msgstr "Des fichiers de sauvegarde ont été trouvés dans ce dossier."
 
-#: stellarisdashboard/dashboard_app/settings.py:185
+#: stellarisdashboard/dashboard_app/settings.py:193
 msgid "The Stellaris game files are in this folder."
 msgstr "Les fichiers du jeu Stellaris se trouvent dans ce dossier."
 
-#: stellarisdashboard/dashboard_app/settings.py:186
+#: stellarisdashboard/dashboard_app/settings.py:194
 msgid "The dlc_load.json file is in this folder."
 msgstr "Le fichier dlc_load.json se trouve dans ce dossier."
 
-#: stellarisdashboard/dashboard_app/settings.py:192
+#: stellarisdashboard/dashboard_app/settings.py:200
 msgid ""
 "No save files found. This folder should contain a folder for each game, which each contain .sav "
 "files."
@@ -4407,7 +4414,7 @@ msgstr ""
 "Aucun fichier de sauvegarde trouvé. Ce dossier doit contenir un dossier par partie, contenant "
 "chacun des fichiers .sav."
 
-#: stellarisdashboard/dashboard_app/settings.py:193
+#: stellarisdashboard/dashboard_app/settings.py:201
 msgid ""
 "The Stellaris game files were not found. This folder should contain the localisation and flags "
 "folders."
@@ -4415,39 +4422,39 @@ msgstr ""
 "Les fichiers du jeu Stellaris sont introuvables. Ce dossier doit contenir les dossiers "
 "localisation et flags."
 
-#: stellarisdashboard/dashboard_app/settings.py:194
+#: stellarisdashboard/dashboard_app/settings.py:202
 msgid "This folder should contain the dlc_load.json file."
 msgstr "Ce dossier doit contenir le fichier dlc_load.json."
 
-#: stellarisdashboard/dashboard_app/settings.py:214
+#: stellarisdashboard/dashboard_app/settings.py:222
 msgid "This folder does not exist."
 msgstr "Ce dossier n'existe pas."
 
-#: stellarisdashboard/dashboard_app/settings.py:390
+#: stellarisdashboard/dashboard_app/settings.py:398
 #, python-format
 msgid "Only applies when “%(setting)s” is turned on."
 msgstr "S'applique uniquement lorsque « %(setting)s » est activé."
 
-#: stellarisdashboard/dashboard_app/settings.py:392
+#: stellarisdashboard/dashboard_app/settings.py:400
 #, python-format
 msgid "Only applies when “%(setting)s” is filled in."
 msgstr "S'applique uniquement lorsque « %(setting)s » est renseigné."
 
-#: stellarisdashboard/dashboard_app/settings.py:451
+#: stellarisdashboard/dashboard_app/settings.py:459
 msgid "Some settings were not applied:"
 msgstr "Certains paramètres n'ont pas été appliqués :"
 
-#: stellarisdashboard/dashboard_app/settings.py:460
+#: stellarisdashboard/dashboard_app/settings.py:468
 #: stellarisdashboard/dashboard_app/templates/_settings_content.html:109
 #, python-format
 msgid "Restart the dashboard to apply: %(settings)s"
 msgstr "Redémarrez le tableau de bord pour appliquer : %(settings)s"
 
-#: stellarisdashboard/dashboard_app/settings.py:503
+#: stellarisdashboard/dashboard_app/settings.py:511
 msgid "Settings saved."
 msgstr "Paramètres enregistrés."
 
-#: stellarisdashboard/dashboard_app/settings.py:515
+#: stellarisdashboard/dashboard_app/settings.py:523
 msgid "All settings were reset to their defaults."
 msgstr "Tous les paramètres ont été rétablis à leurs valeurs par défaut."
 
@@ -6274,7 +6281,7 @@ msgstr "Événement inconnu"
 msgid "The disk of the backup folder %(folder)s is almost full."
 msgstr "Le disque du dossier des copies de secours %(folder)s est presque plein."
 
-#: stellarisdashboard/save_backup.py:467 stellarisdashboard/save_backup.py:472
+#: stellarisdashboard/save_backup.py:469 stellarisdashboard/save_backup.py:474
 #, python-format
 msgid "Saves could not be copied to %(folder)s: %(error)s"
 msgstr "Impossible de copier les sauvegardes dans %(folder)s : %(error)s"
