@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 03:03+0100\n"
+"POT-Creation-Date: 2026-12-23 03:18+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -552,30 +552,30 @@ msgstr "Активен"
 msgid "War"
 msgstr "Война"
 
-#: stellarisdashboard/dashboard_app/codex.py:224 stellarisdashboard/dashboard_app/history_ledger.py:719
+#: stellarisdashboard/dashboard_app/codex.py:224 stellarisdashboard/dashboard_app/history_ledger.py:720
 msgctxt "ledger detail"
 msgid "Start date"
 msgstr "Дата начала"
 
-#: stellarisdashboard/dashboard_app/codex.py:225 stellarisdashboard/dashboard_app/history_ledger.py:720
-#: stellarisdashboard/dashboard_app/history_ledger.py:735
+#: stellarisdashboard/dashboard_app/codex.py:225 stellarisdashboard/dashboard_app/history_ledger.py:721
+#: stellarisdashboard/dashboard_app/history_ledger.py:736
 msgctxt "ledger detail"
 msgid "End date"
 msgstr "Дата окончания"
 
 #: stellarisdashboard/dashboard_app/codex.py:226 stellarisdashboard/dashboard_app/entity_preview.py:166
-#: stellarisdashboard/dashboard_app/history_ledger.py:721
+#: stellarisdashboard/dashboard_app/history_ledger.py:722
 msgctxt "ledger detail"
 msgid "Attackers"
 msgstr "Нападающие"
 
 #: stellarisdashboard/dashboard_app/codex.py:227 stellarisdashboard/dashboard_app/entity_preview.py:167
-#: stellarisdashboard/dashboard_app/history_ledger.py:725
+#: stellarisdashboard/dashboard_app/history_ledger.py:726
 msgctxt "ledger detail"
 msgid "Defenders"
 msgstr "Защитники"
 
-#: stellarisdashboard/dashboard_app/codex.py:228 stellarisdashboard/dashboard_app/history_ledger.py:729
+#: stellarisdashboard/dashboard_app/codex.py:228 stellarisdashboard/dashboard_app/history_ledger.py:730
 msgctxt "ledger detail"
 msgid "Outcome"
 msgstr "Результат"
@@ -3677,7 +3677,7 @@ msgid "Planets"
 msgstr "Планеты"
 
 #: stellarisdashboard/dashboard_app/history_ledger.py:556
-#: stellarisdashboard/dashboard_app/history_ledger.py:691
+#: stellarisdashboard/dashboard_app/history_ledger.py:692
 msgctxt "ledger detail"
 msgid "Resource Deposits"
 msgstr "Месторождения ресурсов"
@@ -3800,49 +3800,49 @@ msgstr "Уничтожена (следов не осталось)"
 msgid "%(modifier)s (expires %(date)s)"
 msgstr "%(modifier)s (истекает %(date)s)"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:681
+#: stellarisdashboard/dashboard_app/history_ledger.py:682
 msgctxt "ledger detail"
 msgid "Modifiers"
 msgstr "Модификаторы"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:693
+#: stellarisdashboard/dashboard_app/history_ledger.py:694
 msgctxt "ledger detail"
 msgid "Blockers and Features"
 msgstr "Блокираторы и особенности"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:699
+#: stellarisdashboard/dashboard_app/history_ledger.py:700
 msgctxt "ledger detail"
 msgid "Districts"
 msgstr "Районы"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:707
+#: stellarisdashboard/dashboard_app/history_ledger.py:708
 msgctxt "ledger detail"
 msgid "Buildings"
 msgstr "Здания"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:724
+#: stellarisdashboard/dashboard_app/history_ledger.py:725
 msgctxt "ledger detail"
 msgid "Attacker War Goal"
 msgstr "Цель войны нападающих"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:728
+#: stellarisdashboard/dashboard_app/history_ledger.py:729
 msgctxt "ledger detail"
 msgid "Defender War Goal"
 msgstr "Цель войны защитников"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:732
+#: stellarisdashboard/dashboard_app/history_ledger.py:733
 msgctxt "ledger detail"
 msgid "Attacker exhaustion"
 msgstr "Усталость от войны нападающих"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:733
+#: stellarisdashboard/dashboard_app/history_ledger.py:734
 msgctxt "ledger detail"
 msgid "Defender exhaustion"
 msgstr "Усталость от войны защитников"
 
 #. an empire in a war and how it joined, e.g. "United Nations of Earth (primary)".
 #. %(country)s is the name of the empire (a link), %(call_type)s how it entered the war
-#: stellarisdashboard/dashboard_app/history_ledger.py:743
+#: stellarisdashboard/dashboard_app/history_ledger.py:744
 #, python-format
 msgid "%(country)s (%(call_type)s)"
 msgstr "%(country)s (%(call_type)s)"
@@ -6326,8 +6326,8 @@ msgid "%(attackers)s vs %(defenders)s"
 msgstr "%(attackers)s против %(defenders)s"
 
 #: stellarisdashboard/dashboard_app/history_ledger.py:310
-#: stellarisdashboard/dashboard_app/history_ledger.py:724
-#: stellarisdashboard/dashboard_app/history_ledger.py:728 stellarisdashboard/datamodel.py:1625
+#: stellarisdashboard/dashboard_app/history_ledger.py:725
+#: stellarisdashboard/dashboard_app/history_ledger.py:729 stellarisdashboard/datamodel.py:1625
 msgid "Unknown"
 msgstr "Неизвестно"
 

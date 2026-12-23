@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 03:03+0100\n"
+"POT-Creation-Date: 2026-12-23 03:18+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ja\n"
@@ -527,30 +527,30 @@ msgstr "現役"
 msgid "War"
 msgstr "戦争"
 
-#: stellarisdashboard/dashboard_app/codex.py:224 stellarisdashboard/dashboard_app/history_ledger.py:719
+#: stellarisdashboard/dashboard_app/codex.py:224 stellarisdashboard/dashboard_app/history_ledger.py:720
 msgctxt "ledger detail"
 msgid "Start date"
 msgstr "開始日"
 
-#: stellarisdashboard/dashboard_app/codex.py:225 stellarisdashboard/dashboard_app/history_ledger.py:720
-#: stellarisdashboard/dashboard_app/history_ledger.py:735
+#: stellarisdashboard/dashboard_app/codex.py:225 stellarisdashboard/dashboard_app/history_ledger.py:721
+#: stellarisdashboard/dashboard_app/history_ledger.py:736
 msgctxt "ledger detail"
 msgid "End date"
 msgstr "終了日"
 
 #: stellarisdashboard/dashboard_app/codex.py:226 stellarisdashboard/dashboard_app/entity_preview.py:166
-#: stellarisdashboard/dashboard_app/history_ledger.py:721
+#: stellarisdashboard/dashboard_app/history_ledger.py:722
 msgctxt "ledger detail"
 msgid "Attackers"
 msgstr "攻撃側"
 
 #: stellarisdashboard/dashboard_app/codex.py:227 stellarisdashboard/dashboard_app/entity_preview.py:167
-#: stellarisdashboard/dashboard_app/history_ledger.py:725
+#: stellarisdashboard/dashboard_app/history_ledger.py:726
 msgctxt "ledger detail"
 msgid "Defenders"
 msgstr "防衛側"
 
-#: stellarisdashboard/dashboard_app/codex.py:228 stellarisdashboard/dashboard_app/history_ledger.py:729
+#: stellarisdashboard/dashboard_app/codex.py:228 stellarisdashboard/dashboard_app/history_ledger.py:730
 msgctxt "ledger detail"
 msgid "Outcome"
 msgstr "結果"
@@ -3462,7 +3462,7 @@ msgid "Planets"
 msgstr "惑星"
 
 #: stellarisdashboard/dashboard_app/history_ledger.py:556
-#: stellarisdashboard/dashboard_app/history_ledger.py:691
+#: stellarisdashboard/dashboard_app/history_ledger.py:692
 msgctxt "ledger detail"
 msgid "Resource Deposits"
 msgstr "資源鉱床"
@@ -3585,49 +3585,49 @@ msgstr "破壊（痕跡なし）"
 msgid "%(modifier)s (expires %(date)s)"
 msgstr "%(modifier)s（%(date)sに失効）"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:681
+#: stellarisdashboard/dashboard_app/history_ledger.py:682
 msgctxt "ledger detail"
 msgid "Modifiers"
 msgstr "修正効果"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:693
+#: stellarisdashboard/dashboard_app/history_ledger.py:694
 msgctxt "ledger detail"
 msgid "Blockers and Features"
 msgstr "障害物と特徴"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:699
+#: stellarisdashboard/dashboard_app/history_ledger.py:700
 msgctxt "ledger detail"
 msgid "Districts"
 msgstr "区画"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:707
+#: stellarisdashboard/dashboard_app/history_ledger.py:708
 msgctxt "ledger detail"
 msgid "Buildings"
 msgstr "建造物"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:724
+#: stellarisdashboard/dashboard_app/history_ledger.py:725
 msgctxt "ledger detail"
 msgid "Attacker War Goal"
 msgstr "攻撃側の戦争目標"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:728
+#: stellarisdashboard/dashboard_app/history_ledger.py:729
 msgctxt "ledger detail"
 msgid "Defender War Goal"
 msgstr "防衛側の戦争目標"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:732
+#: stellarisdashboard/dashboard_app/history_ledger.py:733
 msgctxt "ledger detail"
 msgid "Attacker exhaustion"
 msgstr "攻撃側の疲弊度"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:733
+#: stellarisdashboard/dashboard_app/history_ledger.py:734
 msgctxt "ledger detail"
 msgid "Defender exhaustion"
 msgstr "防衛側の疲弊度"
 
 #. an empire in a war and how it joined, e.g. "United Nations of Earth (primary)".
 #. %(country)s is the name of the empire (a link), %(call_type)s how it entered the war
-#: stellarisdashboard/dashboard_app/history_ledger.py:743
+#: stellarisdashboard/dashboard_app/history_ledger.py:744
 #, python-format
 msgid "%(country)s (%(call_type)s)"
 msgstr "%(country)s（%(call_type)s）"
@@ -5953,8 +5953,8 @@ msgid "%(attackers)s vs %(defenders)s"
 msgstr "%(attackers)s vs %(defenders)s"
 
 #: stellarisdashboard/dashboard_app/history_ledger.py:310
-#: stellarisdashboard/dashboard_app/history_ledger.py:724
-#: stellarisdashboard/dashboard_app/history_ledger.py:728 stellarisdashboard/datamodel.py:1625
+#: stellarisdashboard/dashboard_app/history_ledger.py:725
+#: stellarisdashboard/dashboard_app/history_ledger.py:729 stellarisdashboard/datamodel.py:1625
 msgid "Unknown"
 msgstr "不明"
 
