@@ -83,7 +83,7 @@ The **Activity** page (`localhost:28053/activity/`, in the sidebar, or the `A` k
 
 - whether it is watching the save files folder, and the save it is importing right now (also from the **Import Saves** page);
 - saves that could not be imported, with the error, until they are imported;
-- the total size of the [save backups](#save-backups) since the first one, the size of the backups of each game, and the free space on their disk, if there are any backups. In a browser on the same computer, a button opens their folder;
+- the total size of the [save backups](#save-backups), how it grows in the course of each game, and the free space on their disk, if there are any backups. In a browser on the same computer, a button opens their folder;
 - where the files of the dashboard and the game are, and how long it took to prepare the graphs, galaxy map, event ledger and search of the pages you opened;
 - at the bottom, the log since the dashboard started, which updates as messages are logged. Download it as a text file to attach it to a bug report. Set the log level to `DEBUG` in the settings for more detail, such as the timing of every step.
 
