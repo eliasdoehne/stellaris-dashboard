@@ -2223,9 +2223,9 @@ def render_espionage_description(text: str) -> str:
 
 
 def render_special_project(text: str) -> str:
-    """Renders a "<project key>[|<outcome>]" description as the project's name."""
+    """Renders a "<project key>[|<outcome>]" description as the project's name, "…" for its unknown targets."""
     key, _ = split_packed_description(text)
-    return game_info.lookup_key_if_known(key) or game_info.convert_id_to_name(key.lower())
+    return game_info.lookup_key_if_known(key, unresolved="…") or game_info.convert_id_to_name(key.lower())
 
 
 class StorylineType(enum.Enum):
