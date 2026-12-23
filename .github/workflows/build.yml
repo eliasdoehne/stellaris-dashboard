@@ -22,6 +22,8 @@ jobs:
     env:
       # `uv run` must not replace the cached parser wheel with a new build
       UV_NO_SYNC: "1"
+      # The Python of the runner is part of the package, but would only run on systems as new as the runner.
+      UV_PYTHON_PREFERENCE: only-managed
     strategy:
       # Don't let one OS failing kill the others' feedback.
       fail-fast: false
@@ -101,6 +103,12 @@ jobs:
           done
           echo "::error::The dashboard did not start"
           exit 1
+      - name: Boot on an older Linux
+        if: matrix.os == 'ubuntu-latest' && github.event_name != 'pull_request'
+        # timeout exits with 124 if the dashboard was still running
+        run: |
+          docker run --rm --workdir /tmp --volume "$PWD/dist/stellarisdashboard-build:/app:ro" ubuntu:22.04 \
+            timeout 10 /app/dashboard || [ $? = 124 ]
       # Zip the file, makes a zip containing a zip but fixes download problems due to too many small files
       - name: package files (win)
         if: matrix.os == 'windows-latest'
