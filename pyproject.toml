@@ -32,6 +32,7 @@ dev = [
     "black",
     "maturin",
     "babel>=2.18.0",
+    "pytest-xdist>=3.9.0",
 ]
 
 [tool.uv.workspace]

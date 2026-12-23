@@ -17,7 +17,9 @@ def write_session(game_id: str):
         db_file.parent.mkdir(parents=True, exist_ok=True)
         connection = sqlite3.connect(db_file)
         connection.executescript(
-            f"{rust_parser.SCHEMA_SQL}; PRAGMA user_version = {rust_parser.SCHEMA_VERSION}; PRAGMA journal_mode = WAL;"
+            # one transaction, as committing each statement is slow; journal_mode cannot change inside it
+            f"BEGIN; {rust_parser.SCHEMA_SQL}; PRAGMA user_version = {rust_parser.SCHEMA_VERSION}; COMMIT;"
+            "PRAGMA journal_mode = WAL;"
         )
         connection.close()
     engine = sqlalchemy.create_engine(f"sqlite:///{db_file}")

@@ -1,17 +1,9 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 from pathlib import Path
-import importlib
-
-
-def module_path(module_name):
-    module = importlib.import_module(module_name)
-    return Path(module.__file__).resolve().parent
-
 
 block_cipher = None
 added_files = [
-    (str(module_path("sqlalchemy")), "sqlalchemy/"),
     (str(Path("README.md")), "./"),
     (str(Path("stellarisdashboard/dashboard_app/assets")), "stellarisdashboard/dashboard_app/assets/"),
     (str(Path("stellarisdashboard/dashboard_app/templates")), "stellarisdashboard/dashboard_app/templates/"),
@@ -26,7 +18,8 @@ a_main = Analysis(
     hiddenimports=[],
     hookspath=[],
     runtime_hooks=[],
-    excludes=['pytest', '_pytest', 'pluggy', 'iniconfig'],  # test-only
+    # test-only, and setuptools, which Flask only needs on Python < 3.10
+    excludes=['pytest', '_pytest', 'pluggy', 'iniconfig', 'setuptools'],
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
     cipher=block_cipher,
