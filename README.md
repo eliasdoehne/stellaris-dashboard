@@ -133,7 +133,7 @@ Names from the game (empires, leaders, systems, technologies, ...) are shown in 
 ## Visibility Settings
 
 For balance and immersion, only some information about other empires is shown by default. You can enable some settings to show everything:
-- `Show spoilers`: This will show countries you have never met, and all information about every country, essentially a cheat. In multiplayer, other player empires will not be revealed.
+- `Show spoilers`: This will show countries you have never met, and all information about every country, essentially a cheat. It also lets you choose any empire as the **Perspective** of the graphs; otherwise, detailed graphs such as budgets are only shown for your own empire. In multiplayer, other player empires will not be revealed.
 - `Show non-standard countries`: This will include "pseudo-countries" such as enclaves, marauders, pre-FTL civilizations, caravaneers and space fauna. For these special countries only territory, wars and diplomacy are tracked; routine events (leaders, policies, technologies, etc.) and detailed economy and population statistics are not stored. The ledger always shows galaxy-wide crises (the end-game crises, the Great Khan, the Voidworm Plague) and the systems they take, even when this setting is off.
 
 ## Timelapse Export

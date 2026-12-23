@@ -43,6 +43,7 @@
     align-items: center;
     gap: 0.6rem;
 }
+.tl-control[hidden] { display: none; }
 
 .tl-control-label {
     font-size: 0.72rem;

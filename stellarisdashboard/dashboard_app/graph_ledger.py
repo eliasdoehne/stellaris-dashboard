@@ -5,7 +5,7 @@ tab from the API (see graph_data) and draws it with uPlot.
 """
 
 import logging
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 from urllib import parse
 
 import flask
@@ -20,12 +20,14 @@ logger = logging.getLogger(__name__)
 COMPACT_PLOT_HEIGHT = 450
 
 
-def _parse_perspective(value: Optional[str]) -> Optional[int]:
-    """The in-game ID of the country of the perspective parameter, None for the galaxy default."""
+def _requested_perspective(options: Callable[[], List[dict]]) -> Optional[int]:
+    """The in-game ID of the country of the perspective parameter, None for the galaxy default or if it is not
+    one of the options (graph_data.perspective_options)."""
     try:
-        return int(value) if value not in (None, "") else None
+        perspective = int(flask.request.args.get("perspective") or "")
     except ValueError:
         return None
+    return perspective if any(option["value"] == perspective for option in options()) else None
 
 
 def _page_texts() -> Dict[str, str]:
@@ -65,14 +67,14 @@ def timeline_page():
     game = utils.find_game(flask.request.args.get("game_name", ""))
     game_id = game["game_id"]
     tab = graph_data.resolve_tab(flask.request.args.get("tab"))
-    perspective = _parse_perspective(flask.request.args.get("perspective"))
+    perspectives = graph_data.perspective_options(game_id)
     meta = dict(
         game=game_id,
         tab=tab,
         tabs=_tabs_meta(),
         tab_labels={name: shell.graph_tab_label(name) for name in graph_data.tab_names()},
-        perspective=perspective,
-        perspectives=graph_data.perspective_options(game_id),
+        perspective=_requested_perspective(lambda: perspectives),
+        perspectives=perspectives,
         plot_height=config.CONFIG.plot_height,
         compact_height=COMPACT_PLOT_HEIGHT,
         i18n=_page_texts(),
@@ -98,12 +100,12 @@ def _json_error(message: str, status: int):
 @flask_app.route("/api/graphs/<game_id>/<tab>")
 def graphs_api(game_id: str, tab: str):
     """All plots of a tab of a game as JSON (see graph_data for the format), for the country of
-    the ?perspective= (its in-game ID) or, without, from the view of the player."""
+    the ?perspective= (its in-game ID) or, without or if it cannot be chosen, from the view of the player."""
     if game_id not in datamodel.get_available_games_dict():
         return _json_error("Unknown game", 404)
     if tab not in graph_data.tab_names():
         return _json_error("Unknown tab", 404)
-    perspective = _parse_perspective(flask.request.args.get("perspective"))
+    perspective = _requested_perspective(lambda: graph_data.perspective_options(game_id))
     with datamodel.get_db_session(game_id) as session:
         state = serving_cache.game_state(session, game_id)
     # not compressed: the server is on the same machine

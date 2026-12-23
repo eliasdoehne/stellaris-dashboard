@@ -636,7 +636,9 @@
 
     // ------------------------------------------------------------ controls and navigation
 
+    // None can be chosen while the player only sees what they know in the game.
     function fillPerspectives() {
+        document.getElementById("graphs-perspective-control").hidden = !meta.perspectives.length;
         perspectiveSelect.textContent = "";
         var galaxy = element("option", null, T.galaxy_default);
         galaxy.value = "";
@@ -650,7 +652,7 @@
         if (perspectiveSelect.value === "" && state.perspective != null) state.perspective = null;
     }
 
-    // The player may have met more empires since the page was loaded.
+    // The player may have met more empires, or changed the settings, since the page was loaded.
     function updatePerspectives(perspectives) {
         if (JSON.stringify(perspectives) === JSON.stringify(meta.perspectives)) return;
         meta.perspectives = perspectives;

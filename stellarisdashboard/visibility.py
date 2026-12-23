@@ -81,6 +81,11 @@ def is_fully_visible(is_player, is_hidden, show_everything) -> bool:
     return bool(is_player or (show_everything and not is_hidden))
 
 
+def can_choose_perspective(has_player, show_everything) -> bool:
+    """Whether the graphs can show the details of any empire, like its budget, instead of only the player's."""
+    return bool(show_everything or not has_player)
+
+
 @functools.lru_cache(maxsize=None)  # called for every row of country_data, with few distinct relations
 def revealed_categories(
     attitude: Optional[str], research_agreement, sensor_link, migration_treaty, defensive_pact, federation

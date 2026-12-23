@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: https://github.com/eliasdoehne/stellaris-dashboard/issues\n"
-"POT-Creation-Date: 2026-12-23 17:51+0100\n"
+"POT-Creation-Date: 2026-12-23 17:53+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -3284,60 +3284,60 @@ msgstr ""
 
 #. hover text of a point in a graph. Placeholders: the in-game date, the value and the name of the
 #. plotted item
-#: stellarisdashboard/dashboard_app/graph_ledger.py:35
+#: stellarisdashboard/dashboard_app/graph_ledger.py:37
 #, python-format
 msgid "%(date)s: %(value)s - %(label)s"
 msgstr ""
 
 #. legend label of the line showing the sum of all budget items
-#: stellarisdashboard/dashboard_app/graph_ledger.py:37
+#: stellarisdashboard/dashboard_app/graph_ledger.py:39
 msgid "Net result"
 msgstr ""
 
 #. label of the time axis of the graphs
-#: stellarisdashboard/dashboard_app/graph_ledger.py:38
+#: stellarisdashboard/dashboard_app/graph_ledger.py:40
 #: stellarisdashboard/dashboard_app/visualization_data.py:94
 msgid "Year"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:39
+#: stellarisdashboard/dashboard_app/graph_ledger.py:41
 msgid "Click to enlarge"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:40
+#: stellarisdashboard/dashboard_app/graph_ledger.py:42
 #: stellarisdashboard/dashboard_app/templates/timeline_page.html:41
 msgid "Close"
 msgstr ""
 
 #. shown in the country perspective dropdown when no country is selected, the graphs then show the
 #. default view of the whole galaxy
-#: stellarisdashboard/dashboard_app/graph_ledger.py:42
+#: stellarisdashboard/dashboard_app/graph_ledger.py:44
 msgid "Galaxy default"
 msgstr ""
 
-#: stellarisdashboard/dashboard_app/graph_ledger.py:43
+#: stellarisdashboard/dashboard_app/graph_ledger.py:45
 #: stellarisdashboard/dashboard_app/templates/timeline_page.html:24
 msgid "Normalize stacked plots"
 msgstr ""
 
 #. button of an enlarged graph that saves it as an image
-#: stellarisdashboard/dashboard_app/graph_ledger.py:45
+#: stellarisdashboard/dashboard_app/graph_ledger.py:47
 #: stellarisdashboard/dashboard_app/templates/timeline_page.html:40
 msgid "Download PNG"
 msgstr ""
 
 #. placeholder of the box that filters the legend of an enlarged graph
-#: stellarisdashboard/dashboard_app/graph_ledger.py:47
+#: stellarisdashboard/dashboard_app/graph_ledger.py:49
 msgid "Filter the legend"
 msgstr ""
 
 #. shown instead of the graphs of a tab that has no data
-#: stellarisdashboard/dashboard_app/graph_ledger.py:49
+#: stellarisdashboard/dashboard_app/graph_ledger.py:51
 msgid "There is no data for these graphs yet."
 msgstr ""
 
 #. shown when the data of the graphs could not be loaded
-#: stellarisdashboard/dashboard_app/graph_ledger.py:51
+#: stellarisdashboard/dashboard_app/graph_ledger.py:53
 msgid "The graphs could not be loaded."
 msgstr ""
 
