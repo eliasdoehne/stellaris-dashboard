@@ -98,10 +98,10 @@ After updating the dashboard, import the kept copies again from the `Import Save
 
 ### Save backups
 
-Stellaris keeps only a few autosaves per game, so without copies the history of a game cannot be imported again. Turn on `Back up saves` on the **Import Saves** page or in the settings (it is off by default) to copy every new save to a backup folder while the dashboard runs, whether or not the save is imported.
+Stellaris keeps only a few autosaves per game, so without copies the history of a game cannot be imported again. Turn on `Back up saves` on the **Import Saves** page or in the settings (it is off by default) to copy every new save to a backup folder while the dashboard runs, whether or not the save is imported. The save folder of the game is only read, never changed.
 
 - `Saves to back up`: every save, or one save every 3 or 6 months, 1, 5 or 10 years of the game. The newest save is always kept as well. 100 years of monthly autosaves take about 5 GB, one save per year about 0.4 GB.
-- `Backup folder`: `save_backups` in the output folder by default; it can be on another disk. There is a folder per game, like in the save folder. There is no size limit, but nothing is copied when the disk is almost full.
+- `Backup folder`: `save_backups` in the output folder by default; it can be on another disk. There is a folder per game, like in the save folder. There is no size limit, but nothing is copied when the disk is almost full. You can use a folder that already contains copies of your saves. If a different save has the same name as a backup, for example after you loaded an older save, the backup is moved to the folder `<game>_replaced`, and the Activity page shows a warning.
 
 The **Import Saves** page uses the backups together with the saves in the save folder. When you select a game there, you can also
 

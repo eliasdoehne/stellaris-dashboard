@@ -6,10 +6,11 @@ again, for example after an update of the dashboard that stores its data differe
 
 This is independent of the import: it looks for new saves every few seconds (run_backup_loop), so that a
 save is copied before the game deletes it, even if the import is behind or skips it. The backup folder has
-the layout of the save folder, <backup folder>/<game ID>/*.sav.
+the layout of the save folder, <backup folder>/<game ID>/*.sav. The save folder is only read.
 """
 
 import dataclasses
+import filecmp
 import logging
 import os
 import pathlib
@@ -35,6 +36,8 @@ MIN_FREE_BYTES = 2**30
 # With sampling, the newest save of a game is also kept, until there is a newer one. This file in the
 # folder of the game names it. Only a save named here is ever deleted without asking.
 NEWEST_MARKER = ".newest"
+# <game ID><suffix> gets the backups that were replaced by a different save of the same name
+REPLACED_SUFFIX = "_replaced"
 
 # file systems store times with a precision of up to 2 seconds
 _MTIME_TOLERANCE_NS = 2 * 10**9
@@ -162,6 +165,8 @@ def list_backups(only_game_id: Optional[str] = None) -> Dict[str, List[Backup]]:
         logger.warning(f"Could not list the save backups in {base}: {e}")
         return {}
     for name in names:
+        if is_inside(base / name, config.CONFIG.save_file_path):
+            continue  # these are the saves of the game, which must not be offered for deletion
         try:
             if backups := _list_folder(base / name):
                 result[name] = backups
@@ -265,8 +270,19 @@ def _backup_name(save_file: pathlib.Path, date: Optional[str], version: _Version
     return f"{save_file.stem}_{date}{save_file.suffix}"
 
 
-def _copy(source: pathlib.Path, target: pathlib.Path, version: _Version) -> bool:
-    """Copy a save, unless it changes meanwhile. The backup is never incomplete, also after a crash."""
+def _unused_path(path: pathlib.Path) -> pathlib.Path:
+    result, n = path, 2
+    while result.exists():
+        result, n = path.with_name(f"{path.stem}_{n}{path.suffix}"), n + 1
+    return result
+
+
+def _copy(source: pathlib.Path, target: pathlib.Path, version: _Version, keep_replaced: bool) -> bool:
+    """
+    Copy a save, unless it changes meanwhile. The backup is never incomplete, also after a crash.
+
+    :param keep_replaced: Move the present target to the folder for replaced backups.
+    """
     if shutil.disk_usage(target.parent).free < MIN_FREE_BYTES + version[1]:
         raise BackupProblem(
             N_("The disk of the backup folder %(folder)s is almost full."), folder=str(backup_path())
@@ -276,10 +292,21 @@ def _copy(source: pathlib.Path, target: pathlib.Path, version: _Version) -> bool
         shutil.copy2(source, temporary)
         if _version(source) != version:
             return False
+        if keep_replaced:
+            replaced_folder = target.parent.with_name(target.parent.name + REPLACED_SUFFIX)
+            replaced_folder.mkdir(exist_ok=True)
+            os.rename(target, _unused_path(replaced_folder / target.name))
         os.replace(temporary, target)
         return True
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def _is_same_file(a: pathlib.Path, b: pathlib.Path) -> bool:
+    try:
+        return filecmp.cmp(a, b, shallow=False)
+    except OSError:
+        return False  # deleted or locked meanwhile
 
 
 class SaveBackup:
@@ -290,15 +317,11 @@ class SaveBackup:
         # the saves that need no copy (anymore), with the settings that this depends on
         self._done: Dict[pathlib.Path, _Version] = {}
         self._settings: Optional[tuple] = None
+        self._warned: Set[str] = set()  # the games with a warning about replaced backups
 
     def sync(self) -> int:
         """Copy what is new. Returns the number of copied saves, raises BackupProblem or OSError."""
         base = backup_path()
-        if is_inside(base, self.save_path):
-            raise BackupProblem(
-                N_("The backup folder %(folder)s is inside of the save files folder. Choose another one."),
-                folder=str(base),
-            )
         settings = (base, config.CONFIG.backup_interval)
         if settings != self._settings:
             self._settings, self._done = settings, {}
@@ -310,6 +333,11 @@ class SaveBackup:
                 new.setdefault(path.parent.name, []).append(path)
         num_copied, error = 0, None
         for game_id, paths in new.items():
+            if is_inside(base / game_id, self.save_path):
+                raise BackupProblem(
+                    N_("The backup folder %(folder)s is inside of the save files folder. Choose another one."),
+                    folder=str(base),
+                )
             with _LOCK:
                 try:
                     num_copied += self._sync_game(base / game_id, paths)
@@ -350,7 +378,9 @@ class SaveBackup:
             name = _backup_name(path, date, version)
             backup = existing.get(name)
             if backup is not None and (
-                backup.is_copy_of(version) or backup.mtime_ns > version[0] + _MTIME_TOLERANCE_NS
+                backup.is_copy_of(version)
+                or backup.mtime_ns > version[0] + _MTIME_TOLERANCE_NS
+                or _is_same_file(path, backup.path)
             ):
                 self._done[path] = version  # there already, or a newer save of that name
                 continue
@@ -361,12 +391,20 @@ class SaveBackup:
                 self._done[path] = version
                 continue
             try:
-                if not _copy(path, folder / name, version):
+                if not _copy(path, folder / name, version, keep_replaced=replaces_sample):
                     continue
             except FileNotFoundError:
                 if path.exists():
                     raise  # the backup folder is gone
                 continue
+            if replaces_sample and folder.name not in self._warned:
+                self._warned.add(folder.name)
+                logger.warning(
+                    f"There was a different backup named {name}. It was moved to {folder.name}{REPLACED_SUFFIX}, as "
+                    f"will be others of this game. This happens after loading an older save, or if the backup "
+                    f"folder contains other saves.",
+                    extra=activity.game_extra(folder.name),
+                )
             self._done[path] = version
             COPIED[path] = folder / name
             num_copied += 1

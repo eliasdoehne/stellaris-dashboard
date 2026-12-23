@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-22 23:47+0100\n"
+"POT-Creation-Date: 2026-12-23 01:21+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -110,7 +110,7 @@ msgstr "%(value)s 不是有效的主机名或地址。"
 msgid "Expected a mapping of tab names to lists of graph IDs."
 msgstr "需要标签页名称到图表 ID 列表的映射。"
 
-#: stellarisdashboard/config.py:529 stellarisdashboard/save_backup.py:299
+#: stellarisdashboard/config.py:529 stellarisdashboard/save_backup.py:338
 #, python-format
 msgid "The backup folder %(folder)s is inside of the save files folder. Choose another one."
 msgstr "备份文件夹 %(folder)s 位于存档文件夹内部。请选择其他文件夹。"
@@ -3562,11 +3562,11 @@ msgstr "防守方战争疲惫度"
 msgid "%(country)s (%(call_type)s)"
 msgstr "%(country)s（%(call_type)s）"
 
-#: stellarisdashboard/dashboard_app/import_page.py:171
+#: stellarisdashboard/dashboard_app/import_page.py:174
 msgid "Saves are being imported. Try again when this is finished."
 msgstr "正在导入存档。请在完成后重试。"
 
-#: stellarisdashboard/dashboard_app/import_page.py:177
+#: stellarisdashboard/dashboard_app/import_page.py:180
 msgid "The backups changed meanwhile. Check the number again."
 msgstr "备份在此期间发生了变化。请重新核对数量。"
 
@@ -3964,8 +3964,10 @@ msgid "Back up saves"
 msgstr "备份存档"
 
 #: stellarisdashboard/dashboard_app/settings.py:94
-msgid "Copy new saves to the backup folder while the dashboard runs, before the game deletes them."
-msgstr "在仪表盘运行期间，赶在游戏删除新存档之前将其复制到备份文件夹。"
+msgid ""
+"Copy new saves to the backup folder while the dashboard runs, before the game deletes them. The "
+"save folder of the game is never changed."
+msgstr "在仪表盘运行期间，赶在游戏删除新存档之前将其复制到备份文件夹。游戏的存档文件夹永远不会被更改。"
 
 #: stellarisdashboard/dashboard_app/settings.py:97
 msgid "Saves to back up"
@@ -3988,9 +3990,12 @@ msgstr "备份文件夹"
 #: stellarisdashboard/dashboard_app/settings.py:102
 msgid ""
 "Where the backups are stored, in a folder for each game. It can be on another disk. The folder "
-"has no size limit, but nothing is copied when its disk is almost full. Leave blank to use the "
-"save_backups folder in the output folder."
-msgstr "备份的存储位置，每局游戏各有一个文件夹。可以位于其他磁盘上。该文件夹没有大小限制，但当其所在磁盘快满时不会复制任何内容。留空则使用输出文件夹中的 save_backups 文件夹。"
+"has no size limit, but nothing is copied when its disk is almost full. If it contains a different"
+" save of the same name, that one is moved to a folder ending in _replaced. Leave blank to use the"
+" save_backups folder in the output folder."
+msgstr ""
+"备份的存储位置，每局游戏各有一个文件夹。可以位于其他磁盘上。该文件夹没有大小限制，但当其所在磁盘快满时不会复制任何内容。如果其中已有同名但内容不同的存档，则会将原有的那个存档移到名称以 "
+"_replaced 结尾的文件夹中。留空则使用输出文件夹中的 save_backups 文件夹。"
 
 #: stellarisdashboard/dashboard_app/settings.py:105
 msgid "CPU cores for bulk imports"
@@ -4858,15 +4863,22 @@ msgid "%(num)s save · updated %(last_updated)s"
 msgid_plural "%(num)s saves · updated %(last_updated)s"
 msgstr[0] "%(num)s 个存档 · 更新于 %(last_updated)s"
 
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:8
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:5
+#, python-format
+msgid ""
+"New saves will be copied to <code>%(folder)s</code>, which can grow to several GB per game. The "
+"save folder of the game is never changed."
+msgstr "新存档将被复制到 <code>%(folder)s</code>，该文件夹中每局游戏可能占用数 GB。游戏的存档文件夹永远不会被更改。"
+
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:9
 msgid "Change the backup settings"
 msgstr "更改备份设置"
 
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:11
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:12
 msgid "Turn on save backups"
 msgstr "开启存档备份"
 
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:12
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:13
 msgid "Choose the folder and how many saves are kept"
 msgstr "选择文件夹和保留的存档数量"
 
@@ -5895,12 +5907,12 @@ msgstr "“%(name)s”联邦"
 msgid "Unknown Event"
 msgstr "未知事件"
 
-#: stellarisdashboard/save_backup.py:272
+#: stellarisdashboard/save_backup.py:288
 #, python-format
 msgid "The disk of the backup folder %(folder)s is almost full."
 msgstr "备份文件夹 %(folder)s 所在的磁盘快满了。"
 
-#: stellarisdashboard/save_backup.py:429 stellarisdashboard/save_backup.py:434
+#: stellarisdashboard/save_backup.py:467 stellarisdashboard/save_backup.py:472
 #, python-format
 msgid "Saves could not be copied to %(folder)s: %(error)s"
 msgstr "无法将存档复制到 %(folder)s：%(error)s"

@@ -38,7 +38,10 @@ def _status_fragment(error: str = ""):
 
 def _backup_fragment():
     return render_template(
-        "import_backup.html", enabled=config.CONFIG.backup_saves, backup_status=_backup_status_fragment()
+        "import_backup.html",
+        enabled=config.CONFIG.backup_saves,
+        folder=save_backup.backup_path(),
+        backup_status=_backup_status_fragment(),
     )
 
 

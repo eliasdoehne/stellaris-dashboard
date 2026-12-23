@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-22 23:47+0100\n"
+"POT-Creation-Date: 2026-12-23 01:21+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -111,7 +111,7 @@ msgstr "%(value)s не является допустимым именем хос
 msgid "Expected a mapping of tab names to lists of graph IDs."
 msgstr "Ожидалось сопоставление названий вкладок со списками идентификаторов графиков."
 
-#: stellarisdashboard/config.py:529 stellarisdashboard/save_backup.py:299
+#: stellarisdashboard/config.py:529 stellarisdashboard/save_backup.py:338
 #, python-format
 msgid "The backup folder %(folder)s is inside of the save files folder. Choose another one."
 msgstr "Папка резервных копий %(folder)s находится внутри папки с сохранениями. Выберите другую."
@@ -3729,11 +3729,11 @@ msgstr "Усталость от войны защитников"
 msgid "%(country)s (%(call_type)s)"
 msgstr "%(country)s (%(call_type)s)"
 
-#: stellarisdashboard/dashboard_app/import_page.py:171
+#: stellarisdashboard/dashboard_app/import_page.py:174
 msgid "Saves are being imported. Try again when this is finished."
 msgstr "Идёт импорт сохранений. Повторите попытку, когда он завершится."
 
-#: stellarisdashboard/dashboard_app/import_page.py:177
+#: stellarisdashboard/dashboard_app/import_page.py:180
 msgid "The backups changed meanwhile. Check the number again."
 msgstr "Тем временем резервные копии изменились. Проверьте их число ещё раз."
 
@@ -4163,10 +4163,12 @@ msgid "Back up saves"
 msgstr "Создавать резервные копии сохранений"
 
 #: stellarisdashboard/dashboard_app/settings.py:94
-msgid "Copy new saves to the backup folder while the dashboard runs, before the game deletes them."
+msgid ""
+"Copy new saves to the backup folder while the dashboard runs, before the game deletes them. The "
+"save folder of the game is never changed."
 msgstr ""
 "Копировать новые сохранения в папку резервных копий во время работы панели, пока игра их не "
-"удалила."
+"удалила. Папка с сохранениями игры никогда не изменяется."
 
 #: stellarisdashboard/dashboard_app/settings.py:97
 msgid "Saves to back up"
@@ -4191,12 +4193,14 @@ msgstr "Папка резервных копий"
 #: stellarisdashboard/dashboard_app/settings.py:102
 msgid ""
 "Where the backups are stored, in a folder for each game. It can be on another disk. The folder "
-"has no size limit, but nothing is copied when its disk is almost full. Leave blank to use the "
-"save_backups folder in the output folder."
+"has no size limit, but nothing is copied when its disk is almost full. If it contains a different"
+" save of the same name, that one is moved to a folder ending in _replaced. Leave blank to use the"
+" save_backups folder in the output folder."
 msgstr ""
 "Где хранятся резервные копии, с отдельной папкой для каждой игры. Она может находиться на другом "
-"диске. Размер папки не ограничен, но, когда её диск почти заполнен, ничего не копируется. "
-"Оставьте пустым, чтобы использовать папку save_backups в папке вывода."
+"диске. Размер папки не ограничен, но, когда её диск почти заполнен, ничего не копируется. Если в "
+"ней уже есть другое сохранение с таким же именем, оно перемещается в папку, название которой "
+"оканчивается на _replaced. Оставьте пустым, чтобы использовать папку save_backups в папке вывода."
 
 #: stellarisdashboard/dashboard_app/settings.py:105
 msgid "CPU cores for bulk imports"
@@ -5127,15 +5131,24 @@ msgstr[0] "%(num)s сохранение · обновлено %(last_updated)s"
 msgstr[1] "%(num)s сохранения · обновлено %(last_updated)s"
 msgstr[2] "%(num)s сохранений · обновлено %(last_updated)s"
 
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:8
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:5
+#, python-format
+msgid ""
+"New saves will be copied to <code>%(folder)s</code>, which can grow to several GB per game. The "
+"save folder of the game is never changed."
+msgstr ""
+"Новые сохранения будут копироваться в <code>%(folder)s</code>. Эта папка может разрастись до "
+"нескольких GB на игру. Папка с сохранениями игры никогда не изменяется."
+
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:9
 msgid "Change the backup settings"
 msgstr "Изменить настройки резервного копирования"
 
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:11
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:12
 msgid "Turn on save backups"
 msgstr "Включить резервное копирование сохранений"
 
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:12
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:13
 msgid "Choose the folder and how many saves are kept"
 msgstr "Выбрать папку и количество хранимых сохранений"
 
@@ -6221,12 +6234,12 @@ msgstr "Федерация «%(name)s»"
 msgid "Unknown Event"
 msgstr "Неизвестное событие"
 
-#: stellarisdashboard/save_backup.py:272
+#: stellarisdashboard/save_backup.py:288
 #, python-format
 msgid "The disk of the backup folder %(folder)s is almost full."
 msgstr "Диск с папкой резервных копий %(folder)s почти заполнен."
 
-#: stellarisdashboard/save_backup.py:429 stellarisdashboard/save_backup.py:434
+#: stellarisdashboard/save_backup.py:467 stellarisdashboard/save_backup.py:472
 #, python-format
 msgid "Saves could not be copied to %(folder)s: %(error)s"
 msgstr "Не удалось скопировать сохранения в %(folder)s: %(error)s"

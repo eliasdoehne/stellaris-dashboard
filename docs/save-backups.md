@@ -16,11 +16,16 @@ copied even if the import is behind, skips them (`skip_saves`) or fails.
 - A save is copied once the end of the zip file is there. The copy gets its name when it is complete, and
   is discarded if the save changed meanwhile.
 - A save without a date in its name (`ironman.sav`, or named by the player) gets its in-game date appended,
-  because these names are used again. A newer save of the same name and date replaces the backup.
+  because these names are used again.
+- If there is a backup of the same name with other contents, it is moved to `<game ID>_replaced`, and the first
+  time for each game, a warning is logged. This happens after loading an older save: the backups in
+  `<game ID>` are then those of the history that the player continued. A backup that is newer than the save is
+  left alone.
 - The folders of old backups are listed again when they change, and every 30 seconds. A backup is only opened
   for its date if the name does not tell it reliably (`autosave_<date>.sav`, `ironman_<date>.sav`).
 - Nothing is copied if less than 1 GB would stay free, or if the backup folder is inside of the save folder.
-  The Import Saves page shows such problems.
+  The Import Saves page shows such problems. The save folder is only read, and saves in it are never listed as
+  backups, so that they cannot be deleted by thinning out.
 
 ## Sampling
 

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-22 23:47+0100\n"
+"POT-Creation-Date: 2026-12-23 01:20+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ja\n"
@@ -110,7 +110,7 @@ msgstr "%(value)s は有効なホスト名またはアドレスではありま�
 msgid "Expected a mapping of tab names to lists of graph IDs."
 msgstr "タブ名とグラフ ID のリストの対応表が必要です。"
 
-#: stellarisdashboard/config.py:529 stellarisdashboard/save_backup.py:299
+#: stellarisdashboard/config.py:529 stellarisdashboard/save_backup.py:338
 #, python-format
 msgid "The backup folder %(folder)s is inside of the save files folder. Choose another one."
 msgstr "バックアップフォルダー %(folder)s はセーブファイルのフォルダー内にあります。別のフォルダーを選んでください。"
@@ -3514,11 +3514,11 @@ msgstr "防衛側の疲弊度"
 msgid "%(country)s (%(call_type)s)"
 msgstr "%(country)s（%(call_type)s）"
 
-#: stellarisdashboard/dashboard_app/import_page.py:171
+#: stellarisdashboard/dashboard_app/import_page.py:174
 msgid "Saves are being imported. Try again when this is finished."
 msgstr "セーブをインポート中です。完了してからもう一度お試しください。"
 
-#: stellarisdashboard/dashboard_app/import_page.py:177
+#: stellarisdashboard/dashboard_app/import_page.py:180
 msgid "The backups changed meanwhile. Check the number again."
 msgstr "その間にバックアップが変更されました。件数をもう一度確認してください。"
 
@@ -3918,8 +3918,10 @@ msgid "Back up saves"
 msgstr "セーブをバックアップする"
 
 #: stellarisdashboard/dashboard_app/settings.py:94
-msgid "Copy new saves to the backup folder while the dashboard runs, before the game deletes them."
-msgstr "ダッシュボードの実行中に、ゲームが削除する前の新しいセーブをバックアップフォルダーにコピーします。"
+msgid ""
+"Copy new saves to the backup folder while the dashboard runs, before the game deletes them. The "
+"save folder of the game is never changed."
+msgstr "ダッシュボードの実行中に、ゲームが削除する前の新しいセーブをバックアップフォルダーにコピーします。ゲームのセーブファイルのフォルダーが変更されることはありません。"
 
 #: stellarisdashboard/dashboard_app/settings.py:97
 msgid "Saves to back up"
@@ -3942,9 +3944,10 @@ msgstr "バックアップフォルダー"
 #: stellarisdashboard/dashboard_app/settings.py:102
 msgid ""
 "Where the backups are stored, in a folder for each game. It can be on another disk. The folder "
-"has no size limit, but nothing is copied when its disk is almost full. Leave blank to use the "
-"save_backups folder in the output folder."
-msgstr "バックアップの保存先です。ゲームごとにフォルダーが作られます。別のディスクにすることもできます。フォルダーのサイズに上限はありませんが、そのディスクの空きがほとんどない場合は何もコピーされません。空欄にすると、出力フォルダー内のsave_backupsフォルダーを使用します。"
+"has no size limit, but nothing is copied when its disk is almost full. If it contains a different"
+" save of the same name, that one is moved to a folder ending in _replaced. Leave blank to use the"
+" save_backups folder in the output folder."
+msgstr "バックアップの保存先です。ゲームごとにフォルダーが作られます。別のディスクにすることもできます。フォルダーのサイズに上限はありませんが、そのディスクの空きがほとんどない場合は何もコピーされません。同じ名前の別のセーブがすでにある場合は、そのすでにあるセーブが、名前が_replacedで終わるフォルダーに移動されます。空欄にすると、出力フォルダー内のsave_backupsフォルダーを使用します。"
 
 #: stellarisdashboard/dashboard_app/settings.py:105
 msgid "CPU cores for bulk imports"
@@ -4816,15 +4819,22 @@ msgid "%(num)s save · updated %(last_updated)s"
 msgid_plural "%(num)s saves · updated %(last_updated)s"
 msgstr[0] "セーブ%(num)s件・%(last_updated)s更新"
 
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:8
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:5
+#, python-format
+msgid ""
+"New saves will be copied to <code>%(folder)s</code>, which can grow to several GB per game. The "
+"save folder of the game is never changed."
+msgstr "新しいセーブは<code>%(folder)s</code>にコピーされます。このフォルダーは、ゲームごとに数GBになることがあります。ゲームのセーブファイルのフォルダーが変更されることはありません。"
+
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:9
 msgid "Change the backup settings"
 msgstr "バックアップの設定を変更"
 
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:11
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:12
 msgid "Turn on save backups"
 msgstr "セーブのバックアップをオンにする"
 
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:12
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:13
 msgid "Choose the folder and how many saves are kept"
 msgstr "フォルダーと保持するセーブの数を選ぶ"
 
@@ -5853,12 +5863,12 @@ msgstr "連邦「%(name)s」"
 msgid "Unknown Event"
 msgstr "不明なイベント"
 
-#: stellarisdashboard/save_backup.py:272
+#: stellarisdashboard/save_backup.py:288
 #, python-format
 msgid "The disk of the backup folder %(folder)s is almost full."
 msgstr "バックアップフォルダー %(folder)s のディスクの空きがほとんどありません。"
 
-#: stellarisdashboard/save_backup.py:429 stellarisdashboard/save_backup.py:434
+#: stellarisdashboard/save_backup.py:467 stellarisdashboard/save_backup.py:472
 #, python-format
 msgid "Saves could not be copied to %(folder)s: %(error)s"
 msgstr "セーブを %(folder)s にコピーできませんでした: %(error)s"

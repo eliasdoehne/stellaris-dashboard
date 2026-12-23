@@ -91,7 +91,7 @@ def setting_texts() -> Dict[str, Dict[str, str]]:
         ),
         "backup_saves": dict(
             label=_("Back up saves"),
-            description=_("Copy new saves to the backup folder while the dashboard runs, before the game deletes them."),
+            description=_("Copy new saves to the backup folder while the dashboard runs, before the game deletes them. The save folder of the game is never changed."),
         ),
         "backup_interval": dict(
             label=_("Saves to back up"),
@@ -99,7 +99,7 @@ def setting_texts() -> Dict[str, Dict[str, str]]:
         ),
         "backup_path": dict(
             label=_("Backup folder"),
-            description=_("Where the backups are stored, in a folder for each game. It can be on another disk. The folder has no size limit, but nothing is copied when its disk is almost full. Leave blank to use the save_backups folder in the output folder."),
+            description=_("Where the backups are stored, in a folder for each game. It can be on another disk. The folder has no size limit, but nothing is copied when its disk is almost full. If it contains a different save of the same name, that one is moved to a folder ending in _replaced. Leave blank to use the save_backups folder in the output folder."),
         ),
         "threads": dict(
             label=_("CPU cores for bulk imports"),

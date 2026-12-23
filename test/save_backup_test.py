@@ -144,9 +144,10 @@ def test_a_save_that_changes_while_it_is_copied_is_copied_again(backup, saves, m
     assert backup.sync() == 1
 
 
-def test_a_newer_save_of_the_same_date_replaces_the_backup_but_not_an_older_one(backup, saves):
+def test_a_newer_save_of_the_same_date_replaces_the_backup_but_not_an_older_one(backup, saves, caplog):
     path = make_save(saves, "2200.01.01")
     backup.sync()
+    first = path.read_bytes()
     new = make_save(saves, "2200.01.01")
     with zipfile.ZipFile(new, "a") as z:
         z.writestr("more", "x")
@@ -154,11 +155,50 @@ def test_a_newer_save_of_the_same_date_replaces_the_backup_but_not_an_older_one(
     copy = save_backup.backup_path() / "game1" / path.name
     content = copy.read_bytes()
     assert content == new.read_bytes()
+    replaced = save_backup.backup_path() / "game1_replaced" / path.name
+    assert replaced.read_bytes() == first
+    assert "game1_replaced" in caplog.text
     os.utime(path, (START - 1000, START - 1000))
     path.write_bytes(make_save(saves.parent / "other", "2200.01.01").read_bytes())
     os.utime(path, (START - 1000, START - 1000))
     assert backup.sync() == 0
     assert copy.read_bytes() == content
+
+
+def test_every_replaced_backup_is_kept(backup, saves, caplog):
+    for i in range(3):
+        with zipfile.ZipFile(make_save(saves, "2200.01.01"), "a") as z:
+            z.writestr("more", "x" * i)
+        assert backup.sync() == 1
+    assert names("game1_replaced") == ["autosave_2200.01.01.sav", "autosave_2200.01.01_2.sav"]
+    assert caplog.text.count("There was a different backup") == 1
+
+
+def test_a_backup_with_the_same_contents_is_not_replaced(backup, saves):
+    path = make_save(saves, "2200.01.01")
+    backup.sync()
+    copy = save_backup.backup_path() / "game1" / path.name
+    mtime = copy.stat().st_mtime
+    os.utime(path, (START + 10**6, START + 10**6))  # e.g. downloaded or copied by another program
+    assert backup.sync() == 0
+    assert copy.stat().st_mtime == mtime
+    assert not (save_backup.backup_path() / "game1_replaced").exists()
+
+
+@pytest.mark.parametrize("save_folder", [".", "game1"])
+def test_the_save_folder_is_never_treated_as_backups(saves, settings, monkeypatch, save_folder):
+    """For example if the save folder is changed after the backup folder."""
+    for date in months(2200, 2200):
+        make_save(saves, date)
+    make_save(saves, "2200.12.15", name="ironman.sav")
+    before = sorted(saves.rglob("*"))
+    monkeypatch.setattr(settings, "backup_path", saves)
+    monkeypatch.setattr(settings, "save_file_path", saves / save_folder)
+    with pytest.raises(save_backup.BackupProblem):
+        save_backup.SaveBackup(saves / save_folder).sync()
+    assert save_backup.list_backups() == {}
+    assert save_backup.thin_out("game1", "year", 11).to_delete == []
+    assert sorted(saves.rglob("*")) == before
 
 
 def test_a_backup_folder_inside_of_the_save_folder_is_refused(backup, saves, settings, monkeypatch):

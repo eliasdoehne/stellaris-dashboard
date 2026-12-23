@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-22 23:47+0100\n"
+"POT-Creation-Date: 2026-12-23 01:21+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: pt_BR\n"
@@ -110,7 +110,7 @@ msgstr "%(value)s não é um nome de host ou endereço válido."
 msgid "Expected a mapping of tab names to lists of graph IDs."
 msgstr "Esperado um mapeamento de nomes de abas para listas de IDs de gráficos."
 
-#: stellarisdashboard/config.py:529 stellarisdashboard/save_backup.py:299
+#: stellarisdashboard/config.py:529 stellarisdashboard/save_backup.py:338
 #, python-format
 msgid "The backup folder %(folder)s is inside of the save files folder. Choose another one."
 msgstr "A pasta de backups %(folder)s está dentro da pasta de saves. Escolha outra."
@@ -3728,11 +3728,11 @@ msgstr "Exaustão do defensor"
 msgid "%(country)s (%(call_type)s)"
 msgstr "%(country)s (%(call_type)s)"
 
-#: stellarisdashboard/dashboard_app/import_page.py:171
+#: stellarisdashboard/dashboard_app/import_page.py:174
 msgid "Saves are being imported. Try again when this is finished."
 msgstr "Há saves sendo importados. Tente novamente quando a importação terminar."
 
-#: stellarisdashboard/dashboard_app/import_page.py:177
+#: stellarisdashboard/dashboard_app/import_page.py:180
 msgid "The backups changed meanwhile. Check the number again."
 msgstr "Os backups mudaram nesse meio-tempo. Verifique o número novamente."
 
@@ -4154,10 +4154,12 @@ msgid "Back up saves"
 msgstr "Fazer backup dos saves"
 
 #: stellarisdashboard/dashboard_app/settings.py:94
-msgid "Copy new saves to the backup folder while the dashboard runs, before the game deletes them."
+msgid ""
+"Copy new saves to the backup folder while the dashboard runs, before the game deletes them. The "
+"save folder of the game is never changed."
 msgstr ""
 "Copia os novos saves para a pasta de backups enquanto o painel está em execução, antes que o jogo"
-" os exclua."
+" os exclua. A pasta de saves do jogo nunca é alterada."
 
 #: stellarisdashboard/dashboard_app/settings.py:97
 msgid "Saves to back up"
@@ -4182,12 +4184,14 @@ msgstr "Pasta de backups"
 #: stellarisdashboard/dashboard_app/settings.py:102
 msgid ""
 "Where the backups are stored, in a folder for each game. It can be on another disk. The folder "
-"has no size limit, but nothing is copied when its disk is almost full. Leave blank to use the "
-"save_backups folder in the output folder."
+"has no size limit, but nothing is copied when its disk is almost full. If it contains a different"
+" save of the same name, that one is moved to a folder ending in _replaced. Leave blank to use the"
+" save_backups folder in the output folder."
 msgstr ""
 "Onde os backups são armazenados, em uma pasta para cada jogo. Pode ficar em outro disco. A pasta "
-"não tem limite de tamanho, mas nada é copiado quando o disco dela está quase cheio. Deixe em "
-"branco para usar a pasta save_backups dentro da pasta de saída."
+"não tem limite de tamanho, mas nada é copiado quando o disco dela está quase cheio. Se ela "
+"contiver um save diferente com o mesmo nome, esse é movido para uma pasta cujo nome termina em "
+"_replaced. Deixe em branco para usar a pasta save_backups dentro da pasta de saída."
 
 #: stellarisdashboard/dashboard_app/settings.py:105
 msgid "CPU cores for bulk imports"
@@ -5108,15 +5112,24 @@ msgid_plural "%(num)s saves · updated %(last_updated)s"
 msgstr[0] "%(num)s save · atualizado em %(last_updated)s"
 msgstr[1] "%(num)s saves · atualizado em %(last_updated)s"
 
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:8
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:5
+#, python-format
+msgid ""
+"New saves will be copied to <code>%(folder)s</code>, which can grow to several GB per game. The "
+"save folder of the game is never changed."
+msgstr ""
+"Os novos saves serão copiados para <code>%(folder)s</code>, que pode chegar a vários GB por jogo."
+" A pasta de saves do jogo nunca é alterada."
+
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:9
 msgid "Change the backup settings"
 msgstr "Alterar as configurações de backup"
 
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:11
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:12
 msgid "Turn on save backups"
 msgstr "Ativar backups de saves"
 
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:12
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:13
 msgid "Choose the folder and how many saves are kept"
 msgstr "Escolher a pasta e quantos saves são mantidos"
 
@@ -6187,12 +6200,12 @@ msgstr "federação \"%(name)s\""
 msgid "Unknown Event"
 msgstr "Evento desconhecido"
 
-#: stellarisdashboard/save_backup.py:272
+#: stellarisdashboard/save_backup.py:288
 #, python-format
 msgid "The disk of the backup folder %(folder)s is almost full."
 msgstr "O disco da pasta de backups %(folder)s está quase cheio."
 
-#: stellarisdashboard/save_backup.py:429 stellarisdashboard/save_backup.py:434
+#: stellarisdashboard/save_backup.py:467 stellarisdashboard/save_backup.py:472
 #, python-format
 msgid "Saves could not be copied to %(folder)s: %(error)s"
 msgstr "Não foi possível copiar os saves para %(folder)s: %(error)s"

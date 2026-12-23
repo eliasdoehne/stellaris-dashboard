@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-22 23:47+0100\n"
+"POT-Creation-Date: 2026-12-23 01:21+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: fr\n"
@@ -110,7 +110,7 @@ msgstr "%(value)s n'est pas un nom d'hôte ou une adresse valide."
 msgid "Expected a mapping of tab names to lists of graph IDs."
 msgstr "Une correspondance entre des noms d'onglets et des listes d'ID de graphiques était attendue."
 
-#: stellarisdashboard/config.py:529 stellarisdashboard/save_backup.py:299
+#: stellarisdashboard/config.py:529 stellarisdashboard/save_backup.py:338
 #, python-format
 msgid "The backup folder %(folder)s is inside of the save files folder. Choose another one."
 msgstr ""
@@ -3771,11 +3771,11 @@ msgstr "Lassitude de guerre des défenseurs"
 msgid "%(country)s (%(call_type)s)"
 msgstr "%(country)s (%(call_type)s)"
 
-#: stellarisdashboard/dashboard_app/import_page.py:171
+#: stellarisdashboard/dashboard_app/import_page.py:174
 msgid "Saves are being imported. Try again when this is finished."
 msgstr "Des sauvegardes sont en cours d'import. Réessayez lorsque ce sera terminé."
 
-#: stellarisdashboard/dashboard_app/import_page.py:177
+#: stellarisdashboard/dashboard_app/import_page.py:180
 msgid "The backups changed meanwhile. Check the number again."
 msgstr "Les copies de secours ont changé entre-temps. Vérifiez à nouveau leur nombre."
 
@@ -4202,10 +4202,13 @@ msgid "Back up saves"
 msgstr "Copier les sauvegardes"
 
 #: stellarisdashboard/dashboard_app/settings.py:94
-msgid "Copy new saves to the backup folder while the dashboard runs, before the game deletes them."
+msgid ""
+"Copy new saves to the backup folder while the dashboard runs, before the game deletes them. The "
+"save folder of the game is never changed."
 msgstr ""
 "Copie les nouvelles sauvegardes dans le dossier des copies de secours pendant que le tableau de "
-"bord s'exécute, avant que le jeu ne les supprime."
+"bord s'exécute, avant que le jeu ne les supprime. Le dossier des sauvegardes du jeu n'est jamais "
+"modifié."
 
 #: stellarisdashboard/dashboard_app/settings.py:97
 msgid "Saves to back up"
@@ -4231,13 +4234,15 @@ msgstr "Dossier des copies de secours"
 #: stellarisdashboard/dashboard_app/settings.py:102
 msgid ""
 "Where the backups are stored, in a folder for each game. It can be on another disk. The folder "
-"has no size limit, but nothing is copied when its disk is almost full. Leave blank to use the "
-"save_backups folder in the output folder."
+"has no size limit, but nothing is copied when its disk is almost full. If it contains a different"
+" save of the same name, that one is moved to a folder ending in _replaced. Leave blank to use the"
+" save_backups folder in the output folder."
 msgstr ""
 "Emplacement où les copies de secours sont enregistrées, avec un dossier par partie. Il peut se "
 "trouver sur un autre disque. Ce dossier n'a pas de limite de taille, mais rien n'est copié "
-"lorsque son disque est presque plein. Laissez vide pour utiliser le dossier save_backups du "
-"dossier de sortie."
+"lorsque son disque est presque plein. S'il contient une sauvegarde différente portant le même "
+"nom, celle-ci est déplacée dans un dossier dont le nom se termine par _replaced. Laissez vide "
+"pour utiliser le dossier save_backups du dossier de sortie."
 
 #: stellarisdashboard/dashboard_app/settings.py:105
 msgid "CPU cores for bulk imports"
@@ -5168,15 +5173,24 @@ msgid_plural "%(num)s saves · updated %(last_updated)s"
 msgstr[0] "%(num)s sauvegarde · mise à jour %(last_updated)s"
 msgstr[1] "%(num)s sauvegardes · mise à jour %(last_updated)s"
 
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:8
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:5
+#, python-format
+msgid ""
+"New saves will be copied to <code>%(folder)s</code>, which can grow to several GB per game. The "
+"save folder of the game is never changed."
+msgstr ""
+"Les nouvelles sauvegardes seront copiées dans <code>%(folder)s</code>, qui peut atteindre "
+"plusieurs GB par partie. Le dossier des sauvegardes du jeu n'est jamais modifié."
+
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:9
 msgid "Change the backup settings"
 msgstr "Modifier les paramètres des copies de secours"
 
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:11
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:12
 msgid "Turn on save backups"
 msgstr "Activer les copies de secours des sauvegardes"
 
-#: stellarisdashboard/dashboard_app/templates/import_backup.html:12
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:13
 msgid "Choose the folder and how many saves are kept"
 msgstr "Choisir le dossier et le nombre de sauvegardes conservées"
 
@@ -6255,12 +6269,12 @@ msgstr "fédération « %(name)s »"
 msgid "Unknown Event"
 msgstr "Événement inconnu"
 
-#: stellarisdashboard/save_backup.py:272
+#: stellarisdashboard/save_backup.py:288
 #, python-format
 msgid "The disk of the backup folder %(folder)s is almost full."
 msgstr "Le disque du dossier des copies de secours %(folder)s est presque plein."
 
-#: stellarisdashboard/save_backup.py:429 stellarisdashboard/save_backup.py:434
+#: stellarisdashboard/save_backup.py:467 stellarisdashboard/save_backup.py:472
 #, python-format
 msgid "Saves could not be copied to %(folder)s: %(error)s"
 msgstr "Impossible de copier les sauvegardes dans %(folder)s : %(error)s"

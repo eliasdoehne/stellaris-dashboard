@@ -2,6 +2,7 @@
     <h2>{{ _("Save Backups") }}</h2>
     {% if not enabled %}
         <p>{{ _("Stellaris keeps only a few autosaves per game. With copies of them, the history of a game can be imported again later, for example after an update of the dashboard.") }}</p>
+        <p>{% trans trimmed folder=folder %}New saves will be copied to <code>{{ folder }}</code>, which can grow to several GB per game. The save folder of the game is never changed.{% endtrans %}</p>
     {% endif %}
     {{ backup_status|safe }}
     {% if enabled %}
