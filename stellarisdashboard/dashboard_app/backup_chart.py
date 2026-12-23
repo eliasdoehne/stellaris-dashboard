@@ -94,6 +94,16 @@ def growth_chart(backups: List[save_backup.Backup], format_bytes: Callable[[Opti
     )
 
 
+def backup_folder(game_id: Optional[str]) -> Optional[pathlib.Path]:
+    """The folder with the backups of a game, or of all games; None if there is none."""
+    base = save_backup.backup_path()
+    if game_id is None:
+        return base if base.is_dir() else None
+    backups = save_backup.list_backups()  # only look the ID up, never make a path of it
+    folder = next((f for f in backups if f in (game_id, game_id + save_backup.REPLACED_SUFFIX)), None)
+    return base / folder if folder is not None else None
+
+
 def backup_card(
     game_id: Optional[str], game_names: Dict[str, str], format_bytes: Callable[[Optional[int]], str]
 ) -> Optional[Dict[str, Any]]:
@@ -105,13 +115,24 @@ def backup_card(
     if not shown and not problem:
         return None
     free = _free_space(save_backup.backup_path())
-    largest = max(sizes, key=sizes.get) if len(sizes) > 1 and not game_id else None
+    games = [
+        dict(
+            game_id=game,
+            name=game_names.get(game, game),
+            has_page=game in game_names,
+            num=len(by_game[game]),
+            size=format_bytes(size),
+            share=round(100 * size / max(sizes.values()), 1) if size else 0,  # of the largest
+        )
+        for game, size in sorted(sizes.items(), key=lambda s: s[1], reverse=True)
+    ]
     return dict(
         backups=shown,  # for growth_chart
         size=format_bytes(sum(b.size for b in shown)),
         num=len(shown),
         all_games=format_bytes(sum(sizes.values())) if game_id else None,
-        largest=(game_names.get(largest, largest), format_bytes(sizes[largest])) if largest else None,
+        games=games if not game_id else None,
+        folder=str(backup_folder(game_id) or save_backup.backup_path()),
         free=format_bytes(free),
         is_space_low=free is not None and free < LOW_SPACE_BYTES,
         enabled=config.CONFIG.backup_saves,

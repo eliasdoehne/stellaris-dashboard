@@ -148,16 +148,12 @@
         return params.get("order") !== "oldest" && !["before", "after", "year"].some(function (name) { return params.has(name); });
     }
 
-    // The index of the save that the pointer (in pixels) is closest to in one of the charts of the Activity page.
-    // points: see import_charts.py. With saves of several games, the height matters as well.
-    function nearestSave(points, chart, left, top, width, height) {
-        var severalGames = points.some(function (p) { return p[1] !== points[0][1]; });
+    // The index of the save that the pointer (in pixels) is closest to in the charts of the Activity page.
+    // points: see import_charts.py. Only the date matters, so that every save can be reached.
+    function nearestSave(points, left, width) {
         var best = null, bestDistance = Infinity;
         points.forEach(function (point, index) {
-            var y = point[4][chart][0];
-            if (severalGames && y === null) return;
             var distance = Math.abs(point[0] / 100 * width - left);
-            if (severalGames) distance = Math.hypot(distance, y / 100 * height - top);
             if (distance < bestDistance) {
                 best = index;
                 bestDistance = distance;

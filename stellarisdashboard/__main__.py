@@ -10,7 +10,7 @@ import threading
 import time
 import webbrowser
 
-from stellarisdashboard import cli, config
+from stellarisdashboard import activity_history, cli, config
 from stellarisdashboard.dashboard_app import start_server
 
 logger = logging.getLogger(__name__)
@@ -52,6 +52,7 @@ def main():
     1. Start the flask server which hosts the visualizations
     2. Begin monitoring for new save files
     """
+    activity_history.start()
     stop_event = threading.Event()
     t_server = threading.Thread(target=start_server, daemon=True)
     try:

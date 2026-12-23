@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 12:10+0100\n"
+"POT-Creation-Date: 2026-12-23 12:34+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: pt_BR\n"
@@ -140,32 +140,32 @@ msgstr ""
 "%(value)s."
 
 #. how long ago something happened
-#: stellarisdashboard/dashboard_app/activity_page.py:110
+#: stellarisdashboard/dashboard_app/activity_page.py:105
 msgid "just now"
 msgstr "agora mesmo"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:112
+#: stellarisdashboard/dashboard_app/activity_page.py:107
 #, python-format
 msgid "%(num)s second ago"
 msgid_plural "%(num)s seconds ago"
 msgstr[0] "há %(num)s segundo"
 msgstr[1] "há %(num)s segundos"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:114
+#: stellarisdashboard/dashboard_app/activity_page.py:109
 #, python-format
 msgid "%(num)s minute ago"
 msgid_plural "%(num)s minutes ago"
 msgstr[0] "há %(num)s minuto"
 msgstr[1] "há %(num)s minutos"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:116
+#: stellarisdashboard/dashboard_app/activity_page.py:111
 #, python-format
 msgid "%(num)s hour ago"
 msgid_plural "%(num)s hours ago"
 msgstr[0] "há %(num)s hora"
 msgstr[1] "há %(num)s horas"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:117
+#: stellarisdashboard/dashboard_app/activity_page.py:112
 #, python-format
 msgid "%(num)s day ago"
 msgid_plural "%(num)s days ago"
@@ -173,34 +173,34 @@ msgstr[0] "há %(num)s dia"
 msgstr[1] "há %(num)s dias"
 
 #. result of importing a save, shown in the list of imports on the Activity page
-#: stellarisdashboard/dashboard_app/activity_page.py:123
+#: stellarisdashboard/dashboard_app/activity_page.py:118
 msgctxt "import result"
 msgid "Imported"
 msgstr "Importado"
 
 #. result of importing a save whose date was already imported
-#: stellarisdashboard/dashboard_app/activity_page.py:125
+#: stellarisdashboard/dashboard_app/activity_page.py:120
 msgctxt "import result"
 msgid "Already imported"
 msgstr "Já importado"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:126
+#: stellarisdashboard/dashboard_app/activity_page.py:121
 msgctxt "import result"
 msgid "Failed"
 msgstr "Falhou"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:166
+#: stellarisdashboard/dashboard_app/activity_page.py:160
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:11
 #, python-format
 msgid "Importing %(save)s"
 msgstr "Importando %(save)s"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:168
+#: stellarisdashboard/dashboard_app/activity_page.py:162
 #, python-format
 msgid "Importing %(done)s/%(total)s"
 msgstr "Importando %(done)s/%(total)s"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:170
+#: stellarisdashboard/dashboard_app/activity_page.py:164
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:15
 #, python-format
 msgid "%(num)s queued"
@@ -208,43 +208,43 @@ msgid_plural "%(num)s queued"
 msgstr[0] "%(num)s na fila"
 msgstr[1] "%(num)s na fila"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:172
+#: stellarisdashboard/dashboard_app/activity_page.py:166
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:23
 msgid "Last import failed"
 msgstr "A última importação falhou"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:175
+#: stellarisdashboard/dashboard_app/activity_page.py:169
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:60
 msgid "Save folder not found"
 msgstr "Pasta de saves não encontrada"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:176
-#: stellarisdashboard/dashboard_app/activity_page.py:231
+#: stellarisdashboard/dashboard_app/activity_page.py:170
+#: stellarisdashboard/dashboard_app/activity_page.py:225
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:26
 msgid "Not watching"
 msgstr "Sem monitoramento"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:178
+#: stellarisdashboard/dashboard_app/activity_page.py:172
 #, python-format
 msgid "Up to date (%(ago)s)"
 msgstr "Atualizado (%(ago)s)"
 
 #. status in the topbar: the dashboard waits for new saves
-#: stellarisdashboard/dashboard_app/activity_page.py:179
-#: stellarisdashboard/dashboard_app/activity_page.py:230
+#: stellarisdashboard/dashboard_app/activity_page.py:173
+#: stellarisdashboard/dashboard_app/activity_page.py:224
 msgid "Watching"
 msgstr "Monitorando"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:227
+#: stellarisdashboard/dashboard_app/activity_page.py:221
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:80
 msgid "Importing"
 msgstr "Importando"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:228
+#: stellarisdashboard/dashboard_app/activity_page.py:222
 msgid "Import errors"
 msgstr "Erros de importação"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:332
+#: stellarisdashboard/dashboard_app/activity_page.py:326
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:29
 #, python-format
 msgid "%(num)s with errors"
@@ -252,52 +252,52 @@ msgid_plural "%(num)s with errors"
 msgstr[0] "%(num)s com erro"
 msgstr[1] "%(num)s com erros"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:334
+#: stellarisdashboard/dashboard_app/activity_page.py:328
 #, python-format
 msgid "%(num)s already imported"
 msgid_plural "%(num)s already imported"
 msgstr[0] "%(num)s já importado"
 msgstr[1] "%(num)s já importados"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:338
+#: stellarisdashboard/dashboard_app/activity_page.py:332
 msgid "Gamestates"
 msgstr "Estados de jogo"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:346
+#: stellarisdashboard/dashboard_app/activity_page.py:340
 #, python-format
 msgid "%(num)s save not imported"
 msgid_plural "%(num)s saves not imported"
 msgstr[0] "%(num)s save não importado"
 msgstr[1] "%(num)s saves não importados"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:350
+#: stellarisdashboard/dashboard_app/activity_page.py:344
 msgid "Database"
 msgstr "Banco de dados"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:360 stellarisdashboard/dashboard_app/shell.py:21
+#: stellarisdashboard/dashboard_app/activity_page.py:354 stellarisdashboard/dashboard_app/shell.py:21
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:56
 #: stellarisdashboard/dashboard_app/templates/game_index.html:7
 msgid "Games"
 msgstr "Jogos"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:362
+#: stellarisdashboard/dashboard_app/activity_page.py:356
 #, python-format
 msgid "%(num)s active"
 msgid_plural "%(num)s active"
 msgstr[0] "%(num)s ativo"
 msgstr[1] "%(num)s ativos"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:365
+#: stellarisdashboard/dashboard_app/activity_page.py:359
 msgid "Session imports"
 msgstr "Importações da sessão"
 
 #. the median time to import a save, a tile on the Activity page
-#: stellarisdashboard/dashboard_app/activity_page.py:372
-#: stellarisdashboard/dashboard_app/import_charts.py:206
+#: stellarisdashboard/dashboard_app/activity_page.py:367
+#: stellarisdashboard/dashboard_app/import_charts.py:196
 msgid "Import time"
 msgstr "Tempo de importação"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:374
+#: stellarisdashboard/dashboard_app/activity_page.py:369
 #: stellarisdashboard/dashboard_app/activity_page.py:440
 #, python-format
 msgid "last %(last)s · max %(slowest)s"
@@ -437,7 +437,7 @@ msgstr "Arquivos"
 msgid "Page preparation times"
 msgstr "Tempos de preparação das páginas"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:667
+#: stellarisdashboard/dashboard_app/activity_page.py:691
 #, python-format
 msgid "%(save)s of %(game)s: %(result)s"
 msgstr "%(save)s de %(game)s: %(result)s"
@@ -3752,11 +3752,11 @@ msgstr "Exaustão do defensor"
 msgid "%(country)s (%(call_type)s)"
 msgstr "%(country)s (%(call_type)s)"
 
-#: stellarisdashboard/dashboard_app/import_charts.py:205
+#: stellarisdashboard/dashboard_app/import_charts.py:195
 msgid "Save file size"
 msgstr "Tamanho do save"
 
-#: stellarisdashboard/dashboard_app/import_charts.py:207
+#: stellarisdashboard/dashboard_app/import_charts.py:197
 msgid "Database size"
 msgstr "Tamanho do banco de dados"
 
@@ -4004,7 +4004,7 @@ msgid "Import Saves"
 msgstr "Importar saves"
 
 #: stellarisdashboard/dashboard_app/settings.py:22
-#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:8
+#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:21
 #: stellarisdashboard/dashboard_app/templates/import_backup.html:2
 msgid "Save Backups"
 msgstr "Backups de saves"
@@ -4507,37 +4507,61 @@ msgstr "Nenhum jogo corresponde ao prefixo \"%(game_name)s\"."
 msgid "Back to all games"
 msgstr "Voltar a todos os jogos"
 
-#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:9
+#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:5
+msgid "Open folder"
+msgstr "Abrir pasta"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:12
+#, python-format
+msgid "%(num)s backup"
+msgid_plural "%(num)s backups"
+msgstr[0] "%(num)s backup"
+msgstr[1] "%(num)s backups"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:22
 msgid "Manage backups"
 msgstr "Gerenciar backups"
 
-#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:14
+#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:27
 msgid "Total size"
 msgstr "Tamanho total"
 
-#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:17
+#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:30
 msgid "turned off"
 msgstr "desativados"
 
-#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:17
+#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:30
 #: stellarisdashboard/dashboard_app/templates/import_page.html:20
 msgid "Backups"
 msgstr "Backups"
 
-#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:18
+#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:31
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:40
 msgctxt "activity scope"
 msgid "All games"
 msgstr "Todos os jogos"
 
-#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:19
-msgid "Largest game"
-msgstr "Maior jogo"
-
 #. free space on the disk of the backup folder
-#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:21
+#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:33
 msgid "Free on disk"
 msgstr "Espaço livre em disco"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:34
+msgid "Folder"
+msgstr "Pasta"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:37
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:11
+msgid "Copy path"
+msgstr "Copiar caminho"
+
+#: stellarisdashboard/dashboard_app/templates/_activity_backups.html:58
+#: stellarisdashboard/dashboard_app/templates/activity_page.html:60
+#, python-format
+msgid "%(num)s more game"
+msgid_plural "%(num)s more games"
+msgstr[0] "mais %(num)s jogo"
+msgstr[1] "mais %(num)s jogos"
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:10
 msgid "Failed imports"
@@ -4565,22 +4589,22 @@ msgstr "Saves importados"
 msgid "Latest import"
 msgstr "Última importação"
 
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:61
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:60
 msgid "Recent imports"
 msgstr "Importações recentes"
 
 #. a part of the time it took to import a save: reading (parsing) the file
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:65
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:64
 msgid "Parsing"
 msgstr "Leitura"
 
 #. a part of the time it took to import a save: adding it to the game's database
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:67
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:66
 msgid "Database update"
 msgstr "Atualização do banco"
 
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:78
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:88
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:77
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:87
 #, python-format
 msgid "%(num)s save"
 msgid_plural "%(num)s saves"
@@ -4588,29 +4612,18 @@ msgstr[0] "%(num)s save"
 msgstr[1] "%(num)s saves"
 
 #. a histogram of how long the imports of all saves took
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:81
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:80
 msgid "All imports by duration"
 msgstr "Todas as importações por duração"
 
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:83
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:82
 #, python-format
 msgid "Median %(duration)s"
 msgstr "Mediana %(duration)s"
 
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:118
-msgid "Legend"
-msgstr "Legenda"
-
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:123
-#, python-format
-msgid "%(num)s other game"
-msgid_plural "%(num)s other games"
-msgstr[0] "%(num)s outro jogo"
-msgstr[1] "%(num)s outros jogos"
-
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:129
-msgid "No saves imported in this session."
-msgstr "Nenhum save foi importado nesta sessão."
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:114
+msgid "No saves of this game were imported yet."
+msgstr "Nenhum save deste jogo foi importado ainda."
 
 #: stellarisdashboard/dashboard_app/templates/_activity_status.html:13
 #, python-format
@@ -4895,10 +4908,6 @@ msgstr ""
 msgid "Reset all settings"
 msgstr "Restaurar todas as configurações"
 
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:11
-msgid "Copy path"
-msgstr "Copiar caminho"
-
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:15
 msgid "Copy"
 msgstr "Copiar"
@@ -4918,13 +4927,6 @@ msgstr "Escopo"
 msgctxt "activity scope"
 msgid "This game"
 msgstr "Este jogo"
-
-#: stellarisdashboard/dashboard_app/templates/activity_page.html:60
-#, python-format
-msgid "%(num)s more game"
-msgid_plural "%(num)s more games"
-msgstr[0] "mais %(num)s jogo"
-msgstr[1] "mais %(num)s jogos"
 
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:78
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:84

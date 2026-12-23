@@ -1,5 +1,5 @@
-"""The charts of the Activity page about the imported saves: the timings of the last ones, how the import
-times of all of them are distributed, and size and import time over the in-game date.
+"""The charts of the Activity page about the imported saves of a game: the timings of the last ones, how the
+import times of all of them are distributed, and size and import time over the in-game date.
 
 Everything is computed here in percent of the plot. The template (_activity_imports.html) draws the
 lines as an SVG that is stretched to the plot, and puts bars and texts on it. activity.js only moves
@@ -14,9 +14,8 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from stellarisdashboard import activity, datamodel
 from stellarisdashboard.i18n import gettext as _
 
-MAX_COLORED_GAMES = 3  # the colors that can be told apart in crossing lines; other games are gray
-MAX_POINTS_WITH_DOTS = 40  # per game: with more, the dots would hide the line
-MAX_POINTS_IN_LINE = 120  # per game: with more, the line shows medians and a band the range around them
+MAX_POINTS_WITH_DOTS = 40  # with more, the dots would hide the line
+MAX_POINTS_IN_LINE = 120  # with more, the line shows medians and a band the range around them
 NUM_MEDIANS = 60
 NUM_RECENT = 20
 MIN_BINS, MAX_BINS = 8, 24
@@ -30,7 +29,7 @@ _MAX_Y_STEPS = 4
 def latest_per_date(records: Iterable[activity.ImportRecord]) -> List[activity.ImportRecord]:
     """The imported saves in the order of their game date. If a date was imported again, the last import counts."""
     by_date = {
-        (r.game_id, r.game_date): r for r in records if r.outcome == activity.OUTCOME_IMPORTED and r.game_date
+        r.game_date: r for r in records if r.outcome == activity.OUTCOME_IMPORTED and r.game_date
     }
     return sorted(by_date.values(), key=lambda r: datamodel.date_to_days(r.game_date))
 
@@ -178,16 +177,10 @@ def _recent_chart(saves: List[activity.ImportRecord]) -> Dict[str, Any]:
 
 def import_charts(
     records: Iterable[activity.ImportRecord],
-    game_order: List[str],
-    game_names: Dict[str, str],
     format_duration: Callable[[Optional[float]], str],
     format_bytes: Callable[[Optional[int]], str],
 ) -> Optional[Dict[str, Any]]:
-    """
-    The charts of the imported saves; None if there are none.
-
-    :param game_order: The games in a fixed order, so that a game keeps its color.
-    """
+    """The charts of the imported saves of a game; None if there are none."""
     records = list(records)
     saves = latest_per_date(records)
     if not saves:
@@ -198,9 +191,6 @@ def import_charts(
     def x_of(day: int) -> float:
         return 100 * (day - first) / (last - first) if last > first else 50.0
 
-    shown = {r.game_id for r in saves}
-    games = [g for g in game_order if g in shown]
-    game_index = {game_id: i for i, game_id in enumerate(games)}
     metrics = [
         (_("Save file size"), BYTES, format_bytes, lambda r: r.save_size),
         (_("Import time"), _SECONDS, format_duration, lambda r: r.total_seconds),
@@ -208,11 +198,10 @@ def import_charts(
     ]
     latest = saves.index(max(saves, key=lambda r: r.seq))
     histogram = Histogram([r.total_seconds for r in records if r.outcome == activity.OUTCOME_IMPORTED])
-    # per save: [x, game, date, file name, [[y, text] per chart over the date], [parsing, update], bin of the histogram]
+    # per save: [x, date, file name, [[y, text] per chart over the date], [parsing, update], bin of the histogram]
     points: List[List[Any]] = [
         [
             round(x_of(day), 2),
-            game_index[r.game_id],
             r.game_date,
             r.save_name,
             [],
@@ -224,38 +213,27 @@ def import_charts(
     charts = []
     for label, units, format_value, value_of in metrics:
         values = [value_of(r) for r in saves]
-        lines: List[List[Tuple[float, float]]] = [[] for _game in games]
-        for point, value in zip(points, values):
-            if value is not None:
-                lines[point[1]].append((point[0], value))
-        bands: List[Optional[List[Tuple[float, float]]]] = [None for _game in games]
-        for index, line in enumerate(lines):
-            if len(line) > MAX_POINTS_IN_LINE:
-                lines[index], bands[index] = _medians(line)
-        top, ticks = y_axis(max((v for line in [*lines, *filter(None, bands)] for _x, v in line), default=0), units)
+        line = [(point[0], value) for point, value in zip(points, values) if value is not None]
+        band: List[Tuple[float, float]] = []
+        if len(line) > MAX_POINTS_IN_LINE:
+            line, band = _medians(line)
+        top, ticks = y_axis(max((v for _x, v in line + band), default=0), units)
 
         def y_of(value: float) -> float:
             return max(0, 100 * (1 - value / top))  # rare values may be higher than the medians and their range
 
         for point, value in zip(points, values):
-            point[4].append([None if value is None else round(y_of(value), 2), format_value(value)])
-        series = []
-        for index, (line, band) in enumerate(zip(lines, bands)):
-            if line:
-                line = [(x, y_of(value)) for x, value in line]
-                path = _line(line)
-                series.append(dict(
-                    color=min(index, MAX_COLORED_GAMES),
-                    line=path,
-                    area=f"{path}L{line[-1][0]:.2f} 100L{line[0][0]:.2f} 100Z" if len(games) == 1 and len(line) > 1 else None,
-                    # a line of no length with round ends is a dot that the stretched SVG does not distort
-                    dots="".join(f"M{x:.2f} {y:.2f}h0" for x, y in line) if len(line) <= MAX_POINTS_WITH_DOTS else None,
-                    band=f"{_line([(x, y_of(value)) for x, value in band])}Z" if band and len(games) == 1 else None,
-                ))
+            point[3].append([None if value is None else round(y_of(value), 2), format_value(value)])
+        line, band = [(x, y_of(v)) for x, v in line], [(x, y_of(v)) for x, v in band]
+        path = _line(line) if line else ""
         charts.append(dict(
             label=label,
             value=format_value(values[latest]),
-            series=series[::-1],  # the first games are drawn on top of the others
+            line=path,
+            area=f"{path}L{line[-1][0]:.2f} 100L{line[0][0]:.2f} 100Z" if len(line) > 1 else None,
+            # a line of no length with round ends is a dot that the stretched SVG does not distort
+            dots="".join(f"M{x:.2f} {y:.2f}h0" for x, y in line) if len(line) <= MAX_POINTS_WITH_DOTS else None,
+            band=f"{_line(band)}Z" if band else None,
             y_ticks=ticks,
         ))
     return dict(
@@ -264,10 +242,6 @@ def import_charts(
         median=format_duration(histogram.median),
         charts=charts,
         x_ticks=[(x_of(day), text) for day, text in x_ticks],
-        games=[
-            dict(game_id=g, name=game_names.get(g, g), color=min(i, MAX_COLORED_GAMES))
-            for i, g in enumerate(games)
-        ],
         latest=latest,
         points=json.dumps(points, separators=(",", ":")),
         latest_save=saves[latest],

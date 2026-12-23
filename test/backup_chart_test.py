@@ -6,7 +6,7 @@ import time
 import pytest
 
 from stellarisdashboard import activity, config, datamodel, save_backup
-from stellarisdashboard.dashboard_app import activity_page, backup_chart, flask_app
+from stellarisdashboard.dashboard_app import activity_page, backup_chart, flask_app, open_folder
 
 DAY = 86400
 MB = 10**6
@@ -91,7 +91,10 @@ def test_card_of_all_games(client, add_backup):
     shown = card()
     assert shown["num"] == 3
     assert shown["size"] == activity_page.format_bytes(7 * MB)
-    assert shown["largest"] == ("game1", activity_page.format_bytes(4 * MB))
+    size = activity_page.format_bytes
+    assert [(g["game_id"], g["num"], g["size"], g["share"]) for g in shown["games"]] == [
+        ("game1", 2, size(4 * MB), 100), ("game2", 1, size(3 * MB), 75)
+    ]
     chart = backup_chart.growth_chart(shown["backups"], activity_page.format_bytes)
     points = json.loads(chart["points"])
     assert [p[2] for p in points] == [activity_page.format_bytes(n * MB) for n in (2, 4, 7)]
@@ -108,8 +111,51 @@ def test_card_of_a_game_includes_its_replaced_backups(add_backup):
     shown = card("game1")
     assert (shown["num"], shown["size"]) == (2, activity_page.format_bytes(3 * MB))
     assert shown["all_games"] == activity_page.format_bytes(7 * MB)
-    assert shown["largest"] is None
+    assert shown["games"] is None
     assert card("game3") is None
+
+
+@pytest.fixture
+def opened(monkeypatch):
+    """The folders that were opened, by a computer that can do that."""
+    folders = []
+    monkeypatch.setattr(open_folder, "_command", lambda: ["file-manager"])
+    monkeypatch.setattr(open_folder, "open_folder", folders.append)
+    return folders
+
+
+def test_folders_can_be_opened(client, add_backup, opened, tmp_path):
+    add_backup("game1", "2200.01.01", MB, days_ago=1)
+    add_backup("game2" + save_backup.REPLACED_SUFFIX, "2200.01.01", MB, days_ago=1)
+    html = client.get("/activity/").get_data(as_text=True)
+    assert 'hx-post="/activity/backups/open?game=game1"' in html
+    for query in ("?game=game1", "?game=game2", ""):
+        assert client.post(f"/activity/backups/open{query}").status_code == 204
+    base = tmp_path / "backups"
+    assert opened == [base / "game1", base / ("game2" + save_backup.REPLACED_SUFFIX), base]
+
+
+@pytest.mark.parametrize("game_id", ["game3", "..", "../backups/game1", "/"])
+def test_only_folders_of_backups_can_be_opened(client, add_backup, opened, game_id):
+    add_backup("game1", "2200.01.01", MB, days_ago=1)
+    assert client.post("/activity/backups/open", query_string={"game": game_id}).status_code == 404
+    assert opened == []
+
+
+@pytest.mark.parametrize(
+    "request_from",
+    [
+        dict(environ_base={"REMOTE_ADDR": "192.168.1.5"}),
+        dict(headers={"X-Forwarded-For": "192.168.1.5"}),
+        dict(headers={"Sec-Fetch-Site": "cross-site"}),
+    ],
+)
+def test_folders_are_only_opened_for_the_player_at_this_computer(client, add_backup, opened, request_from):
+    add_backup("game1", "2200.01.01", MB, days_ago=1)
+    assert client.post("/activity/backups/open?game=game1", **request_from).status_code == 403
+    assert opened == []
+    if "Sec-Fetch-Site" not in request_from.get("headers", {}):
+        assert "/activity/backups/open" not in client.get("/activity/", **request_from).get_data(as_text=True)
 
 
 def test_low_disk_space_is_marked(add_backup, monkeypatch):

@@ -70,9 +70,14 @@ faster but slower to cancel.
 ## After an import
 
 `import_worker.after_import(result, source)` runs in the dashboard process for every save. It drops
-cached data of the game and records the result for the Activity page. The Activity page keeps everything
-in memory (`activity.STORE`, `activity.LOG`); `ImportWorker.snapshot()` tells it what is queued. The
+cached data of the game and records the result for the Activity page. What happens in a session is kept
+in memory (`activity.STORE`, `activity.LOG`); `ImportWorker.snapshot()` tells the page what is queued. The
 worker's log handler adds the game to each record, so that the page can show the messages of a game.
+
+`activity_history.py` also writes the imports and the messages about a game to one database for all games,
+`activity.db` in the output folder, from which the page of a game reads the earlier sessions. Only the
+dashboard process writes to it, in a thread. The databases of the games are not used for this: the importer
+keeps the state of the campaign in memory, and would have to read it again after anyone else wrote to them.
 
 ## Start methods and PyInstaller
 

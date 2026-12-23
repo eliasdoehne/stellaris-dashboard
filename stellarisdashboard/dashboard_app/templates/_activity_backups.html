@@ -1,5 +1,18 @@
 {# The save backups: how much space they take. Polls itself; the server answers 204 unless something changed. #}
 {% from "_activity_macros.html" import axes %}
+{% from "_icons.html" import icon %}
+{% macro open_button(game) %}
+{% if can_open_folders %}<button type="button" class="icon-button" hx-post="{{ url_for('open_backup_folder', game=game) }}" hx-swap="none" title="{{ _('Open folder') }}" aria-label="{{ _('Open folder') }}">{{ icon("folder") }}</button>{% endif %}
+{% endmacro %}
+{% macro backup_row(g) %}
+<li>
+    <span class="act-backup-game act-ellipsis" title="{{ g.game_id }}">{% if g.has_page %}<a class="textlink" href="{{ url_for('activity_page', game_id=g.game_id) }}">{{ g.name }}</a>{% else %}{{ g.name }}{% endif %}</span>
+    <span class="act-backup-bar" aria-hidden="true"><span style="width: {{ g.share }}%"></span></span>
+    <span class="act-backup-size">{{ g.size }}</span>
+    <span class="act-backup-num">{{ ngettext("%(num)s backup", "%(num)s backups", g.num) }}</span>
+    {{ open_button(g.game_id) }}
+</li>
+{% endmacro %}
 <div id="activity-backups" hx-get="{{ url_for('activity_backups', game=scope) }}" hx-vals='{"known": "{{ backups_version }}"}'
      hx-trigger="every 10s [document.visibilityState === 'visible']" hx-swap="outerHTML">
     {% if backups %}
@@ -16,9 +29,14 @@
                 <dl class="act-facts">
                     <dt>{{ _("Backups") }}</dt><dd>{{ "{:,}".format(backups.num) }}{% if not backups.enabled %} · {{ _("turned off") }}{% endif %}</dd>
                     {% if backups.all_games %}<dt>{{ pgettext("activity scope", "All games") }}</dt><dd>{{ backups.all_games }}</dd>{% endif %}
-                    {% if backups.largest %}<dt>{{ _("Largest game") }}</dt><dd>{{ backups.largest[0] }} · {{ backups.largest[1] }}</dd>{% endif %}
                     {# Translators: free space on the disk of the backup folder #}
                     <dt>{{ _("Free on disk") }}</dt><dd{% if backups.is_space_low %} class="act-tone--warn"{% endif %}>{% if backups.is_space_low %}<span class="act-flag-mark" aria-hidden="true">!</span>{% endif %}{{ backups.free }}</dd>
+                    <dt>{{ _("Folder") }}</dt>
+                    <dd class="act-path-row">
+                        <span class="act-path act-mono" title="{{ backups.folder }}"><bdi>{{ backups.folder }}</bdi></span>
+                        <button type="button" class="icon-button act-copy-btn" data-copy-text="{{ backups.folder }}" title="{{ _('Copy path') }}" aria-label="{{ _('Copy path') }}">{{ icon("copy") }}</button>
+                        {{ open_button(scope) }}
+                    </dd>
                 </dl>
             </div>
             {% if backups_chart %}
@@ -26,13 +44,22 @@
                 <p class="act-readout"><span class="act-readout-date" data-backup-time></span><span data-backup-size></span></p>
                 <div class="act-plot" aria-hidden="true">
                     {{ axes(backups_chart.y_ticks, backups_chart.x_ticks) }}
-                    <svg viewBox="0 0 100 100" preserveAspectRatio="none"><g class="act-series act-series--0"><path class="act-area" d="{{ backups_chart.area }}"/><path class="act-line" d="{{ backups_chart.line }}"/></g></svg>
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="act-area" d="{{ backups_chart.area }}"/><path class="act-line" d="{{ backups_chart.line }}"/></svg>
                     <span class="act-cursor" hidden></span>
                     <span class="act-point" hidden></span>
                 </div>
             </div>
             {% endif %}
         </div>
+        {% if backups.games %}
+        <ul class="act-backup-games">{% for g in backups.games[:max_listed_games] %}{{ backup_row(g) }}{% endfor %}</ul>
+        {% if backups.games|length > max_listed_games %}
+        <details class="act-more">
+            <summary>{{ ngettext("%(num)s more game", "%(num)s more games", backups.games|length - max_listed_games) }}</summary>
+            <ul class="act-backup-games">{% for g in backups.games[max_listed_games:] %}{{ backup_row(g) }}{% endfor %}</ul>
+        </details>
+        {% endif %}
+        {% endif %}
     </section>
     {% endif %}
 </div>

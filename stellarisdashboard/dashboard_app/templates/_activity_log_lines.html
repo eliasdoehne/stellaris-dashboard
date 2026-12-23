@@ -2,7 +2,7 @@
    (e.g. a traceback) expands. #}
 {% for e in entries %}
 {% set row %}
-    <time class="log-time" datetime="{{ format_iso(e.time) }}" title="{{ format_ago(e.time) }}">{{ format_clock(e.time) }}</time>
+    <time class="log-time" datetime="{{ format_iso(e.time) }}" title="{{ format_timestamp(e.time) }}">{{ format_when(e.time) }}</time>
     <span class="log-level">{{ e.level_name }}</span>
     <span class="log-src" title="{{ e.logger }}">{{ short_logger_name(e.logger) }}</span>
     <span class="log-msg">{% if not scope and e.game_id %}<a class="log-game" href="{{ url_for('activity_page', game_id=e.game_id) }}">{{ e.game_id }}</a> {% endif %}{{ strip_game_prefix(e.message, e.game_id) }}</span>

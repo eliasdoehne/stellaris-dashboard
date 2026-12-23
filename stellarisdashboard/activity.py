@@ -2,9 +2,9 @@
 What the dashboard did since it started, for the Activity page: the log, the saves it imported
 (with their parse/import timings), the state of the save watcher and how long startup took.
 
-Everything here is kept in memory, bounded, and lost when the dashboard stops. The import worker
-sends its log records and ImportResults to the dashboard process (import_worker), which
-records them here — with zero database writes from the Activity layer.
+Everything here is kept in memory and bounded. The import worker sends its log records and ImportResults
+to the dashboard process (import_worker), which records them here. activity_history.py keeps those about a
+game for later sessions.
 
 This module only depends on the standard library, so that config can install the log capture
 before anything else is imported.
@@ -18,7 +18,7 @@ import pathlib
 import statistics
 import threading
 import time
-from typing import Any, Deque, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Deque, Dict, Iterable, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +95,7 @@ class LogCapture(logging.Handler):
         self._entries_lock = threading.Lock()
         # renders the traceback of local records; records of the import workers arrive pre-formatted
         self._formatter = logging.Formatter("%(message)s")
+        self.listener: Optional[Callable[[LogEntry], None]] = None  # gets every new entry
 
     def emit(self, record: logging.LogRecord) -> None:
         if record.name == "werkzeug" and record.levelno < logging.WARNING:
@@ -109,18 +110,19 @@ class LogCapture(logging.Handler):
         game_id = getattr(record, GAME_ATTR, None)
         with self._entries_lock:
             self._seq += 1
-            self._entries.append(
-                LogEntry(
-                    seq=self._seq,
-                    time=record.created,
-                    level=record.levelno,
-                    level_name=record.levelname,
-                    logger=record.name,
-                    message=first,
-                    detail=rest.rstrip(),
-                    game_id=str(game_id) if game_id is not None else None,
-                )
+            entry = LogEntry(
+                seq=self._seq,
+                time=record.created,
+                level=record.levelno,
+                level_name=record.levelname,
+                logger=record.name,
+                message=first,
+                detail=rest.rstrip(),
+                game_id=str(game_id) if game_id is not None else None,
             )
+            self._entries.append(entry)
+        if self.listener is not None:
+            self.listener(entry)
 
     @property
     def last_seq(self) -> int:
@@ -232,6 +234,7 @@ class ActivityStore:
         # what the startup did: (step, seconds, ok), e.g. loading the game's text
         self.startup_steps: List[Tuple[str, float, bool]] = []
         self._timings: Dict[Tuple[Optional[str], str], Timing] = {}  # (game ID or None for all, TIMING_*)
+        self.listener: Optional[Callable[[ImportRecord], None]] = None  # gets every new import
 
     # ---- imports
 
@@ -261,6 +264,8 @@ class ActivityStore:
             self._outcome_counts[outcome] = self._outcome_counts.get(outcome, 0) + 1
             game_counts = self._game_outcome_counts.setdefault(record.game_id, {})
             game_counts[outcome] = game_counts.get(outcome, 0) + 1
+        if self.listener is not None:
+            self.listener(record)
         return record
 
     @property

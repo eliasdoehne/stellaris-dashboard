@@ -54,12 +54,10 @@ def test_whole_dashboard_page(client, monkeypatch):
     log("something general")
     log("game1 2210.01.01 Processed Gamestate", game_id="game1")
     html = client.get("/activity/").get_data(as_text=True)
-    assert "autosave_2210.01.01.sav" in html
     assert "something general" in html
-    assert 'act-kpis--3' in html
+    assert 'act-kpis--2' in html
     assert 'class="rail-link is-active"' in html and "Activity" in html
-    assert html.count("<figure") == 5
-    assert "1.50 s" in html and "2.50 s" in html  # the parts of the latest import
+    assert "data-import-charts" not in html  # only on the page of a game
     assert "page-subtitle" not in html
     assert "Kept in memory" not in html
     assert "Imports are kept in memory" not in html
@@ -85,6 +83,8 @@ def test_game_page_shows_only_the_game_and_stays_in_game_rail(client, engines):
     assert "general message" not in html  # general messages are opt-in on a game's page
     assert "This game" in html and "All games" in html
     assert "act-kpis--4" in html
+    assert html.count("<figure") == 5
+    assert "1.50 s" in html and "2.50 s" in html  # the parts of the latest import
     assert "Database file" in html and "Failed save copies" in html
     assert "Log of this import" not in html
     assert "page-subtitle" not in html
@@ -119,8 +119,8 @@ def test_all_games_scope_keeps_selected_game_in_shell(client, monkeypatch):
     # scope switcher remains visible and marks All games active
     assert 'href="/activity/game1?scope=all" aria-current="page"' in html
     # body shows dashboard-wide Activity across all games
-    assert "act-kpis--3" in html
-    assert "one.sav" in html and "two.sav" in html
+    assert "act-kpis--2" in html
+    assert 'href="/activity/game1"' in html and 'href="/activity/game2"' in html
     assert "Dashboard" in html and "Games" in html
 
 
@@ -142,7 +142,7 @@ def test_imports_fragment_is_only_sent_when_there_is_a_new_import(client):
     first = record()
     assert client.get(f"/activity/imports?known={first.seq}").status_code == 204
     second = record(save="autosave_2220.01.01.sav", date="2220.01.01")
-    response = client.get(f"/activity/imports?known={first.seq}")
+    response = client.get(f"/activity/imports?game=game1&known={first.seq}")
     assert response.status_code == 200
     assert "autosave_2220.01.01.sav" in response.get_data(as_text=True)
     assert f'"known": {second.seq}' in response.get_data(as_text=True)
@@ -362,31 +362,32 @@ def test_html_escaping_in_the_charts(client, monkeypatch, tmp_path):
     })
     for game in ("game1", "game2"):
         record(game, save=f"{xss}.sav")
-    html = client.get("/activity/").get_data(as_text=True)
-    assert "data-import-charts" in html and "data-backup-chart" in html and "act-legend" in html
-    assert "<img src=x" not in html
+    all_games = client.get("/activity/").get_data(as_text=True)
+    assert "data-backup-chart" in all_games and "act-backup-games" in all_games
+    html = client.get("/activity/game1").get_data(as_text=True)
+    assert "data-import-charts" in html
+    assert "<img src=x" not in html + all_games
     # the data for activity.js stays in its attributes
     attributes = {}
     parser = HTMLParser()
-    parser.handle_starttag = lambda tag, attrs: attributes.update(attrs if "data-games" in dict(attrs) else {})
+    parser.handle_starttag = lambda tag, attrs: attributes.update(attrs if "data-import-charts" in dict(attrs) else {})
     parser.feed(html)
-    assert json.loads(attributes["data-games"]) == [xss, xss]
-    assert [p[3] for p in json.loads(attributes["data-points"])] == [f"{xss}.sav"] * 2
+    assert [p[2] for p in json.loads(attributes["data-points"])] == [f"{xss}.sav"]
 
 
 def test_import_during_the_request_is_new_for_the_next_poll(client, monkeypatch):
     record(date="2210.01.01")
-    names = activity_page._game_names
+    facts = activity_page._database_facts
 
-    def import_meanwhile():
-        monkeypatch.setattr(activity_page, "_game_names", names)
-        record("game2", date="2211.01.01")
-        return names()
+    def import_meanwhile(game_id):
+        monkeypatch.setattr(activity_page, "_database_facts", facts)
+        record(date="2211.01.01")
+        return facts(game_id)
 
-    monkeypatch.setattr(activity_page, "_game_names", import_meanwhile)
-    context = activity_page._imports_context(None)
+    monkeypatch.setattr(activity_page, "_database_facts", import_meanwhile)
+    context = activity_page._imports_context("game1")
     assert len(json.loads(context["charts"]["points"])) == 1
-    response = client.get(f"/activity/imports?known={context['imports_seq']}")
+    response = client.get(f"/activity/imports?game=game1&known={context['imports_seq']}")
     assert response.status_code == 200 and "2211.01.01" in response.get_data(as_text=True)
 
 
@@ -487,4 +488,3 @@ def test_long_list_of_games_is_cut(client):
         record(f"game{i}")
     html = client.get("/activity/").get_data(as_text=True)
     assert "2 more games" in html
-    assert f"{activity_page.MAX_LISTED_GAMES + 2 - 3} other games" in html  # in the legend of the charts

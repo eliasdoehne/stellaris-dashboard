@@ -1,13 +1,12 @@
 """
 The Activity page: what the dashboard did since it started, so nobody needs its terminal.
 
-/activity/<game_id> shows one game: whether its saves are being imported, charts of the saves imported
-during this session (import_charts.py), where its data is and the game's log messages.
-/activity/ shows the same for the whole dashboard since it started, plus the save watcher, the
-settings and startup timings. The topbar of every page has a small status chip that links here.
-
-All Activity data lives in memory (stellarisdashboard.activity) with no extra database tables or
-per-processor coupling, so it stays clean alongside the native Rust importer.
+/activity/<game_id> shows one game: whether its saves are being imported, charts of its imported saves
+(import_charts.py), the size of its save backups (backup_chart.py), where its data is and its log messages.
+Imports and log messages include those of earlier sessions (activity_history.py).
+/activity/ shows the whole dashboard since it started: the save watcher, failed imports, the size of the
+save backups of all games, the settings, startup timings and the log. The topbar of every page has a small
+status chip that links here.
 """
 
 import dataclasses
@@ -25,8 +24,8 @@ import sqlalchemy
 from flask import render_template, request
 from markupsafe import escape
 
-from stellarisdashboard import activity, bulk_import, config, datamodel, import_worker, serving_cache
-from stellarisdashboard.dashboard_app import backup_chart, flask_app, import_charts, utils
+from stellarisdashboard import activity, activity_history, bulk_import, config, datamodel, import_worker, serving_cache
+from stellarisdashboard.dashboard_app import backup_chart, flask_app, import_charts, open_folder, utils
 from stellarisdashboard.i18n import gettext as _, ngettext, pgettext
 from stellarisdashboard.parsing import save_copies
 from stellarisdashboard.version import VERSION
@@ -75,10 +74,6 @@ def format_bytes(size: Optional[int]) -> str:
             return f"{value:.0f} {unit}" if unit == "B" or value >= 100 else f"{value:.1f} {unit}"
         value /= 1024
     return f"{size} B"
-
-
-def format_clock(timestamp: Optional[float]) -> str:
-    return time.strftime("%H:%M:%S", time.localtime(timestamp)) if timestamp else "–"
 
 
 def format_when(timestamp: Optional[float], now: Optional[float] = None) -> str:
@@ -132,7 +127,6 @@ def inject_activity_helpers():
     return dict(
         format_duration=format_duration,
         format_bytes=format_bytes,
-        format_clock=format_clock,
         format_when=format_when,
         format_timestamp=format_timestamp,
         format_iso=format_iso,
@@ -321,7 +315,7 @@ def _unresolved_failures(records: List[activity.ImportRecord]) -> List[activity.
 def _kpis(
     game_id: Optional[str],
     counts: Dict[str, int],
-    summary: Dict[str, Any],
+    summary: Optional[Dict[str, Any]],
     db: Optional[Dict[str, Any]] = None,
     saves: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
@@ -367,13 +361,14 @@ def _kpis(
         meta=" · ".join(meta),
         tone="neg" if failed else "",
     ))
-    tiles.append(dict(
-        # Translators: the median time to import a save, a tile on the Activity page
-        label=_("Import time"),
-        value=format_duration(summary["median"]),
-        meta=_("last %(last)s · max %(slowest)s", last=format_duration(summary["last"]), slowest=format_duration(summary["slowest"]))
-        if summary["count"] else "",
-    ))
+    if summary is not None:
+        tiles.append(dict(
+            # Translators: the median time to import a save, a tile on the Activity page
+            label=_("Import time"),
+            value=format_duration(summary["median"]),
+            meta=_("last %(last)s · max %(slowest)s", last=format_duration(summary["last"]), slowest=format_duration(summary["slowest"]))
+            if summary["count"] else "",
+        ))
     return tiles
 
 
@@ -388,14 +383,14 @@ def _imports_context(
 ) -> Dict[str, Any]:
     # first: an import that finishes from here on may be missing below, and is then new for the next poll
     imports_seq = activity.STORE.last_import_seq_for(game_id)
-    all_records = activity.STORE.imports()
-    records = [r for r in all_records if game_id in (None, r.game_id)]
-    # in the order of their first import, so that a game has the same color on its own page and on others
-    game_order = list(dict.fromkeys(r.game_id for r in all_records))
+    records = activity.STORE.imports(game_id)
     counts = activity.STORE.outcome_counts(game_id)
-    summary = activity.summarize_timings(records)
     failures = _unresolved_failures(records)
+    summary = charts = None
     if game_id:
+        records = (activity_history.earlier_imports(game_id) + records)[-activity.MAX_IMPORTS :]
+        summary = activity.summarize_timings(records)
+        charts = import_charts.import_charts(records, format_duration, format_bytes)
         if db is None:
             db = _database_facts(game_id)
         if saves is None:
@@ -404,8 +399,7 @@ def _imports_context(
         game_id=game_id or "",
         imports_seq=imports_seq,
         kpis=_kpis(game_id, counts, summary, db=db, saves=saves),
-        charts=import_charts.import_charts(records, game_order, _game_names(), format_duration, format_bytes),
-        max_colored_games=import_charts.MAX_COLORED_GAMES,
+        charts=charts,
         failures=failures[:MAX_LISTED_FAILURES],
         num_failures=len(failures),
         show_game=game_id is None,
@@ -417,12 +411,18 @@ def _backups_context(game_id: Optional[str], known: Optional[str] = None) -> Opt
     """None if the page already shows the `known` version."""
     card = backup_chart.backup_card(game_id, _game_names(), format_bytes)
     # what the card shows, without the time axis, which goes on, and the free space, which always changes a little
-    shown = card and [card[key] for key in ("size", "num", "all_games", "largest", "is_space_low", "enabled", "problem")]
+    shown = card and [card[key] for key in ("size", "num", "all_games", "games", "is_space_low", "enabled", "problem")]
     version = hashlib.blake2s(repr(shown).encode(), digest_size=6).hexdigest()
     if version == known:
         return None
     chart = backup_chart.growth_chart(card["backups"], format_bytes) if card and card["backups"] else None
-    return dict(backups=card, backups_chart=chart, backups_version=version)
+    return dict(
+        backups=card,
+        backups_chart=chart,
+        backups_version=version,
+        max_listed_games=MAX_LISTED_GAMES,
+        can_open_folders=open_folder.is_possible(),
+    )
 
 
 def _performance_facts(game_id: Optional[str]) -> List[Dict[str, Any]]:
@@ -578,7 +578,6 @@ def activity_page(game_id=""):
         status=get_status(data_scope),
         fact_groups=fact_groups,
         games=_games_list() if data_scope is None else [],
-        max_listed_games=MAX_LISTED_GAMES,
         log=_log_context(data_scope),
         **_imports_context(data_scope, db=db, saves=saves),
         **_backups_context(data_scope),
@@ -619,9 +618,34 @@ def activity_backups():
     return render_template("_activity_backups.html", scope=scope, **context)
 
 
+@flask_app.route("/activity/backups/open", methods=["POST"])
+def open_backup_folder():
+    """Show the backups of ?game=, or of all games, in the file manager of this computer."""
+    if not open_folder.is_possible():
+        flask.abort(403)
+    game_id = request.args.get("game") or None
+    folder = backup_chart.backup_folder(game_id)
+    if folder is None:
+        flask.abort(404)
+    try:
+        open_folder.open_folder(folder)
+    except OSError as e:
+        logger.warning(f"Could not open {folder}: {e}")
+        flask.abort(500)
+    return "", 204
+
+
+def _log_entries(scope: Optional[str]) -> Tuple[List[activity.LogEntry], int]:
+    """The log of a game, with that of earlier sessions, or of the dashboard; and the latest sequence number."""
+    entries, last_seq = activity.LOG.entries_with_seq(scope)
+    if scope:
+        entries = activity_history.earlier_log(scope) + entries
+    return entries, last_seq
+
+
 def _log_context(scope: Optional[str]) -> Dict[str, Any]:
-    entries, last_seq = activity.LOG.entries_with_seq(scope, limit=MAX_LOG_LINES)
-    return dict(entries=entries, last_seq=last_seq)
+    entries, last_seq = _log_entries(scope)
+    return dict(entries=entries[-MAX_LOG_LINES:], last_seq=last_seq)
 
 
 @flask_app.route("/activity/log")
@@ -639,7 +663,7 @@ def activity_log():
 def activity_log_text():
     """The whole kept log as text, e.g. to attach to a bug report."""
     scope = _requested_game()
-    entries, _seq = activity.LOG.entries_with_seq(scope)
+    entries, _seq = _log_entries(scope)
     lines = []
     for e in entries:
         stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(e.time))
