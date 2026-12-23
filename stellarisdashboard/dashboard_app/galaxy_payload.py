@@ -10,8 +10,7 @@ Payload layout (JSON; ``i`` is the index into the sorted-by-in-game-ID systems):
 * ``names[i]``, ``sysids[i]`` (database ``system_id``, for ledger links), ``xy`` (flat x, y;
   with the signs flipped, so that the map has the orientation of the game)
 * ``stars[i]``: star class
-* ``planets[i]``: flat pairs of an index into ``planetClasses`` and the day of the colonization or null,
-  without stars and asteroids
+* ``colonies[i]``: the days on which its planets were colonized
 * ``lanes``: flat pairs of system indices
 * ``owners[i]``: flat pairs ``(day, countryKey)`` sorted by day: who owns the system from that day
   on. The key is null if it is unclaimed, as it is before the first pair.
@@ -27,9 +26,6 @@ from typing import Any, Dict, Hashable, List, Optional, Set
 
 from stellarisdashboard import activity, config, datamodel, game_info, serving_cache, visibility
 from stellarisdashboard.dashboard_app import visualization_data
-
-# stars are planets as well in the game; asteroids would crowd the map
-_NO_PLANETS = ("star", "asteroid", "pc_black_hole", "pc_pulsar")
 
 _MAPS = serving_cache.GameCache(8)  # (game ID, state) -> JSON document
 
@@ -59,9 +55,9 @@ def build_payload(game_id: str) -> Dict[str, Any]:
             "SELECT country_id, country_id_in_game, country_name, is_player, is_other_player, first_player_contact_date "
             "FROM country ORDER BY country_id ASC"
         ).fetchall()
-        planets = conn.exec_driver_sql(
-            "SELECT system_id, planet_class, colonized_date FROM planet "
-            "WHERE system_id IS NOT NULL AND planet_class IS NOT NULL ORDER BY planet_id_in_game ASC"
+        colonized = conn.exec_driver_sql(
+            "SELECT system_id, colonized_date FROM planet "
+            "WHERE system_id IS NOT NULL AND colonized_date IS NOT NULL ORDER BY colonized_date ASC"
         ).fetchall()
         capitals = conn.exec_driver_sql(
             "SELECT p.system_id, c.country_id FROM country c JOIN planet p ON p.planet_id = c.capital_planet_id "
@@ -133,15 +129,11 @@ def build_payload(game_id: str) -> Dict[str, Any]:
             db_id,
         ]
 
-    planet_classes: Dict[str, int] = {}
-    planet_entries: List[List[Optional[int]]] = [[] for _ in systems]
-    for sys_id, planet_class, colonized in planets:
+    colonies: List[List[int]] = [[] for _ in systems]
+    for sys_id, day in colonized:
         i = sys_idx_by_db_id.get(sys_id)
-        if i is None or planet_class.endswith(_NO_PLANETS):
-            continue
-        is_settled_by_shown = any(key is not None for key in owners[i][1::2])
-        class_index = planet_classes.setdefault(planet_class.removeprefix("pc_"), len(planet_classes))
-        planet_entries[i] += [class_index, colonized if is_settled_by_shown else None]
+        if i is not None and any(key is not None for key in owners[i][1::2]):
+            colonies[i].append(day)
 
     capital_entries: List[int] = []
     for sys_id, country_db_id in capitals:
@@ -158,8 +150,7 @@ def build_payload(game_id: str) -> Dict[str, Any]:
         sysids=sysids,
         xy=xy,
         stars=[row[-2] for row in systems],
-        planetClasses=list(planet_classes),
-        planets=planet_entries,
+        colonies=colonies,
         lanes=lanes,
         owners=owners,
         countries=country_entries,

@@ -115,7 +115,7 @@ def test_payload_structure():
     n = N_SYSTEMS
     with datamodel.get_db_session(GAME) as session:
         assert payload["date"] == max(gs.date for gs in session.query(datamodel.GameState))
-    assert len(payload["names"]) == len(payload["sysids"]) == len(payload["stars"]) == len(payload["planets"]) == len(payload["owners"]) == n
+    assert len(payload["names"]) == len(payload["sysids"]) == len(payload["stars"]) == len(payload["colonies"]) == len(payload["owners"]) == n
     assert len(payload["xy"]) == 2 * n
     assert payload["names"][0] == "Sys0"
     assert len(payload["lanes"]) == 2 * (N_SYSTEMS + 1) and all(0 <= i < n for i in payload["lanes"])
@@ -235,9 +235,8 @@ def test_what_there_is_in_the_systems(observer):
 
     payload = galaxy_payload.build_payload(GAME)
     assert payload["stars"][:2] == [None, "sc_black_hole"]
-    gas_giant, ocean = (payload["planetClasses"].index(name) for name in ("gas_giant", "ocean"))
-    assert payload["planets"][1] == [gas_giant, None, ocean, 40]
-    assert payload["planets"][6] == [ocean, 30 if observer else None]
+    assert payload["colonies"][1] == [40]
+    assert payload["colonies"][6] == ([30] if observer else [])
     assert payload["capitals"] == ([1, 8, 6, 9] if observer else [1, 8])
     assert payload["bypasses"] == [[2, "gateway", 5, False]]
     assert payload["nebulae"] == [["Veil", -10, 20.2, 30]]
@@ -249,4 +248,4 @@ def test_empty_galaxy():
         session.add(datamodel.Game(game_name="empty_galaxy", player_country_name="Nobody"))
         session.commit()
     empty = galaxy_payload.build_payload("empty_galaxy")
-    assert empty["names"] == [] and empty["planets"] == [] and empty["lanes"] == []
+    assert empty["names"] == [] and empty["colonies"] == [] and empty["lanes"] == []

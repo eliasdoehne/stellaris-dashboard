@@ -99,29 +99,13 @@
   }
   const GATE_COLORS = { wormhole: [200, 130, 255], lgate: [120, 255, 200], gateway: [120, 200, 255] };
 
-  // Color and relative size of a planet in the close view.
-  const HABITABLE = /^(continental|ocean|tropical|desert|arid|savannah|alpine|arctic|tundra)$/;
-  const PLANET_LOOKS = [
-    [/^gas_giant$/, [226, 176, 128], 1.7],
-    [/^gaia$/, [110, 240, 170], 1.2],
-    [HABITABLE, [100, 200, 160], 1.1],
-    [/^(molten|volcanic)$/, [240, 120, 70], 0.9],
-    [/^(frozen|barren_cold)$/, [170, 205, 235], 0.85],
-    [/^toxic$/, [190, 210, 90], 1],
-    [/^(ringworld|habitat|ark)/, [200, 220, 255], 1],
-    [/^(astral_scar|shrouded)$/, [190, 120, 255], 0.9],
-    [/^/, [165, 160, 155], 0.85],
-  ].map(([pattern, color, size]) => ({ pattern, color: rgb(color), size }));
-  const MAX_PLANETS = 10;
-
   // The zoom relative to the first view (dz, in powers of two) decides what is shown, so that it does not
   // depend on the size of the galaxy.
   const MIN_DZOOM = -1;
-  const MAX_DZOOM = 6.5;
+  const MAX_DZOOM = 3.6;
   const SYSTEM_NAMES_DZOOM = 0.7;
-  const PLANETS_DZOOM = 3.4;
   const PICK_RADIUS = 8; // px, forgiving hover/click target around the small dots
-  const ANIMATION_INTERVAL = 40; // ms
+  const MIN_FRAME_TIME = 11; // ms: displays with 120 Hz and more get every second or third frame
 
   function mix(color, other, t) {
     return color.map((v, k) => Math.round(v + (other[k] - v) * t));
@@ -136,6 +120,7 @@
     return light < 70 ? mix(muted, [255, 255, 255], (70 - light) / 160) : muted;
   }
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+  const isSame = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
   function smoothstep(from, to, v) {
     const t = clamp((v - from) / (to - from), 0, 1);
     return t * t * (3 - 2 * t);
@@ -143,7 +128,7 @@
 
   // The width of a text in em.
   function measurer(weight, font) {
-    const context = document.createElement("canvas").getContext("2d");
+    const context = art.newCanvas(1, 1).getContext("2d");
     context.font = `${weight} 100px ${font}`;
     const widths = new Map();
     return (text) => {
@@ -167,7 +152,6 @@
     names: true,
     lanes: true,
     nebulae: true,
-    animate: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   };
 
   // ---------------------------------------------------------------- data
@@ -180,9 +164,8 @@
   let countryKeys = []; // country index -> in-game country key
   let countryInfo = []; // country index -> {name, id, and colors}
   let keyToIndex = new Map(); // in-game key -> country index
-  let systemInfo = []; // {stars, planets, bypass, isSpecial}
+  let systemInfo = []; // {stars, bypass, isSpecial}
   const starLooks = new Map(); // type and scale -> what the pictures of such stars need, see starPicture
-  let pulsars = []; // {i, dx, dy, look}
   let nebulae = []; // {name, x, y, radius, color, image}
   let haze = null; // these are painted once
   let dust = [];
@@ -190,8 +173,9 @@
 
   // per date
   let currentDays = 0;
-  let ownerIdx = null; // Int32Array: country index per system, -1 unclaimed
-  let shapes = []; // per country {signature, countryName, path, box, names, systemCount}, null without systems
+  let ownerIdx = null; // Int32Array: country index per system, -1 unclaimed. Null for a new map.
+  let shapes = []; // per country {systems, edges, countryName, path, box, names}, null without systems
+  let shapesVersion = 0;
   let lanePaths = []; // Path2D per country (lanes whose ends share this owner)
   let otherLanes = null; // Path2D of the other lanes
   let capitals = new Set(); // systems with the capital of their owner
@@ -210,19 +194,30 @@
   let drift = { x: 0, y: 0 }; // how far the map was dragged, moves the background stars
 
   // ---------------------------------------------------------------- per date
+  // Returns whether the map looks different now.
   function applyDate(days) {
+    const [from, to] = [Math.min(days, currentDays), Math.max(days, currentDays)];
     currentDays = days;
-    ownerIdx = Int32Array.from(map.owners, (changes) => {
+    if (dateLabel) dateLabel.textContent = daysToDate(days);
+    const owners = Int32Array.from(map.owners, (changes) => {
       const key = ownerAt(changes, days);
       return key === null ? geometry.UNCLAIMED : keyToIndex.get(key);
     });
+    if (ownerIdx && isSame(owners, ownerIdx)) {
+      const hasOtherColonies = map.colonies.some((dates) => dates.some((date) => date > from && date <= to));
+      if (hasOtherColonies) placedNames.key = null;
+      return hasOtherColonies;
+    }
+    ownerIdx = owners;
 
     // few countries change from one date to the next, the others keep their shape
+    shapesVersion++;
     shapes = geometry.countryBorders(territory, ownerIdx, countryKeys.length).map(({ systems, edges }, c) => {
-      if (!systems.length) return null;
-      const signature = `${systems}|${edges}`;
+      const old = shapes[c];
       const countryName = countryInfo[c].name;
-      if (shapes[c] && shapes[c].signature === signature && shapes[c].countryName === countryName) return shapes[c];
+      if (old && old.countryName === countryName && isSame(old.systems, systems) && isSame(old.edges, edges)) return old;
+      if (old) freeNames(old);
+      if (!systems.length) return null;
       const path = new Path2D();
       const box = [Infinity, Infinity, -Infinity, -Infinity];
       for (const i of systems) {
@@ -237,7 +232,7 @@
         path.closePath();
       }
       const names = geometry.layoutCountryName(territory, countryName, systems, countryNameWidth);
-      return { signature, countryName, path, box, names: names.map(placeName), systemCount: systems.length };
+      return { systems, edges, countryName, path, box, names: names.map(placeName) };
     });
 
     lanePaths = new Array(countryKeys.length);
@@ -258,7 +253,7 @@
       if (ownerIdx[i] >= 0 && countryKeys[ownerIdx[i]] === map.capitals[j + 1]) capitals.add(i);
     }
     placedNames.key = null;
-    if (dateLabel) dateLabel.textContent = daysToDate(days);
+    return true;
   }
 
   // A name with its box on the map. Its picture is painted when it is first seen.
@@ -268,10 +263,15 @@
     const box = [Math.min(...xs) - size, Math.min(...ys) - size, Math.max(...xs) + size, Math.max(...ys) + size];
     return { letters: letters.filter(({ ch }) => ch !== " "), size, box, picture: null };
   }
+  function freeNames(shape) {
+    for (const name of shape.names) {
+      art.freeCanvas(name.picture);
+      name.picture = null;
+    }
+  }
 
   // Colonies are only shown in the space of a country, as the others may be hidden.
-  const isColony = (i, planet) => ownerIdx[i] >= 0 && planet.colonized !== null && planet.colonized <= currentDays;
-  const colonyCount = (i) => systemInfo[i].planets.filter((planet) => isColony(i, planet)).length;
+  const colonyCount = (i) => (ownerIdx[i] < 0 ? 0 : map.colonies[i].filter((date) => date <= currentDays).length);
 
   // ---------------------------------------------------------------- view
   function fitView() {
@@ -339,63 +339,44 @@
     stopInertia();
     const start = { ...view };
     const startTime = performance.now();
-    const step = (now) => {
+    moveView((now) => {
       const t = smoothstep(0, 250, now - startTime);
       view.scale = start.scale * Math.pow(target.scale / start.scale, t);
       // the centre moves so that no point of the map goes back and forth
       const part = target.scale === start.scale ? t : (1 / view.scale - 1 / start.scale) / (1 / target.scale - 1 / start.scale);
       view.cx = start.cx + (target.cx - start.cx) * part;
       view.cy = start.cy + (target.cy - start.cy) * part;
-      inertiaFrame = t < 1 ? requestAnimationFrame(step) : 0;
-      draw();
       viewChanged();
-    };
-    inertiaFrame = requestAnimationFrame(step);
+      return t < 1;
+    });
   }
 
   // ---------------------------------------------------------------- drawing
+  // Like requestAnimationFrame, but not more often than MIN_FRAME_TIME.
+  let lastFrameAt = 0;
+  function requestFrame(callback) {
+    requestAnimationFrame((now) => {
+      if (now - lastFrameAt < MIN_FRAME_TIME) return requestFrame(callback);
+      lastFrameAt = now;
+      callback(now);
+    });
+  }
+
   let drawQueued = false;
   function requestDraw() {
     if (drawQueued) return;
     drawQueued = true;
-    requestAnimationFrame(() => {
+    requestFrame(() => {
       drawQueued = false;
       draw();
     });
   }
 
-  // Pulsars and planets move slowly while they can be seen, but not while another window has the focus: that is
-  // the game most of the time, which needs the GPU. Only they are drawn anew, on a copy of all the rest.
-  let hasMotion = false; // whether the last frame had some of them
-  let animationTimer = 0;
-  let videoTime = null; // ms, during a timelapse export
-  const still = art.newCanvas(0, 0); // the copy
-  let isStillCurrent = false;
-  function keepMoving() {
-    if (!hasMotion || !options.animate || animationTimer || recording || !document.hasFocus()) return;
-    animationTimer = setTimeout(() => {
-      animationTimer = 0;
-      if (!drawQueued) requestAnimationFrame(() => document.hasFocus() && drawMotion());
-    }, ANIMATION_INTERVAL);
-  }
-  window.addEventListener("focus", keepMoving);
+  // While another window has the focus, that is the game most of the time, which needs the memory.
   window.addEventListener("blur", () => {
-    clearTimeout(animationTimer);
-    animationTimer = 0;
-    still.width = still.height = 0; // frees its memory
-    isStillCurrent = false;
+    freeTerritoryPicture();
+    for (const shape of shapes) if (shape) freeNames(shape);
   });
-
-  let clock = 0; // ms, stands still while nothing is drawn
-  let clockReadAt = 0;
-  function animationTime() {
-    if (!options.animate) return 0;
-    if (videoTime !== null) return videoTime;
-    const now = performance.now();
-    clock += Math.min(now - clockReadAt, 100);
-    clockReadAt = now;
-    return clock;
-  }
 
   function useScreenSpace() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -405,13 +386,14 @@
     ctx.setTransform(s, 0, 0, -s, (dpr * vw) / 2 - view.cx * s, (dpr * vh) / 2 + view.cy * s);
   }
   // from (-1, -1) in one corner of the canvas to (1, 1) in the other
-  function useUnitSpace() {
-    ctx.setTransform(canvas.width / 2, 0, 0, canvas.height / 2, canvas.width / 2, canvas.height / 2);
+  function useUnitSpace(target) {
+    const { width, height } = target.canvas;
+    target.setTransform(width / 2, 0, 0, height / 2, width / 2, height / 2);
   }
 
   const isVisible = (x, y, margin) => x > -margin && y > -margin && x < vw + margin && y < vh + margin;
-  const isBoxVisible = ([x0, y0, x1, y1]) =>
-    toScreenX(x1) > 0 && toScreenX(x0) < vw && toScreenY(y0) > 0 && toScreenY(y1) < vh;
+  const isBoxVisible = ([x0, y0, x1, y1], margin = 0) =>
+    toScreenX(x1) > -margin && toScreenX(x0) < vw + margin && toScreenY(y0) > -margin && toScreenY(y1) < vh + margin;
 
   // Draws a sprite around a point on the screen, `size` pixels wide.
   function drawSprite(name, color, x, y, size, opacity) {
@@ -424,36 +406,7 @@
 
   function draw() {
     if (!map || !vw || !vh) return;
-    isStillCurrent = false;
-    drawStill();
-    drawMoving();
-    keepMoving();
-  }
-
-  // The next step of the animation.
-  function drawMotion() {
-    if (isStillCurrent) {
-      copyCanvas(still, ctx);
-    } else {
-      drawStill();
-      if (still.width !== canvas.width || still.height !== canvas.height) {
-        [still.width, still.height] = [canvas.width, canvas.height];
-      }
-      copyCanvas(canvas, stillCtx);
-      isStillCurrent = true;
-    }
-    drawMoving();
-    keepMoving();
-  }
-  const stillCtx = still.getContext("2d", { alpha: false });
-  function copyCanvas(from, to) {
-    to.setTransform(1, 0, 0, 1, 0, 0);
-    to.globalAlpha = 1;
-    to.drawImage(from, 0, 0);
-  }
-
-  // Everything that only changes with the view and the date
-  function drawStill() {
+    if (pixelRatio() !== dpr) resize(); // the window is on another monitor now
     const d = dz();
     drawBackground(d);
     drawTerritory();
@@ -461,23 +414,12 @@
     // over the stars where they are dots, and behind them where they can be told apart
     const areNamesBehind = d > SYSTEM_NAMES_DZOOM;
     if (areNamesBehind) drawCountryNames(d);
-    if (d > PLANETS_DZOOM) drawOrbits(d);
     drawStars(d);
     drawMarkers();
     drawVignette();
     if (!areNamesBehind) drawCountryNames(d);
     if (options.nebulae) drawNebulaNames();
-    if (options.names && d > SYSTEM_NAMES_DZOOM) drawSystemNames(d);
-    ctx.globalAlpha = 1;
-  }
-
-  function drawMoving() {
-    const d = dz();
-    const time = animationTime();
-    hasMotion = false;
-    useScreenSpace();
-    if (d > PLANETS_DZOOM) drawPlanets(d, time);
-    drawBeams(d, time);
+    drawSystemNames(d);
     ctx.globalAlpha = 1;
   }
 
@@ -490,15 +432,24 @@
     unitGradient(0, -0.1, 0.95, [[0, "rgba(30,32,58,0.4)"], [1, "rgba(30,32,58,0)"]]),
     unitGradient(0.6, 0.8, 1.4, [[0, "rgba(18,38,60,0.25)"], [1, "rgba(18,38,60,0)"]]),
   ];
+  // The empty sky, painted once per size. In a much smaller picture, the steps of the gradients would show.
+  const sky = art.newCanvas(1, 1);
+  function paintSky() {
+    sky.width = Math.ceil(canvas.width / 2);
+    sky.height = Math.ceil(canvas.height / 2);
+    const paint = sky.getContext("2d", { alpha: false });
+    useUnitSpace(paint);
+    for (const fill of ["#03050b", ...SKY]) {
+      paint.fillStyle = fill;
+      paint.fillRect(-1, -1, 2, 2);
+    }
+  }
   const VIGNETTE = unitGradient(0, 0, Math.SQRT2, [[0, "rgba(0,0,0,0)"], [0.55, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.35)"]]);
 
   function drawBackground(d) {
-    useUnitSpace();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
-    for (const fill of ["#03050b", ...SKY]) {
-      ctx.fillStyle = fill;
-      ctx.fillRect(-1, -1, 2, 2);
-    }
+    ctx.drawImage(sky, 0, 0, canvas.width, canvas.height);
     for (const { tile, pattern, speed } of backgroundStars) {
       const x = Math.round((drift.x * speed * dpr) % tile.width);
       const y = Math.round((drift.y * speed * dpr) % tile.height);
@@ -544,7 +495,7 @@
   }
 
   function drawVignette() {
-    useUnitSpace();
+    useUnitSpace(ctx);
     ctx.globalAlpha = 1;
     ctx.fillStyle = VIGNETTE;
     ctx.fillRect(-1, -1, 2, 2);
@@ -555,30 +506,69 @@
   const GLOW_WIDTHS = [0.5, 0.42, 0.35, 0.28, 0.22, 0.16, 0.11, 0.06];
   const GLOW_OPACITY = 0.025;
 
-  function drawTerritory() {
+  // Paints the territories in view, and `margin` pixels around it.
+  function paintTerritory(target, margin) {
     const s = view.scale;
-    useMapSpace();
-    ctx.globalAlpha = 1;
-    ctx.lineJoin = "round";
+    const [left, top] = [margin + vw / 2 - view.cx * s, margin + vh / 2 + view.cy * s];
+    target.setTransform(dpr * s, 0, 0, -dpr * s, dpr * left, dpr * top);
+    target.globalAlpha = 1;
     shapes.forEach((shape, c) => {
-      if (!shape || !isBoxVisible(shape.box)) return;
+      if (!shape || !isBoxVisible(shape.box, margin)) return;
       const { path, box } = shape;
       const { fill, glow, border } = countryInfo[c];
       // half of a line is inside the border, and only that half is drawn
-      ctx.save();
-      ctx.clip(path);
-      ctx.fillStyle = fill;
-      ctx.fillRect(box[0], box[1], box[2] - box[0], box[3] - box[1]);
+      target.save();
+      target.clip(path);
+      target.fillStyle = fill;
+      target.fillRect(box[0], box[1], box[2] - box[0], box[3] - box[1]);
       const line = (width, color) => {
-        ctx.lineWidth = width;
-        ctx.strokeStyle = color;
-        ctx.stroke(path);
+        target.lineWidth = width;
+        target.strokeStyle = color;
+        target.stroke(path);
       };
+      target.lineJoin = "bevel";
       for (const width of GLOW_WIDTHS) line(2 * width * Math.min(R, 70 / s), glow);
+      target.lineJoin = "round";
       line(2.6 / s, "rgba(4,6,14,0.47)"); // keeps neighbours apart
       line(2.4 / s, border);
-      ctx.restore();
+      target.restore();
     });
+  }
+
+  // The territories cost more than all the rest. While the map is dragged, they come from a picture of them
+  // that reaches beyond the edges of the screen.
+  const MARGIN = 180; // px
+  const territoryPicture = { canvas: art.newCanvas(0, 0), key: null, cx: 0, cy: 0, timer: 0 };
+  let lastTerritory = {}; // what the last frame showed: {key, cx, cy}
+  function freeTerritoryPicture() {
+    art.freeCanvas(territoryPicture.canvas);
+    territoryPicture.key = null;
+  }
+  function drawTerritory() {
+    const { cx, cy } = view;
+    const key = [view.scale, dpr, vw, vh, shapesVersion].join();
+    const isDragged = lastTerritory.key === key && (lastTerritory.cx !== cx || lastTerritory.cy !== cy);
+    lastTerritory = { key, cx, cy };
+    const picture = territoryPicture;
+    if (recording || (picture.key !== key && !isDragged)) return paintTerritory(ctx, 0);
+
+    const s = dpr * view.scale;
+    const isInReach = Math.max(Math.abs(cx - picture.cx), Math.abs(cy - picture.cy)) * view.scale <= MARGIN;
+    if (picture.key !== key || !isInReach) {
+      picture.canvas.width = canvas.width + 2 * MARGIN * dpr; // clears it
+      picture.canvas.height = canvas.height + 2 * MARGIN * dpr;
+      paintTerritory(picture.canvas.getContext("2d"), MARGIN);
+      Object.assign(picture, { key, cx, cy });
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(
+      picture.canvas,
+      Math.round((picture.cx - cx) * s - MARGIN * dpr),
+      Math.round((cy - picture.cy) * s - MARGIN * dpr)
+    );
+    clearTimeout(picture.timer);
+    picture.timer = setTimeout(freeTerritoryPicture, 2000);
   }
 
   function drawLanes(d) {
@@ -595,77 +585,13 @@
     ctx.globalCompositeOperation = "source-over";
   }
 
-  // Calls back with the visible systems that have planets, and their place on the screen.
-  function forPlanetSystems(callback) {
-    for (let i = 0; i < n; i++) {
-      const x = toScreenX(sx[i]);
-      const y = toScreenY(sy[i]);
-      const { planets } = systemInfo[i];
-      if (planets.length && isVisible(x, y, 0.5 * R * view.scale)) callback(planets, x, y, i);
-    }
-  }
-  const planetOpacity = (d) => smoothstep(PLANETS_DZOOM, PLANETS_DZOOM + 0.8, d);
-
-  function drawOrbits(d) {
-    useScreenSpace();
-    ctx.globalAlpha = planetOpacity(d);
-    ctx.strokeStyle = "rgba(150,185,230,0.08)";
-    ctx.lineWidth = 0.8;
-    forPlanetSystems((planets, x, y) => {
-      ctx.beginPath();
-      for (const { orbit } of planets) {
-        ctx.moveTo(x + orbit * R * view.scale, y);
-        ctx.arc(x, y, orbit * R * view.scale, 0, 2 * Math.PI);
-      }
-      ctx.stroke();
-    });
-  }
-
-  function drawPlanets(d, time) {
-    ctx.globalAlpha = planetOpacity(d);
-    forPlanetSystems((planets, x, y, i) => {
-      hasMotion = true;
-      for (const planet of planets) {
-        const angle = planet.phase + (time / 1000) * planet.speed;
-        const orbit = planet.orbit * R * view.scale;
-        const colony = isColony(i, planet);
-        ctx.beginPath();
-        ctx.arc(x + orbit * Math.cos(angle), y - orbit * Math.sin(angle), px(0.011 * R * planet.look.size, 1, 6), 0, 2 * Math.PI);
-        ctx.fillStyle = colony ? countryInfo[ownerIdx[i]].bright : planet.look.color;
-        ctx.fill();
-        if (!colony) continue;
-        ctx.strokeStyle = "rgba(255,255,255,0.8)";
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-    });
-  }
-
   // How much of the special stars can be seen, which are dots like all others from afar
   const starDetail = (d) => smoothstep(0.8, 2.4, d);
 
-  // The turning beams of the pulsars
-  function drawBeams(d, time) {
-    const detail = starDetail(d);
-    if (detail === 0) return;
-    ctx.globalCompositeOperation = "lighter";
-    for (const { i, dx, dy, look } of pulsars) {
-      const x = toScreenX(sx[i] + dx * R);
-      const y = toScreenY(sy[i] + dy * R);
-      if (!isVisible(x, y, 80)) continue;
-      hasMotion = true;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(-0.5 - time / 2900);
-      drawSprite("beam", look.star.bright, 0, 0, px(0.8 * R, 0, 150), 0.47 * detail);
-      ctx.restore();
-    }
-    ctx.globalCompositeOperation = "source-over";
-  }
-
   // A star with its glow as one picture for the current zoom, as there can be a thousand on the screen.
   function starPicture(look, d) {
-    if (look.paintedFor === view.scale * dpr) return look.picture;
+    const key = [view.scale, baseScale, dpr, R].join();
+    if (look.paintedFor === key) return look.picture;
     const { star, scale, picture } = look;
     const detail = starDetail(d);
     const parts = [
@@ -674,6 +600,7 @@
     ];
     if (star.flare && d > 1.4) parts.push(["flare", star.bright, px(0.6 * R * scale, 0, 110), 0.35 * smoothstep(1.4, 2.8, d)]);
     if (star.ring && detail > 0) parts.push(["ring", star.color, px(0.36 * R, 0, 60), 0.35 * detail]);
+    if (star.beam && detail > 0) parts.push(["beam", star.bright, px(0.8 * R, 0, 150), 0.47 * detail]);
     const size = Math.ceil(dpr * Math.max(...parts.map((part) => part[2]))) + 2;
     picture.width = picture.height = size; // clears it
     const paint = picture.getContext("2d");
@@ -687,7 +614,7 @@
     paint.beginPath();
     paint.arc(size / 2, size / 2, dpr * px(0.045 * R * scale, px(0.05 * R, 0.5, 1), 4), 0, 2 * Math.PI);
     paint.fill();
-    look.paintedFor = view.scale * dpr;
+    look.paintedFor = key;
     return picture;
   }
 
@@ -771,7 +698,6 @@
       for (const name of shape.names) {
         const height = name.size * view.scale;
         const opacity = smoothstep(7, 12, height) * (1 - smoothstep(32, 64, height)) * dim;
-        if (opacity < 0.02) name.picture = null;
         if (opacity < 0.02 || !isBoxVisible(name.box)) continue;
         const [x0, y0, x1, y1] = name.box;
         ctx.globalAlpha = opacity;
@@ -788,8 +714,9 @@
 
   // The picture of a name, as drawing outlined letters is slow. Its resolution is right for a range of zooms.
   function namePicture(name, color, height) {
-    const fontSize = Math.round(Math.pow(2, Math.ceil(2 * Math.log2(height * dpr)) / 2));
+    const fontSize = Math.round(Math.min(64 * dpr, Math.pow(2, Math.ceil(2 * Math.log2(height * dpr)) / 2)));
     if (name.picture && name.fontSize === fontSize && name.color === color) return name.picture;
+    art.freeCanvas(name.picture);
     const [x0, y0, x1, y1] = name.box;
     const scale = fontSize / name.size;
     const picture = art.newCanvas(Math.ceil((x1 - x0) * scale), Math.ceil((y1 - y0) * scale));
@@ -824,6 +751,7 @@
       if (opacity < 0.02) continue;
       const left = toScreenX(x);
       const top = toScreenY(y + 0.55 * radius);
+      if (!isVisible(left, top, 250)) continue;
       ctx.font = `400 ${height}px ${COUNTRY_FONT}`;
       ctx.lineWidth = 2;
       ctx.globalAlpha = 0.6 * opacity;
@@ -890,6 +818,7 @@
   }
 
   function drawSystemNames(d) {
+    if (!options.names || d <= SYSTEM_NAMES_DZOOM) return;
     useScreenSpace();
     const fade = smoothstep(SYSTEM_NAMES_DZOOM, SYSTEM_NAMES_DZOOM + 0.4, d);
     ctx.textAlign = "left";
@@ -916,11 +845,13 @@
   }
 
   // ---------------------------------------------------------------- sizing
+  const pixelRatio = () => Math.min(window.devicePixelRatio || 1, 2); // more would cost a lot and hardly show
+
   function resize() {
     const rect = stage.getBoundingClientRect();
     const w = Math.round(rect.width);
     const h = Math.round(rect.height);
-    const ratio = Math.min(window.devicePixelRatio || 1, 2); // more would cost a lot and hardly show
+    const ratio = pixelRatio();
     if (w === vw && h === vh && ratio === dpr) return;
     const first = !vw || !vh;
     vw = w;
@@ -931,11 +862,14 @@
         pattern: ctx.createPattern(layer.tile, "repeat"),
       }));
     }
+    const hasOtherRatio = ratio !== dpr;
     dpr = ratio;
+    if (hasOtherRatio && haze) paintDust();
     canvas.width = Math.max(1, Math.round(vw * dpr));
     canvas.height = Math.max(1, Math.round(vh * dpr));
     canvas.style.width = vw + "px";
     canvas.style.height = vh + "px";
+    paintSky();
     if (map && vw && vh) {
       if (!fitted || first) {
         firstView();
@@ -984,7 +918,7 @@
     } else {
       const system = territory.systemAt(toMapX(left), toMapY(top));
       const c = system >= 0 ? ownerIdx[system] : -1;
-      if (c >= 0) lines = [countryInfo[c].name, format(labels.systems, { num: shapes[c].systemCount })];
+      if (c >= 0) lines = [countryInfo[c].name, format(labels.systems, { num: shapes[c].systems.length })];
     }
     canvas.style.cursor = i >= 0 ? "pointer" : "grab";
     if (!lines) return hideTooltip();
@@ -1023,33 +957,40 @@
   let dragMoved = 0;
   let pinchDist = 0;
   let velocity = { x: 0, y: 0, t: 0 };
-  let inertiaFrame = 0;
 
   const localPos = (e) => {
     const rect = canvas.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
 
+  // Calls `step` before each frame to move the view, until it returns false or something else moves the view.
+  let currentStep = null;
+  function moveView(step) {
+    currentStep = step;
+    const next = (now) => {
+      if (currentStep !== step) return;
+      const goesOn = step(now);
+      draw();
+      if (goesOn) requestFrame(next);
+    };
+    requestFrame(next);
+  }
   function stopInertia() {
-    if (inertiaFrame) cancelAnimationFrame(inertiaFrame);
-    inertiaFrame = 0;
+    currentStep = null;
   }
 
   function startInertia(vx, vy) {
     stopInertia();
     let last = performance.now();
-    const step = (now) => {
+    moveView((now) => {
       const dt = Math.min(now - last, 50);
       last = now;
       panBy(vx * dt, vy * dt);
       const decay = Math.pow(0.995, dt);
       vx *= decay;
       vy *= decay;
-      draw();
-      if (Math.hypot(vx, vy) > 0.02) inertiaFrame = requestAnimationFrame(step);
-      else inertiaFrame = 0;
-    };
-    inertiaFrame = requestAnimationFrame(step);
+      return Math.hypot(vx, vy) > 0.02;
+    });
   }
 
   canvas.addEventListener("pointerdown", (e) => {
@@ -1161,7 +1102,7 @@
       requestAnimationFrame(() => {
         const days = pendingDays;
         pendingDays = null;
-        applyDate(days);
+        if (!applyDate(days)) return;
         showSelection(selectedIndex);
         draw();
       });
@@ -1282,7 +1223,6 @@
     const drawFrame = (i) => {
       applyDate(days[i]);
       slider.value = days[i];
-      videoTime = i * frameMs;
       draw();
       vctx.drawImage(canvas, 0, 0);
       vctx.font = `${16 * dpr}px ${SYSTEM_FONT}`;
@@ -1351,7 +1291,6 @@
         message.textContent = labels.notSupported;
       }
       recording = false;
-      videoTime = null;
       requestDraw();
       progress.hidden = true;
       button.textContent = buttonLabel;
@@ -1361,12 +1300,13 @@
   setUpTimelapse(document.getElementById("galaxy-timelapse-form"));
 
   // ---------------------------------------------------------------- load
+  // Takes over a payload. Returns whether the systems are the same as before.
   function prepare(payload) {
-    // the systems stay where they are during a game, and most countries keep their shape
-    const isSame = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+    // the systems hardly ever change during a game, and most countries keep their shape
     const hasSameSystems = map !== null && isSame(map.xy, payload.xy) && isSame(map.lanes, payload.lanes);
     const oldShapes = new Map(hasSameSystems ? countryKeys.map((key, c) => [key, shapes[c]]) : []);
     map = payload;
+    ownerIdx = null;
     n = map.names.length;
     sx = new Float64Array(n);
     sy = new Float64Array(n);
@@ -1398,7 +1338,6 @@
     });
     systemInfo = Array.from({ length: n }, (_, i) => ({
       stars: placeStars(i),
-      planets: placePlanets(i),
       bypass: null,
       isSpecial: false,
     }));
@@ -1406,10 +1345,8 @@
     for (const info of systemInfo) {
       info.isSpecial = info.stars.length > 1 || ["black_hole", "pulsar", "neutron", "rift"].includes(info.stars[0].type);
     }
-    pulsars = systemInfo.flatMap(({ stars }, i) =>
-      stars.filter(({ look }) => look && look.star.beam).map((star) => ({ ...star, i }))
-    );
     selectedIndex = map.sysids.indexOf(selectedSystem);
+    return hasSameSystems;
   }
 
   // Stars of the same type and scale share a look; black holes have none, they are drawn on their own.
@@ -1417,7 +1354,7 @@
     if (type === "black_hole") return null;
     const key = `${type},${scale}`;
     if (!starLooks.has(key)) {
-      starLooks.set(key, { star: STARS[type], scale, places: [], picture: art.newCanvas(1, 1), paintedFor: 0 });
+      starLooks.set(key, { star: STARS[type], scale, places: [], picture: art.newCanvas(1, 1), paintedFor: null });
     }
     return starLooks.get(key);
   }
@@ -1434,29 +1371,15 @@
     });
   }
 
-  // The planets of a system on circles around it, in units of R. Those that are colonized are never left out.
-  function placePlanets(i) {
-    let planets = [];
-    for (let k = 0; k < map.planets[i].length; k += 2) {
-      planets.push({ kind: map.planetClasses[map.planets[i][k]], colonized: map.planets[i][k + 1] });
-    }
-    let spare = planets.length - MAX_PLANETS;
-    planets = planets.reverse().filter((planet) => planet.colonized !== null || spare-- <= 0).reverse();
-    return planets.map(({ kind, colonized }, k) => {
-      const orbit = 0.13 + 0.034 * k;
-      return {
-        colonized,
-        orbit,
-        look: PLANET_LOOKS.find(({ pattern }) => pattern.test(kind)),
-        phase: 2 * Math.PI * ((0.7549 * i + 0.5698 * k) % 1),
-        speed: 0.045 / Math.pow(orbit, 1.5), // the inner ones are faster
-      };
-    });
+  function paintDust() {
+    const scale = Math.min(baseScale * dpr, 2048 / Math.max(haze.x1 - haze.x0, haze.y1 - haze.y0));
+    dustPicture = art.dustPicture(dust, haze, scale, scale / baseScale);
   }
 
-  // Paints the haze, dust and nebulae, one after the other between frames: this takes a while. They
-  // do not change during a game.
+  // Paints the haze, dust and nebulae, one after the other between frames: this takes a while. They only
+  // change with the systems.
   async function paintTextures() {
+    const systems = territory;
     const seed = art.hashText(cfg.gameName);
     const nextTask = () => new Promise((resolve) => setTimeout(resolve));
     nebulae = map.nebulae.map(([name, x, y, radius]) => ({
@@ -1472,12 +1395,12 @@
     await nextTask();
     if (n) {
       haze = art.galacticHaze(territory, seed);
-      const scale = Math.min(baseScale * dpr, 2048 / Math.max(haze.x1 - haze.x0, haze.y1 - haze.y0));
-      dustPicture = art.dustPicture(dust, haze, scale, scale / baseScale);
+      paintDust();
     }
     requestDraw();
     for (const nebula of nebulae) {
       await nextTask();
+      if (territory !== systems) return; // there is a new map
       nebula.image = art.nebulaCloud(nebula.name);
       requestDraw();
     }
@@ -1494,21 +1417,27 @@
   }
 
   let etag = null; // of the payload on screen
+  let mapText = null; // the payload without its date
 
-  // The map from the server, null if it is the one on screen.
+  // The date of the map from the server and the map itself, if it is another one than on the screen.
   async function load() {
     const res = await fetch(cfg.mapUrl);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const newTag = res.headers.get("ETag");
-    if (newTag && newTag === etag) return null;
-    const payload = await res.json();
+    if (newTag && newTag === etag) return {};
+    const text = await res.text();
     etag = newTag;
-    return payload;
+    // most imports only bring a new date
+    const textWithoutDate = text.replace(/"date":\d+/, "");
+    if (textWithoutDate === mapText) return { date: Number(/"date":(\d+)/.exec(text)[1]) };
+    mapText = textWithoutDate;
+    const payload = JSON.parse(text);
+    return { date: payload.date, payload };
   }
 
   async function init() {
-    const payload = await load();
-    setLatestDate(payload.date);
+    const { date, payload } = await load();
+    setLatestDate(date);
     prepare(payload);
     resize();
     if (!fitted && vw && vh) firstView();
@@ -1534,17 +1463,17 @@
   // After an import: the new map with the same section, selection and, unless it is the latest, date.
   async function update() {
     if (!map) return; // it could not be loaded
-    const payload = await load();
-    if (!payload) return;
+    const { date, payload } = await load();
+    if (date === undefined) return;
     if (recording) {
       // the export needs the map that it started with
       refreshAfterRecording = true;
-      etag = null;
+      etag = mapText = null;
       return;
     }
-    setLatestDate(payload.date);
-    prepare(payload);
-    applyDate(Number(slider.value));
+    setLatestDate(date);
+    if (payload && !prepare(payload)) paintTextures();
+    if (!applyDate(Number(slider.value))) return;
     showSelection(selectedIndex);
     if (tooltipAt) showTooltip(tooltipAt.left, tooltipAt.top);
     draw();

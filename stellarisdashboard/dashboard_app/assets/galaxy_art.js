@@ -11,6 +11,11 @@
     return canvas;
   }
 
+  // Frees the memory of a canvas now, not at the next garbage collection.
+  function freeCanvas(canvas) {
+    if (canvas) canvas.width = canvas.height = 0;
+  }
+
   function hashText(text) {
     let hash = 2166136261;
     for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
@@ -100,6 +105,7 @@
     },
     // the two jets of a pulsar
     beam(ctx, color) {
+      ctx.rotate(-0.5);
       for (const y of [-1, 1]) {
         const gradient = ctx.createLinearGradient(0, 0, 0, y);
         gradient.addColorStop(0, alpha(color, 0.95));
@@ -166,10 +172,10 @@
     },
   };
 
-  // A sprite in a color, in a resolution for a size of `px` device pixels.
+  // A sprite in a color, in a resolution for a size of `px` device pixels. Glows are smooth and need little.
   const sprites = new Map();
   function sprite(name, color, px) {
-    const size = Math.min(256, Math.max(16, 2 ** Math.ceil(Math.log2(px))));
+    const size = Math.min(name === "glow" ? 64 : 256, Math.max(16, 2 ** Math.ceil(Math.log2(px))));
     const key = `${name},${color},${size}`;
     let canvas = sprites.get(key);
     if (!canvas) {
@@ -347,6 +353,7 @@
 
   window.galaxyArt = {
     newCanvas,
+    freeCanvas,
     hashText,
     randomNumbers,
     sprite,

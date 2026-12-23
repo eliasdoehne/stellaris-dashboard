@@ -383,31 +383,31 @@
     const curve = (u) => a * u * u + b * u + c;
 
     const lines = chooseLines(name.toUpperCase(), length, thickness, radius, measure, weight);
-    const place = (size, middle, offset) => {
-      const letters = [];
-      lines.rows.forEach((row, k) => {
+    // calls back with the place of each letter, until that returns false
+    const everyLetter = (size, middle, offset, callback) =>
+      lines.rows.every((row, k) => {
         const shift = ((lines.rows.length - 1) / 2 - k) * LINE_HEIGHT * size + offset;
         let u = middle - (row.em * size) / 2;
-        row.chars.forEach((ch, i) => {
+        return row.chars.every((ch, i) => {
           const t = u + (row.widths[i] * size) / 2;
           const v = curve(t) + shift;
-          const angle = theta + Math.atan(2 * a * t + b);
-          letters.push({ ch, x: mx + cos * t - sin * v, y: my + sin * t + cos * v, angle, size });
           u += (row.widths[i] + lines.spacing) * size;
+          return callback(mx + cos * t - sin * v, my + sin * t + cos * v, theta + Math.atan(2 * a * t + b), ch);
         });
       });
+    const place = (size, middle, offset) => {
+      const letters = [];
+      everyLetter(size, middle, offset, (x, y, angle, ch) => letters.push({ ch, x, y, angle, size }));
       return letters;
     };
-    const fits = (letters) => {
+    const allowed = 0.03 * 3 * lines.rows.reduce((sum, row) => sum + row.chars.length, 0);
+    const fits = (size, middle, offset) => {
       let outside = 0;
-      const allowed = 0.03 * 3 * letters.length;
-      for (const { x, y, angle, size } of letters) {
+      const isInside = (x, y) => owned.has(territory.systemAt(x, y)) || ++outside <= allowed;
+      return everyLetter(size, middle, offset, (x, y, angle) => {
         const [nx, ny] = [-0.6 * size * Math.sin(angle), 0.6 * size * Math.cos(angle)];
-        for (const k of [-1, 0, 1]) {
-          if (!owned.has(territory.systemAt(x + k * nx, y + k * ny)) && ++outside > allowed) return false;
-        }
-      }
-      return true;
+        return isInside(x, y) && isInside(x - nx, y - ny) && isInside(x + nx, y + ny);
+      });
     };
 
     // The slices are optimistic for ragged shapes. So try places along the curve and at systems: at each, the
@@ -421,15 +421,14 @@
       const preference = 1 - 0.15 * Math.min(1, Math.abs(u - center) / (length / 2 + 1e-6));
       let size = lines.size;
       for (let attempt = 0; attempt < 10 && !(best && size * preference <= best.score); attempt++) {
-        const letters = place(size, u, v - curve(u));
-        if (fits(letters)) {
-          best = { letters, score: size * preference };
+        if (fits(size, u, v - curve(u))) {
+          best = { size, u, offset: v - curve(u), score: size * preference };
           break;
         }
         size *= 0.88;
       }
     }
-    return best ? best.letters : place(0.28 * lines.size, center, 0);
+    return best ? place(best.size, best.u, best.offset) : place(0.28 * lines.size, center, 0);
   }
 
   // One or two rows, and the letter spacing, that allow the largest name.
