@@ -7,6 +7,7 @@ use rustc_hash::FxHashMap;
 
 use crate::importer::clausewitz_json::*;
 use crate::importer::extract_full::*;
+use crate::importer::proc_system_objects;
 use crate::importer::state::*;
 
 fn max_id(conn: &Connection, table: &str, col: &str) -> SqlResult<i64> {
@@ -131,6 +132,7 @@ pub fn hydrate_from_db(
         planet_deposit: max_id(conn, "planet_deposit", "deposit_id")?,
         planet_district: max_id(conn, "planet_district", "district_id")?,
         planet_modifier: max_id(conn, "planet_modifier", "modifier_id")?,
+        system_object: max_id(conn, "system_object", "system_object_id")?,
         fleet: max_id(conn, "fleet", "fleet_id")?,
         leader: max_id(conn, "leader", "leader_id")?,
         tradition: max_id(conn, "tradition", "tradition_id")?,
@@ -331,7 +333,8 @@ pub fn hydrate_from_db(
     {
         let mut st = conn.prepare(
             "SELECT planet_id, planet_id_in_game, system_id, planet_name, planet_class, \
-                    colonized_date, districts_hash, deposits_hash, buildings_hash, modifiers_hash \
+                    colonized_date, districts_hash, deposits_hash, buildings_hash, modifiers_hash, \
+                    planet_size, orbit, coordinate_x, coordinate_y, moon_of \
              FROM planet",
         )?;
         let mut rows = st.query([])?;
@@ -346,6 +349,13 @@ pub fn hydrate_from_db(
             let deposits_hash: Option<i64> = r.get(7)?;
             let buildings_hash: Option<i64> = r.get(8)?;
             let modifiers_hash: Option<i64> = r.get(9)?;
+            let place = PlanetPlace {
+                size: r.get(10)?,
+                orbit: r.get(11)?,
+                x: r.get(12)?,
+                y: r.get(13)?,
+                moon_of: r.get(14)?,
+            };
             planet_db_to_ingame.insert(db_id, ingame_id);
             state.planets.insert(
                 ingame_id,
@@ -355,6 +365,7 @@ pub fn hydrate_from_db(
                     name_raw_hash: 0,
                     name_json,
                     planet_class,
+                    place,
                     colonized_date,
                     deposits_sig: 0,
                     districts_hash,
@@ -367,6 +378,25 @@ pub fn hydrate_from_db(
                     modifiers: FxHashMap::default(),
                 },
             );
+        }
+    }
+    for kind in proc_system_objects::KINDS {
+        let mut st = conn.prepare(
+            "SELECT object_id_in_game, system_object_id, system_id, planet_id, country_id, description_id, \
+                    coordinate_x, coordinate_y \
+             FROM system_object WHERE kind = ? AND end_date_days IS NULL",
+        )?;
+        let mut rows = st.query([kind])?;
+        while let Some(r) = rows.next()? {
+            let object = SystemObject {
+                system_db_id: r.get(2)?,
+                planet_db_id: r.get(3)?,
+                country_db_id: r.get(4)?,
+                description_id: r.get(5)?,
+                x: r.get(6)?,
+                y: r.get(7)?,
+            };
+            state.system_objects.insert((kind, r.get(0)?), (r.get(1)?, object));
         }
     }
     for (kind, sql) in [

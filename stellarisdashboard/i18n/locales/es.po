@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 20:52+0100\n"
+"POT-Creation-Date: 2026-12-23 22:03+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -3450,6 +3450,7 @@ msgid "Click to enlarge"
 msgstr "Haz clic para ampliar"
 
 #: stellarisdashboard/dashboard_app/graph_ledger.py:42
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:59
 #: stellarisdashboard/dashboard_app/templates/timeline_page.html:41
 msgid "Close"
 msgstr "Cerrar"
@@ -3753,11 +3754,13 @@ msgid "Blockers and Features"
 msgstr "Bloqueadores y características"
 
 #: stellarisdashboard/dashboard_app/history_ledger.py:702
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:35
 msgctxt "ledger detail"
 msgid "Districts"
 msgstr "Distritos"
 
 #: stellarisdashboard/dashboard_app/history_ledger.py:710
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:36
 msgctxt "ledger detail"
 msgid "Buildings"
 msgstr "Edificios"
@@ -5091,102 +5094,148 @@ msgstr "Colonias: %(num)s"
 msgid "Capital of %(country)s"
 msgstr "Capital de %(country)s"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:19
+#. the size of a planet; %(num)s is a number
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:16
+#, python-format
+msgid "Size %(num)s"
+msgstr "Tamaño %(num)s"
+
+#. when a planet was colonized
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:18
+#, python-format
+msgid "Colonized: %(date)s"
+msgstr "Colonizado: %(date)s"
+
+#. heading of the planets of a star system that have nothing special; %(num)s is their number
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:20
+#, python-format
+msgid "Others: %(num)s"
+msgstr "Otros: %(num)s"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:25
 msgid "Unclaimed"
 msgstr "Sin reclamar"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:20
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:26
 msgid "Failed to load galaxy map."
 msgstr "No se pudo cargar el mapa galáctico."
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:21
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:27
 msgid "Stop and Save"
 msgstr "Detener y guardar"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:22
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:28
 msgid "Start date must be before end date."
 msgstr "La fecha de inicio debe ser anterior a la fecha de fin."
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:23
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:29
 msgid "This browser cannot record videos."
 msgstr "Este navegador no puede grabar vídeos."
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:37
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:30
+msgid "Failed to load the system."
+msgstr "No se pudo cargar el sistema."
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:31
+msgctxt "galaxy map"
+msgid "Starbase"
+msgstr "Base estelar"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:32
+msgctxt "galaxy map"
+msgid "Megastructures"
+msgstr "Megaestructuras"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:33
+msgctxt "galaxy map"
+msgid "Colonies"
+msgstr "Colonias"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:34
+msgctxt "galaxy map"
+msgid "Resources"
+msgstr "Recursos"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:54
 msgid "Loading galaxy…"
 msgstr "Cargando galaxia…"
 
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:58
+msgid "Enlarge"
+msgstr "Ampliar"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:70
+msgid "Districts, buildings and deposits are shown as of the latest save."
+msgstr "Los distritos, edificios y depósitos se muestran según la última partida guardada."
+
 #. keep the <strong id="galaxy-date-label"> tag around the date, the map updates it
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:40
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:75
 #, python-format
 msgid "Galaxy Map at <strong id=\"galaxy-date-label\">%(date)s</strong>"
 msgstr "Mapa galáctico a fecha <strong id=\"galaxy-date-label\">%(date)s</strong>"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:43
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:78
 msgid "Zoom in"
 msgstr "Acercar"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:44
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:79
 msgid "Zoom out"
 msgstr "Alejar"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:45
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:80
 msgid "Show the whole galaxy"
 msgstr "Mostrar toda la galaxia"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:51
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:86
 msgid "Date"
 msgstr "Fecha"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:54
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:89
 msgid "Click the map to select a system"
 msgstr "Haz clic en el mapa para seleccionar un sistema"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:58
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:93
 msgid "Display"
 msgstr "Visualización"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:59
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:94
 msgid "System names"
 msgstr "Nombres de los sistemas"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:60
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:95
 msgid "Hyperlanes"
 msgstr "Hiperrutas"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:61
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:96
 msgid "Nebulae"
 msgstr "Nebulosas"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:62
-msgid "Animations"
-msgstr "Animaciones"
-
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:67
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:82
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:101
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:116
 msgid "Timelapse Export"
 msgstr "Exportación de timelapse"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:69
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:103
 msgid "Start date"
 msgstr "Fecha de inicio"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:72
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:106
 msgid "End date"
 msgstr "Fecha de fin"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:75
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:109
 msgid "Step size (days)"
 msgstr "Tamaño de paso (días)"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:78
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:112
 msgid "Frame time (ms)"
 msgstr "Duración del fotograma (ms)"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:81
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:115
 msgid "Export Timelapse"
 msgstr "Exportar timelapse"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:85
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:119
 msgid ""
 "Saves the map as you see it here as a video in your downloads. Keep this tab open until it is "
 "done."
@@ -5194,7 +5243,7 @@ msgstr ""
 "Guarda el mapa tal como lo ves aquí como vídeo en tus descargas. Mantén esta pestaña abierta "
 "hasta que termine."
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:86
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:120
 msgid ""
 "Plays the map as you see it here and saves it as a video in your downloads. Keep this tab open "
 "and visible until it is done."
@@ -6336,79 +6385,79 @@ msgid "Unknown"
 msgstr "Desconocido"
 
 #. a dig site and the chapter of its excavation, e.g. "Under the Ice (chapter 3)"
-#: stellarisdashboard/datamodel.py:2092
+#: stellarisdashboard/datamodel.py:2125
 #, python-format
 msgid "%(name)s (chapter %(chapter)s)"
 msgstr "%(name)s (capítulo %(chapter)s)"
 
 #. an astral rift and the name of the event of its exploration, e.g. "The Corridors: Rift Anomaly"
-#: stellarisdashboard/datamodel.py:2121
+#: stellarisdashboard/datamodel.py:2154
 #, python-format
 msgid "%(name)s: %(title)s"
 msgstr "%(name)s: %(title)s"
 
-#: stellarisdashboard/datamodel.py:2153
+#: stellarisdashboard/datamodel.py:2186
 msgid "contact detected"
 msgstr "contacto detectado"
 
-#: stellarisdashboard/datamodel.py:2154
+#: stellarisdashboard/datamodel.py:2187
 msgid "investigation progressed"
 msgstr "la investigación avanzó"
 
-#: stellarisdashboard/datamodel.py:2155
+#: stellarisdashboard/datamodel.py:2188
 msgid "complications arose"
 msgstr "surgieron complicaciones"
 
-#: stellarisdashboard/datamodel.py:2156
+#: stellarisdashboard/datamodel.py:2189
 msgid "communications established"
 msgstr "comunicaciones establecidas"
 
-#: stellarisdashboard/datamodel.py:2157
+#: stellarisdashboard/datamodel.py:2190
 msgid "communications failed"
 msgstr "comunicaciones fallidas"
 
-#: stellarisdashboard/datamodel.py:2160
+#: stellarisdashboard/datamodel.py:2193
 msgid "hostile"
 msgstr "hostil"
 
-#: stellarisdashboard/datamodel.py:2161
+#: stellarisdashboard/datamodel.py:2194
 msgid "proactive"
 msgstr "proactivo"
 
-#: stellarisdashboard/datamodel.py:2162
+#: stellarisdashboard/datamodel.py:2195
 msgid "cautious"
 msgstr "cauteloso"
 
 #. a stage of a first contact and the approach taken, e.g. "communications established (cautious)"
-#: stellarisdashboard/datamodel.py:2176
+#: stellarisdashboard/datamodel.py:2209
 #, python-format
 msgid "%(stage)s (%(approach)s)"
 msgstr "%(stage)s (%(approach)s)"
 
 #. a country that is subject of another one, as in "The X became a subject of the Y."
-#: stellarisdashboard/datamodel.py:2194
+#: stellarisdashboard/datamodel.py:2227
 msgid "subject"
 msgstr "súbdito"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "..."-rank Defender of the Galaxy."
-#: stellarisdashboard/datamodel.py:2225
+#: stellarisdashboard/datamodel.py:2258
 #, python-format
 msgid "\"%(name)s\"-rank Defender of the Galaxy"
 msgstr "Defensor de la Galaxia de rango «%(name)s»"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "Risk"-level threat to the galaxy."
-#: stellarisdashboard/datamodel.py:2227
+#: stellarisdashboard/datamodel.py:2260
 #, python-format
 msgid "\"%(name)s\"-level threat to the galaxy"
 msgstr "amenaza de nivel «%(name)s» para la galaxia"
 
 #. %(name)s is the name of a federation
-#: stellarisdashboard/datamodel.py:2353
+#: stellarisdashboard/datamodel.py:2386
 #, python-format
 msgid "\"%(name)s\" federation"
 msgstr "federación «%(name)s»"
 
-#: stellarisdashboard/datamodel.py:2539
+#: stellarisdashboard/datamodel.py:2572
 msgid "Unknown Event"
 msgstr "Evento desconocido"
 
@@ -6421,4 +6470,3 @@ msgstr "El disco de la carpeta de copias de seguridad %(folder)s está casi llen
 #, python-format
 msgid "Saves could not be copied to %(folder)s: %(error)s"
 msgstr "No se pudieron copiar los guardados a %(folder)s: %(error)s"
-

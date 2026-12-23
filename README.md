@@ -127,6 +127,10 @@ For balance and immersion, only some information about other empires is shown by
 - `Show spoilers`: This will show countries you have never met, and all information about every country, essentially a cheat. It also lets you choose any empire as the **Perspective** of the graphs; otherwise, detailed graphs such as budgets are only shown for your own empire. In multiplayer, other player empires will not be revealed.
 - `Show non-standard countries`: This will include "pseudo-countries" such as enclaves, marauders, pre-FTL civilizations, caravaneers and space fauna. For these special countries only territory, wars and diplomacy are tracked; routine events (leaders, policies, technologies, etc.) and detailed economy and population statistics are not stored. The ledger always shows galaxy-wide crises (the end-game crises, the Great Khan, the Voidworm Plague) and the systems they take, even when this setting is off.
 
+## Galaxy Map
+
+Move the slider to see the galaxy at any date of your game. Icons next to the name of a system stand for colonies, the level of its starbase (one to four arrows, from starport to citadel) and megastructures. Click a system to open a panel with its stars, planets, stations, starbase and colonies at that date. Of other empires, it only shows what your relation to them reveals.
+
 ## Timelapse Export
 
 Use the controls on the **Galaxy Map** page to save a video of the galaxy map in your game. The video shows the area controlled by each country on the given date. An example can be found here: https://www.youtube.com/watch?v=OoiRCEWs00I

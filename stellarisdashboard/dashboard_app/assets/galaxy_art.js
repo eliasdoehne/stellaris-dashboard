@@ -59,6 +59,30 @@
     };
   }
 
+  function mix(color, other, t) {
+    return color.map((v, k) => Math.round(v + (other[k] - v) * t));
+  }
+
+  // Colors and relative sizes of the stars.
+  const STARS = {
+    b: { color: [150, 175, 255], scale: 1.3, flare: true },
+    a: { color: [200, 215, 255], scale: 1.15, flare: true },
+    f: { color: [245, 245, 255], scale: 1.05 },
+    g: { color: [255, 228, 160], scale: 1 },
+    k: { color: [255, 186, 110], scale: 0.95 },
+    m: { color: [255, 120, 85], scale: 0.85 },
+    m_giant: { color: [255, 95, 65], scale: 1.55 },
+    t: { color: [200, 105, 150], scale: 0.65 },
+    neutron: { color: [150, 240, 255], scale: 0.75, flare: true, ring: true },
+    pulsar: { color: [110, 195, 255], scale: 0.85, flare: true, beam: true },
+    black_hole: { color: [255, 190, 120], scale: 1 },
+    rift: { color: [120, 80, 255], scale: 1.4, flare: true, ring: true },
+    toxoid: { color: [175, 255, 90], scale: 1.1 },
+  };
+  for (const star of Object.values(STARS)) {
+    star.color = mix(star.color, [235, 235, 235], 0.3);
+    star.bright = mix(star.color, [255, 255, 255], 0.4);
+  }
   // ---------------------------------------------------------------- sprites
   const alpha = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`;
 
@@ -125,6 +149,58 @@
         const r = k % 2 ? 0.28 : 0.95;
         ctx.lineTo(r * Math.sin((k * Math.PI) / 4), -r * Math.cos((k * Math.PI) / 4));
       }
+      ctx.fill();
+    },
+    // the icon of a starbase
+    starbase(ctx, color) {
+      ctx.fillStyle = ctx.strokeStyle = alpha(color, 1);
+      ctx.lineWidth = 0.14;
+      ctx.beginPath();
+      ctx.ellipse(0, 0.05, 0.86, 0.3, 0, 0, 2 * Math.PI);
+      ctx.stroke();
+      ctx.beginPath();
+      for (const [x, y] of [[0, -0.95], [0.26, -0.1], [0.26, 0.35], [0, 0.95], [-0.26, 0.35], [-0.26, -0.1]]) ctx.lineTo(x, y);
+      ctx.fill();
+    },
+    // the level of a starbase, from 1 to 4
+    ...Object.fromEntries(
+      [1, 2, 3, 4].map((level) => [
+        `level${level}`,
+        (ctx, color) => {
+          ctx.strokeStyle = alpha(color, 1);
+          ctx.lineWidth = 0.21;
+          for (let k = 0; k < level; k++) {
+            const y = 0.24 * (level - 1) - 0.48 * k;
+            ctx.beginPath();
+            ctx.moveTo(-0.7, y + 0.2);
+            ctx.lineTo(0, y - 0.2);
+            ctx.lineTo(0.7, y + 0.2);
+            ctx.stroke();
+          }
+        },
+      ])
+    ),
+    colony(ctx, color) {
+      ctx.fillStyle = ctx.strokeStyle = alpha(color, 1);
+      ctx.beginPath();
+      ctx.arc(0, 0, 0.42, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.lineWidth = 0.15;
+      ctx.beginPath();
+      ctx.arc(0, 0, 0.76, 0, 2 * Math.PI);
+      ctx.stroke();
+    },
+    structure(ctx, color) {
+      ctx.strokeStyle = alpha(color, 1);
+      ctx.lineWidth = 0.22;
+      for (let k = 0; k < 3; k++) {
+        ctx.beginPath();
+        ctx.arc(0, 0, 0.78, (2 * k * Math.PI) / 3 + 0.2, (2 * (k + 1) * Math.PI) / 3 - 0.2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = alpha(color, 1);
+      ctx.beginPath();
+      ctx.arc(0, 0, 0.26, 0, 2 * Math.PI);
       ctx.fill();
     },
     gate(ctx, color) {
@@ -356,6 +432,8 @@
     freeCanvas,
     hashText,
     randomNumbers,
+    mix,
+    STARS,
     sprite,
     galacticHaze,
     nebulaCloud,

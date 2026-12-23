@@ -19,7 +19,10 @@ Payload layout (JSON; ``i`` is the index into the sorted-by-in-game-ID systems):
 * ``capitals``: flat pairs ``(system index, countryKey)``, as of the latest date
 * ``bypasses``: ``[system index, type, network, is active]``, as of the latest date
 * ``nebulae``: ``[name, x, y, radius]``
-* ``classNames``: the names of the star classes and bypass types
+* ``starbases[i]``: flat pairs ``(day, level)`` like the owners: the level of its starbase from that day on, null for
+  an outpost, none, or one that the player does not know
+* ``structures[i]``: its megastructures, flat ``(type, first day, day on which it ends or null)``
+* ``classNames``: the names of the star classes, bypass types, levels of starbases and types of megastructures
 """
 import json
 from typing import Any, Dict, Hashable, List, Optional, Set
@@ -30,9 +33,48 @@ from stellarisdashboard.dashboard_app import visualization_data
 _MAPS = serving_cache.GameCache(8)  # (game ID, state) -> JSON document
 
 
+STARBASE_LEVELS = ("starport", "starhold", "starfortress", "citadel")
+# too many of them to mark their systems, or already there as bypasses
+_COMMON_STRUCTURES = ("hyper_relay", "gateway", "lgate")
+
+
 def _round1(v: float) -> float:
     r = round(float(v), 1)
     return 0.0 if r == 0.0 else r
+
+
+def starbase_name(level: str) -> str:
+    """The name of a level like starbase_level_citadel, which the game calls starbase_citadel."""
+    return game_info.lookup_id_name(level.replace("starbase_level_", "starbase_"), remove_prefix="starbase")
+
+
+def known_categories(session) -> Dict[int, frozenset]:
+    """What the player knows of the countries that they know of, at the latest date: database country_id ->
+    categories of visibility.py."""
+    show_everything = bool(datamodel.effective_show_everything(session))
+    relations = {
+        row[0]: row[1:]
+        for row in session.connection().exec_driver_sql(
+            f"SELECT country_id, {', '.join(visibility.RELATION_COLUMNS)} FROM country_data WHERE game_state_id = "
+            "(SELECT gamestate_id FROM gamestate ORDER BY date DESC LIMIT 1)"
+        )
+    }
+    known = {}
+    for country_id, is_player, is_other_player, first_contact in session.connection().exec_driver_sql(
+        "SELECT country_id, is_player, is_other_player, first_player_contact_date FROM country"
+    ):
+        hidden = visibility.is_hidden_country(
+            is_player, is_other_player, first_contact, show_everything, config.CONFIG.hide_other_players
+        )
+        if hidden:
+            continue
+        if visibility.is_fully_visible(is_player, hidden, show_everything):
+            known[country_id] = visibility.ALL_CATEGORIES
+        elif country_id in relations:
+            known[country_id] = visibility.revealed_categories(*relations[country_id])
+        else:
+            known[country_id] = frozenset()
+    return known
 
 
 def build_payload(game_id: str) -> Dict[str, Any]:
@@ -52,8 +94,7 @@ def build_payload(game_id: str) -> Dict[str, Any]:
             "ORDER BY system_id ASC, start_date_days ASC, system_ownership_id ASC"
         ).fetchall()
         countries = conn.exec_driver_sql(
-            "SELECT country_id, country_id_in_game, country_name, is_player, is_other_player, first_player_contact_date "
-            "FROM country ORDER BY country_id ASC"
+            "SELECT country_id, country_id_in_game, country_name FROM country ORDER BY country_id ASC"
         ).fetchall()
         colonized = conn.exec_driver_sql(
             "SELECT system_id, colonized_date FROM planet "
@@ -71,8 +112,12 @@ def build_payload(game_id: str) -> Dict[str, Any]:
             "SELECT name, coordinate_x, coordinate_y, radius FROM nebula ORDER BY nebula_id ASC"
         ).fetchall()
         latest_date = conn.exec_driver_sql("SELECT coalesce(max(date), 0) FROM gamestate").scalar()
-        show_everything = bool(datamodel.effective_show_everything(session))
-        hide_other_players = config.CONFIG.hide_other_players
+        objects = conn.exec_driver_sql(
+            "SELECT o.system_id, o.kind, d.text, o.country_id, coalesce(o.start_date_days, 0), o.end_date_days "
+            "FROM system_object o JOIN shared_description d ON d.description_id = o.description_id "
+            "WHERE o.kind IN ('starbase', 'megastructure') ORDER BY o.system_object_id ASC"
+        ).fetchall()
+        known = known_categories(session)
 
     sys_idx_by_db_id: Dict[int, int] = {}
     raw_names: List[str] = []
@@ -98,7 +143,7 @@ def build_payload(game_id: str) -> Dict[str, Any]:
             lanes.append(i1)
             lanes.append(i2)
 
-    key_by_db_id = {db_id: (key if key is not None else 0) for db_id, key, *_rest in countries}
+    key_by_db_id = {db_id: (key if key is not None else 0) for db_id, key, _name in countries}
     own: List[List[tuple]] = [[] for _ in systems]
     for sys_id, start_d, end_d, owner_db_id in ownership:
         i = sys_idx_by_db_id.get(sys_id)
@@ -107,18 +152,14 @@ def build_payload(game_id: str) -> Dict[str, Any]:
         key = key_by_db_id.get(owner_db_id) if owner_db_id is not None else None
         own[i].append((start_d, end_d, key))
 
-    shown = {
-        key_by_db_id[db_id]
-        for db_id, _key, _name, is_player, is_other, first_contact in countries
-        if not visibility.is_hidden_country(is_player, is_other, first_contact, show_everything, hide_other_players)
-    }
+    shown = {key_by_db_id[db_id] for db_id in known}
     owners = [
         _owner_changes(own[i], key_by_db_id.get(system[-1]), shown) for i, system in enumerate(systems)
     ]
     referenced = {key for changes in owners for key in changes[1::2]}
 
     country_entries = {}
-    for db_id, raw_key, name, *_rest in countries:
+    for db_id, raw_key, name in countries:
         key = raw_key if raw_key is not None else 0
         if key not in referenced:
             continue
@@ -140,6 +181,30 @@ def build_payload(game_id: str) -> Dict[str, Any]:
         if sys_id in sys_idx_by_db_id and key_by_db_id[country_db_id] in shown:
             capital_entries += [sys_idx_by_db_id[sys_id], key_by_db_id[country_db_id]]
 
+    starbases: List[List[Any]] = [[] for _ in systems]
+    structures: List[List[Any]] = [[] for _ in systems]
+    object_names = {}
+    for sys_id, kind, description, country_db_id, start, end in objects:
+        i = sys_idx_by_db_id.get(sys_id)
+        if i is None or country_db_id not in known:
+            continue
+        if kind == "megastructure":
+            if not description.startswith(_COMMON_STRUCTURES):
+                structures[i] += [description, start, end]
+                object_names[description] = game_info.lookup_id_name(description)
+            continue
+        level_id = description.split("|")[0]
+        level = level_id.removeprefix("starbase_level_")
+        if level in STARBASE_LEVELS and visibility.MILITARY in known[country_db_id]:
+            object_names[level] = starbase_name(level_id)
+            if starbases[i][-2:-1] == [start]:  # one that ended on this day, and is replaced now
+                starbases[i].pop()
+                starbases[i].pop()
+            if starbases[i][-1:] != [level]:
+                starbases[i] += [start, level]
+            if end is not None:
+                starbases[i] += [end, None]
+
     class_names = {row[-2]: game_info.lookup_id_name(row[-2], remove_prefix="sc") for row in systems if row[-2]}
     for _sys_id, kind, _network, _active in bypasses:
         class_names[kind] = game_info.lookup_key_if_known(f"BYPASS_{kind.upper()}") or game_info.lookup_id_name(kind)
@@ -160,11 +225,13 @@ def build_payload(game_id: str) -> Dict[str, Any]:
             for sys_id, kind, network, active in bypasses
             if sys_id in sys_idx_by_db_id
         ],
+        starbases=starbases,
+        structures=structures,
         nebulae=[
             [game_info.render_name(name), _round1(-(x or 0.0)), _round1(-(y or 0.0)), radius]
             for name, x, y, radius in nebulae
         ],
-        classNames=class_names,
+        classNames={**class_names, **object_names},
     )
     return payload
 

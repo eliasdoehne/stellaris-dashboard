@@ -19,6 +19,7 @@
   const { daysToDate, dateToDays, ownerAt, timelapseDays } = window.dashboardLogic; // logic.js
   const geometry = window.galaxyGeometry;
   const art = window.galaxyArt;
+  const { STARS, mix } = art;
 
   // Translated texts from galaxy_map.html, with English fallbacks.
   const labels = Object.assign(
@@ -31,6 +32,13 @@
       stopRecording: "Stop and Save",
       wrongDates: "Start date must be before end date.",
       notSupported: "This browser cannot record videos.",
+      systemFailed: "Failed to load the system.",
+      starbase: "Starbase",
+      megastructures: "Megastructures",
+      resources: "Resources",
+      size: "Size %(num)s",
+      colonized: "Colonized: %(date)s",
+      others: "Others: %(num)s",
     },
     cfg.labels || {}
   );
@@ -55,26 +63,6 @@
   const OUTLINE = "rgb(3,5,12)"; // around texts
   const LANE_COLOR = "rgba(110,205,235,0.15)";
 
-  // Colors and relative sizes of the stars.
-  const STARS = {
-    b: { color: [150, 175, 255], scale: 1.3, flare: true },
-    a: { color: [200, 215, 255], scale: 1.15, flare: true },
-    f: { color: [245, 245, 255], scale: 1.05 },
-    g: { color: [255, 228, 160], scale: 1 },
-    k: { color: [255, 186, 110], scale: 0.95 },
-    m: { color: [255, 120, 85], scale: 0.85 },
-    m_giant: { color: [255, 95, 65], scale: 1.55 },
-    t: { color: [200, 105, 150], scale: 0.65 },
-    neutron: { color: [150, 240, 255], scale: 0.75, flare: true, ring: true },
-    pulsar: { color: [110, 195, 255], scale: 0.85, flare: true, beam: true },
-    black_hole: { color: [255, 190, 120], scale: 1 },
-    rift: { color: [120, 80, 255], scale: 1.4, flare: true, ring: true },
-    toxoid: { color: [175, 255, 90], scale: 1.1 },
-  };
-  for (const star of Object.values(STARS)) {
-    star.color = mix(star.color, [235, 235, 235], 0.3);
-    star.bright = mix(star.color, [255, 255, 255], 0.4);
-  }
   // The stars of the systems with several, as in the star classes of the game.
   const MULTIPLE_STARS = {
     binary_1: ["a", "pulsar"],
@@ -104,12 +92,11 @@
   const MIN_DZOOM = -1;
   const MAX_DZOOM = 3.6;
   const SYSTEM_NAMES_DZOOM = 0.7;
+  const ICON_SIZE = 11; // px
+  const ICON_COLORS = { colony: [150, 205, 160], structure: [140, 225, 205] };
   const PICK_RADIUS = 8; // px, forgiving hover/click target around the small dots
   const MIN_FRAME_TIME = 11; // ms: displays with 120 Hz and more get every second or third frame
 
-  function mix(color, other, t) {
-    return color.map((v, k) => Math.round(v + (other[k] - v) * t));
-  }
   function rgb([r, g, b], a = 1) {
     return `rgba(${r},${g},${b},${a})`;
   }
@@ -146,7 +133,7 @@
   const loadingEl = document.getElementById("galaxy-loading");
   const dateLabel = document.getElementById("galaxy-date-label");
   const slider = document.getElementById("galaxy-date-slider");
-  const selectionEl = document.getElementById("galaxy-selection");
+  const panelEl = document.getElementById("galaxy-system");
 
   const options = {
     names: true,
@@ -178,6 +165,7 @@
   let shapesVersion = 0;
   let lanePaths = []; // Path2D per country (lanes whose ends share this owner)
   let otherLanes = null; // Path2D of the other lanes
+  let icons = []; // names of the sprites after the name of a system
   let capitals = new Set(); // systems with the capital of their owner
   let latestDays = cfg.maxDate; // the end of the slider
   let selectedSystem = null; // database ID
@@ -196,19 +184,19 @@
   // ---------------------------------------------------------------- per date
   // Returns whether the map looks different now.
   function applyDate(days) {
-    const [from, to] = [Math.min(days, currentDays), Math.max(days, currentDays)];
     currentDays = days;
     if (dateLabel) dateLabel.textContent = daysToDate(days);
     const owners = Int32Array.from(map.owners, (changes) => {
       const key = ownerAt(changes, days);
       return key === null ? geometry.UNCLAIMED : keyToIndex.get(key);
     });
-    if (ownerIdx && isSame(owners, ownerIdx)) {
-      const hasOtherColonies = map.colonies.some((dates) => dates.some((date) => date > from && date <= to));
-      if (hasOtherColonies) placedNames.key = null;
-      return hasOtherColonies;
-    }
+    const hasSameOwners = ownerIdx && isSame(owners, ownerIdx);
     ownerIdx = owners;
+    const newIcons = Array.from({ length: n }, (_, i) => systemIcons(i));
+    const hasSameIcons = icons.length === n && icons.every((names, i) => isSame(names, newIcons[i]));
+    icons = newIcons;
+    if (!hasSameIcons) placedNames.key = null;
+    if (hasSameOwners) return !hasSameIcons;
 
     // few countries change from one date to the next, the others keep their shape
     shapesVersion++;
@@ -272,6 +260,19 @@
 
   // Colonies are only shown in the space of a country, as the others may be hidden.
   const colonyCount = (i) => (ownerIdx[i] < 0 ? 0 : map.colonies[i].filter((date) => date <= currentDays).length);
+
+  const starbaseLevel = (i) => (ownerIdx[i] < 0 ? null : ownerAt(map.starbases[i], currentDays));
+  // The types of the megastructures of a system
+  function structures(i) {
+    const list = map.structures[i];
+    const isThere = (type, k) => k % 3 === 0 && list[k + 1] <= currentDays && (list[k + 2] === null || list[k + 2] > currentDays);
+    return list.filter(isThere);
+  }
+  const STARBASE_ICONS = { starport: "level1", starhold: "level2", starfortress: "level3", citadel: "level4" };
+  function systemIcons(i) {
+    const level = starbaseLevel(i);
+    return [colonyCount(i) && "colony", level && STARBASE_ICONS[level], structures(i).length && "structure"].filter(Boolean);
+  }
 
   // ---------------------------------------------------------------- view
   function fitView() {
@@ -766,7 +767,7 @@
   function importance(i) {
     const { bypass, isSpecial } = systemInfo[i];
     return (
-      (capitals.has(i) ? 1000 : 0) + 40 * colonyCount(i) + (bypass ? 25 : 0) + (isSpecial ? 20 : 0) + (ownerIdx[i] >= 0 ? 10 : 0)
+      (capitals.has(i) ? 1000 : 0) + 40 * colonyCount(i) + 8 * icons[i].length + (bypass ? 25 : 0) + (isSpecial ? 20 : 0) + (ownerIdx[i] >= 0 ? 10 : 0)
     );
   }
 
@@ -786,7 +787,7 @@
     for (const { i } of ranked) {
       const size = capitals.has(i) ? 12.5 : 11;
       const x0 = sx[i] * scale + nameOffset(i, scale);
-      const x1 = x0 + systemNameWidth(map.names[i]) * size + 8;
+      const x1 = x0 + systemNameWidth(map.names[i]) * size + 8 + ICON_SIZE * icons[i].length;
       const y0 = -sy[i] * scale - size / 2 - 7;
       const y1 = y0 + size + 14;
       const cells = [];
@@ -827,6 +828,7 @@
     ctx.strokeStyle = OUTLINE;
     ctx.lineWidth = 3;
     let fontSize = 0;
+    const withIcons = [];
     for (const { i, size } of placeSystemNames(d)) {
       const x = toScreenX(sx[i]) + nameOffset(i, view.scale);
       const y = toScreenY(sy[i]);
@@ -841,6 +843,15 @@
       ctx.fillStyle =
         ownerIdx[i] < 0 ? "rgba(150,168,190,0.55)" : capitals.has(i) ? "rgba(205,214,228,0.92)" : "rgba(205,214,228,0.73)";
       ctx.fillText(map.names[i], x, y);
+      if (icons[i].length) withIcons.push([i, x + systemNameWidth(map.names[i]) * size + 4, y - ICON_SIZE / 2]);
+    }
+    // all at once, as switching between texts and pictures is slow
+    ctx.globalAlpha = 0.8 * fade;
+    for (const [i, x, y] of withIcons) {
+      icons[i].forEach((name, k) => {
+        const icon = art.sprite(name, ICON_COLORS[name] || [168, 192, 224], 2 * ICON_SIZE);
+        ctx.drawImage(icon, x + k * (ICON_SIZE + 1), y, ICON_SIZE, ICON_SIZE);
+      });
     }
   }
 
@@ -904,6 +915,8 @@
     if (bypass) facts.push(map.classNames[bypass.kind]);
     if (capitals.has(i)) facts.push(format(labels.capital, { country: countryInfo[ownerIdx[i]].name }));
     if (colonies) facts.push(format(labels.colonies, { num: colonies }));
+    if (starbaseLevel(i)) facts.push(map.classNames[starbaseLevel(i)]);
+    for (const type of new Set(structures(i))) facts.push(map.classNames[type]);
     return facts.filter(Boolean);
   }
 
@@ -935,21 +948,56 @@
     tooltip.style.display = "none";
   }
 
+  const panel = window.galaxySystem.createPanel(panelEl, {
+    historyUrl: cfg.historyUrl,
+    systemUrl: cfg.systemUrl,
+    labels,
+    format,
+    escapeHtml,
+    daysToDate,
+    onClose() {
+      selectedSystem = null;
+      selectedIndex = -1;
+      requestDraw();
+    },
+  });
+
+  // Shows a system in the panel, also after its owner or the date changed.
   function showSelection(i) {
     if (i < 0) return;
     selectedSystem = map.sysids[i];
     selectedIndex = i;
-    const line = (html) => `<span class="galaxy-sel-line">${html}</span>`;
-    const link = (query, text) => `<a class="textlink" href="${cfg.historyUrl}?${query}">${escapeHtml(text)}</a>`;
-    const c = ownerIdx[i];
-    const owner =
-      c >= 0
-        ? `<i style="background: ${countryInfo[c].bright}"></i>${link(`country=${countryInfo[c].id}`, countryInfo[c].name)}`
-        : escapeHtml(labels.unclaimed);
-    selectionEl.innerHTML =
-      `<strong>${link(`system=${map.sysids[i]}`, map.names[i])}</strong>` +
-      line(owner) +
-      systemFacts(i).map((fact) => line(escapeHtml(fact))).join("");
+    const owner = ownerIdx[i] >= 0 ? countryInfo[ownerIdx[i]] : null;
+    const facts = [map.classNames[map.stars[i]]];
+    const { bypass } = systemInfo[i];
+    if (bypass) facts.push(map.classNames[bypass.kind]);
+    if (capitals.has(i)) facts.push(format(labels.capital, { country: owner.name }));
+    panel.show(
+      {
+        id: map.sysids[i],
+        name: map.names[i],
+        ownerName: owner && owner.name,
+        ownerId: owner && owner.id,
+        color: owner && owner.bright,
+        facts: facts.filter(Boolean),
+      },
+      currentDays
+    );
+  }
+
+  // Moves the map if the panel covers the selected system.
+  function uncoverSelection() {
+    const [x, y] = [toScreenX(sx[selectedIndex]), toScreenY(sy[selectedIndex])];
+    const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = panelEl;
+    const margin = 40;
+    const [right, bottom] = [offsetLeft + offsetWidth + margin, offsetTop + offsetHeight + margin];
+    if (x > right || y > bottom || y < offsetTop - margin) return;
+    const isBesides = right < 0.75 * vw; // otherwise it is at the bottom
+    animateView({
+      cx: view.cx - (isBesides ? (right + margin - x) / view.scale : 0),
+      cy: view.cy - (isBesides ? 0 : (y - (offsetTop - margin)) / view.scale),
+      scale: view.scale,
+    });
   }
 
   // ---------------------------------------------------------------- input
@@ -1045,8 +1093,11 @@
     if (!wasOnly) return;
     if (dragMoved < 4 && e.type === "pointerup") {
       const pos = localPos(e);
-      if (map) showSelection(nearestSystem(pos.x, pos.y));
+      const i = map ? nearestSystem(pos.x, pos.y) : -1;
+      if (i < 0) return;
+      showSelection(i);
       requestDraw();
+      uncoverSelection();
     } else if (e.type === "pointerup") {
       const age = performance.now() - velocity.t;
       if (age < 60 && Math.hypot(velocity.x, velocity.y) > 0.1) startInertia(velocity.x, velocity.y);
@@ -1102,9 +1153,9 @@
       requestAnimationFrame(() => {
         const days = pendingDays;
         pendingDays = null;
-        if (!applyDate(days)) return;
+        const isOther = applyDate(days);
         showSelection(selectedIndex);
-        draw();
+        if (isOther) draw();
       });
     });
   }
@@ -1473,8 +1524,10 @@
     }
     setLatestDate(date);
     if (payload && !prepare(payload)) paintTextures();
-    if (!applyDate(Number(slider.value))) return;
+    const isOther = applyDate(Number(slider.value));
     showSelection(selectedIndex);
+    panel.reload();
+    if (!isOther) return;
     if (tooltipAt) showTooltip(tooltipAt.left, tooltipAt.top);
     draw();
   }

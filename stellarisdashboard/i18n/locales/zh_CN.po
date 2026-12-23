@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 20:52+0100\n"
+"POT-Creation-Date: 2026-12-23 22:03+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -3360,6 +3360,7 @@ msgid "Click to enlarge"
 msgstr "点击放大"
 
 #: stellarisdashboard/dashboard_app/graph_ledger.py:42
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:59
 #: stellarisdashboard/dashboard_app/templates/timeline_page.html:41
 msgid "Close"
 msgstr "关闭"
@@ -3663,11 +3664,13 @@ msgid "Blockers and Features"
 msgstr "障碍与特征"
 
 #: stellarisdashboard/dashboard_app/history_ledger.py:702
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:35
 msgctxt "ledger detail"
 msgid "Districts"
 msgstr "区划"
 
 #: stellarisdashboard/dashboard_app/history_ledger.py:710
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:36
 msgctxt "ledger detail"
 msgid "Buildings"
 msgstr "建筑"
@@ -4921,108 +4924,154 @@ msgstr "殖民地：%(num)s"
 msgid "Capital of %(country)s"
 msgstr "%(country)s的首都"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:19
+#. the size of a planet; %(num)s is a number
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:16
+#, python-format
+msgid "Size %(num)s"
+msgstr "规模 %(num)s"
+
+#. when a planet was colonized
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:18
+#, python-format
+msgid "Colonized: %(date)s"
+msgstr "殖民时间：%(date)s"
+
+#. heading of the planets of a star system that have nothing special; %(num)s is their number
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:20
+#, python-format
+msgid "Others: %(num)s"
+msgstr "其他：%(num)s"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:25
 msgid "Unclaimed"
 msgstr "无主"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:20
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:26
 msgid "Failed to load galaxy map."
 msgstr "加载银河地图失败。"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:21
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:27
 msgid "Stop and Save"
 msgstr "停止并保存"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:22
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:28
 msgid "Start date must be before end date."
 msgstr "开始日期必须早于结束日期。"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:23
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:29
 msgid "This browser cannot record videos."
 msgstr "此浏览器无法录制视频。"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:37
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:30
+msgid "Failed to load the system."
+msgstr "加载星系失败。"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:31
+msgctxt "galaxy map"
+msgid "Starbase"
+msgstr "恒星基地"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:32
+msgctxt "galaxy map"
+msgid "Megastructures"
+msgstr "巨型结构"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:33
+msgctxt "galaxy map"
+msgid "Colonies"
+msgstr "殖民地"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:34
+msgctxt "galaxy map"
+msgid "Resources"
+msgstr "资源"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:54
 msgid "Loading galaxy…"
 msgstr "正在加载银河系…"
 
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:58
+msgid "Enlarge"
+msgstr "放大"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:70
+msgid "Districts, buildings and deposits are shown as of the latest save."
+msgstr "区划、建筑和矿藏显示的是最新存档时的状态。"
+
 #. keep the <strong id="galaxy-date-label"> tag around the date, the map updates it
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:40
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:75
 #, python-format
 msgid "Galaxy Map at <strong id=\"galaxy-date-label\">%(date)s</strong>"
 msgstr "<strong id=\"galaxy-date-label\">%(date)s</strong> 的银河地图"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:43
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:78
 msgid "Zoom in"
 msgstr "放大"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:44
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:79
 msgid "Zoom out"
 msgstr "缩小"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:45
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:80
 msgid "Show the whole galaxy"
 msgstr "显示整个银河"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:51
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:86
 msgid "Date"
 msgstr "日期"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:54
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:89
 msgid "Click the map to select a system"
 msgstr "点击地图选择星系"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:58
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:93
 msgid "Display"
 msgstr "显示"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:59
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:94
 msgid "System names"
 msgstr "星系名称"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:60
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:95
 msgid "Hyperlanes"
 msgstr "超空间航道"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:61
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:96
 msgid "Nebulae"
 msgstr "星云"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:62
-msgid "Animations"
-msgstr "动画"
-
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:67
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:82
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:101
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:116
 msgid "Timelapse Export"
 msgstr "延时摄影导出"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:69
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:103
 msgid "Start date"
 msgstr "开始日期"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:72
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:106
 msgid "End date"
 msgstr "结束日期"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:75
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:109
 msgid "Step size (days)"
 msgstr "步长（天）"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:78
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:112
 msgid "Frame time (ms)"
 msgstr "帧时间（毫秒）"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:81
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:115
 msgid "Export Timelapse"
 msgstr "导出延时摄影"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:85
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:119
 msgid ""
 "Saves the map as you see it here as a video in your downloads. Keep this tab open until it is "
 "done."
 msgstr "将地图按照此处显示的样子保存为视频到下载文件夹。完成前请保持此标签页打开。"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:86
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:120
 msgid ""
 "Plays the map as you see it here and saves it as a video in your downloads. Keep this tab open "
 "and visible until it is done."
@@ -6097,79 +6146,79 @@ msgid "Unknown"
 msgstr "未知"
 
 #. a dig site and the chapter of its excavation, e.g. "Under the Ice (chapter 3)"
-#: stellarisdashboard/datamodel.py:2092
+#: stellarisdashboard/datamodel.py:2125
 #, python-format
 msgid "%(name)s (chapter %(chapter)s)"
 msgstr "%(name)s（第 %(chapter)s 章）"
 
 #. an astral rift and the name of the event of its exploration, e.g. "The Corridors: Rift Anomaly"
-#: stellarisdashboard/datamodel.py:2121
+#: stellarisdashboard/datamodel.py:2154
 #, python-format
 msgid "%(name)s: %(title)s"
 msgstr "%(name)s：%(title)s"
 
-#: stellarisdashboard/datamodel.py:2153
+#: stellarisdashboard/datamodel.py:2186
 msgid "contact detected"
 msgstr "检测到接触"
 
-#: stellarisdashboard/datamodel.py:2154
+#: stellarisdashboard/datamodel.py:2187
 msgid "investigation progressed"
 msgstr "调查取得进展"
 
-#: stellarisdashboard/datamodel.py:2155
+#: stellarisdashboard/datamodel.py:2188
 msgid "complications arose"
 msgstr "出现了复杂情况"
 
-#: stellarisdashboard/datamodel.py:2156
+#: stellarisdashboard/datamodel.py:2189
 msgid "communications established"
 msgstr "通讯已建立"
 
-#: stellarisdashboard/datamodel.py:2157
+#: stellarisdashboard/datamodel.py:2190
 msgid "communications failed"
 msgstr "通讯失败"
 
-#: stellarisdashboard/datamodel.py:2160
+#: stellarisdashboard/datamodel.py:2193
 msgid "hostile"
 msgstr "敌对"
 
-#: stellarisdashboard/datamodel.py:2161
+#: stellarisdashboard/datamodel.py:2194
 msgid "proactive"
 msgstr "积极"
 
-#: stellarisdashboard/datamodel.py:2162
+#: stellarisdashboard/datamodel.py:2195
 msgid "cautious"
 msgstr "谨慎"
 
 #. a stage of a first contact and the approach taken, e.g. "communications established (cautious)"
-#: stellarisdashboard/datamodel.py:2176
+#: stellarisdashboard/datamodel.py:2209
 #, python-format
 msgid "%(stage)s (%(approach)s)"
 msgstr "%(stage)s（%(approach)s）"
 
 #. a country that is subject of another one, as in "The X became a subject of the Y."
-#: stellarisdashboard/datamodel.py:2194
+#: stellarisdashboard/datamodel.py:2227
 msgid "subject"
 msgstr "附庸"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "..."-rank Defender of the Galaxy."
-#: stellarisdashboard/datamodel.py:2225
+#: stellarisdashboard/datamodel.py:2258
 #, python-format
 msgid "\"%(name)s\"-rank Defender of the Galaxy"
 msgstr "“%(name)s”级银河守护者"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "Risk"-level threat to the galaxy."
-#: stellarisdashboard/datamodel.py:2227
+#: stellarisdashboard/datamodel.py:2260
 #, python-format
 msgid "\"%(name)s\"-level threat to the galaxy"
 msgstr "“%(name)s”级银河威胁"
 
 #. %(name)s is the name of a federation
-#: stellarisdashboard/datamodel.py:2353
+#: stellarisdashboard/datamodel.py:2386
 #, python-format
 msgid "\"%(name)s\" federation"
 msgstr "“%(name)s”联邦"
 
-#: stellarisdashboard/datamodel.py:2539
+#: stellarisdashboard/datamodel.py:2572
 msgid "Unknown Event"
 msgstr "未知事件"
 
@@ -6182,4 +6231,3 @@ msgstr "备份文件夹 %(folder)s 所在的磁盘快满了。"
 #, python-format
 msgid "Saves could not be copied to %(folder)s: %(error)s"
 msgstr "无法将存档复制到 %(folder)s：%(error)s"
-

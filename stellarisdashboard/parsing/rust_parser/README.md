@@ -8,7 +8,7 @@ PyO3 extension that imports Stellaris `.sav` files into the game databases.
 | `simd_scan.rs`, `scalar.rs` | Scanning for whitespace, tokens, quoted strings and closing braces (AVX2, SSE2 or scalar); number parsing. |
 | `importer/extract_full.rs` | Reads `meta` and `gamestate` into typed records that borrow from the buffer, while the save is still being inflated where possible. |
 | `importer/clausewitz_json.rs` | Values stored as JSON (names), dates, digests and tables of game keys. |
-| `importer/proc_core.rs`, `importer/proc_events.rs` | The processors: compare a save with the `CampaignState` (`state.rs`) and emit changed rows and events. |
+| `importer/proc_core.rs`, `importer/proc_events.rs`, `importer/proc_system_objects.rs` | The processors: compare a save with the `CampaignState` (`state.rs`) and emit changed rows and events. |
 | `importer/sink.rs`, `importer/schema.sql` | SQL statements and table definitions. |
 | `importer/hydrate.rs` | Rebuilds the `CampaignState` from an existing database. |
 

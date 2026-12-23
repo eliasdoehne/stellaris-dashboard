@@ -8,6 +8,7 @@ sides' CPU and memory count.
 |---|---|---|
 | Graphs | `graph_data.py`: `GET /api/graphs/<game>/<tab>`, one JSON fragment per plot | `assets/graphs.js` (uPlot) |
 | Galaxy map | `galaxy_payload.py`: `GET /galaxy/<game>/map.json`, the map at every date | `assets/galaxy_map.js` (canvas), `assets/galaxy_geometry.js` (territories, places of the names), `assets/galaxy_art.js` (sprites, haze, nebulae) |
+| System panel of the galaxy map | `system_payload.py`: `GET /galaxy/<game>/system/<system>.json`, a system at every date | `assets/galaxy_system.js` (canvas and lists) |
 | Event ledger | `ledger_index.py` (which rows), `ledger_timeline.py` (the page), `history_ledger.py` (the rows) | Jinja, with htmx fragments |
 | Codex | `codex.py`: a table per kind of entity | Jinja |
 | Search, previews | `ledger_search.py`, `entity_preview.py` | Jinja fragments |
@@ -95,7 +96,7 @@ listens for it and asks for its own data:
 | Page | After an import |
 |---|---|
 | Graphs | New data in the same charts, with their zoom, pointer and hidden traces. Only a chart whose traces changed is replaced. |
-| Galaxy map | The slider follows if it was at the latest date. Not during a timelapse export, but after it. |
+| Galaxy map | The slider follows if it was at the latest date. An open system panel gets the new details. Not during a timelapse export, but after it. |
 | Overview | The content is replaced. |
 | Event ledger | Refreshed in place if the reader is at its top and uses nothing of it. Otherwise nothing moves, and a button offers the new events if the rows of the page changed (`data-rows`). |
 | Search, previews | What the page remembers is dropped. |
