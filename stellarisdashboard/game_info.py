@@ -24,6 +24,7 @@ ICON_KEYS = {
 
 class NameRenderer:
     default_name = "Unknown name"
+    language = "l_english"  # of the loaded localization files
 
     def __init__(self, localization_files):
         self.localization_files = localization_files
@@ -47,7 +48,7 @@ class NameRenderer:
                 re_match = loc_re.match(line)
                 if re_match:
                     key = re_match.group("key")
-                    value = re_match.group("value")
+                    value = re_match.group("value").replace('\\"', '"')
                     if key.startswith("adj_NN"):
                         key = key.removeprefix("adj_NN")
                         value = value.split("|")[0]
@@ -870,7 +871,11 @@ def shared_clause(texts: list[str]) -> str:
     return " ".join(words) if len(words) >= 3 else ""
 
 
-_FIRST_PERSON_RE = re.compile(r"\b(we|us|our)\b", re.I)
+# First-person words per game language; first contact texts of other languages can't be checked, so aren't used.
+_FIRST_PERSON_RES = {
+    "l_english": re.compile(r"\b(we|us|our)\b", re.I),
+    "l_german": re.compile(r"\b(wir|uns|unser(e[mnrs]?)?|unsre[mnrs]?)\b", re.I),
+}
 
 
 def first_contact_stage_summary(stage: str, values: dict) -> Optional[str]:
@@ -878,7 +883,11 @@ def first_contact_stage_summary(stage: str, values: dict) -> Optional[str]:
     The game's text for a first contact stage as a third-person phrase: the summary of its outcomes, or what
     those share since saves don't tell the outcome. None if there is no such phrase or it needs other values.
     """
-    mapping = get_global_renderer().name_mapping
+    renderer = get_global_renderer()
+    first_person_re = _FIRST_PERSON_RES.get(renderer.language)
+    if first_person_re is None:
+        return None
+    mapping = renderer.name_mapping
     summaries = []
     for _, key in _first_contact_stages().get(stage, ()):
         text = mapping.get(key) if key else None
@@ -887,10 +896,13 @@ def first_contact_stage_summary(stage: str, values: dict) -> Optional[str]:
         if text and text not in summaries:
             summaries.append(text)
     text = summaries[0] if len(summaries) == 1 else shared_clause(summaries) if summaries else ""
-    text = text.removeprefix("Our ")
-    if not text or _FIRST_PERSON_RE.search(text) or not set(scripted_re.findall(text)) <= set(values):
+    # German has the verb at the end, so a shared start that is not a whole sentence is a fragment
+    if renderer.language == "l_german" and len(summaries) > 1 and not text.endswith("."):
         return None
-    if text[0].isalpha():
+    text = text.removeprefix("Our ")
+    if not text or first_person_re.search(text) or not set(scripted_re.findall(text)) <= set(values):
+        return None
+    if renderer.language == "l_english" and text[0].isalpha():  # German nouns keep their capital
         text = text[0].lower() + text[1:]
     return render_loc_text(text, values=values).rstrip(".").replace("the The ", "the ")
 
@@ -937,6 +949,7 @@ def get_global_renderer() -> NameRenderer:
                 from stellarisdashboard import config
 
                 renderer = NameRenderer(config.CONFIG.localization_files)
+                renderer.language = config.CONFIG.game_language
                 renderer.load_name_mapping()
                 # publish only once loaded, so no thread sees a half-loaded renderer
                 global_renderer = renderer
