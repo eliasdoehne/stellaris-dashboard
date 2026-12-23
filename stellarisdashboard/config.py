@@ -619,11 +619,6 @@ SETTINGS: Dict[str, SettingSpec] = _settings(
         "stellaris_install_path", PATH, default_factory=_get_default_stellaris_install_path,
         category="game_files", must_exist=True, requires_restart=True,
     ),
-    SettingSpec(
-        "stellaris_language", CHOICE, default=i18n.AUTO, category="game_files",
-        choices=_stellaris_language_choices, validate=_validate_stellaris_language,
-        requires_restart=True,
-    ),
     # --- visibility
     SettingSpec("show_everything", BOOL, default=False, category="visibility"),
     SettingSpec("show_all_country_types", BOOL, default=False, category="visibility"),
@@ -651,6 +646,11 @@ SETTINGS: Dict[str, SettingSpec] = _settings(
         depends_on="backup_saves",
     ),
     # --- interface
+    SettingSpec(
+        "stellaris_language", CHOICE, default=i18n.AUTO, category="interface",
+        choices=_stellaris_language_choices, validate=_validate_stellaris_language,
+        requires_restart=True,
+    ),
     SettingSpec(
         "dashboard_language", CHOICE, default=i18n.AUTO, category="interface",
         choices=_dashboard_language_choices, validate=_validate_dashboard_language,

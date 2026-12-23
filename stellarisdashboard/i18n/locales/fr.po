@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 02:10+0100\n"
+"POT-Creation-Date: 2026-12-23 02:20+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: fr\n"
@@ -4098,40 +4098,26 @@ msgstr ""
 "valeur par défaut."
 
 #: stellarisdashboard/dashboard_app/settings.py:57
-msgid "Stellaris language"
-msgstr "Langue de Stellaris"
-
-#: stellarisdashboard/dashboard_app/settings.py:58
-msgid ""
-"The language to use for the names of empires, technologies and other text from the game. By "
-"default, it is the language that is set in the game when the dashboard starts, or English if that"
-" is not found."
-msgstr ""
-"La langue à utiliser pour les noms des empires, des technologies et les autres textes du jeu. Par"
-" défaut, il s'agit de la langue réglée dans le jeu au démarrage du tableau de bord, ou de "
-"l'anglais si elle est introuvable."
-
-#: stellarisdashboard/dashboard_app/settings.py:61
 msgid "Show information for all countries"
 msgstr "Afficher les informations de tous les empires"
 
-#: stellarisdashboard/dashboard_app/settings.py:62
+#: stellarisdashboard/dashboard_app/settings.py:58
 msgid "Show information for all countries, including unknown ones."
 msgstr "Afficher les informations de tous les empires, y compris les empires inconnus."
 
-#: stellarisdashboard/dashboard_app/settings.py:65
+#: stellarisdashboard/dashboard_app/settings.py:61
 msgid "Show all country types"
 msgstr "Afficher tous les types d'empires"
 
-#: stellarisdashboard/dashboard_app/settings.py:66
+#: stellarisdashboard/dashboard_app/settings.py:62
 msgid "Check to include special countries like enclaves, leviathans or the shroud."
 msgstr "Cochez pour inclure les empires spéciaux comme les enclaves, les léviathans ou le Voile."
 
-#: stellarisdashboard/dashboard_app/settings.py:69
+#: stellarisdashboard/dashboard_app/settings.py:65
 msgid "Filter history ledger by event type"
 msgstr "Filtrer le journal historique par type d'événement"
 
-#: stellarisdashboard/dashboard_app/settings.py:70
+#: stellarisdashboard/dashboard_app/settings.py:66
 msgid ""
 "If enabled, only a selection of relevant historical events are shown in the event ledger, "
 "depending on the page."
@@ -4139,11 +4125,11 @@ msgstr ""
 "Si cette option est activée, seule une sélection d'événements historiques pertinents est affichée"
 " dans le journal des événements, selon la page."
 
-#: stellarisdashboard/dashboard_app/settings.py:73
+#: stellarisdashboard/dashboard_app/settings.py:69
 msgid "Your multiplayer username"
 msgstr "Votre nom d'utilisateur multijoueur"
 
-#: stellarisdashboard/dashboard_app/settings.py:74
+#: stellarisdashboard/dashboard_app/settings.py:70
 msgid ""
 "By default, data for countries controlled by players with any other username are hidden (see "
 "below setting). This setting does not affect single-player games."
@@ -4151,11 +4137,11 @@ msgstr ""
 "Par défaut, les données des empires contrôlés par des joueurs ayant un autre nom d'utilisateur "
 "sont masquées (voir le paramètre suivant). Ce paramètre n'a aucun effet sur les parties solo."
 
-#: stellarisdashboard/dashboard_app/settings.py:77
+#: stellarisdashboard/dashboard_app/settings.py:73
 msgid "Hide other players"
 msgstr "Masquer les autres joueurs"
 
-#: stellarisdashboard/dashboard_app/settings.py:78
+#: stellarisdashboard/dashboard_app/settings.py:74
 msgid ""
 "If enabled, hides information for countries controlled by players that do not match the above "
 "multiplayer Username"
@@ -4163,11 +4149,11 @@ msgstr ""
 "Si cette option est activée, masque les informations des empires contrôlés par des joueurs dont "
 "le nom ne correspond pas au nom d'utilisateur multijoueur ci-dessus."
 
-#: stellarisdashboard/dashboard_app/settings.py:81
+#: stellarisdashboard/dashboard_app/settings.py:77
 msgid "Skip saves after processing"
 msgstr "Ignorer des sauvegardes après traitement"
 
-#: stellarisdashboard/dashboard_app/settings.py:82
+#: stellarisdashboard/dashboard_app/settings.py:78
 msgid ""
 "After processing a save, the next X saves are skipped. Use this if the dashboard cannot keep up "
 "with autosaves."
@@ -4175,11 +4161,11 @@ msgstr ""
 "Après le traitement d'une sauvegarde, les X sauvegardes suivantes sont ignorées. À utiliser si le"
 " tableau de bord ne parvient pas à suivre les sauvegardes automatiques."
 
-#: stellarisdashboard/dashboard_app/settings.py:85
+#: stellarisdashboard/dashboard_app/settings.py:81
 msgid "Keep copies of failed saves"
 msgstr "Conserver les copies des sauvegardes en échec"
 
-#: stellarisdashboard/dashboard_app/settings.py:86
+#: stellarisdashboard/dashboard_app/settings.py:82
 msgid ""
 "Copy saves that fail to import to the failed_saves folder in the output folder, with a record of "
 "the error, so they can be imported again after a fix with \"stellarisdashboardcli reprocess-"
@@ -4189,21 +4175,21 @@ msgstr ""
 "avec un relevé de l'erreur, afin de pouvoir les importer à nouveau après un correctif avec « "
 "stellarisdashboardcli reprocess-failed-saves »."
 
-#: stellarisdashboard/dashboard_app/settings.py:89
+#: stellarisdashboard/dashboard_app/settings.py:85
 msgid "Failed saves folder size limit"
 msgstr "Taille maximale du dossier des sauvegardes en échec"
 
-#: stellarisdashboard/dashboard_app/settings.py:90
+#: stellarisdashboard/dashboard_app/settings.py:86
 msgid "When the failed_saves folder grows beyond this size, the oldest copies are deleted."
 msgstr ""
 "Lorsque le dossier failed_saves dépasse cette taille, les copies les plus anciennes sont "
 "supprimées."
 
-#: stellarisdashboard/dashboard_app/settings.py:93
+#: stellarisdashboard/dashboard_app/settings.py:89
 msgid "Back up saves"
 msgstr "Copier les sauvegardes"
 
-#: stellarisdashboard/dashboard_app/settings.py:94
+#: stellarisdashboard/dashboard_app/settings.py:90
 msgid ""
 "Copy new saves to the backup folder while the dashboard runs, before the game deletes them. The "
 "save folder of the game is never changed."
@@ -4212,11 +4198,11 @@ msgstr ""
 "bord s'exécute, avant que le jeu ne les supprime. Le dossier des sauvegardes du jeu n'est jamais "
 "modifié."
 
-#: stellarisdashboard/dashboard_app/settings.py:97
+#: stellarisdashboard/dashboard_app/settings.py:93
 msgid "Saves to back up"
 msgstr "Sauvegardes à copier"
 
-#: stellarisdashboard/dashboard_app/settings.py:98
+#: stellarisdashboard/dashboard_app/settings.py:94
 msgid ""
 "Fewer saves need less space, but a history imported from them has less detail: 100 years of "
 "monthly autosaves take about 5 GB, one save per year about 0.4 GB. The newest save of each game "
@@ -4229,11 +4215,11 @@ msgstr ""
 "toujours conservée. Les copies de secours que vous avez déjà ne sont pas supprimées ; pour le "
 "faire, sélectionnez la partie sur la page Importer des sauvegardes."
 
-#: stellarisdashboard/dashboard_app/settings.py:101
+#: stellarisdashboard/dashboard_app/settings.py:97
 msgid "Backup folder"
 msgstr "Dossier des copies de secours"
 
-#: stellarisdashboard/dashboard_app/settings.py:102
+#: stellarisdashboard/dashboard_app/settings.py:98
 msgid ""
 "Where the backups are stored, in a folder for each game. It can be on another disk. The folder "
 "has no size limit, but nothing is copied when its disk is almost full. If it contains a different"
@@ -4246,11 +4232,11 @@ msgstr ""
 "nom, celle-ci est déplacée dans un dossier dont le nom se termine par _replaced. Laissez vide "
 "pour utiliser le dossier save_backups du dossier de sortie."
 
-#: stellarisdashboard/dashboard_app/settings.py:105
+#: stellarisdashboard/dashboard_app/settings.py:101
 msgid "CPU cores for bulk imports"
 msgstr "Cœurs de processeur pour les imports en masse"
 
-#: stellarisdashboard/dashboard_app/settings.py:106
+#: stellarisdashboard/dashboard_app/settings.py:102
 msgid ""
 "Number of saves that are read at the same time when many are imported from the Import Saves page "
 "or the command line. More are faster but need more memory. New saves are always imported one at a"
@@ -4259,6 +4245,20 @@ msgstr ""
 "Nombre de sauvegardes lues en même temps lorsque vous en importez beaucoup depuis la page "
 "Importer des sauvegardes ou la ligne de commande. Plus il y en a, plus c'est rapide, mais il faut"
 " davantage de mémoire. Les nouvelles sauvegardes sont toujours importées une par une."
+
+#: stellarisdashboard/dashboard_app/settings.py:105
+msgid "Stellaris language"
+msgstr "Langue de Stellaris"
+
+#: stellarisdashboard/dashboard_app/settings.py:106
+msgid ""
+"The language to use for the names of empires, technologies and other text from the game. By "
+"default, it is the language that is set in the game when the dashboard starts, or English if that"
+" is not found."
+msgstr ""
+"La langue à utiliser pour les noms des empires, des technologies et les autres textes du jeu. Par"
+" défaut, il s'agit de la langue réglée dans le jeu au démarrage du tableau de bord, ou de "
+"l'anglais si elle est introuvable."
 
 #: stellarisdashboard/dashboard_app/settings.py:109
 msgid "Dashboard language"
@@ -4741,7 +4741,7 @@ msgstr "Derniers événements"
 msgid "Open the ledger"
 msgstr "Ouvrir le journal"
 
-#: stellarisdashboard/dashboard_app/templates/_ledger_row.html:21
+#: stellarisdashboard/dashboard_app/templates/_ledger_row.html:26
 #, python-format
 msgid "Ended %(date)s"
 msgstr "Terminé le %(date)s"

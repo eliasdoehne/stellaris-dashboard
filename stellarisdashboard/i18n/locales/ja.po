@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 02:09+0100\n"
+"POT-Creation-Date: 2026-12-23 02:20+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ja\n"
@@ -3827,77 +3827,66 @@ msgid "Where the dashboard will look for Stellaris game data. Leave blank to res
 msgstr "ダッシュボードがStellarisのゲームデータを探す場所です。空欄にするとデフォルトに戻ります。"
 
 #: stellarisdashboard/dashboard_app/settings.py:57
-msgid "Stellaris language"
-msgstr "Stellarisの言語"
-
-#: stellarisdashboard/dashboard_app/settings.py:58
-msgid ""
-"The language to use for the names of empires, technologies and other text from the game. By "
-"default, it is the language that is set in the game when the dashboard starts, or English if that"
-" is not found."
-msgstr "帝国名、テクノロジー名など、ゲーム由来のテキストに使用する言語です。デフォルトでは、ダッシュボードの起動時にゲームで設定されている言語が使われ、見つからない場合は英語になります。"
-
-#: stellarisdashboard/dashboard_app/settings.py:61
 msgid "Show information for all countries"
 msgstr "すべての国家の情報を表示"
 
-#: stellarisdashboard/dashboard_app/settings.py:62
+#: stellarisdashboard/dashboard_app/settings.py:58
 msgid "Show information for all countries, including unknown ones."
 msgstr "未知の国家も含め、すべての国家の情報を表示します。"
 
-#: stellarisdashboard/dashboard_app/settings.py:65
+#: stellarisdashboard/dashboard_app/settings.py:61
 msgid "Show all country types"
 msgstr "すべての国家タイプを表示"
 
-#: stellarisdashboard/dashboard_app/settings.py:66
+#: stellarisdashboard/dashboard_app/settings.py:62
 msgid "Check to include special countries like enclaves, leviathans or the shroud."
 msgstr "飛び地国家、リヴァイアサン、シュラウドなどの特殊な国家も含める場合にチェックします。"
 
-#: stellarisdashboard/dashboard_app/settings.py:69
+#: stellarisdashboard/dashboard_app/settings.py:65
 msgid "Filter history ledger by event type"
 msgstr "履歴をイベントタイプで絞り込む"
 
-#: stellarisdashboard/dashboard_app/settings.py:70
+#: stellarisdashboard/dashboard_app/settings.py:66
 msgid ""
 "If enabled, only a selection of relevant historical events are shown in the event ledger, "
 "depending on the page."
 msgstr "有効にすると、ページに応じて関連性の高い歴史的イベントのみがイベント記録に表示されます。"
 
-#: stellarisdashboard/dashboard_app/settings.py:73
+#: stellarisdashboard/dashboard_app/settings.py:69
 msgid "Your multiplayer username"
 msgstr "マルチプレイのユーザー名"
 
-#: stellarisdashboard/dashboard_app/settings.py:74
+#: stellarisdashboard/dashboard_app/settings.py:70
 msgid ""
 "By default, data for countries controlled by players with any other username are hidden (see "
 "below setting). This setting does not affect single-player games."
 msgstr "デフォルトでは、他のユーザー名のプレイヤーが操作する国家のデータは非表示になります（下の設定を参照）。この設定はシングルプレイのゲームには影響しません。"
 
-#: stellarisdashboard/dashboard_app/settings.py:77
+#: stellarisdashboard/dashboard_app/settings.py:73
 msgid "Hide other players"
 msgstr "他のプレイヤーを非表示"
 
-#: stellarisdashboard/dashboard_app/settings.py:78
+#: stellarisdashboard/dashboard_app/settings.py:74
 msgid ""
 "If enabled, hides information for countries controlled by players that do not match the above "
 "multiplayer Username"
 msgstr "有効にすると、上のマルチプレイのユーザー名と一致しないプレイヤーが操作する国家の情報を非表示にします。"
 
-#: stellarisdashboard/dashboard_app/settings.py:81
+#: stellarisdashboard/dashboard_app/settings.py:77
 msgid "Skip saves after processing"
 msgstr "処理後にセーブをスキップ"
 
-#: stellarisdashboard/dashboard_app/settings.py:82
+#: stellarisdashboard/dashboard_app/settings.py:78
 msgid ""
 "After processing a save, the next X saves are skipped. Use this if the dashboard cannot keep up "
 "with autosaves."
 msgstr "セーブデータを処理した後、次の X 個のセーブデータをスキップします。ダッシュボードがオートセーブに追いつけない場合に使用してください。"
 
-#: stellarisdashboard/dashboard_app/settings.py:85
+#: stellarisdashboard/dashboard_app/settings.py:81
 msgid "Keep copies of failed saves"
 msgstr "失敗したセーブのコピーを保持"
 
-#: stellarisdashboard/dashboard_app/settings.py:86
+#: stellarisdashboard/dashboard_app/settings.py:82
 msgid ""
 "Copy saves that fail to import to the failed_saves folder in the output folder, with a record of "
 "the error, so they can be imported again after a fix with \"stellarisdashboardcli reprocess-"
@@ -3906,29 +3895,29 @@ msgstr ""
 "インポートに失敗したセーブを、エラーの記録とともに出力フォルダー内のfailed_savesフォルダーにコピーします。修正後に「stellarisdashboardcli reprocess-"
 "failed-saves」で再インポートできます。"
 
-#: stellarisdashboard/dashboard_app/settings.py:89
+#: stellarisdashboard/dashboard_app/settings.py:85
 msgid "Failed saves folder size limit"
 msgstr "失敗したセーブフォルダーのサイズ上限"
 
-#: stellarisdashboard/dashboard_app/settings.py:90
+#: stellarisdashboard/dashboard_app/settings.py:86
 msgid "When the failed_saves folder grows beyond this size, the oldest copies are deleted."
 msgstr "failed_savesフォルダーがこのサイズを超えると、古いコピーから削除されます。"
 
-#: stellarisdashboard/dashboard_app/settings.py:93
+#: stellarisdashboard/dashboard_app/settings.py:89
 msgid "Back up saves"
 msgstr "セーブをバックアップする"
 
-#: stellarisdashboard/dashboard_app/settings.py:94
+#: stellarisdashboard/dashboard_app/settings.py:90
 msgid ""
 "Copy new saves to the backup folder while the dashboard runs, before the game deletes them. The "
 "save folder of the game is never changed."
 msgstr "ダッシュボードの実行中に、ゲームが削除する前の新しいセーブをバックアップフォルダーにコピーします。ゲームのセーブファイルのフォルダーが変更されることはありません。"
 
-#: stellarisdashboard/dashboard_app/settings.py:97
+#: stellarisdashboard/dashboard_app/settings.py:93
 msgid "Saves to back up"
 msgstr "バックアップするセーブ"
 
-#: stellarisdashboard/dashboard_app/settings.py:98
+#: stellarisdashboard/dashboard_app/settings.py:94
 msgid ""
 "Fewer saves need less space, but a history imported from them has less detail: 100 years of "
 "monthly autosaves take about 5 GB, one save per year about 0.4 GB. The newest save of each game "
@@ -3938,11 +3927,11 @@ msgstr ""
 "セーブが少ないほど必要な容量は小さくなりますが、そこからインポートした履歴は詳細さが減ります。毎月のオートセーブ100年分は約5 GB、1年に1つのセーブなら約0.4 "
 "GBです。また、各ゲームの最新のセーブは常に保持されます。すでにあるバックアップは削除されません。削除するには、「セーブのインポート」ページでゲームを選択してください。"
 
-#: stellarisdashboard/dashboard_app/settings.py:101
+#: stellarisdashboard/dashboard_app/settings.py:97
 msgid "Backup folder"
 msgstr "バックアップフォルダー"
 
-#: stellarisdashboard/dashboard_app/settings.py:102
+#: stellarisdashboard/dashboard_app/settings.py:98
 msgid ""
 "Where the backups are stored, in a folder for each game. It can be on another disk. The folder "
 "has no size limit, but nothing is copied when its disk is almost full. If it contains a different"
@@ -3950,16 +3939,27 @@ msgid ""
 " save_backups folder in the output folder."
 msgstr "バックアップの保存先です。ゲームごとにフォルダーが作られます。別のディスクにすることもできます。フォルダーのサイズに上限はありませんが、そのディスクの空きがほとんどない場合は何もコピーされません。同じ名前の別のセーブがすでにある場合は、そのすでにあるセーブが、名前が_replacedで終わるフォルダーに移動されます。空欄にすると、出力フォルダー内のsave_backupsフォルダーを使用します。"
 
-#: stellarisdashboard/dashboard_app/settings.py:105
+#: stellarisdashboard/dashboard_app/settings.py:101
 msgid "CPU cores for bulk imports"
 msgstr "一括インポートに使うCPUコア数"
 
-#: stellarisdashboard/dashboard_app/settings.py:106
+#: stellarisdashboard/dashboard_app/settings.py:102
 msgid ""
 "Number of saves that are read at the same time when many are imported from the Import Saves page "
 "or the command line. More are faster but need more memory. New saves are always imported one at a"
 " time."
 msgstr "「セーブのインポート」ページやコマンドラインから多数のセーブをインポートするときに、同時に読み込むセーブの数です。多いほど速くなりますが、より多くのメモリが必要です。新しいセーブは常に1つずつインポートされます。"
+
+#: stellarisdashboard/dashboard_app/settings.py:105
+msgid "Stellaris language"
+msgstr "Stellarisの言語"
+
+#: stellarisdashboard/dashboard_app/settings.py:106
+msgid ""
+"The language to use for the names of empires, technologies and other text from the game. By "
+"default, it is the language that is set in the game when the dashboard starts, or English if that"
+" is not found."
+msgstr "帝国名、テクノロジー名など、ゲーム由来のテキストに使用する言語です。デフォルトでは、ダッシュボードの起動時にゲームで設定されている言語が使われ、見つからない場合は英語になります。"
 
 #: stellarisdashboard/dashboard_app/settings.py:109
 msgid "Dashboard language"
@@ -4422,7 +4422,7 @@ msgstr "最近のイベント"
 msgid "Open the ledger"
 msgstr "記録を開く"
 
-#: stellarisdashboard/dashboard_app/templates/_ledger_row.html:21
+#: stellarisdashboard/dashboard_app/templates/_ledger_row.html:26
 #, python-format
 msgid "Ended %(date)s"
 msgstr "%(date)sに終了"

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 02:09+0100\n"
+"POT-Creation-Date: 2026-12-23 02:20+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -3873,77 +3873,66 @@ msgid "Where the dashboard will look for Stellaris game data. Leave blank to res
 msgstr "仪表盘查找群星游戏数据的位置。留空则恢复默认值。"
 
 #: stellarisdashboard/dashboard_app/settings.py:57
-msgid "Stellaris language"
-msgstr "群星语言"
-
-#: stellarisdashboard/dashboard_app/settings.py:58
-msgid ""
-"The language to use for the names of empires, technologies and other text from the game. By "
-"default, it is the language that is set in the game when the dashboard starts, or English if that"
-" is not found."
-msgstr "用于帝国、科技名称及其他游戏文本的语言。默认使用仪表盘启动时游戏内设置的语言；如果未找到，则使用英语。"
-
-#: stellarisdashboard/dashboard_app/settings.py:61
 msgid "Show information for all countries"
 msgstr "显示所有国家的信息"
 
-#: stellarisdashboard/dashboard_app/settings.py:62
+#: stellarisdashboard/dashboard_app/settings.py:58
 msgid "Show information for all countries, including unknown ones."
 msgstr "显示所有国家的信息，包括未知国家。"
 
-#: stellarisdashboard/dashboard_app/settings.py:65
+#: stellarisdashboard/dashboard_app/settings.py:61
 msgid "Show all country types"
 msgstr "显示所有国家类型"
 
-#: stellarisdashboard/dashboard_app/settings.py:66
+#: stellarisdashboard/dashboard_app/settings.py:62
 msgid "Check to include special countries like enclaves, leviathans or the shroud."
 msgstr "勾选后将包含飞地、利维坦或虚空帷幕等特殊国家。"
 
-#: stellarisdashboard/dashboard_app/settings.py:69
+#: stellarisdashboard/dashboard_app/settings.py:65
 msgid "Filter history ledger by event type"
 msgstr "按事件类型筛选历史记录"
 
-#: stellarisdashboard/dashboard_app/settings.py:70
+#: stellarisdashboard/dashboard_app/settings.py:66
 msgid ""
 "If enabled, only a selection of relevant historical events are shown in the event ledger, "
 "depending on the page."
 msgstr "启用后，事件记录中将只显示与当前页面相关的部分历史事件。"
 
-#: stellarisdashboard/dashboard_app/settings.py:73
+#: stellarisdashboard/dashboard_app/settings.py:69
 msgid "Your multiplayer username"
 msgstr "你的多人游戏用户名"
 
-#: stellarisdashboard/dashboard_app/settings.py:74
+#: stellarisdashboard/dashboard_app/settings.py:70
 msgid ""
 "By default, data for countries controlled by players with any other username are hidden (see "
 "below setting). This setting does not affect single-player games."
 msgstr "默认情况下，由其他用户名的玩家控制的国家的数据会被隐藏（见下方设置）。此设置不影响单人游戏。"
 
-#: stellarisdashboard/dashboard_app/settings.py:77
+#: stellarisdashboard/dashboard_app/settings.py:73
 msgid "Hide other players"
 msgstr "隐藏其他玩家"
 
-#: stellarisdashboard/dashboard_app/settings.py:78
+#: stellarisdashboard/dashboard_app/settings.py:74
 msgid ""
 "If enabled, hides information for countries controlled by players that do not match the above "
 "multiplayer Username"
 msgstr "启用后，将隐藏由与上述多人游戏用户名不符的玩家所控制的国家的信息"
 
-#: stellarisdashboard/dashboard_app/settings.py:81
+#: stellarisdashboard/dashboard_app/settings.py:77
 msgid "Skip saves after processing"
 msgstr "处理后跳过存档"
 
-#: stellarisdashboard/dashboard_app/settings.py:82
+#: stellarisdashboard/dashboard_app/settings.py:78
 msgid ""
 "After processing a save, the next X saves are skipped. Use this if the dashboard cannot keep up "
 "with autosaves."
 msgstr "处理完一个存档后，跳过接下来的 X 个存档。如果仪表盘跟不上自动存档的速度，请使用此选项。"
 
-#: stellarisdashboard/dashboard_app/settings.py:85
+#: stellarisdashboard/dashboard_app/settings.py:81
 msgid "Keep copies of failed saves"
 msgstr "保留失败存档的副本"
 
-#: stellarisdashboard/dashboard_app/settings.py:86
+#: stellarisdashboard/dashboard_app/settings.py:82
 msgid ""
 "Copy saves that fail to import to the failed_saves folder in the output folder, with a record of "
 "the error, so they can be imported again after a fix with \"stellarisdashboardcli reprocess-"
@@ -3952,29 +3941,29 @@ msgstr ""
 "将导入失败的存档连同错误记录复制到输出文件夹中的 failed_saves 文件夹，以便修复后通过“stellarisdashboardcli reprocess-failed-"
 "saves”重新导入。"
 
-#: stellarisdashboard/dashboard_app/settings.py:89
+#: stellarisdashboard/dashboard_app/settings.py:85
 msgid "Failed saves folder size limit"
 msgstr "失败存档文件夹大小上限"
 
-#: stellarisdashboard/dashboard_app/settings.py:90
+#: stellarisdashboard/dashboard_app/settings.py:86
 msgid "When the failed_saves folder grows beyond this size, the oldest copies are deleted."
 msgstr "当 failed_saves 文件夹超过此大小时，最旧的副本将被删除。"
 
-#: stellarisdashboard/dashboard_app/settings.py:93
+#: stellarisdashboard/dashboard_app/settings.py:89
 msgid "Back up saves"
 msgstr "备份存档"
 
-#: stellarisdashboard/dashboard_app/settings.py:94
+#: stellarisdashboard/dashboard_app/settings.py:90
 msgid ""
 "Copy new saves to the backup folder while the dashboard runs, before the game deletes them. The "
 "save folder of the game is never changed."
 msgstr "在仪表盘运行期间，赶在游戏删除新存档之前将其复制到备份文件夹。游戏的存档文件夹永远不会被更改。"
 
-#: stellarisdashboard/dashboard_app/settings.py:97
+#: stellarisdashboard/dashboard_app/settings.py:93
 msgid "Saves to back up"
 msgstr "要备份的存档"
 
-#: stellarisdashboard/dashboard_app/settings.py:98
+#: stellarisdashboard/dashboard_app/settings.py:94
 msgid ""
 "Fewer saves need less space, but a history imported from them has less detail: 100 years of "
 "monthly autosaves take about 5 GB, one save per year about 0.4 GB. The newest save of each game "
@@ -3984,11 +3973,11 @@ msgstr ""
 "存档越少，占用空间越小，但由它们导入的历史记录也越简略：100 年的每月自动存档约占 5 GB，每年一个存档约占 0.4 "
 "GB。此外，每局游戏的最新存档始终会保留。已有的备份不会被删除；如需删除，请在“导入存档”页面选择该游戏。"
 
-#: stellarisdashboard/dashboard_app/settings.py:101
+#: stellarisdashboard/dashboard_app/settings.py:97
 msgid "Backup folder"
 msgstr "备份文件夹"
 
-#: stellarisdashboard/dashboard_app/settings.py:102
+#: stellarisdashboard/dashboard_app/settings.py:98
 msgid ""
 "Where the backups are stored, in a folder for each game. It can be on another disk. The folder "
 "has no size limit, but nothing is copied when its disk is almost full. If it contains a different"
@@ -3998,16 +3987,27 @@ msgstr ""
 "备份的存储位置，每局游戏各有一个文件夹。可以位于其他磁盘上。该文件夹没有大小限制，但当其所在磁盘快满时不会复制任何内容。如果其中已有同名但内容不同的存档，则会将原有的那个存档移到名称以 "
 "_replaced 结尾的文件夹中。留空则使用输出文件夹中的 save_backups 文件夹。"
 
-#: stellarisdashboard/dashboard_app/settings.py:105
+#: stellarisdashboard/dashboard_app/settings.py:101
 msgid "CPU cores for bulk imports"
 msgstr "批量导入使用的 CPU 核心数"
 
-#: stellarisdashboard/dashboard_app/settings.py:106
+#: stellarisdashboard/dashboard_app/settings.py:102
 msgid ""
 "Number of saves that are read at the same time when many are imported from the Import Saves page "
 "or the command line. More are faster but need more memory. New saves are always imported one at a"
 " time."
 msgstr "从“导入存档”页面或命令行批量导入时，同时读取的存档数量。数量越多速度越快，但需要更多内存。新存档始终逐个导入。"
+
+#: stellarisdashboard/dashboard_app/settings.py:105
+msgid "Stellaris language"
+msgstr "群星语言"
+
+#: stellarisdashboard/dashboard_app/settings.py:106
+msgid ""
+"The language to use for the names of empires, technologies and other text from the game. By "
+"default, it is the language that is set in the game when the dashboard starts, or English if that"
+" is not found."
+msgstr "用于帝国、科技名称及其他游戏文本的语言。默认使用仪表盘启动时游戏内设置的语言；如果未找到，则使用英语。"
 
 #: stellarisdashboard/dashboard_app/settings.py:109
 msgid "Dashboard language"
@@ -4468,7 +4468,7 @@ msgstr "最新事件"
 msgid "Open the ledger"
 msgstr "打开记录"
 
-#: stellarisdashboard/dashboard_app/templates/_ledger_row.html:21
+#: stellarisdashboard/dashboard_app/templates/_ledger_row.html:26
 #, python-format
 msgid "Ended %(date)s"
 msgstr "结束于 %(date)s"
