@@ -25,7 +25,7 @@ REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 def endpoints(game: str) -> dict:
     """label -> URL of everything that is measured."""
     from stellarisdashboard import datamodel
-    from stellarisdashboard.dashboard_app import graph_data, ledger_timeline
+    from stellarisdashboard.dashboard_app import codex, graph_data, ledger_timeline
 
     with datamodel.get_db_session(game) as session:
         entities = {}
@@ -48,7 +48,8 @@ def endpoints(game: str) -> dict:
         urls[f"ledger of a {kind}"] = f"/history/{game}?{kind}={entity_id}"
         urls[f"preview of a {kind}"] = f"/history/{game}/preview/{kind}/{entity_id}"
     urls["search"] = f"/history/{game}/search?q=a"
-    urls["codex"] = f"/codex/{game}"
+    for kind, _label in codex.KINDS:
+        urls[f"codex {kind}"] = f"/codex/{game}?kind={kind}"
     urls["activity"] = f"/activity/{game}"
     return urls
 

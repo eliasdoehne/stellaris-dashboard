@@ -9,7 +9,7 @@ from typing import Optional
 from flask import abort, render_template, url_for
 
 from stellarisdashboard import datamodel, serving_cache, visibility
-from stellarisdashboard.dashboard_app import flask_app, history_ledger, ledger_timeline, utils
+from stellarisdashboard.dashboard_app import flask_app, history_ledger, ledger_index, ledger_timeline, utils
 from stellarisdashboard.dashboard_app.ledger_index import year_of
 from stellarisdashboard.i18n import N_, gettext as _, pgettext
 
@@ -20,11 +20,12 @@ CD = datamodel.CountryData
 # the ledger details shown per kind, by their untranslated label (see history_ledger.EventTemplateDictBuilder)
 FACTS = {
     "country": ["Country Type", "Government Type", "Ethics", "Origin", "Ruler"],
-    "leader": ["Class", "Subclass", "Species", "Traits", "Hired", "Status"],
+    "leader": ["Class", "Subclass", "Level", "Species", "Traits", "Hired", "Status"],
     "war": ["Attackers", "Defenders", "Start date", "End date", "Outcome"],
     "system": ["Owner", "Star Class", "Planets", "Resource Deposits"],
-    "planet": ["Planet Class", "Districts", "Resource Deposits", "Modifiers"],
+    "planet": ["Owner", "System", "Planet Class", "Districts", "Resource Deposits", "Modifiers"],
 }
+TALLIES = 3  # the largest numbers of the entity
 RECENT_EVENTS = 3
 SPARK_POINTS = 60
 
@@ -64,19 +65,14 @@ def entity_preview(game_id, kind, entity_id):
 def _render_preview(session, game_id: str, state, kind: str, entity_id: int, entity) -> str:
     builder = history_ledger.EventTemplateDictBuilder(session, game_id)
     details = builder.get_details(entity)
-    if kind == "planet" and entity.system is not None:
-        details[pgettext("ledger detail", "System")] = builder.get_link(entity.system)
-        if entity.system.country is not None and not entity.system.country.is_hidden_country():
-            details[pgettext("ledger detail", "Owner")] = builder.get_link(entity.system.country)
-    keys = (["Owner", "System"] if kind == "planet" else []) + FACTS[kind]
-    if kind == "war" and entity.outcome == datamodel.WarOutcome.in_progress:
-        keys.remove("End date")  # the date it was last seen
     facts = []
-    for key in keys:
+    for key in FACTS[kind]:
         label = pgettext("ledger detail", key)
         value = details.get(label)
         if value is not None and str(value).strip() not in ("", "-"):
             facts.append((label, value))
+    index = ledger_index.get_index(session, game_id, state)
+    tallies = builder.get_tallies(index, entity)
     return render_template(
         "_entity_preview.html",
         kind=kind,
@@ -84,6 +80,7 @@ def _render_preview(session, game_id: str, state, kind: str, entity_id: int, ent
         name=entity.rendered_name,
         is_player=getattr(entity, "is_player", False),
         facts=facts,
+        tallies=sorted(tallies, key=lambda t: -t[1])[:TALLIES],
         sparks=_sparks(session, entity) if kind == "country" else [],
         exhaustion=_exhaustion(entity) if kind == "war" else None,
         recent=_recent(session, game_id, state, builder, kind, entity_id),
@@ -162,14 +159,10 @@ def _compact(value: float) -> str:
 
 
 def _exhaustion(war: datamodel.War) -> Optional[list]:
-    """(label, percent) of both sides' war exhaustion, while it is known."""
+    """(label, percentage) of both sides' war exhaustion, while it is known."""
     if not (war.attacker_war_exhaustion or war.defender_war_exhaustion):
         return None
     return [
-        (pgettext("ledger detail", "Attackers"), _percent(war.attacker_war_exhaustion)),
-        (pgettext("ledger detail", "Defenders"), _percent(war.defender_war_exhaustion)),
+        (pgettext("ledger detail", "Attackers"), history_ledger.percent(war.attacker_war_exhaustion)),
+        (pgettext("ledger detail", "Defenders"), history_ledger.percent(war.defender_war_exhaustion)),
     ]
-
-
-def _percent(value) -> int:
-    return max(0, min(100, round(100 * (value or 0))))

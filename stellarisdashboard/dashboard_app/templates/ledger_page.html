@@ -1,4 +1,5 @@
 {% extends "layout.html" %}
+{% from "_icons.html" import icon %}
 
 {% block body %}
 <div class="ledger" data-rows="{{ rows_hash }}">
@@ -13,10 +14,34 @@
             {% endif %}
         </div>
         {% if focus %}
-        <a class="chip-link" data-ledger-nav href="{{ params.url(focus_kind=None, focus_id=None, focus_player=False) }}">✕ <span>{{ _("Back to the galaxy") }}</span></a>
+        <div class="page-actions ledger-actions" hx-boost="true">
+            {% for label, url in focus.codex_links %}
+            <a class="chip-link" href="{{ url }}">{{ icon("codex") }}<span>{{ label }}</span></a>
+            {% endfor %}
+            <a class="chip-link" data-ledger-nav href="{{ params.url(focus_kind=None, focus_id=None, focus_player=False) }}">✕ <span>{{ _("Back to the galaxy") }}</span></a>
+        </div>
         {% endif %}
     </div>
 
+    {% if focus and (focus.tallies or focus.career) %}
+    <div class="ledger-summary">
+        {% if focus.tallies %}
+        <ul class="tallies" title="{{ _('Counted from the events in this ledger') }}">
+            {% for label, n in focus.tallies %}
+            <li class="tally"><b>{{ n }}</b> {{ label }}</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+        {% if focus.career %}
+        {# Translators: label of the list of the positions that a leader held #}
+        <ol class="ledger-career" aria-label="{{ _('Career') }}">
+            {% for position in focus.career %}
+            <li><span>{{ position.label }}</span> <time>{{ position.years }}</time></li>
+            {% endfor %}
+        </ol>
+        {% endif %}
+    </div>
+    {% endif %}
     {% if focus and focus.details %}
     {# short facts as a grid, long lists (treaties, contacts, ...) folded below it #}
     {% set long_facts = [] %}

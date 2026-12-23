@@ -13,6 +13,14 @@
     </dl>
     {% endif %}
 
+    {% if tallies %}
+    <ul class="tallies">
+        {% for label, n in tallies %}
+        <li class="tally"><b>{{ n }}</b> {{ label }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
     {% if sparks %}
     <div class="preview-sparks">
         {% for spark in sparks %}
@@ -33,8 +41,8 @@
     <div class="preview-meters">
         {% for label, percent in exhaustion %}
         <div class="meter">
-            <span class="meter-label">{{ label }}</span><b>{{ percent }}%</b>
-            <span class="meter-bar"><span style="width: {{ percent }}%"></span></span>
+            <span class="meter-label">{{ label }}</span><b>{{ percent }}</b>
+            <span class="meter-bar"><span style="width: {{ percent }}"></span></span>
         </div>
         {% endfor %}
     </div>

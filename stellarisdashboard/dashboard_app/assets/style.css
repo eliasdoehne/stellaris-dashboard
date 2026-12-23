@@ -727,18 +727,6 @@ a.button:hover, input.button:hover, button.button:hover {
 .chip-link:hover { color: var(--amber-bright); border-color: var(--amber-deep); text-decoration: none; }
 .chip-link:hover .icon { color: var(--amber-bright); }
 
-/* Section titles inside a page (codex lists). */
-.codex-heading {
-    font-size: 0.8rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-dim);
-    border-bottom: 1px solid var(--line);
-    padding-bottom: 0.4rem;
-    margin: 1.75rem 0 0.6rem;
-}
-
 /* ---- Settings (templates/_settings_content.html, assets/settings.js) ------ */
 .settings-page { max-width: 54rem; }
 /* undo the fixed size of the global p/span/a rule, without outranking the classes below */
@@ -1109,54 +1097,23 @@ a.textlink {
 /* ---- Codex --------------------------------------------------------------- */
 
 
-.codex-section {
-    margin-bottom: 2rem;
-}
-
-
-
-.codex-count {
-    color: var(--text-faint);
-    font-size: 0.9rem;
-    font-weight: normal;
-}
-
-.codex-list {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-    gap: 0.4rem;
-}
-
-.codex-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 0.75rem;
-    padding: 0.5rem 0.75rem;
-    background: var(--panel);
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius-sm);
-}
-
-.codex-item--player {
-    border-color: var(--amber-deep);
-    background: var(--panel-2);
-}
-
-.codex-item-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.codex-item-meta {
-    color: var(--text-faint);
-    font-size: 0.8rem;
-    white-space: nowrap;
-}
+.codex-toolbar { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; margin-bottom: 1rem; }
+.codex-scroll { overflow-x: auto; }
+.codex-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; line-height: 1.45; }
+.codex-table th, .codex-table td { padding: 0.45rem 0.75rem; text-align: left; vertical-align: top; }
+.codex-table th { border-bottom: 1px solid var(--line); white-space: nowrap; }
+.codex-table th a { font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-dim); text-decoration: none; }
+.codex-table th a:hover { color: var(--amber-bright); }
+.codex-table th[aria-sort] a { color: var(--amber-bright); }
+.codex-table th[aria-sort="ascending"] a::after { content: " ↑"; }
+.codex-table th[aria-sort="descending"] a::after { content: " ↓"; }
+.codex-table td { border-bottom: 1px solid var(--line-soft); color: var(--text-dim); }
+.codex-table td:first-child { min-width: 9rem; font-weight: 600; }
+.codex-table .is-number { text-align: right; font-family: var(--font-mono); font-size: 0.82rem; }
+.codex-table tr.is-own td:first-child { box-shadow: inset 2px 0 0 var(--amber); }
+.codex-table tbody tr:hover { background: var(--panel); }
+.codex-fact { display: block; font-size: 0.82rem; color: var(--text-dim); }
+.codex-fact b { font-weight: 600; color: var(--text); white-space: nowrap; }
 
 .codex-tag {
     color: var(--bg);
