@@ -1,13 +1,14 @@
 # Russian translations for Stellaris Dashboard.
 # Copyright (C) 2026 ORGANIZATION
-# This file is distributed under the same license as the Stellaris Dashboard project.
+# This file is distributed under the same license as the Stellaris Dashboard
+# project.
 # FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
 #
 msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 02:10+0100\n"
+"POT-Creation-Date: 2026-12-23 02:42+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -348,12 +349,12 @@ msgstr "Карта галактики"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:427 stellarisdashboard/dashboard_app/shell.py:13
 #: stellarisdashboard/dashboard_app/templates/import_status.html:49
-#: stellarisdashboard/dashboard_app/templates/ledger_page.html:11
+#: stellarisdashboard/dashboard_app/templates/ledger_page.html:12
 msgid "Event Ledger"
 msgstr "Журнал событий"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:428
-#: stellarisdashboard/dashboard_app/templates/layout.html:114
+#: stellarisdashboard/dashboard_app/templates/layout.html:113
 msgid "Search"
 msgstr "Поиск"
 
@@ -460,38 +461,165 @@ msgstr "Копии неудавшихся сохранений"
 msgid "%(save)s of %(game)s: %(result)s"
 msgstr "%(save)s из игры %(game)s: %(result)s"
 
-#. label of a small chart in the hover preview of an empire
-#: stellarisdashboard/dashboard_app/entity_preview.py:36
-msgid "Victory score"
-msgstr "Очки победы"
+#: stellarisdashboard/dashboard_app/codex.py:24 stellarisdashboard/dashboard_app/ledger_search.py:23
+#: stellarisdashboard/dashboard_app/templates/codex_page.html:19
+msgid "Empires"
+msgstr "Империи"
 
-#. label of a small chart in the hover preview of an empire
-#: stellarisdashboard/dashboard_app/entity_preview.py:38
-msgid "Military power"
-msgstr "Военная мощь"
+#: stellarisdashboard/dashboard_app/codex.py:25 stellarisdashboard/dashboard_app/history_ledger.py:181
+#: stellarisdashboard/dashboard_app/ledger_search.py:24
+msgid "Leaders"
+msgstr "Лидеры"
 
-#: stellarisdashboard/dashboard_app/entity_preview.py:70
+#: stellarisdashboard/dashboard_app/codex.py:26 stellarisdashboard/dashboard_app/history_ledger.py:181
+#: stellarisdashboard/dashboard_app/ledger_search.py:25
+msgid "Wars"
+msgstr "Войны"
+
+#: stellarisdashboard/dashboard_app/codex.py:27 stellarisdashboard/dashboard_app/history_ledger.py:181
+msgid "Colonies"
+msgstr "Колонии"
+
+#: stellarisdashboard/dashboard_app/codex.py:85
+msgid "All empires"
+msgstr "Все империи"
+
+#. link in the sidebar to the event ledger of the player's empire
+#: stellarisdashboard/dashboard_app/codex.py:87
+#: stellarisdashboard/dashboard_app/templates/layout.html:76
+msgctxt "ledger scope"
+msgid "Your empire"
+msgstr "Ваша империя"
+
+#. what kind of thing an event ledger page is about, shown above its name
+#: stellarisdashboard/dashboard_app/codex.py:155 stellarisdashboard/dashboard_app/codex.py:187
+#: stellarisdashboard/dashboard_app/ledger_timeline.py:57
+msgid "Empire"
+msgstr "Империя"
+
+#: stellarisdashboard/dashboard_app/codex.py:156 stellarisdashboard/dashboard_app/history_ledger.py:590
 msgctxt "ledger detail"
-msgid "System"
-msgstr "Система"
+msgid "Country Type"
+msgstr "Тип государства"
 
-#: stellarisdashboard/dashboard_app/entity_preview.py:72
-#: stellarisdashboard/dashboard_app/history_ledger.py:488
+#. a number about a ruler's reign or an empire: the wars that the empire took part in
+#: stellarisdashboard/dashboard_app/codex.py:158 stellarisdashboard/dashboard_app/codex.py:163
+#: stellarisdashboard/dashboard_app/ledger_facts.py:29
+#: stellarisdashboard/dashboard_app/ledger_facts.py:37
+msgid "Wars entered"
+msgstr "Участие в войнах"
+
+#: stellarisdashboard/dashboard_app/codex.py:184 stellarisdashboard/dashboard_app/ledger_search.py:200
+#: stellarisdashboard/dashboard_app/ledger_timeline.py:58
+msgid "Leader"
+msgstr "Лидер"
+
+#: stellarisdashboard/dashboard_app/codex.py:185 stellarisdashboard/dashboard_app/history_ledger.py:558
 msgctxt "ledger detail"
-msgid "Owner"
-msgstr "Владелец"
+msgid "Class"
+msgstr "Класс"
 
-#: stellarisdashboard/dashboard_app/entity_preview.py:176
-#: stellarisdashboard/dashboard_app/history_ledger.py:652
+#: stellarisdashboard/dashboard_app/codex.py:186 stellarisdashboard/dashboard_app/history_ledger.py:560
+msgctxt "ledger detail"
+msgid "Level"
+msgstr "Уровень"
+
+#: stellarisdashboard/dashboard_app/codex.py:188 stellarisdashboard/dashboard_app/history_ledger.py:570
+msgctxt "ledger detail"
+msgid "Hired"
+msgstr "Найм"
+
+#: stellarisdashboard/dashboard_app/codex.py:189 stellarisdashboard/dashboard_app/history_ledger.py:571
+msgctxt "ledger detail"
+msgid "Last active"
+msgstr "Последняя активность"
+
+#. column with the positions that a leader held (ruler, council seats, fleets, sectors)
+#: stellarisdashboard/dashboard_app/codex.py:191
+msgid "Positions"
+msgstr "Должности"
+
+#. column with what a leader achieved, e.g. "Anomalies researched 5"
+#: stellarisdashboard/dashboard_app/codex.py:193
+msgid "Achievements"
+msgstr "Достижения"
+
+#: stellarisdashboard/dashboard_app/codex.py:205 stellarisdashboard/dashboard_app/history_ledger.py:576
+msgid "Active"
+msgstr "Активен"
+
+#: stellarisdashboard/dashboard_app/codex.py:218 stellarisdashboard/dashboard_app/ledger_timeline.py:59
+msgid "War"
+msgstr "Война"
+
+#: stellarisdashboard/dashboard_app/codex.py:219 stellarisdashboard/dashboard_app/history_ledger.py:704
+msgctxt "ledger detail"
+msgid "Start date"
+msgstr "Дата начала"
+
+#: stellarisdashboard/dashboard_app/codex.py:220 stellarisdashboard/dashboard_app/history_ledger.py:705
+#: stellarisdashboard/dashboard_app/history_ledger.py:720
+msgctxt "ledger detail"
+msgid "End date"
+msgstr "Дата окончания"
+
+#: stellarisdashboard/dashboard_app/codex.py:221 stellarisdashboard/dashboard_app/entity_preview.py:166
+#: stellarisdashboard/dashboard_app/history_ledger.py:706
 msgctxt "ledger detail"
 msgid "Attackers"
 msgstr "Нападающие"
 
-#: stellarisdashboard/dashboard_app/entity_preview.py:177
-#: stellarisdashboard/dashboard_app/history_ledger.py:656
+#: stellarisdashboard/dashboard_app/codex.py:222 stellarisdashboard/dashboard_app/entity_preview.py:167
+#: stellarisdashboard/dashboard_app/history_ledger.py:710
 msgctxt "ledger detail"
 msgid "Defenders"
 msgstr "Защитники"
+
+#: stellarisdashboard/dashboard_app/codex.py:223 stellarisdashboard/dashboard_app/history_ledger.py:714
+msgctxt "ledger detail"
+msgid "Outcome"
+msgstr "Результат"
+
+#: stellarisdashboard/dashboard_app/codex.py:224 stellarisdashboard/dashboard_app/codex.py:236
+#: stellarisdashboard/dashboard_app/ledger_facts.py:67
+msgid "Battles"
+msgstr "Сражения"
+
+#: stellarisdashboard/dashboard_app/codex.py:263 stellarisdashboard/dashboard_app/ledger_timeline.py:61
+msgid "Planet"
+msgstr "Планета"
+
+#: stellarisdashboard/dashboard_app/codex.py:264 stellarisdashboard/dashboard_app/history_ledger.py:643
+#: stellarisdashboard/dashboard_app/history_ledger.py:645
+msgctxt "ledger detail"
+msgid "Planet Class"
+msgstr "Класс планеты"
+
+#: stellarisdashboard/dashboard_app/codex.py:265 stellarisdashboard/dashboard_app/history_ledger.py:650
+msgctxt "ledger detail"
+msgid "System"
+msgstr "Система"
+
+#: stellarisdashboard/dashboard_app/codex.py:266 stellarisdashboard/dashboard_app/history_ledger.py:529
+#: stellarisdashboard/dashboard_app/history_ledger.py:652
+msgctxt "ledger detail"
+msgid "Owner"
+msgstr "Владелец"
+
+#: stellarisdashboard/dashboard_app/codex.py:267
+msgctxt "ledger detail"
+msgid "Colonised"
+msgstr "Колонизирована"
+
+#. label of a small chart in the hover preview of an empire
+#: stellarisdashboard/dashboard_app/entity_preview.py:35
+msgid "Victory score"
+msgstr "Очки победы"
+
+#. label of a small chart in the hover preview of an empire
+#: stellarisdashboard/dashboard_app/entity_preview.py:37
+msgid "Military power"
+msgstr "Военная мощь"
 
 #: stellarisdashboard/dashboard_app/event_registry.py:51
 msgctxt "event category"
@@ -3396,335 +3524,291 @@ msgstr "Для этих графиков пока нет данных."
 msgid "The graphs could not be loaded."
 msgstr "Не удалось загрузить графики."
 
+#: stellarisdashboard/dashboard_app/history_ledger.py:182
+msgid "All leaders"
+msgstr "Все лидеры"
+
+#: stellarisdashboard/dashboard_app/history_ledger.py:182
+msgid "All wars"
+msgstr "Все войны"
+
+#: stellarisdashboard/dashboard_app/history_ledger.py:182
+msgid "All colonies"
+msgstr "Все колонии"
+
 #. something and how many there are, e.g. "Mining Station: 3"
-#: stellarisdashboard/dashboard_app/history_ledger.py:234
+#: stellarisdashboard/dashboard_app/history_ledger.py:268
 #, python-format
 msgid "%(name)s: %(count)s"
 msgstr "%(name)s: %(count)s"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:240
+#: stellarisdashboard/dashboard_app/history_ledger.py:274
 msgctxt "diplomatic relation"
 msgid "Rivalries"
 msgstr "Соперничество"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:241
+#: stellarisdashboard/dashboard_app/history_ledger.py:275
 msgctxt "diplomatic relation"
 msgid "Defensive Pacts"
 msgstr "Оборонительные пакты"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:242
+#: stellarisdashboard/dashboard_app/history_ledger.py:276
 msgctxt "diplomatic relation"
 msgid "Federations"
 msgstr "Федерации"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:243
+#: stellarisdashboard/dashboard_app/history_ledger.py:277
 msgctxt "diplomatic relation"
 msgid "Non Aggression Pacts"
 msgstr "Пакты о ненападении"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:244
+#: stellarisdashboard/dashboard_app/history_ledger.py:278
 msgctxt "diplomatic relation"
 msgid "Closed Borders"
 msgstr "Закрытые границы"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:245
+#: stellarisdashboard/dashboard_app/history_ledger.py:279
 msgctxt "diplomatic relation"
 msgid "Communications"
 msgstr "Связь"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:246
+#: stellarisdashboard/dashboard_app/history_ledger.py:280
 msgctxt "diplomatic relation"
 msgid "Migration Treaties"
 msgstr "Миграционные договоры"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:247
+#: stellarisdashboard/dashboard_app/history_ledger.py:281
 msgctxt "diplomatic relation"
 msgid "Commercial Pacts"
 msgstr "Торговые соглашения"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:248
+#: stellarisdashboard/dashboard_app/history_ledger.py:282
 msgctxt "diplomatic relation"
 msgid "Neighbors"
 msgstr "Соседи"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:249
+#: stellarisdashboard/dashboard_app/history_ledger.py:283
 msgctxt "diplomatic relation"
 msgid "Research Agreements"
 msgstr "Соглашения об исследованиях"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:250
+#: stellarisdashboard/dashboard_app/history_ledger.py:284
 msgctxt "diplomatic relation"
 msgid "Embassies"
 msgstr "Посольства"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:258
+#: stellarisdashboard/dashboard_app/history_ledger.py:292
 msgctxt "war call type"
 msgid "primary"
 msgstr "основная сторона"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:259
+#: stellarisdashboard/dashboard_app/history_ledger.py:293
 msgctxt "war call type"
 msgid "overlord"
 msgstr "призыв сюзерена"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:260
+#: stellarisdashboard/dashboard_app/history_ledger.py:294
 msgctxt "war call type"
 msgid "offensive"
 msgstr "наступательный призыв"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:261
+#: stellarisdashboard/dashboard_app/history_ledger.py:295
 msgctxt "war call type"
 msgid "defensive"
 msgstr "оборонительный призыв"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:262
+#: stellarisdashboard/dashboard_app/history_ledger.py:296
 msgctxt "war call type"
 msgid "alliance"
 msgstr "призыв союзника"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:460
+#: stellarisdashboard/dashboard_app/history_ledger.py:501
 msgctxt "ledger detail"
 msgid "Star Class"
 msgstr "Класс звезды"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:465
+#: stellarisdashboard/dashboard_app/history_ledger.py:506
 msgctxt "ledger detail"
 msgid "Hyperlanes"
 msgstr "Гиперпути"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:485
+#: stellarisdashboard/dashboard_app/history_ledger.py:526
 msgctxt "ledger detail"
 msgid "Unknown Bypasses"
 msgstr "Неизвестные обходные пути"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:490
+#: stellarisdashboard/dashboard_app/history_ledger.py:531
 msgctxt "ledger detail"
 msgid "Planets"
 msgstr "Планеты"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:500
-#: stellarisdashboard/dashboard_app/history_ledger.py:622
+#: stellarisdashboard/dashboard_app/history_ledger.py:541
+#: stellarisdashboard/dashboard_app/history_ledger.py:676
 msgctxt "ledger detail"
 msgid "Resource Deposits"
 msgstr "Месторождения ресурсов"
 
 #. class of a leader and the empire they serve, e.g. "Scientist in the United Nations of Earth".
 #. %(leader_class)s is the leader class, %(country)s is the name of the empire (a link)
-#: stellarisdashboard/dashboard_app/history_ledger.py:512
+#: stellarisdashboard/dashboard_app/history_ledger.py:553
 #, python-format
 msgid "%(leader_class)s in the %(country)s"
 msgstr "%(leader_class)s в империи %(country)s"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:517
-msgctxt "ledger detail"
-msgid "Leader Name"
-msgstr "Имя лидера"
-
-#: stellarisdashboard/dashboard_app/history_ledger.py:518
-msgctxt "ledger detail"
-msgid "Class"
-msgstr "Класс"
-
-#: stellarisdashboard/dashboard_app/history_ledger.py:519
+#: stellarisdashboard/dashboard_app/history_ledger.py:559
 msgctxt "ledger detail"
 msgid "Subclass"
 msgstr "Подкласс"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:519
-#: stellarisdashboard/dashboard_app/history_ledger.py:525
-msgid "None"
-msgstr "Нет"
-
-#: stellarisdashboard/dashboard_app/history_ledger.py:520
+#: stellarisdashboard/dashboard_app/history_ledger.py:561
 msgctxt "ledger detail"
 msgid "Traits"
 msgstr "Черты"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:521
+#: stellarisdashboard/dashboard_app/history_ledger.py:562
 msgctxt "ledger detail"
 msgid "Species"
 msgstr "Вид"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:522
+#: stellarisdashboard/dashboard_app/history_ledger.py:563
 msgctxt "ledger detail"
 msgid "Gender"
 msgstr "Пол"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:523
+#: stellarisdashboard/dashboard_app/history_ledger.py:564
 msgctxt "ledger detail"
 msgid "Ethic"
 msgstr "Этика"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:524
+#: stellarisdashboard/dashboard_app/history_ledger.py:565
 msgctxt "ledger detail"
 msgid "Previous Position"
 msgstr "Предыдущая должность"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:526
+#: stellarisdashboard/dashboard_app/history_ledger.py:567
 msgctxt "ledger detail"
 msgid "Home Planet"
 msgstr "Родная планета"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:527
+#: stellarisdashboard/dashboard_app/history_ledger.py:568
 msgctxt "ledger detail"
 msgid "Country of Origin"
 msgstr "Государство происхождения"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:528
+#: stellarisdashboard/dashboard_app/history_ledger.py:569
 msgctxt "ledger detail"
 msgid "Born"
 msgstr "Рождение"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:529
-msgctxt "ledger detail"
-msgid "Hired"
-msgstr "Найм"
-
-#: stellarisdashboard/dashboard_app/history_ledger.py:530
-msgctxt "ledger detail"
-msgid "Last active"
-msgstr "Последняя активность"
-
-#: stellarisdashboard/dashboard_app/history_ledger.py:535
+#: stellarisdashboard/dashboard_app/history_ledger.py:576
 msgctxt "ledger detail"
 msgid "Status"
 msgstr "Статус"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:535
-msgid "Active"
-msgstr "Активен"
-
-#: stellarisdashboard/dashboard_app/history_ledger.py:535
+#: stellarisdashboard/dashboard_app/history_ledger.py:576
 msgid "Dead or retired"
 msgstr "Мёртв или в отставке"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:541
-msgctxt "ledger detail"
-msgid "Country Type"
-msgstr "Тип государства"
-
-#: stellarisdashboard/dashboard_app/history_ledger.py:547
+#: stellarisdashboard/dashboard_app/history_ledger.py:596
 msgctxt "ledger detail"
 msgid "Personality"
 msgstr "Личность"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:548
+#: stellarisdashboard/dashboard_app/history_ledger.py:597
 msgctxt "ledger detail"
 msgid "Government Type"
 msgstr "Тип правительства"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:549
+#: stellarisdashboard/dashboard_app/history_ledger.py:598
 msgctxt "ledger detail"
 msgid "Authority"
 msgstr "Власть"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:550
+#: stellarisdashboard/dashboard_app/history_ledger.py:599
 msgctxt "ledger detail"
 msgid "Ethics"
 msgstr "Этики"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:553
+#: stellarisdashboard/dashboard_app/history_ledger.py:602
 msgctxt "ledger detail"
 msgid "Civics"
 msgstr "Гражданские принципы"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:556
+#: stellarisdashboard/dashboard_app/history_ledger.py:605
 msgctxt "ledger detail"
 msgid "Origin"
 msgstr "Происхождение"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:557
+#: stellarisdashboard/dashboard_app/history_ledger.py:606
 msgctxt "ledger detail"
 msgid "Ruler"
 msgstr "Правитель"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:564
+#: stellarisdashboard/dashboard_app/history_ledger.py:613
 msgctxt "ledger detail"
 msgid "Council"
 msgstr "Совет"
 
 #. a council position and the leader holding it, e.g. "Chancellor <leader name>".
 #. %(position)s is the position, %(leader)s is the name of the leader (a link)
-#: stellarisdashboard/dashboard_app/history_ledger.py:572
+#: stellarisdashboard/dashboard_app/history_ledger.py:621
 #, python-format
 msgid "%(position)s %(leader)s"
 msgstr "%(position)s: %(leader)s"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:594
+#: stellarisdashboard/dashboard_app/history_ledger.py:643
 msgid "Destroyed (no trace remains)"
 msgstr "Уничтожена (следов не осталось)"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:594
-#: stellarisdashboard/dashboard_app/history_ledger.py:596
-msgctxt "ledger detail"
-msgid "Planet Class"
-msgstr "Класс планеты"
-
 #. a planet modifier that runs out; %(modifier)s is its name, %(date)s the date it expires
-#: stellarisdashboard/dashboard_app/history_ledger.py:604
+#: stellarisdashboard/dashboard_app/history_ledger.py:658
 #, python-format
 msgid "%(modifier)s (expires %(date)s)"
 msgstr "%(modifier)s (истекает %(date)s)"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:612
+#: stellarisdashboard/dashboard_app/history_ledger.py:666
 msgctxt "ledger detail"
 msgid "Modifiers"
 msgstr "Модификаторы"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:624
+#: stellarisdashboard/dashboard_app/history_ledger.py:678
 msgctxt "ledger detail"
 msgid "Blockers and Features"
 msgstr "Блокираторы и особенности"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:630
+#: stellarisdashboard/dashboard_app/history_ledger.py:684
 msgctxt "ledger detail"
 msgid "Districts"
 msgstr "Районы"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:638
+#: stellarisdashboard/dashboard_app/history_ledger.py:692
 msgctxt "ledger detail"
 msgid "Buildings"
 msgstr "Здания"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:650
-msgctxt "ledger detail"
-msgid "Start date"
-msgstr "Дата начала"
-
-#: stellarisdashboard/dashboard_app/history_ledger.py:651
-#: stellarisdashboard/dashboard_app/history_ledger.py:666
-msgctxt "ledger detail"
-msgid "End date"
-msgstr "Дата окончания"
-
-#: stellarisdashboard/dashboard_app/history_ledger.py:655
+#: stellarisdashboard/dashboard_app/history_ledger.py:709
 msgctxt "ledger detail"
 msgid "Attacker War Goal"
 msgstr "Цель войны нападающих"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:659
+#: stellarisdashboard/dashboard_app/history_ledger.py:713
 msgctxt "ledger detail"
 msgid "Defender War Goal"
 msgstr "Цель войны защитников"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:660
-msgctxt "ledger detail"
-msgid "Outcome"
-msgstr "Результат"
-
-#: stellarisdashboard/dashboard_app/history_ledger.py:663
+#: stellarisdashboard/dashboard_app/history_ledger.py:717
 msgctxt "ledger detail"
 msgid "Attacker exhaustion"
 msgstr "Усталость от войны нападающих"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:664
+#: stellarisdashboard/dashboard_app/history_ledger.py:718
 msgctxt "ledger detail"
 msgid "Defender exhaustion"
 msgstr "Усталость от войны защитников"
 
 #. an empire in a war and how it joined, e.g. "United Nations of Earth (primary)".
 #. %(country)s is the name of the empire (a link), %(call_type)s how it entered the war
-#: stellarisdashboard/dashboard_app/history_ledger.py:674
+#: stellarisdashboard/dashboard_app/history_ledger.py:728
 #, python-format
 msgid "%(country)s (%(call_type)s)"
 msgstr "%(country)s (%(call_type)s)"
@@ -3737,19 +3821,112 @@ msgstr "Идёт импорт сохранений. Повторите попы�
 msgid "The backups changed meanwhile. Check the number again."
 msgstr "Тем временем резервные копии изменились. Проверьте их число ещё раз."
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:23
-#: stellarisdashboard/dashboard_app/templates/codex_page.html:13
-msgid "Empires"
-msgstr "Империи"
+#. a number about a leader's career, shown above or in front of the number. Keep it short.
+#: stellarisdashboard/dashboard_app/ledger_facts.py:20
+msgid "Anomalies researched"
+msgstr "Изученные аномалии"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:24
-msgid "Leaders"
-msgstr "Лидеры"
+#. a number about a leader's career: the technologies that were completed while they were the head
+#. of research on the council
+#: stellarisdashboard/dashboard_app/ledger_facts.py:23
+msgid "Technologies as head of research"
+msgstr "Технологии на посту ведущего учёного"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:25
-#: stellarisdashboard/dashboard_app/templates/codex_page.html:32
-msgid "Wars"
-msgstr "Войны"
+#. a number about a leader's career: the archaeological dig sites they worked on
+#: stellarisdashboard/dashboard_app/ledger_facts.py:25
+msgid "Excavations"
+msgstr "Раскопки"
+
+#: stellarisdashboard/dashboard_app/ledger_facts.py:26
+msgid "Astral rifts explored"
+msgstr "Исследованные астральные разломы"
+
+#: stellarisdashboard/dashboard_app/ledger_facts.py:27
+msgid "First contacts"
+msgstr "Первые контакты"
+
+#: stellarisdashboard/dashboard_app/ledger_facts.py:30
+msgid "Peace agreements"
+msgstr "Мирные соглашения"
+
+#: stellarisdashboard/dashboard_app/ledger_facts.py:31
+msgid "Government reforms"
+msgstr "Реформы правительства"
+
+#: stellarisdashboard/dashboard_app/ledger_facts.py:32
+msgid "Traditions adopted"
+msgstr "Принятые традиции"
+
+#: stellarisdashboard/dashboard_app/ledger_facts.py:33
+msgid "Ascension perks"
+msgstr "Бонусы возвышения"
+
+#: stellarisdashboard/dashboard_app/ledger_facts.py:34
+#: stellarisdashboard/dashboard_app/ledger_facts.py:40
+msgid "Colonies founded"
+msgstr "Основанные колонии"
+
+#: stellarisdashboard/dashboard_app/ledger_facts.py:38
+msgid "Systems conquered"
+msgstr "Завоёванные системы"
+
+#: stellarisdashboard/dashboard_app/ledger_facts.py:39
+msgid "Systems lost"
+msgstr "Потерянные системы"
+
+#: stellarisdashboard/dashboard_app/ledger_facts.py:63
+msgid "Battles won"
+msgstr "Выигранные сражения"
+
+#: stellarisdashboard/dashboard_app/ledger_facts.py:64
+msgid "Battles lost"
+msgstr "Проигранные сражения"
+
+#: stellarisdashboard/dashboard_app/ledger_facts.py:71
+msgid "Won by the attackers"
+msgstr "Победы нападающих"
+
+#: stellarisdashboard/dashboard_app/ledger_facts.py:71
+msgid "Won by the defenders"
+msgstr "Победы защитников"
+
+#: stellarisdashboard/dashboard_app/ledger_facts.py:124
+msgctxt "leader position"
+msgid "Ruler"
+msgstr "Правитель"
+
+#. a position in a leader's career: the science ship they commanded, e.g. "Science ship ISS Beagle"
+#: stellarisdashboard/dashboard_app/ledger_facts.py:130
+#, python-format
+msgid "Science ship %(ship)s"
+msgstr "Научный корабль %(ship)s"
+
+#. a position in a leader's career: the fleet they commanded, e.g. "Commander of 1st Fleet"
+#: stellarisdashboard/dashboard_app/ledger_facts.py:132
+#, python-format
+msgid "Commander of %(fleet)s"
+msgstr "Командир: %(fleet)s"
+
+#. a position in a leader's career; %(place)s is the name of a sector or a planet
+#: stellarisdashboard/dashboard_app/ledger_facts.py:135
+#, python-format
+msgid "Governor of %(place)s"
+msgstr "Губернатор: %(place)s"
+
+#. shown next to an ongoing war in the search results; %(start)s is its start date
+#: stellarisdashboard/dashboard_app/ledger_facts.py:140
+#: stellarisdashboard/dashboard_app/ledger_search.py:221
+#, python-format
+msgid "since %(start)s"
+msgstr "с %(start)s"
+
+#. a year or years, like "2204" or "2201–2212", of the event ledger that have no headlines, in front of
+#. the number of their other events
+#: stellarisdashboard/dashboard_app/ledger_facts.py:141
+#: stellarisdashboard/dashboard_app/templates/_ledger_years.html:8
+#, python-format
+msgid "%(first)s–%(last)s"
+msgstr "%(first)s–%(last)s"
 
 #: stellarisdashboard/dashboard_app/ledger_search.py:26 stellarisdashboard/dashboard_app/overview.py:76
 msgid "Systems"
@@ -3765,29 +3942,16 @@ msgctxt "search result"
 msgid "Your empire"
 msgstr "Ваша империя"
 
-#: stellarisdashboard/dashboard_app/ledger_search.py:200
-#: stellarisdashboard/dashboard_app/ledger_timeline.py:48
-msgid "Leader"
-msgstr "Лидер"
-
 #. shown next to a leader in the search results
 #: stellarisdashboard/dashboard_app/ledger_search.py:205
 msgctxt "search result"
 msgid "dead or retired"
 msgstr "мёртв или в отставке"
 
-#. the period of a war, from its start date to its end date, or to the present if it has not ended
 #: stellarisdashboard/dashboard_app/ledger_search.py:218
-#: stellarisdashboard/dashboard_app/templates/codex_page.html:40
 #, python-format
 msgid "%(start)s – %(end)s"
 msgstr "%(start)s – %(end)s"
-
-#. shown next to an ongoing war in the search results; %(start)s is its start date
-#: stellarisdashboard/dashboard_app/ledger_search.py:221
-#, python-format
-msgid "since %(start)s"
-msgstr "с %(start)s"
 
 #. shown next to a system in the search results, instead of its owner
 #: stellarisdashboard/dashboard_app/ledger_search.py:231
@@ -3847,38 +4011,22 @@ msgstr[1] "Показать все планеты (%(num)s)"
 msgstr[2] "Показать все планеты (%(num)s)"
 
 #. detail levels of the event ledger, from the fewest events to all of them
-#: stellarisdashboard/dashboard_app/ledger_timeline.py:33
+#: stellarisdashboard/dashboard_app/ledger_timeline.py:40
 msgid "Headlines"
 msgstr "Главное"
 
-#: stellarisdashboard/dashboard_app/ledger_timeline.py:34
-msgid "Notable"
-msgstr "Важное"
+#. detail level of the event ledger: the most important events of every year
+#: stellarisdashboard/dashboard_app/ledger_timeline.py:42
+msgid "Highlights"
+msgstr "Ключевое"
 
-#: stellarisdashboard/dashboard_app/ledger_timeline.py:35
-msgid "Detailed"
-msgstr "Подробно"
-
-#: stellarisdashboard/dashboard_app/ledger_timeline.py:36
+#: stellarisdashboard/dashboard_app/ledger_timeline.py:43
 msgid "Everything"
 msgstr "Всё"
 
-#. what kind of thing an event ledger page is about, shown above its name
-#: stellarisdashboard/dashboard_app/ledger_timeline.py:47
-msgid "Empire"
-msgstr "Империя"
-
-#: stellarisdashboard/dashboard_app/ledger_timeline.py:49
-msgid "War"
-msgstr "Война"
-
-#: stellarisdashboard/dashboard_app/ledger_timeline.py:50
+#: stellarisdashboard/dashboard_app/ledger_timeline.py:60
 msgid "System"
 msgstr "Система"
-
-#: stellarisdashboard/dashboard_app/ledger_timeline.py:51
-msgid "Planet"
-msgstr "Планета"
 
 #: stellarisdashboard/dashboard_app/overview.py:27
 msgid "10 years"
@@ -3945,13 +4093,13 @@ msgid "Empire size"
 msgstr "Размер империи"
 
 #. an empire's place among the empires whose value the player knows, e.g. "#3 of 12"
-#: stellarisdashboard/dashboard_app/overview.py:267
+#: stellarisdashboard/dashboard_app/overview.py:272
 #, python-format
 msgid "#%(rank)s of %(total)s"
 msgstr "№%(rank)s из %(total)s"
 
 #. change of the victory rank in the overview, shown after an up or down arrow
-#: stellarisdashboard/dashboard_app/overview.py:304
+#: stellarisdashboard/dashboard_app/overview.py:309
 #, python-format
 msgid "%(num)s place"
 msgid_plural "%(num)s places"
@@ -4416,6 +4564,7 @@ msgstr "Обзор"
 
 #: stellarisdashboard/dashboard_app/shell.py:14
 #: stellarisdashboard/dashboard_app/templates/codex_page.html:7
+#: stellarisdashboard/dashboard_app/templates/codex_page.html:13
 msgid "Codex"
 msgstr "Кодекс"
 
@@ -4678,26 +4827,26 @@ msgstr "проверено %(ago)s"
 
 #. marks the event ledger page of the empire controlled by the player
 #: stellarisdashboard/dashboard_app/templates/_entity_preview.html:4
-#: stellarisdashboard/dashboard_app/templates/ledger_page.html:8
+#: stellarisdashboard/dashboard_app/templates/ledger_page.html:9
 msgctxt "ledger focus"
 msgid "You"
 msgstr "Вы"
 
 #. heading of the war exhaustion of both sides in the hover preview of a war
-#: stellarisdashboard/dashboard_app/templates/_entity_preview.html:32
+#: stellarisdashboard/dashboard_app/templates/_entity_preview.html:40
 msgid "War exhaustion"
 msgstr "Усталость от войны"
 
 #. heading of the latest events in the hover preview of an empire, leader, war, ...
-#: stellarisdashboard/dashboard_app/templates/_entity_preview.html:46
+#: stellarisdashboard/dashboard_app/templates/_entity_preview.html:54
 msgid "Latest events"
 msgstr "Последние события"
 
-#: stellarisdashboard/dashboard_app/templates/_entity_preview.html:55
+#: stellarisdashboard/dashboard_app/templates/_entity_preview.html:63
 msgid "Open the ledger"
 msgstr "Открыть журнал"
 
-#: stellarisdashboard/dashboard_app/templates/_ledger_row.html:21
+#: stellarisdashboard/dashboard_app/templates/_ledger_row.html:26
 #, python-format
 msgid "Ended %(date)s"
 msgstr "Завершено %(date)s"
@@ -4718,15 +4867,23 @@ msgstr[0] "+ ещё %(num)s в %(year)s"
 msgstr[1] "+ ещё %(num)s в %(year)s"
 msgstr[2] "+ ещё %(num)s в %(year)s"
 
-#: stellarisdashboard/dashboard_app/templates/_ledger_year.html:24
+#: stellarisdashboard/dashboard_app/templates/_ledger_year.html:25
 msgid "Show fewer"
 msgstr "Показать меньше"
 
-#: stellarisdashboard/dashboard_app/templates/_ledger_years.html:7
+#: stellarisdashboard/dashboard_app/templates/_ledger_years.html:9
+#, python-format
+msgid "%(num)s smaller event"
+msgid_plural "%(num)s smaller events"
+msgstr[0] "%(num)s менее значимое событие"
+msgstr[1] "%(num)s менее значимых события"
+msgstr[2] "%(num)s менее значимых событий"
+
+#: stellarisdashboard/dashboard_app/templates/_ledger_years.html:18
 msgid "Back to all years"
 msgstr "Ко всем годам"
 
-#: stellarisdashboard/dashboard_app/templates/_ledger_years.html:12
+#: stellarisdashboard/dashboard_app/templates/_ledger_years.html:23
 #, python-format
 msgid "Earlier years (%(num)s more)"
 msgid_plural "Earlier years (%(num)s more)"
@@ -4734,7 +4891,7 @@ msgstr[0] "Более ранние годы (ещё %(num)s)"
 msgstr[1] "Более ранние годы (ещё %(num)s)"
 msgstr[2] "Более ранние годы (ещё %(num)s)"
 
-#: stellarisdashboard/dashboard_app/templates/_ledger_years.html:12
+#: stellarisdashboard/dashboard_app/templates/_ledger_years.html:23
 #, python-format
 msgid "Later years (%(num)s more)"
 msgid_plural "Later years (%(num)s more)"
@@ -4934,29 +5091,14 @@ msgstr[1] "%(num)s сохранения импортированы"
 msgstr[2] "%(num)s сохранений импортировано"
 
 #: stellarisdashboard/dashboard_app/templates/codex_page.html:8
-msgid "A browsable index of this game's entities. Select one to open its event ledger."
-msgstr "Обзор объектов этой игры. Выберите объект, чтобы открыть его журнал событий."
+msgid "Find and compare what this game has. Select a name to read its story in the event ledger."
+msgstr ""
+"Находите и сравнивайте всё, что есть в этой игре. Выберите название, чтобы прочитать его историю "
+"в журнале событий."
 
-#. tag marking the empire controlled by the player
-#: stellarisdashboard/dashboard_app/templates/codex_page.html:20
-#: stellarisdashboard/dashboard_app/templates/overview_page.html:29
-msgctxt "codex tag"
-msgid "You"
-msgstr "Вы"
-
-#: stellarisdashboard/dashboard_app/templates/codex_page.html:27
-#: stellarisdashboard/dashboard_app/templates/overview_page.html:8
-msgid "No empires to show yet."
-msgstr "Пока нет империй."
-
-#: stellarisdashboard/dashboard_app/templates/codex_page.html:40
-#, python-format
-msgid "%(start)s – ongoing"
-msgstr "%(start)s – продолжается"
-
-#: stellarisdashboard/dashboard_app/templates/codex_page.html:46
-msgid "No wars have been recorded."
-msgstr "Войн не зафиксировано."
+#: stellarisdashboard/dashboard_app/templates/codex_page.html:49
+msgid "Nothing to show yet."
+msgstr "Пока нечего показать."
 
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:10
 #, python-format
@@ -5558,12 +5700,6 @@ msgctxt "ledger scope"
 msgid "Galaxy"
 msgstr "Галактика"
 
-#. link in the sidebar to the event ledger of the player's empire
-#: stellarisdashboard/dashboard_app/templates/layout.html:76
-msgctxt "ledger scope"
-msgid "Your empire"
-msgstr "Ваша империя"
-
 #: stellarisdashboard/dashboard_app/templates/layout.html:84
 msgid "All Games"
 msgstr "Все игры"
@@ -5576,39 +5712,32 @@ msgstr "Вики Stellaris"
 msgid "Open navigation"
 msgstr "Открыть навигацию"
 
-#. last part of the breadcrumb on an event ledger page that shows only the events of one empire,
-#. leader, war, ...
-#: stellarisdashboard/dashboard_app/templates/layout.html:107
-msgctxt "breadcrumb"
-msgid "Filtered"
-msgstr "С фильтром"
-
-#: stellarisdashboard/dashboard_app/templates/layout.html:114
-#: stellarisdashboard/dashboard_app/templates/layout.html:119
+#: stellarisdashboard/dashboard_app/templates/layout.html:113
+#: stellarisdashboard/dashboard_app/templates/layout.html:118
 msgid "Search this game"
 msgstr "Поиск по этой игре"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:117
+#: stellarisdashboard/dashboard_app/templates/layout.html:116
 msgid "Find an empire, leader, war, system…"
 msgstr "Найти империю, лидера, войну, систему…"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:121
+#: stellarisdashboard/dashboard_app/templates/layout.html:120
 msgid "Press / to search"
 msgstr "Нажмите / для поиска"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:122
+#: stellarisdashboard/dashboard_app/templates/layout.html:121
 msgid "Close search"
 msgstr "Закрыть поиск"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:124
+#: stellarisdashboard/dashboard_app/templates/layout.html:123
 msgid "Search results"
 msgstr "Результаты поиска"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:134
+#: stellarisdashboard/dashboard_app/templates/layout.html:133
 msgid "Graph categories"
 msgstr "Категории графиков"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:145
+#: stellarisdashboard/dashboard_app/templates/layout.html:144
 #, python-format
 msgid ""
 "You may be using an old version of the stellaris dashboard program. You are using version "
@@ -5619,68 +5748,81 @@ msgstr ""
 "запрошенная — %(update_version_id)s. Актуальную версию можно скачать <a "
 "href=\"https://github.com/eliasdoehne/stellaris-dashboard\" class=\"textlink\">на GitHub.</a>"
 
-#: stellarisdashboard/dashboard_app/templates/layout.html:147
+#: stellarisdashboard/dashboard_app/templates/layout.html:146
 msgid "This update notice can be disabled in the <a href=\"/settings/\" class=\"textlink\">Settings</a>."
 msgstr ""
 "Это уведомление об обновлении можно отключить в <a href=\"/settings/\" "
 "class=\"textlink\">Настройках</a>."
 
-#: stellarisdashboard/dashboard_app/templates/ledger_page.html:12
-msgid "The galaxy's history. Your own empire's events count one level higher."
-msgstr "История галактики. События вашей империи считаются на уровень важнее."
+#: stellarisdashboard/dashboard_app/templates/ledger_page.html:13
+msgid "The galaxy's history, year by year. Events of your own empire count as more important."
+msgstr "История галактики год за годом. События вашей собственной империи считаются более важными."
 
-#: stellarisdashboard/dashboard_app/templates/ledger_page.html:16
+#: stellarisdashboard/dashboard_app/templates/ledger_page.html:21
 msgid "Back to the galaxy"
 msgstr "К галактике"
 
-#: stellarisdashboard/dashboard_app/templates/ledger_page.html:41
+#: stellarisdashboard/dashboard_app/templates/ledger_page.html:29
+msgid "Counted from the events in this ledger"
+msgstr "Подсчитано по событиям этого журнала"
+
+#. label of the list of the positions that a leader held
+#: stellarisdashboard/dashboard_app/templates/ledger_page.html:37
+msgid "Career"
+msgstr "Карьера"
+
+#: stellarisdashboard/dashboard_app/templates/ledger_page.html:67
 msgid "Detail level"
 msgstr "Уровень подробности"
 
-#: stellarisdashboard/dashboard_app/templates/ledger_page.html:46
+#: stellarisdashboard/dashboard_app/templates/ledger_page.html:73
 msgid "Categories"
 msgstr "Категории"
 
-#: stellarisdashboard/dashboard_app/templates/ledger_page.html:51
+#: stellarisdashboard/dashboard_app/templates/ledger_page.html:78
 #, python-format
 msgid "Hide %(category)s"
 msgstr "Скрыть: %(category)s"
 
-#: stellarisdashboard/dashboard_app/templates/ledger_page.html:51
+#: stellarisdashboard/dashboard_app/templates/ledger_page.html:78
 #, python-format
 msgid "Show %(category)s"
 msgstr "Показать: %(category)s"
 
-#: stellarisdashboard/dashboard_app/templates/ledger_page.html:57
+#: stellarisdashboard/dashboard_app/templates/ledger_page.html:84
 msgid "Change the order"
 msgstr "Изменить порядок"
 
-#: stellarisdashboard/dashboard_app/templates/ledger_page.html:57
+#: stellarisdashboard/dashboard_app/templates/ledger_page.html:84
 msgid "Newest first"
 msgstr "Сначала новые"
 
-#: stellarisdashboard/dashboard_app/templates/ledger_page.html:57
+#: stellarisdashboard/dashboard_app/templates/ledger_page.html:84
 msgid "Oldest first"
 msgstr "Сначала старые"
 
-#: stellarisdashboard/dashboard_app/templates/ledger_page.html:63
+#: stellarisdashboard/dashboard_app/templates/ledger_page.html:90
 msgid "No events match these filters."
 msgstr "Нет событий, подходящих под эти фильтры."
 
-#: stellarisdashboard/dashboard_app/templates/ledger_page.html:70
+#: stellarisdashboard/dashboard_app/templates/ledger_page.html:97
 msgid "Jump to decade"
 msgstr "Перейти к десятилетию"
 
 #. a decade in the list of decades of the event ledger, e.g. "2230s"
-#: stellarisdashboard/dashboard_app/templates/ledger_page.html:77
+#: stellarisdashboard/dashboard_app/templates/ledger_page.html:104
 #, python-format
 msgid "%(decade)ss"
 msgstr "%(decade)s-е"
 
 #. button on an event ledger page that is open while the game runs: loads the events since then
-#: stellarisdashboard/dashboard_app/templates/ledger_page.html:88
+#: stellarisdashboard/dashboard_app/templates/ledger_page.html:115
 msgid "Show new events"
 msgstr "Показать новые события"
+
+#: stellarisdashboard/dashboard_app/templates/overview_page.html:8
+msgid "No empires to show yet."
+msgstr "Пока нет империй."
 
 #. marks the overview page of the empire controlled by the player
 #: stellarisdashboard/dashboard_app/templates/overview_page.html:12
@@ -5700,6 +5842,11 @@ msgstr "Период"
 #: stellarisdashboard/dashboard_app/templates/overview_page.html:26
 msgid "Other empire"
 msgstr "Другая империя"
+
+#: stellarisdashboard/dashboard_app/templates/overview_page.html:29
+msgctxt "codex tag"
+msgid "You"
+msgstr "Вы"
 
 #: stellarisdashboard/dashboard_app/templates/overview_page.html:42
 msgid "Open the graph"
@@ -6059,7 +6206,7 @@ msgid "%(resource)s market price"
 msgstr "%(resource)s: рыночная цена"
 
 #. separates the items of a list of names, e.g. "A, B, C"
-#: stellarisdashboard/dashboard_app/history_ledger.py:34 stellarisdashboard/datamodel.py:29
+#: stellarisdashboard/dashboard_app/history_ledger.py:35 stellarisdashboard/datamodel.py:29
 msgctxt "list separator"
 msgid ", "
 msgstr ", "
@@ -6158,8 +6305,8 @@ msgstr "%(name)s (%(attackers)s против %(defenders)s)"
 msgid "%(attackers)s vs %(defenders)s"
 msgstr "%(attackers)s против %(defenders)s"
 
-#: stellarisdashboard/dashboard_app/history_ledger.py:655
-#: stellarisdashboard/dashboard_app/history_ledger.py:659 stellarisdashboard/datamodel.py:1612
+#: stellarisdashboard/dashboard_app/history_ledger.py:709
+#: stellarisdashboard/dashboard_app/history_ledger.py:713 stellarisdashboard/datamodel.py:1612
 msgid "Unknown"
 msgstr "Неизвестно"
 
