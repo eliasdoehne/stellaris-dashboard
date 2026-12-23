@@ -1,5 +1,5 @@
 name="Stellaris Dashboard"
-version="v7.1.0"
+version="v9.0.0"
 tags={
 	"Utilities"
 	"Gameplay"

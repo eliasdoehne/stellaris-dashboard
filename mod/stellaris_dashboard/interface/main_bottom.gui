@@ -422,7 +422,7 @@ guiTypes = {
 				pdx_tooltip = "STELLARIS_DASHBOARD_TOOLTIP"
 				pdx_tooltip_anchor_offset = { x= 0 y = @tt_offset_y }
 				pdx_tooltip_anchor_orientation = lower_left
-				web_link="http://127.0.0.1:28053/checkversion/v7.1.0"
+				web_link="http://127.0.0.1:28053/checkversion/v9.0.0"
 			}
 
 			iconType = {
