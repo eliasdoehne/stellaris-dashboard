@@ -88,7 +88,8 @@ a.kpi-tile:focus-visible { outline: 2px solid var(--amber-bright); outline-offse
     padding: 0.6rem 0.85rem;
     border-bottom: 1px solid var(--line-soft);
 }
-.kpi-label { overflow: hidden; font-size: 0.88rem; font-weight: 600; color: var(--text); white-space: nowrap; text-overflow: ellipsis; }
+.kpi-label { font-size: 0.82rem; color: var(--text-dim); }
+.kpi-head .kpi-label { overflow: hidden; font-size: 0.88rem; font-weight: 600; color: var(--text); white-space: nowrap; text-overflow: ellipsis; }
 .kpi-open { flex: none; font-size: 1rem; line-height: 1; color: var(--text-faint); }
 a.kpi-tile:hover .kpi-open { color: var(--amber-bright); }
 .kpi-figures { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; padding: 0.65rem 0.85rem 0; }
@@ -112,11 +113,11 @@ a.kpi-tile:hover .kpi-open { color: var(--amber-bright); }
 
 .kpi-tile .act-plot { display: block; height: clamp(10rem, 11vw, 17rem); margin: 0.6rem 1.1rem 2.1rem 3.6rem; cursor: inherit; }
 .kpi-tile .act-point { background: var(--amber-bright); }
-.kpi-zero { background: var(--text-faint); }
+.act-gridline.kpi-zero { background: var(--text-faint); }
 
-.kpi-rank { font-size: 0.8rem; color: var(--text-dim); white-space: nowrap; }
-.kpi-readout { font-family: var(--font-mono); font-size: 0.76rem; color: var(--text); white-space: nowrap; }
-.kpi-tile.is-reading .kpi-rank, .kpi-readout:empty { display: none; }
+.kpi-rank { font-size: 0.8rem; text-align: right; color: var(--text-dim); }
+.kpi-readout { flex: none; margin-left: auto; font-family: var(--font-mono); font-size: 0.76rem; color: var(--text); white-space: nowrap; }
+.kpi-tile.is-reading .kpi-open, .kpi-readout:empty { display: none; }
 
 .overview-note { margin: 0.5rem 0 0; font-size: 0.85rem; color: var(--text-faint); }
 .overview-note .textlink { margin-left: 0.4rem; }

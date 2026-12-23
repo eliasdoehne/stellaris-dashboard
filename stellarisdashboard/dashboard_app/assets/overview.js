@@ -32,7 +32,10 @@
         read(plot, window.dashboardLogic.nearestSave(points(plot), e.clientX - box.left, box.width));
     });
 
-    document.documentElement.addEventListener("pointerleave", function () { resetOthers(null); });
+    document.documentElement.addEventListener("pointerleave", function (e) {
+        if (e.pointerType !== "touch") resetOthers(null); // the finger was lifted: keep the value until the next tap
+    });
+    document.addEventListener("pointercancel", function () { resetOthers(null); }); // it scrolls the page instead
 
     // After an import: the new content in place of the old, with the open menu and the keyboard focus kept.
     var inflight = null;

@@ -1,3 +1,4 @@
+import datetime
 import json
 import math
 
@@ -5,7 +6,7 @@ import pytest
 from sqlalchemy import func
 
 from stellarisdashboard import config, datamodel, visibility
-from stellarisdashboard.dashboard_app import overview
+from stellarisdashboard.dashboard_app import flask_app, overview
 from game_db import write_session
 
 
@@ -63,10 +64,13 @@ def test_chart_breaks_at_unknown_values():
     [
         ([2503, 2980], "count", ["2,400", "2,600", "2,800", "3,000"]),
         ([43, 43], "count", ["42", "43", "44"]),
-        ([21_000, 21_040], "count", ["21,000", "21,010", "21,020", "21,030", "21,040"]),
-        ([900_000, 1_250_000], "count", ["0.9M", "1M", "1.1M", "1.2M", "1.3M"]),
+        ([0, 0], "count", ["0", "1"]),
+        ([21_000, 21_040], "count", ["20,800", "21,000", "21,200", "21,400"]),
+        ([900_000, 1_250_000], "count", ["0.9M", "1.0M", "1.1M", "1.2M", "1.3M"]),
+        ([2_500_000, 2_500_000], "count", ["2.46M", "2.48M", "2.50M", "2.52M", "2.54M"]),
+        ([500.0, 500.0001], "income", ["495", "500", "505", "510"]),
         ([-24.5, 13], "income", ["−30", "−20", "−10", "0", "10", "20"]),
-        ([0.12, 0.31], "income", ["0.1", "0.15", "0.2", "0.25", "0.3", "0.35"]),
+        ([0.12, 0.31], "income", ["0.10", "0.15", "0.20", "0.25", "0.30", "0.35"]),
         ([1, 1], "rank", ["#1", "#2"]),
         ([1, 9], "rank", ["#2", "#4", "#6", "#8", "#10"]),
     ],
@@ -75,6 +79,31 @@ def test_ticks_are_round_and_around_the_values(values, style, expected):
     lo, hi, ticks = overview.y_axis(values, style)
     assert overview._tick_texts(ticks, style) == expected
     assert lo <= min(values) and max(values) <= hi
+
+
+def test_ticks_differ_and_fit_for_values_of_any_size():
+    for exponent in range(-5, 10):
+        for low, high in ((1, 1), (1, 1.0001), (1, 1.7), (-3, 2), (-1, -1), (0, 9)):
+            values = [low * 10.0 ** exponent, high * 10.0 ** exponent]
+            lo, hi, ticks = overview.y_axis(values, "income")
+            texts = overview._tick_texts(ticks, "income")
+            assert len(set(texts)) == len(texts) >= 2
+            assert lo <= values[0] and values[1] <= hi
+
+
+def test_a_single_known_value_is_a_dot():
+    assert overview.tile_chart([(0, 10), (360, None), (720, 20)], "count")["path"].count("h0") == 2
+
+
+def test_a_country_without_a_rank_has_a_page(seeded_game):
+    with write_session(seeded_game) as session:
+        session.query(datamodel.CountryData).update({"victory_rank": 0})
+        session.commit()
+    datamodel.GAME_INDEX.invalidate()
+    response = flask_app.test_client().get(f"/overview/{seeded_game}?span=all")
+    assert response.status_code == 200
+    assert "#0" not in response.text
+    assert response.text.count('class="act-plot"') > 2
 
 
 def test_the_best_rank_is_on_top():
@@ -114,12 +143,15 @@ def seeded_game(tmp_path, monkeypatch):
     datamodel.dispose_engines()
     game_id = "overview_game"
     with write_session(game_id) as session:
-        game = datamodel.Game(game_name=game_id, player_country_name="United Nations")
+        game = datamodel.Game(
+            game_name=game_id, player_country_name="United Nations", db_galaxy_template="medium",
+            db_galaxy_shape="elliptical", db_difficulty="ensign", db_last_updated=datetime.datetime(2300, 1, 1),
+        )
         session.add(game)
         session.flush()
         species = datamodel.Species(game_id=game.game_id, species_id_in_game=1)
         countries = [
-            datamodel.Country(game_id=game.game_id, country_name=f"c{i}", country_id_in_game=i, is_player=(i == 0))
+            datamodel.Country(game_id=game.game_id, country_name=f"c{i}", country_id_in_game=i, country_type="default", is_player=(i == 0), first_player_contact_date=0)
             for i in range(3)
         ]
         session.add_all([species, *countries])

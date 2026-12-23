@@ -225,6 +225,18 @@ def test_polling_only_answers_when_something_changed(client, add_backup):
     assert client.get(f"/activity/backups?known={known(html)}").status_code == 204
 
 
+def test_polling_notices_a_replaced_backup_of_about_the_same_size(client, add_backup, tmp_path):
+    def known():
+        return re.search(r'"known": "(\w+)"', client.get("/activity/").get_data(as_text=True)).group(1)
+
+    add_backup("game1", "2200.01.01", 150 * MB)
+    add_backup("game1", "2200.06.01", 2 * MB)
+    before = known()
+    (tmp_path / "backups" / "game1" / "autosave_2200.06.01.sav").unlink()
+    add_backup("game1", "2204.06.01", 2 * MB + 1)
+    assert known() != before
+
+
 def test_polling_keeps_the_game(client, add_backup, monkeypatch):
     monkeypatch.setattr(activity_page, "_is_known_game", lambda game_id: game_id == "game1")
     add_backup("game1", "2200.01.01", MB)

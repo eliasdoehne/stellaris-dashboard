@@ -414,6 +414,9 @@ def _backups_context(game_id: Optional[str], known: Optional[str] = None) -> Opt
     card = backup_chart.backup_card(game_id, names, format_bytes)
     # what the card shows, without the free space, which always changes a little
     shown = card and [card[key] for key in ("size", "num", "all_games", "games", "is_space_low", "enabled", "problem")]
+    if card:  # and the chart
+        shown += [(game, sum(b.size for b in backups), max(b.mtime_ns for b in backups))
+                  for game, backups in card["by_game"].items() if backups]
     version = hashlib.blake2s(repr(shown).encode(), digest_size=6).hexdigest()
     if version == known:
         return None

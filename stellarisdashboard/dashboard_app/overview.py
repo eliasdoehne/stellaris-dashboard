@@ -219,6 +219,8 @@ def _build_tiles(session, empire, empires, span, game_id) -> Tuple[list, Optiona
         visible = _visible_keys(row, empire)
         for kpi in KPIS:
             value = getattr(row, kpi.key) if kpi.key in visible else None
+            if kpi.style == "rank" and not value:
+                value = None  # the importer writes 0 for a country without a rank
             points[kpi.key].append((row.date, value))
 
     # ranks only for values known on the latest date, so they compare like with like
@@ -331,14 +333,19 @@ def _tick_texts(ticks: List[float], style: str) -> List[str]:
         return [f"#{t}" for t in ticks]
     highest = max(abs(t) for t in ticks)
     unit, suffix = (1e6, "M") if highest >= 1e6 else (1e3, "K") if highest >= 1e5 else (1, "")
-    return [f"{t / unit:,.6g}{suffix}".replace("-", "−") if t else "0" for t in ticks]
+    precision = (ticks[1] - ticks[0]) / unit / 100
+    decimals = next(n for n in range(20) if all(abs(round(t / unit, n) - t / unit) < precision for t in ticks))
+    return [f"{t / unit:,.{decimals}f}{suffix}".replace("-", "−") if t else "0" for t in ticks]
 
 
 def y_axis(values: List[float], style: str) -> Tuple[float, float, List[float]]:
-    """The lowest and highest value of the axis around the values, and its round ticks."""
-    lo, hi = min(values), max(values)
-    if lo == hi:
-        lo, hi = lo - 1, hi + 1
+    """The lowest and highest value of the axis around the values, and its round ticks. Ranks are 1 or more."""
+    lowest, highest = min(values), max(values)
+    # an axis of tiny changes of a large value would need ticks with many digits
+    margin = max(lowest == highest, 0.01 * max(abs(lowest), abs(highest)) - (highest - lowest) / 2)
+    lo, hi = lowest - margin, highest + margin
+    if lo < 0 <= lowest:
+        lo = 0
     step = import_charts.round_step((hi - lo) / MAX_Y_STEPS)
     if all(v == int(v) for v in values):
         step = math.ceil(step)
@@ -358,7 +365,7 @@ def tile_chart(series: List[Tuple[int, Optional[float]]], style: str) -> Optiona
     lo, hi, y_ticks = y_axis(known, style)
 
     def x_of(day):
-        return 100 * (day - first) / (last - first)
+        return 100 * (day - first) / (last - first) if last > first else 50.0
 
     def y_of(value):
         frac = (value - lo) / (hi - lo)
@@ -370,7 +377,7 @@ def tile_chart(series: List[Tuple[int, Optional[float]]], style: str) -> Optiona
             pen_down = False
             continue
         x, y = round(x_of(d), 2), round(y_of(v), 2)
-        path.append(f"{'L' if pen_down else 'M'}{x} {y}")
+        path.append(f"L{x} {y}" if pen_down else f"M{x} {y}h0")  # h0: a dot, if the next value is not known
         pen_down = True
         points.append([x, y, f"{datamodel.days_to_date(d)} · {format_value(v, style)}"])
     return dict(
