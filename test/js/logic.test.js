@@ -154,3 +154,10 @@ test("the pointer in a chart finds the nearest save", () => {
   assert.equal(logic.nearestSave(saves, 500, 200), 2);
   assert.equal(logic.nearestSave([], 1, 200), null);
 });
+
+test("the pointer in the chart of the backups finds the nearest game and date", () => {
+  const long = [[0, 100], [50, 50], [100, 0]], short = [[0, 100], [50, 90]];
+  assert.deepEqual(logic.nearestBackup([long, short], 100, 85, 200, 100), [1, 1]);
+  assert.deepEqual(logic.nearestBackup([long, short], 100, 55, 200, 100), [0, 1]);
+  assert.deepEqual(logic.nearestBackup([long], 190, 100, 200, 100), [0, 2]); // only the date matters
+});

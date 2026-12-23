@@ -48,7 +48,7 @@ def x_axis(first: int, last: int) -> Tuple[int, int, List[Tuple[int, str]]]:
     return min(first, ticks[0][0]), max(last, ticks[-1][0]), ticks
 
 
-def _round_step(least: float) -> float:
+def round_step(least: float) -> float:
     """The smallest of 1, 2, 2.5, 5, 10, 20, 25, ... (or 0.1, 0.2, ...) that is not below `least`."""
     magnitude = 10 ** math.floor(math.log10(least))
     return next(m * magnitude for m in (1, 2, 2.5, 5, 10) if least <= m * magnitude * (1 + 1e-9))
@@ -58,7 +58,7 @@ def y_ticks(highest: float, whole: bool = False) -> List[float]:
     """Round values from 0 up to the first one that is not below `highest`; only whole numbers for counts."""
     if highest <= 0:
         return [0, 1]
-    step = _round_step(highest / _MAX_Y_STEPS)
+    step = round_step(highest / _MAX_Y_STEPS)
     if whole:
         step = math.ceil(step)
     return [i * step for i in range(math.ceil(highest / step - 1e-9) + 1)]
@@ -116,7 +116,7 @@ class Histogram:
         self.unit, self.unit_name = _axis_unit(highest, _SECONDS)
         lowest, highest = lowest / self.unit, highest / self.unit
         num_bins = min(MAX_BINS, 4 + math.isqrt(len(ordered)))
-        self.step = _round_step((highest - lowest) / num_bins or max(highest, 1.0) / 10)
+        self.step = round_step((highest - lowest) / num_bins or max(highest, 1.0) / 10)
         self.start = math.floor(lowest / self.step)  # in steps, like all positions
         self.num_bins = math.floor(highest / self.step) - self.start + 1 + self.has_outliers
         if self.num_bins < MIN_BINS:  # empty bars on both sides
