@@ -45,12 +45,14 @@
              data-points="{{ charts.points }}" data-latest="{{ charts.latest }}" data-games="{{ charts.games|map(attribute='name')|list|tojson|forceescape }}">
         <header class="act-card-head">
             <h2 class="act-card-title" id="act-charts-title">{{ _("Imported saves") }}</h2>
-            <p class="act-readout" aria-live="polite">
+            <p class="act-readout" aria-live="polite" aria-atomic="true">
                 {# Translators: before the date and file name of the save that was imported last #}
                 <span class="act-readout-rest">{{ _("Latest import") }}</span>
                 <span class="act-readout-date" data-read="date">{{ save.game_date }}</span>
                 <span class="act-readout-name act-ellipsis" data-read="name">{{ save.save_name }}</span>
                 {% if charts.games|length > 1 %}<span class="act-readout-game act-ellipsis" data-read="game">{{ charts.games|selectattr("game_id", "equalto", save.game_id)|map(attribute="name")|first }}</span>{% endif %}
+                {# for screen readers: the values of a save chosen with the arrow keys #}
+                <span class="act-unseen" data-read-values></span>
             </p>
         </header>
         <div class="act-chart-grid" tabindex="0" role="group" aria-labelledby="act-charts-title">

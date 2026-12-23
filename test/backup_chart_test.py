@@ -48,24 +48,33 @@ def card(game_id=None):
     return backup_chart.backup_card(game_id, {}, activity_page.format_bytes)
 
 
+NOW = 1_750_000_000
+
+
 def backup(timestamp, size):
     return save_backup.Backup(path=None, date="2200.01.01", size=size, mtime_ns=int(timestamp * 1e9))
 
 
 def test_growth_adds_up_the_sizes_in_the_order_of_time():
-    backups = [backup(300, 5), backup(100, 1), backup(200, 3)]
-    assert backup_chart.growth(backups, now=400) == [(100, 1), (200, 4), (300, 9)]
+    backups = [backup(NOW - 100, 5), backup(NOW - 300, 1), backup(NOW - 200, 3)]
+    assert backup_chart.growth(backups, NOW) == [(NOW - 300, 1), (NOW - 200, 4), (NOW - 100, 9)]
 
 
 def test_growth_of_many_backups_has_few_steps_and_the_whole_size():
-    steps = backup_chart.growth([backup(i, 2) for i in range(5000)], now=5000)
+    steps = backup_chart.growth([backup(NOW - i, 2) for i in range(5000)], NOW)
     assert len(steps) <= backup_chart.MAX_STEPS
-    assert steps[-1] == (4999, 10000)
+    assert steps[-1] == (NOW, 10000)
     assert steps == sorted(steps)
 
 
 def test_backups_from_the_future_count_as_new():
-    assert backup_chart.growth([backup(900, 5)], now=400) == [(400, 5)]
+    assert backup_chart.growth([backup(NOW + 500, 5)], NOW) == [(NOW, 5)]
+
+
+@pytest.mark.parametrize("odd_time", [0, -5000])
+def test_impossible_times_do_not_stretch_the_axis(odd_time):
+    assert backup_chart.growth([backup(odd_time, 5), backup(NOW - 60, 1)], NOW) == [(NOW - 60, 6)]
+    assert backup_chart.growth([backup(odd_time, 5)], NOW) == [(NOW, 5)]
 
 
 def test_no_card_without_backups(client):
@@ -83,10 +92,11 @@ def test_card_of_all_games(client, add_backup):
     assert shown["num"] == 3
     assert shown["size"] == activity_page.format_bytes(7 * MB)
     assert shown["largest"] == ("game1", activity_page.format_bytes(4 * MB))
-    points = json.loads(shown["chart"]["points"])
+    chart = backup_chart.growth_chart(shown["backups"], activity_page.format_bytes)
+    points = json.loads(chart["points"])
     assert [p[2] for p in points] == [activity_page.format_bytes(n * MB) for n in (2, 4, 7)]
     assert [p[0] for p in points] == pytest.approx([0, 50, 100], abs=0.1)
-    assert shown["chart"]["line"].endswith("H100")
+    assert chart["line"].endswith("H100")
     html = client.get("/activity/").get_data(as_text=True)
     assert html.index("act-backups-title") < html.index('id="act-log-title"')
 
@@ -108,6 +118,21 @@ def test_low_disk_space_is_marked(add_backup, monkeypatch):
     assert card()["is_space_low"]
     monkeypatch.setattr(backup_chart, "_free_space", lambda folder: None)
     assert not card()["is_space_low"]
+
+
+def test_unreadable_folder_is_logged_once(client, tmp_path, caplog):
+    folder = tmp_path / "backups"
+    folder.write_text("not a folder")
+    for _i in range(3):
+        assert client.get("/activity/backups").status_code == 200
+    assert caplog.text.count("Could not list the save backups") == 1
+    folder.unlink()
+    folder.mkdir()
+    client.get("/activity/backups")
+    folder.rmdir()
+    folder.write_text("again")
+    client.get("/activity/backups")
+    assert caplog.text.count("Could not list the save backups") == 2
 
 
 def test_polling_only_answers_when_something_changed(client, add_backup):

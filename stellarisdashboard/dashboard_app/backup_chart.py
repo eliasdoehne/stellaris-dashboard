@@ -4,6 +4,7 @@ This comes from the files in the backup folder, so unlike the imports it does no
 dashboard. The time of a backup is the time at which the game saved it.
 """
 
+import datetime
 import json
 import pathlib
 import shutil
@@ -16,6 +17,7 @@ from stellarisdashboard.dashboard_app import import_charts
 LOW_SPACE_BYTES = 10 * 2**30  # a warning well before save_backup.MIN_FREE_BYTES, when nothing is copied anymore
 MAX_STEPS = 300  # with more backups, those of about the same time are one step of the line
 _NUM_X_TICKS = 5
+_OLDEST_TIME = datetime.datetime(2016, 5, 9).timestamp()  # the release of Stellaris
 _DAY = 86400
 
 
@@ -46,8 +48,13 @@ def _time_text(timestamp: float, span: float) -> str:
 
 
 def growth(backups: List[save_backup.Backup], now: float) -> List[Tuple[float, int]]:
-    """(time, total size since then), at most MAX_STEPS of them."""
-    ordered = sorted((min(b.mtime_ns / 1e9, now), b.size) for b in backups)
+    """
+    (time, total size since then), at most MAX_STEPS of them. Files with an impossible time, for example of
+    1970 after a faulty copy, count from the first backup on.
+    """
+    times = [min(b.mtime_ns / 1e9, now) for b in backups]
+    oldest = min((t for t in times if t >= _OLDEST_TIME), default=now)
+    ordered = sorted((max(t, oldest), b.size) for t, b in zip(times, backups))
     first = ordered[0][0]
     width = (now - first) / MAX_STEPS or 1
     steps: Dict[int, Tuple[float, int]] = {}
@@ -58,7 +65,8 @@ def growth(backups: List[save_backup.Backup], now: float) -> List[Tuple[float, i
     return list(steps.values())
 
 
-def _chart(backups: List[save_backup.Backup], now: float, format_bytes: Callable[[Optional[int]], str]) -> Dict[str, Any]:
+def growth_chart(backups: List[save_backup.Backup], format_bytes: Callable[[Optional[int]], str]) -> Dict[str, Any]:
+    now = time.time()
     steps = growth(backups, now)
     start = min(steps[0][0], now - 3600)  # an hour at least
     span = now - start
@@ -99,7 +107,7 @@ def backup_card(
     free = _free_space(save_backup.backup_path())
     largest = max(sizes, key=sizes.get) if len(sizes) > 1 and not game_id else None
     return dict(
-        chart=_chart(shown, time.time(), format_bytes) if shown else None,
+        backups=shown,  # for growth_chart
         size=format_bytes(sum(b.size for b in shown)),
         num=len(shown),
         all_games=format_bytes(sum(sizes.values())) if game_id else None,

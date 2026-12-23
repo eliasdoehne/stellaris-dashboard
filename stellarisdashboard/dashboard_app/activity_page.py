@@ -310,6 +310,9 @@ def _unresolved_failures(records: List[activity.ImportRecord]) -> List[activity.
     failures: Dict[Tuple[str, str], activity.ImportRecord] = {}
     for r in records:
         failures.pop((r.game_id, r.save_name), None)
+        ironman = failures.get((r.game_id, "ironman.sav"))
+        if ironman and ironman.game_date and r.save_name == f"ironman_{ironman.game_date}.sav":
+            del failures[ironman.game_id, ironman.save_name]  # this is its kept copy (save_copies.copy_name)
         if r.is_problem:
             failures[r.game_id, r.save_name] = r
     return list(reversed(failures.values()))
@@ -360,7 +363,7 @@ def _kpis(
         ))
     tiles.append(dict(
         label=_("Session imports"),
-        value=str(imported),
+        value=f"{imported:,}",
         meta=" · ".join(meta),
         tone="neg" if failed else "",
     ))
@@ -374,11 +377,6 @@ def _kpis(
     return tiles
 
 
-def _game_order() -> List[str]:
-    """The games imported in this session, in the order of their first import."""
-    return list(dict.fromkeys(r.game_id for r in activity.STORE.imports()))
-
-
 def _game_names() -> Dict[str, str]:
     return {game_id: game["country_name"] for game_id, game in datamodel.get_available_games_dict().items()}
 
@@ -388,7 +386,12 @@ def _imports_context(
     db: Optional[Dict[str, Any]] = None,
     saves: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    records = activity.STORE.imports(game_id)
+    # first: an import that finishes from here on may be missing below, and is then new for the next poll
+    imports_seq = activity.STORE.last_import_seq_for(game_id)
+    all_records = activity.STORE.imports()
+    records = [r for r in all_records if game_id in (None, r.game_id)]
+    # in the order of their first import, so that a game has the same color on its own page and on others
+    game_order = list(dict.fromkeys(r.game_id for r in all_records))
     counts = activity.STORE.outcome_counts(game_id)
     summary = activity.summarize_timings(records)
     failures = _unresolved_failures(records)
@@ -399,9 +402,9 @@ def _imports_context(
             saves = _save_folder_facts(game_id)
     return dict(
         game_id=game_id or "",
-        imports_seq=activity.STORE.last_import_seq_for(game_id),
+        imports_seq=imports_seq,
         kpis=_kpis(game_id, counts, summary, db=db, saves=saves),
-        charts=import_charts.import_charts(records, _game_order(), _game_names(), format_duration, format_bytes),
+        charts=import_charts.import_charts(records, game_order, _game_names(), format_duration, format_bytes),
         max_colored_games=import_charts.MAX_COLORED_GAMES,
         failures=failures[:MAX_LISTED_FAILURES],
         num_failures=len(failures),
@@ -410,12 +413,16 @@ def _imports_context(
     )
 
 
-def _backups_context(game_id: Optional[str]) -> Dict[str, Any]:
+def _backups_context(game_id: Optional[str], known: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """None if the page already shows the `known` version."""
     card = backup_chart.backup_card(game_id, _game_names(), format_bytes)
     # what the card shows, without the time axis, which goes on, and the free space, which always changes a little
     shown = card and [card[key] for key in ("size", "num", "all_games", "largest", "is_space_low", "enabled", "problem")]
     version = hashlib.blake2s(repr(shown).encode(), digest_size=6).hexdigest()
-    return dict(backups=card, backups_version=version)
+    if version == known:
+        return None
+    chart = backup_chart.growth_chart(card["backups"], format_bytes) if card and card["backups"] else None
+    return dict(backups=card, backups_chart=chart, backups_version=version)
 
 
 def _performance_facts(game_id: Optional[str]) -> List[Dict[str, Any]]:
@@ -606,8 +613,8 @@ def activity_imports():
 def activity_backups():
     """The card about the save backups, polled while the page is open: 204 unless something changed."""
     scope = _requested_game()
-    context = _backups_context(scope)
-    if request.args.get("known") == context["backups_version"]:
+    context = _backups_context(scope, known=request.args.get("known"))
+    if context is None:
         return "", 204
     return render_template("_activity_backups.html", scope=scope, **context)
 

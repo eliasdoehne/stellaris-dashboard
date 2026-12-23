@@ -239,6 +239,7 @@ a.act-flag:hover { border-color: var(--amber-deep); text-decoration: none; }
     color: var(--text-dim);
     white-space: nowrap;
 }
+.act-unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .act-readout-date { font-family: var(--font-mono); color: var(--text); }
 .act-readout-name { font-family: var(--font-mono); }
 .act-charts.is-reading-save .act-readout-rest { display: none; }
@@ -326,6 +327,9 @@ a.act-flag:hover { border-color: var(--amber-deep); text-decoration: none; }
 #activity-backups { container-type: inline-size; }
 @container (max-width: 700px) {
     .act-backups-body { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 500px) {
+    .act-backups .act-x--minor { display: none; } /* dates with a year or time need the space */
 }
 
 /* ---- Details: groups of facts side by side --------------------------------- */

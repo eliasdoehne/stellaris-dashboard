@@ -1,10 +1,12 @@
+import json
 import logging
 import pathlib
 import time
+from html.parser import HTMLParser
 
 import pytest
 
-from stellarisdashboard import activity, config, datamodel, import_worker, serving_cache
+from stellarisdashboard import activity, config, datamodel, import_worker, save_backup, serving_cache
 from stellarisdashboard.dashboard_app import activity_page, flask_app
 
 
@@ -167,7 +169,7 @@ def test_log_download_keeps_full_message_and_logger(client):
 
 
 def test_preparation_times_of_the_pages(client):
-    assert "act-performance-title" not in client.get("/activity/").get_data(as_text=True)
+    assert "Page preparation times" not in client.get("/activity/").get_data(as_text=True)
     record()
     activity.STORE.record_timing(activity.TIMING_GRAPHS, "game1", 2.0)
     activity.STORE.record_timing(activity.TIMING_GRAPHS, "game1", 0.5)
@@ -325,7 +327,7 @@ def test_polled_endpoints_reject_path_traversal(client, tmp_path, engines):
     db_dir = config.CONFIG.db_path
     db_dir.mkdir(parents=True, exist_ok=True)
     rel = "../../victim"
-    for endpoint in ("/activity/imports", "/activity/status", "/activity/log", "/activity/log.txt"):
+    for endpoint in ("/activity/imports", "/activity/status", "/activity/backups", "/activity/log", "/activity/log.txt"):
         assert client.get(f"{endpoint}?game={rel}").status_code == 404, endpoint
     assert client.get(f"/activity/chip?game={rel}").status_code == 204
 
@@ -347,6 +349,53 @@ def test_html_escaping_in_untrusted_values(client):
     assert "<img src=x" not in log_html and "&lt;img src=x" in log_html
     chip_html = client.get("/activity/chip?seen=0").get_data(as_text=True)
     assert "<img src=x" not in chip_html and "&lt;img src=x" in chip_html
+
+
+def test_html_escaping_in_the_charts(client, monkeypatch, tmp_path):
+    xss = """"'><img src=x onerror=1>"""
+    monkeypatch.setattr(datamodel, "get_available_games_dict", lambda: {
+        game: {"country_name": xss, "game_date": "2210.01.01", "galaxy": "", "difficulty": "", "last_updated": ""}
+        for game in ("game1", "game2")
+    })
+    monkeypatch.setattr(save_backup, "list_backups", lambda: {
+        game: [save_backup.Backup(tmp_path / "a.sav", 0, 10**6, time.time_ns())] for game in ("game1", "game2")
+    })
+    for game in ("game1", "game2"):
+        record(game, save=f"{xss}.sav")
+    html = client.get("/activity/").get_data(as_text=True)
+    assert "data-import-charts" in html and "data-backup-chart" in html and "act-legend" in html
+    assert "<img src=x" not in html
+    # the data for activity.js stays in its attributes
+    attributes = {}
+    parser = HTMLParser()
+    parser.handle_starttag = lambda tag, attrs: attributes.update(attrs if "data-games" in dict(attrs) else {})
+    parser.feed(html)
+    assert json.loads(attributes["data-games"]) == [xss, xss]
+    assert [p[3] for p in json.loads(attributes["data-points"])] == [f"{xss}.sav"] * 2
+
+
+def test_import_during_the_request_is_new_for_the_next_poll(client, monkeypatch):
+    record(date="2210.01.01")
+    names = activity_page._game_names
+
+    def import_meanwhile():
+        monkeypatch.setattr(activity_page, "_game_names", names)
+        record("game2", date="2211.01.01")
+        return names()
+
+    monkeypatch.setattr(activity_page, "_game_names", import_meanwhile)
+    context = activity_page._imports_context(None)
+    assert len(json.loads(context["charts"]["points"])) == 1
+    response = client.get(f"/activity/imports?known={context['imports_seq']}")
+    assert response.status_code == 200 and "2211.01.01" in response.get_data(as_text=True)
+
+
+def test_kept_copy_of_an_ironman_save_resolves_its_failure():
+    failed = record(save="ironman.sav", date="2210.01.01", failed_stage="import", error="broken")
+    other = record(save="ironman_2209.01.01.sav", date="2209.01.01")
+    assert activity_page._unresolved_failures([failed, other]) == [failed]
+    copy = record(save="ironman_2210.01.01.sav", date="2210.01.01")
+    assert activity_page._unresolved_failures([failed, other, copy]) == []
 
 
 def test_status_off_after_import_and_keep_failed_saves_and_skipped(client, monkeypatch):

@@ -3,7 +3,7 @@
 <div id="activity-backups" hx-get="{{ url_for('activity_backups', game=scope) }}" hx-vals='{"known": "{{ backups_version }}"}'
      hx-trigger="every 10s [document.visibilityState === 'visible']" hx-swap="outerHTML">
     {% if backups %}
-    <section class="act-card act-backups" aria-labelledby="act-backups-title"{% if backups.chart %} data-backup-chart data-points="{{ backups.chart.points }}"{% endif %}>
+    <section class="act-card act-backups" aria-labelledby="act-backups-title"{% if backups_chart %} data-backup-chart data-points="{{ backups_chart.points }}"{% endif %}>
         <header class="act-card-head">
             <h2 class="act-card-title" id="act-backups-title">{{ _("Save Backups") }}</h2>
             <a class="textlink act-backups-link" href="/import/">{{ _("Manage backups") }}</a>
@@ -21,12 +21,12 @@
                     <dt>{{ _("Free on disk") }}</dt><dd{% if backups.is_space_low %} class="act-tone--warn"{% endif %}>{% if backups.is_space_low %}<span class="act-flag-mark" aria-hidden="true">!</span>{% endif %}{{ backups.free }}</dd>
                 </dl>
             </div>
-            {% if backups.chart %}
+            {% if backups_chart %}
             <div>
                 <p class="act-readout"><span class="act-readout-date" data-backup-time></span><span data-backup-size></span></p>
                 <div class="act-plot" aria-hidden="true">
-                    {{ axes(backups.chart.y_ticks, backups.chart.x_ticks) }}
-                    <svg viewBox="0 0 100 100" preserveAspectRatio="none"><g class="act-series act-series--0"><path class="act-area" d="{{ backups.chart.area }}"/><path class="act-line" d="{{ backups.chart.line }}"/></g></svg>
+                    {{ axes(backups_chart.y_ticks, backups_chart.x_ticks) }}
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none"><g class="act-series act-series--0"><path class="act-area" d="{{ backups_chart.area }}"/><path class="act-line" d="{{ backups_chart.line }}"/></g></svg>
                     <span class="act-cursor" hidden></span>
                     <span class="act-point" hidden></span>
                 </div>

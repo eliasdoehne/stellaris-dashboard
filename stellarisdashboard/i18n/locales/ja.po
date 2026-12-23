@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 11:57+0100\n"
+"POT-Creation-Date: 2026-12-23 12:10+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ja\n"
@@ -110,7 +110,7 @@ msgstr "%(value)s は有効なホスト名またはアドレスではありま�
 msgid "Expected a mapping of tab names to lists of graph IDs."
 msgstr "タブ名とグラフ ID のリストの対応表が必要です。"
 
-#: stellarisdashboard/config.py:541 stellarisdashboard/save_backup.py:338
+#: stellarisdashboard/config.py:541 stellarisdashboard/save_backup.py:352
 #, python-format
 msgid "The backup folder %(folder)s is inside of the save files folder. Choose another one."
 msgstr "バックアップフォルダー %(folder)s はセーブファイルのフォルダー内にあります。別のフォルダーを選んでください。"
@@ -235,195 +235,195 @@ msgstr "インポート中"
 msgid "Import errors"
 msgstr "インポートエラー"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:329
+#: stellarisdashboard/dashboard_app/activity_page.py:332
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:29
 #, python-format
 msgid "%(num)s with errors"
 msgid_plural "%(num)s with errors"
 msgstr[0] "%(num)s件でエラー"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:331
+#: stellarisdashboard/dashboard_app/activity_page.py:334
 #, python-format
 msgid "%(num)s already imported"
 msgid_plural "%(num)s already imported"
 msgstr[0] "%(num)s件はインポート済み"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:335
+#: stellarisdashboard/dashboard_app/activity_page.py:338
 msgid "Gamestates"
 msgstr "ゲームステート"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:343
+#: stellarisdashboard/dashboard_app/activity_page.py:346
 #, python-format
 msgid "%(num)s save not imported"
 msgid_plural "%(num)s saves not imported"
 msgstr[0] "未インポートのセーブ %(num)s件"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:347
+#: stellarisdashboard/dashboard_app/activity_page.py:350
 msgid "Database"
 msgstr "データベース"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:357 stellarisdashboard/dashboard_app/shell.py:21
+#: stellarisdashboard/dashboard_app/activity_page.py:360 stellarisdashboard/dashboard_app/shell.py:21
 #: stellarisdashboard/dashboard_app/templates/activity_page.html:56
 #: stellarisdashboard/dashboard_app/templates/game_index.html:7
 msgid "Games"
 msgstr "ゲーム"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:359
+#: stellarisdashboard/dashboard_app/activity_page.py:362
 #, python-format
 msgid "%(num)s active"
 msgid_plural "%(num)s active"
 msgstr[0] "%(num)s件がアクティブ"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:362
+#: stellarisdashboard/dashboard_app/activity_page.py:365
 msgid "Session imports"
 msgstr "このセッションのインポート"
 
 #. the median time to import a save, a tile on the Activity page
-#: stellarisdashboard/dashboard_app/activity_page.py:369
+#: stellarisdashboard/dashboard_app/activity_page.py:372
 #: stellarisdashboard/dashboard_app/import_charts.py:206
 msgid "Import time"
 msgstr "インポート時間"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:371
-#: stellarisdashboard/dashboard_app/activity_page.py:433
+#: stellarisdashboard/dashboard_app/activity_page.py:374
+#: stellarisdashboard/dashboard_app/activity_page.py:440
 #, python-format
 msgid "last %(last)s · max %(slowest)s"
 msgstr "直近 %(last)s · 最長 %(slowest)s"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:425 stellarisdashboard/dashboard_app/shell.py:11
+#: stellarisdashboard/dashboard_app/activity_page.py:432 stellarisdashboard/dashboard_app/shell.py:11
 msgid "Graphs"
 msgstr "グラフ"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:426 stellarisdashboard/dashboard_app/shell.py:12
+#: stellarisdashboard/dashboard_app/activity_page.py:433 stellarisdashboard/dashboard_app/shell.py:12
 msgid "Galaxy Map"
 msgstr "銀河マップ"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:427 stellarisdashboard/dashboard_app/shell.py:13
+#: stellarisdashboard/dashboard_app/activity_page.py:434 stellarisdashboard/dashboard_app/shell.py:13
 #: stellarisdashboard/dashboard_app/templates/import_status.html:49
 #: stellarisdashboard/dashboard_app/templates/ledger_page.html:11
 msgid "Event Ledger"
 msgstr "イベント記録"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:428
+#: stellarisdashboard/dashboard_app/activity_page.py:435
 #: stellarisdashboard/dashboard_app/templates/layout.html:114
 msgid "Search"
 msgstr "検索"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:442
+#: stellarisdashboard/dashboard_app/activity_page.py:449
 msgid "Load game text"
 msgstr "ゲームテキストの読み込み"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:443
+#: stellarisdashboard/dashboard_app/activity_page.py:450
 msgid "Open databases"
 msgstr "データベースを開く"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:446
+#: stellarisdashboard/dashboard_app/activity_page.py:453
 #, python-format
 msgid "failed (%(duration)s)"
 msgstr "失敗（%(duration)s）"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:450
+#: stellarisdashboard/dashboard_app/activity_page.py:457
 msgid "Version"
 msgstr "バージョン"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:451
+#: stellarisdashboard/dashboard_app/activity_page.py:458
 msgid "Running since"
 msgstr "稼働開始"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:453
+#: stellarisdashboard/dashboard_app/activity_page.py:460
 #: stellarisdashboard/dashboard_app/settings.py:133
 msgid "Log level"
 msgstr "ログレベル"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:454
+#: stellarisdashboard/dashboard_app/activity_page.py:461
 msgid "Python"
 msgstr "Python"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:457
+#: stellarisdashboard/dashboard_app/activity_page.py:464
 msgid "Log file"
 msgstr "ログファイル"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:457
+#: stellarisdashboard/dashboard_app/activity_page.py:464
 msgid "Off"
 msgstr "オフ"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:458
+#: stellarisdashboard/dashboard_app/activity_page.py:465
 #: stellarisdashboard/dashboard_app/templates/_settings_content.html:160
 msgid "Settings file"
 msgstr "設定ファイル"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:459
+#: stellarisdashboard/dashboard_app/activity_page.py:466
 #: stellarisdashboard/dashboard_app/templates/_settings_content.html:162
 msgid "Output folder"
 msgstr "出力フォルダー"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:460
-#: stellarisdashboard/dashboard_app/activity_page.py:480
-#: stellarisdashboard/dashboard_app/activity_page.py:491
+#: stellarisdashboard/dashboard_app/activity_page.py:467
+#: stellarisdashboard/dashboard_app/activity_page.py:487
+#: stellarisdashboard/dashboard_app/activity_page.py:498
 msgid "Save folder"
 msgstr "セーブフォルダー"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:461
+#: stellarisdashboard/dashboard_app/activity_page.py:468
 msgid "Stellaris install"
 msgstr "Stellarisのインストール先"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:462
+#: stellarisdashboard/dashboard_app/activity_page.py:469
 msgid "Stellaris user data"
 msgstr "Stellarisのユーザーデータ"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:473
+#: stellarisdashboard/dashboard_app/activity_page.py:480
 msgid "Game ID"
 msgstr "ゲームID"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:475
+#: stellarisdashboard/dashboard_app/activity_page.py:482
 msgid "Galaxy"
 msgstr "銀河"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:476
+#: stellarisdashboard/dashboard_app/activity_page.py:483
 msgid "Last written"
 msgstr "最終書き込み"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:478
+#: stellarisdashboard/dashboard_app/activity_page.py:485
 msgid "Database file"
 msgstr "データベースファイル"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:483
+#: stellarisdashboard/dashboard_app/activity_page.py:490
 msgid "Files in folder"
 msgstr "フォルダー内のファイル"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:485
+#: stellarisdashboard/dashboard_app/activity_page.py:492
 #, python-format
 msgid "%(num)s not imported"
 msgid_plural "%(num)s not imported"
 msgstr[0] "未インポート %(num)s件"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:491
+#: stellarisdashboard/dashboard_app/activity_page.py:498
 msgid "Not found"
 msgstr "見つかりません"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:494
+#: stellarisdashboard/dashboard_app/activity_page.py:501
 msgid "Failed save copies"
 msgstr "失敗したセーブのコピー"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:564
+#: stellarisdashboard/dashboard_app/activity_page.py:571
 msgid "Dashboard"
 msgstr "ダッシュボード"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:564
+#: stellarisdashboard/dashboard_app/activity_page.py:571
 #: stellarisdashboard/dashboard_app/templates/import_page.html:20
 msgid "Game"
 msgstr "ゲーム"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:565
+#: stellarisdashboard/dashboard_app/activity_page.py:572
 #: stellarisdashboard/dashboard_app/templates/_settings_content.html:158
 msgid "Files"
 msgstr "ファイル"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:568
+#: stellarisdashboard/dashboard_app/activity_page.py:575
 msgid "Page preparation times"
 msgstr "ページの準備時間"
 
-#: stellarisdashboard/dashboard_app/activity_page.py:660
+#: stellarisdashboard/dashboard_app/activity_page.py:667
 #, python-format
 msgid "%(save)s of %(game)s: %(result)s"
 msgstr "%(game)sの%(save)s：%(result)s"
@@ -4308,48 +4308,48 @@ msgstr "インポート済みのセーブ"
 msgid "Latest import"
 msgstr "最新のインポート"
 
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:59
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:61
 msgid "Recent imports"
 msgstr "最近のインポート"
 
 #. a part of the time it took to import a save: reading (parsing) the file
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:63
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:65
 msgid "Parsing"
 msgstr "読み込み"
 
 #. a part of the time it took to import a save: adding it to the game's database
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:65
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:67
 msgid "Database update"
 msgstr "データベース更新"
 
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:76
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:86
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:78
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:88
 #, python-format
 msgid "%(num)s save"
 msgid_plural "%(num)s saves"
 msgstr[0] "%(num)s件のセーブ"
 
 #. a histogram of how long the imports of all saves took
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:79
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:81
 msgid "All imports by duration"
 msgstr "全インポートの所要時間分布"
 
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:81
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:83
 #, python-format
 msgid "Median %(duration)s"
 msgstr "中央値 %(duration)s"
 
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:116
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:118
 msgid "Legend"
 msgstr "凡例"
 
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:121
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:123
 #, python-format
 msgid "%(num)s other game"
 msgid_plural "%(num)s other games"
 msgstr[0] "他%(num)s件のゲーム"
 
-#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:127
+#: stellarisdashboard/dashboard_app/templates/_activity_imports.html:129
 msgid "No saves imported in this session."
 msgstr "このセッションでインポートされたセーブはありません。"
 
@@ -5916,12 +5916,12 @@ msgstr "連邦「%(name)s」"
 msgid "Unknown Event"
 msgstr "不明なイベント"
 
-#: stellarisdashboard/save_backup.py:288
+#: stellarisdashboard/save_backup.py:302
 #, python-format
 msgid "The disk of the backup folder %(folder)s is almost full."
 msgstr "バックアップフォルダー %(folder)s のディスクの空きがほとんどありません。"
 
-#: stellarisdashboard/save_backup.py:469 stellarisdashboard/save_backup.py:474
+#: stellarisdashboard/save_backup.py:483 stellarisdashboard/save_backup.py:488
 #, python-format
 msgid "Saves could not be copied to %(folder)s: %(error)s"
 msgstr "セーブを %(folder)s にコピーできませんでした: %(error)s"

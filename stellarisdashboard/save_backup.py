@@ -151,6 +151,18 @@ def _list_folder(folder: pathlib.Path) -> List[Backup]:
     return backups
 
 
+_unreadable: Dict[pathlib.Path, str] = {}  # folder -> the problem that was logged
+
+
+def _report_unreadable(folder: pathlib.Path, error: Optional[OSError]) -> None:
+    """Log a problem once, not each time the folder is listed: open pages do that every few seconds."""
+    if error is None:
+        _unreadable.pop(folder, None)
+    elif _unreadable.get(folder) != str(error):
+        _unreadable[folder] = str(error)
+        logger.warning(f"Could not list the save backups in {folder}: {error}")
+
+
 def list_backups(only_game_id: Optional[str] = None) -> Dict[str, List[Backup]]:
     """The backups of all games by game ID, or only of one game."""
     base = backup_path()
@@ -162,18 +174,20 @@ def list_backups(only_game_id: Optional[str] = None) -> Dict[str, List[Backup]]:
     except FileNotFoundError:
         return {}
     except OSError as e:
-        logger.warning(f"Could not list the save backups in {base}: {e}")
+        _report_unreadable(base, e)
         return {}
+    _report_unreadable(base, None)
     for name in names:
         if is_inside(base / name, config.CONFIG.save_file_path):
             continue  # these are the saves of the game, which must not be offered for deletion
         try:
             if backups := _list_folder(base / name):
                 result[name] = backups
+            _report_unreadable(base / name, None)
         except FileNotFoundError:
             pass
         except OSError as e:
-            logger.warning(f"Could not list the save backups in {base / name}: {e}")
+            _report_unreadable(base / name, e)
     return result
 
 

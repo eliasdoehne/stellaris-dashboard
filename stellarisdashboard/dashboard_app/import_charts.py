@@ -46,7 +46,7 @@ def x_axis(first: int, last: int) -> Tuple[int, int, List[Tuple[int, str]]]:
     ticks = []
     for month in range(math.ceil((first - margin) / 30 / step) * step, math.floor((last + margin) / 30) + 1, step):
         date = datamodel.days_to_date(30 * month)
-        ticks.append((30 * month, date[:4] if step >= 12 else date[:7]))
+        ticks.append((30 * month, date.split(".")[0] if step >= 12 else date.rsplit(".", 1)[0]))
     if len(ticks) < 2:
         ticks = [(day, datamodel.days_to_date(day)) for day in sorted({first, last})]
     return min(first, ticks[0][0]), max(last, ticks[-1][0]), ticks
@@ -171,7 +171,7 @@ def _recent_chart(saves: List[activity.ImportRecord]) -> Dict[str, Any]:
         ],
         y_ticks=ticks,
         x_ticks=[
-            (100 * (i + 0.5) / NUM_RECENT, r.game_date[:7]) for i, (_index, r) in enumerate(recent) if (last - i) % 5 == 0
+            (100 * (i + 0.5) / NUM_RECENT, r.game_date.rsplit(".", 1)[0]) for i, (_index, r) in enumerate(recent) if (last - i) % 5 == 0
         ],
     )
 

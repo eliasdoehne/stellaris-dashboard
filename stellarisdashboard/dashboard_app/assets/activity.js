@@ -172,12 +172,23 @@
         });
     }
 
+    // the values are outside of the live region, whose text screen readers read when it changes
+    function announce(section) {
+        var texts = section.classList.contains("is-reading-save") ? Array.prototype.map.call(
+            section.querySelectorAll("[data-chart]"), function (chart) {
+                return chart.querySelector(".act-chart-label").textContent + " " + chart.querySelector("[data-chart-value]").textContent;
+            }) : [];
+        section.querySelector("[data-read-values]").textContent = texts.join(", ");
+    }
+
     function showSave(section, index) { show(section, index, null); }
 
     function readPointer() {
+        var sections = document.querySelectorAll("[data-import-charts]");
+        if (!sections.length) return;
         var target = pointer && document.elementFromPoint(pointer.x, pointer.y);
         var bar = target && target.closest(".act-bar"), plot = target && target.closest("[data-chart] .act-plot");
-        document.querySelectorAll("[data-import-charts]").forEach(function (section) {
+        sections.forEach(function (section) {
             var data = chartData(section);
             if (!(bar || plot) || !section.contains(bar || plot)) {
                 // elsewhere on the page, the pointer must not undo the arrow keys
@@ -215,13 +226,26 @@
         section.querySelector("[data-backup-size]").textContent = found[2];
     }
 
-    document.addEventListener("pointermove", function (e) {
-        pointer = {x: e.clientX, y: e.clientY};
+    ["pointermove", "pointerdown"].forEach(function (type) {
+        document.addEventListener(type, function (e) {
+            pointer = {x: e.clientX, y: e.clientY};
+            readPointer();
+            readBackups();
+        });
+    });
+    document.documentElement.addEventListener("pointerleave", function (e) {
+        pointer = null;
+        if (e.pointerType === "touch") return; // the finger was lifted: keep the values until the next tap
         readPointer();
         readBackups();
     });
-    document.documentElement.addEventListener("pointerleave", function () { pointer = null; readPointer(); readBackups(); });
-    document.addEventListener("htmx:load", function () { if (pointer) { readPointer(); readBackups(); } });
+    // Only for new charts: the status is replaced all the time, which must not undo the arrow keys
+    document.addEventListener("htmx:load", function (e) {
+        function isNew(selector) { return e.target.matches(selector) || e.target.querySelector(selector); }
+        if (!pointer) return;
+        if (isNew("[data-import-charts]")) readPointer();
+        if (isNew("[data-backup-chart]")) readBackups();
+    });
 
     document.addEventListener("keydown", function (e) {
         var grid = e.target.closest && e.target.closest(".act-chart-grid");
@@ -237,9 +261,12 @@
         e.preventDefault();
         data.byKey = index !== null;
         showSave(section, index);
+        announce(section);
     });
     document.addEventListener("focusout", function (e) {
         var grid = e.target.closest && e.target.closest(".act-chart-grid");
-        if (grid) showSave(grid.closest("[data-import-charts]"), null);
+        if (!grid) return;
+        showSave(grid.closest("[data-import-charts]"), null);
+        announce(grid.closest("[data-import-charts]"));
     });
 })();
