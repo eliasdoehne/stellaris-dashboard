@@ -49,16 +49,47 @@ def test_neutral_and_unchanged_deltas():
     assert overview.format_delta(_kpi(), 100, 100) == dict(text="±0", arrow="", tone="neutral")
 
 
-def test_sparkline_breaks_at_unknown_values():
-    spark = overview.sparkline([(0, 1.0), (360, 2.0), (720, None), (1080, 3.0)], "count")
-    assert spark["path"].count("M") == 2
-    assert spark["end"][0] == 100
-    assert len(json.loads(spark["points"])) == 3
-    assert overview.sparkline([(0, 1.0), (360, None)], "count") is None
+def test_chart_breaks_at_unknown_values():
+    chart = overview.tile_chart([(0, 1.0), (360, 2.0), (720, None), (1080, 3.0)], "count")
+    assert chart["path"].count("M") == 2
+    assert chart["end"] == [100, 0]
+    assert len(json.loads(chart["points"])) == 3
+    assert chart["x_ticks"] == [(0, "2200"), (pytest.approx(33.33, abs=0.01), "2201"), (pytest.approx(66.67, abs=0.01), "2202"), (100, "2203")]
+    assert overview.tile_chart([(0, 1.0), (360, None)], "count") is None
+
+
+@pytest.mark.parametrize(
+    "values, style, expected",
+    [
+        ([2503, 2980], "count", ["2,400", "2,600", "2,800", "3,000"]),
+        ([43, 43], "count", ["42", "43", "44"]),
+        ([21_000, 21_040], "count", ["21,000", "21,010", "21,020", "21,030", "21,040"]),
+        ([900_000, 1_250_000], "count", ["0.9M", "1M", "1.1M", "1.2M", "1.3M"]),
+        ([-24.5, 13], "income", ["−30", "−20", "−10", "0", "10", "20"]),
+        ([0.12, 0.31], "income", ["0.1", "0.15", "0.2", "0.25", "0.3", "0.35"]),
+        ([1, 1], "rank", ["#1", "#2"]),
+        ([1, 9], "rank", ["#2", "#4", "#6", "#8", "#10"]),
+    ],
+)
+def test_ticks_are_round_and_around_the_values(values, style, expected):
+    lo, hi, ticks = overview.y_axis(values, style)
+    assert overview._tick_texts(ticks, style) == expected
+    assert lo <= min(values) and max(values) <= hi
+
+
+def test_the_best_rank_is_on_top():
+    chart = overview.tile_chart([(0, 5), (360, 1)], "rank")
+    assert chart["end"] == [100, 0]
+    assert overview.tile_chart([(0, 5), (360, 9)], "count")["end"][1] < 50
+
+
+def test_the_zero_line_is_only_marked_between_other_values():
+    assert overview.tile_chart([(0, -10), (360, 10)], "income")["zero"] == 50
+    assert overview.tile_chart([(0, 0), (360, 10)], "income")["zero"] is None
 
 
 def _old_series(session, country, since):
-    """The sparkline query before the two-step sampling: one aggregate over all the rows."""
+    """The query of the charts before the two-step sampling: one aggregate over all the rows."""
     CD = overview.CD
     first, last = (
         session.query(func.min(CD.date), func.max(CD.date))
@@ -67,7 +98,7 @@ def _old_series(session, country, since):
     )
     if last is None:
         return []
-    bucket = max(1, math.ceil((last - first + 1) / overview.SPARK_POINTS))
+    bucket = max(1, math.ceil((last - first + 1) / overview.CHART_POINTS))
     return (
         session.query(func.max(CD.date).label("date"), *overview._row_columns())
         .filter(CD.country_id == country.country_id, CD.date >= since)
@@ -93,7 +124,7 @@ def seeded_game(tmp_path, monkeypatch):
         ]
         session.add_all([species, *countries])
         session.flush()
-        for n, date in enumerate(range(0, 3000, 25)):  # uneven: 120 monthly-ish samples
+        for n, date in enumerate(range(0, 3000, 10)):  # more than CHART_POINTS samples
             gs = datamodel.GameState(game_id=game.game_id, date=date)
             session.add(gs)
             session.flush()
@@ -120,7 +151,7 @@ def seeded_game(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("years", [None, 1, 3, 10, 0])
-def test_two_step_sparkline_series_equals_the_aggregate_query(seeded_game, years):
+def test_two_step_series_equals_the_aggregate_query(seeded_game, years):
     with datamodel.get_db_session(seeded_game) as session:
         for country in session.query(datamodel.Country).all():
             latest = session.query(func.max(overview.CD.date)).filter(overview.CD.country_id == country.country_id).scalar()
@@ -128,7 +159,7 @@ def test_two_step_sparkline_series_equals_the_aggregate_query(seeded_game, years
             old = [tuple(r) for r in _old_series(session, country, since)]
             new = [tuple(r) for r in overview._series(session, country, since)]
             assert new == old
-            assert 0 < len(new) <= overview.SPARK_POINTS
+            assert 0 < len(new) <= overview.CHART_POINTS
     with datamodel.get_db_session(seeded_game) as session:
         country = session.query(datamodel.Country).first()
         assert overview._series(session, country, 10 ** 9) == []

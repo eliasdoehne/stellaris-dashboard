@@ -1264,7 +1264,7 @@ class CountryData(Base):
     """Representation of the state of a single country at a specific time."""
 
     __tablename__ = "country_data"
-    # (country_id, date) serves the Overview's latest-date and sparkline queries; the single-column
+    # (country_id, date) serves the Overview's latest-date and chart queries; the single-column
     # ix_country_data_country_id stays for the other queries. Mirrored in the Rust importer's schema.
     __table_args__ = (sqlalchemy.Index("ix_country_data_country_id_date", "country_id", "date"),)
     country_data_id = Column(Integer, primary_key=True)

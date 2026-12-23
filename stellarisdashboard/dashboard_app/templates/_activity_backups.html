@@ -5,7 +5,7 @@
 {% if can_open_folders %}<button type="button" class="icon-button" hx-post="{{ url_for('open_backup_folder', game=game) }}" hx-swap="none" title="{{ _('Open folder') }}" aria-label="{{ _('Open folder') }}">{{ icon("folder") }}</button>{% endif %}
 {% endmacro %}
 {% macro backup_row(g) %}
-<li>
+<li data-backup-game="{{ g.game_id }}">
     <span class="act-backup-game act-ellipsis" title="{{ g.game_id }}">{% if g.has_page %}<a class="textlink" href="{{ url_for('activity_page', game_id=g.game_id) }}">{{ g.name }}</a>{% else %}{{ g.name }}{% endif %}</span>
     <span class="act-backup-bar" aria-hidden="true"><span style="width: {{ g.share }}%"></span></span>
     <span class="act-backup-size">{{ g.size }}</span>
@@ -41,10 +41,10 @@
             </div>
             {% if backups_chart %}
             <div>
-                <p class="act-readout"><span class="act-readout-date" data-backup-time></span><span data-backup-size></span></p>
+                <p class="act-readout">{% if not scope %}<span class="act-ellipsis" data-backup-name></span>{% endif %}<span class="act-readout-date" data-backup-date></span><span data-backup-size></span></p>
                 <div class="act-plot" aria-hidden="true">
                     {{ axes(backups_chart.y_ticks, backups_chart.x_ticks) }}
-                    <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="act-area" d="{{ backups_chart.area }}"/><path class="act-line" d="{{ backups_chart.line }}"/></svg>
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none">{% if backups_chart.area %}<path class="act-area" d="{{ backups_chart.area }}"/>{% endif %}{% for line in backups_chart.lines %}<path class="{{ 'act-line' if line.points|length > 1 else 'act-dots' }}" d="{{ line.path }}"/>{% endfor %}</svg>
                     <span class="act-cursor" hidden></span>
                     <span class="act-point" hidden></span>
                 </div>

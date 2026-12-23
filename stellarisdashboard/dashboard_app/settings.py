@@ -54,12 +54,12 @@ def setting_texts() -> Dict[str, Dict[str, str]]:
             description=_("Where the dashboard will look for Stellaris game data. Leave blank to reset to default."),
         ),
         "show_everything": dict(
-            label=_("Show information for all countries"),
-            description=_("Show information for all countries, including unknown ones."),
+            label=_("Show spoilers"),
+            description=_("Show empires you have not met yet, and everything about every empire, such as its economy and fleets. Otherwise, you only see what you can know in the game."),
         ),
         "show_all_country_types": dict(
-            label=_("Show all country types"),
-            description=_("Check to include special countries like enclaves, leviathans or the shroud."),
+            label=_("Show non-standard countries (enclaves, marauders, space fauna, ...)"),
+            description=_("Also show countries that are not empires, such as pre-FTL civilizations, caravaneers and the Shroud."),
         ),
         "mp_username": dict(
             label=_("Your multiplayer username"),

@@ -1,6 +1,6 @@
 /* Overview page: KPI tiles (overview.py, templates/overview_page.html). */
 
-.overview { max-width: 1180px; }
+.overview { container-type: inline-size; }
 
 .overview-pick { position: relative; }
 .overview-pick > summary {
@@ -57,21 +57,22 @@
     text-transform: uppercase;
     color: var(--text-dim);
 }
+/* The tiles look like the cards of the graphs (timeline.css), and their charts like those of the Activity
+   page (.act-plot in activity.css). */
 .kpi-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.75rem;
+    gap: 1.25rem;
 }
 
 .kpi-tile {
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
     min-width: 0;
-    padding: 0.8rem 0.9rem 0.7rem;
     background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
+    border: 1px solid var(--line-soft);
+    border-radius: 10px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
     color: inherit;
     text-decoration: none;
     transition: border-color 0.12s ease;
@@ -79,7 +80,19 @@
 a.kpi-tile:hover { border-color: var(--amber-deep); text-decoration: none; }
 a.kpi-tile:focus-visible { outline: 2px solid var(--amber-bright); outline-offset: 2px; }
 
-.kpi-label { font-size: 0.82rem; color: var(--text-dim); }
+.kpi-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.6rem 0.85rem;
+    border-bottom: 1px solid var(--line-soft);
+}
+.kpi-label { overflow: hidden; font-size: 0.88rem; font-weight: 600; color: var(--text); white-space: nowrap; text-overflow: ellipsis; }
+.kpi-open { flex: none; font-size: 1rem; line-height: 1; color: var(--text-faint); }
+a.kpi-tile:hover .kpi-open { color: var(--amber-bright); }
+.kpi-figures { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; padding: 0.65rem 0.85rem 0; }
+.kpi-tile > .kpi-meta { padding: 0.1rem 0.85rem 0.65rem; font-size: 0.88rem; }
 .kpi-value {
     font-size: 1.65rem;
     font-weight: 600;
@@ -89,71 +102,29 @@ a.kpi-tile:focus-visible { outline: 2px solid var(--amber-bright); outline-offse
 }
 .kpi-value--unknown { color: var(--text-faint); }
 .kpi-meta { min-height: 1.2em; font-size: 0.8rem; color: var(--text-faint); }
-.kpi-delta { font-weight: 600; white-space: nowrap; }
+.kpi-delta { font-size: inherit; font-weight: 600; white-space: nowrap; }
 .kpi-arrow { width: 0.62em; height: 0.62em; margin-right: 0.25em; fill: currentColor; vertical-align: 0.02em; }
 .kpi-arrow--down { transform: rotate(180deg); }
 .kpi-delta--good { color: var(--pos); }
 .kpi-delta--bad { color: var(--neg); }
 .kpi-delta--neutral { color: var(--text-dim); }
-.kpi-since { margin-left: 0.25rem; white-space: nowrap; }
+.kpi-since { margin-left: 0.25rem; font-size: inherit; white-space: nowrap; }
 
-.kpi-spark {
-    position: relative;
-    display: block;
-    height: 34px;
-    margin: 0.35rem 0 0.1rem;
-}
-.kpi-spark svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.kpi-spark-line {
-    fill: none;
-    stroke: var(--text-dim);
-    stroke-width: 1.6;
-    stroke-linejoin: round;
-    stroke-linecap: round;
-    vector-effect: non-scaling-stroke;
-}
-.kpi-spark-zero { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.kpi-spark-dot {
-    position: absolute;
-    width: 7px;
-    height: 7px;
-    margin: -3.5px 0 0 -3.5px;
-    background: var(--amber-bright);
-    border: 1.5px solid var(--panel);
-    border-radius: 50%;
-    box-sizing: content-box;
-    pointer-events: none;
-}
-.kpi-spark-cursor {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 1px;
-    background: var(--text-faint);
-    pointer-events: none;
-    visibility: hidden;
-}
-.kpi-spark.is-hovered .kpi-spark-cursor { visibility: visible; }
+.kpi-tile .act-plot { display: block; height: clamp(10rem, 11vw, 17rem); margin: 0.6rem 1.1rem 2.1rem 3.6rem; cursor: inherit; }
+.kpi-tile .act-point { background: var(--amber-bright); }
+.kpi-zero { background: var(--text-faint); }
 
-.kpi-foot {
-    display: flex;
-    justify-content: space-between;
-    gap: 0.5rem;
-    min-height: 1.2em;
-    font-size: 0.76rem;
-    color: var(--text-faint);
-}
-.kpi-readout { font-family: var(--font-mono); color: var(--text); white-space: nowrap; }
-.kpi-tile.is-reading .kpi-rank { display: none; }
+.kpi-rank { font-size: 0.8rem; color: var(--text-dim); white-space: nowrap; }
+.kpi-readout { font-family: var(--font-mono); font-size: 0.76rem; color: var(--text); white-space: nowrap; }
+.kpi-tile.is-reading .kpi-rank, .kpi-readout:empty { display: none; }
 
 .overview-note { margin: 0.5rem 0 0; font-size: 0.85rem; color: var(--text-faint); }
 .overview-note .textlink { margin-left: 0.4rem; }
 
-@media (max-width: 900px) {
-    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+@container (max-width: 900px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
 }
-@media (max-width: 400px) {
-    .kpi-tile { padding: 0.7rem 0.7rem 0.6rem; }
-    .kpi-value { font-size: 1.4rem; }
-    .kpi-since { display: block; margin-left: 0; }
+@container (max-width: 520px) {
+    .kpi-grid { grid-template-columns: minmax(0, 1fr); }
+    .kpi-tile .act-plot { height: 8rem; }
 }

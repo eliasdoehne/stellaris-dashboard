@@ -410,13 +410,14 @@ def _imports_context(
 
 def _backups_context(game_id: Optional[str], known: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """None if the page already shows the `known` version."""
-    card = backup_chart.backup_card(game_id, _game_names(), format_bytes)
-    # what the card shows, without the time axis, which goes on, and the free space, which always changes a little
+    names = _game_names()
+    card = backup_chart.backup_card(game_id, names, format_bytes)
+    # what the card shows, without the free space, which always changes a little
     shown = card and [card[key] for key in ("size", "num", "all_games", "games", "is_space_low", "enabled", "problem")]
     version = hashlib.blake2s(repr(shown).encode(), digest_size=6).hexdigest()
     if version == known:
         return None
-    chart = backup_chart.growth_chart(card["backups"], format_bytes) if card and card["backups"] else None
+    chart = backup_chart.growth_chart(card["by_game"], names, format_bytes) if card else None
     return dict(
         backups=card,
         backups_chart=chart,

@@ -133,8 +133,8 @@ Names from the game (empires, leaders, systems, technologies, ...) are shown in 
 ## Visibility Settings
 
 For balance and immersion, only some information about other empires is shown by default. You can enable some settings to show everything:
-- `Show information for all countries`: This will reveal information about countries you have never met, essentially a cheat. In multiplayer, other player empires will not be revealed.
-- `Show all country types`: This will include "pseudo-countries" such as enclaves, pirates, and traders. For these special countries only territory, wars and diplomacy are tracked; routine events (leaders, policies, technologies, etc.) and detailed economy and population statistics are not stored. The ledger always shows galaxy-wide crises (the end-game crises, the Great Khan, the Voidworm Plague) and the systems they take, even when this setting is off.
+- `Show spoilers`: This will show countries you have never met, and all information about every country, essentially a cheat. In multiplayer, other player empires will not be revealed.
+- `Show non-standard countries`: This will include "pseudo-countries" such as enclaves, marauders, pre-FTL civilizations, caravaneers and space fauna. For these special countries only territory, wars and diplomacy are tracked; routine events (leaders, policies, technologies, etc.) and detailed economy and population statistics are not stored. The ledger always shows galaxy-wide crises (the end-game crises, the Great Khan, the Voidworm Plague) and the systems they take, even when this setting is off.
 
 ## Timelapse Export
 
@@ -238,7 +238,7 @@ Support for Multiplayer is **experimental**. The dashboard will avoid showing in
 
 Pure Observer Mode games (saved without a player empire) automatically show information for all empires, galaxy borders, and ledger events without changing global settings. On the Graphs page, select an empire in the **Perspective** dropdown to populate single-empire tabs (such as Budget, Pops, and Market).
 
-If you start a game as a regular empire, generate a save, and then switch to observer mode, the database keeps that player empire record and still applies normal visibility filtering; enable the `Show information for all countries` setting in that case. The reverse is not detected: a game whose first imported save is in observer mode stays fully visible even if you take over an empire later.
+If you start a game as a regular empire, generate a save, and then switch to observer mode, the database keeps that player empire record and still applies normal visibility filtering; enable the `Show spoilers` setting in that case. The reverse is not detected: a game whose first imported save is in observer mode stays fully visible even if you take over an empire later.
 
 ## Update notifications
 If a new version of the dashboard program is released I also release an update in the Steam workshop, and you will then see a notification in the dashboard UI:
