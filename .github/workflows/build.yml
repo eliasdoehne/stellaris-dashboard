@@ -22,6 +22,8 @@ jobs:
     env:
       # `uv run` must not replace the cached parser wheel with a new build
       UV_NO_SYNC: "1"
+      # The Python of the runner is part of the package, but would only run on systems as new as the runner.
+      UV_PYTHON_PREFERENCE: only-managed
     strategy:
       # Don't let one OS failing kill the others' feedback.
       fail-fast: false
@@ -87,20 +89,30 @@ jobs:
         run: node --test test/js/*.test.js
       - name: pyInstaller build
         run: uv run pyinstaller pyinstaller-package.spec
-      # Catches runtime-only import failures that the static analysis misses.
+      # Catches runtime-only import failures that the static analysis misses, and libraries that are too new
+      # for older Linux systems.
       - name: pyInstaller boot smoke test
         shell: bash
+        env:
+          OLDER_LINUX: ${{ matrix.os == 'ubuntu-latest' && github.event_name != 'pull_request' }}
         run: |
-          dist/stellarisdashboard-build/dashboard &
-          pid=$!
-          trap 'kill $pid 2>/dev/null; wait $pid || true' EXIT
-          for _ in {1..60}; do
-            curl --silent --fail --max-time 5 --output /dev/null http://127.0.0.1:28053/ && exit 0
-            kill -0 $pid || break  # it crashed
-            sleep 1
-          done
-          echo "::error::The dashboard did not start"
-          exit 1
+          boot() (
+            "$@" &
+            pid=$!
+            trap 'kill $pid 2>/dev/null; wait $pid || true' EXIT
+            for _ in {1..60}; do
+              curl --silent --fail --max-time 5 --output /dev/null http://127.0.0.1:28053/ && exit 0
+              kill -0 $pid || break  # it crashed
+              sleep 1
+            done
+            echo "::error::The dashboard did not start"
+            exit 1
+          )
+          boot dist/stellarisdashboard-build/dashboard
+          if [ "$OLDER_LINUX" = true ]; then
+            boot docker run --rm --init --network host --workdir /tmp \
+              --volume "$PWD/dist/stellarisdashboard-build:/app:ro" public.ecr.aws/ubuntu/ubuntu:22.04 /app/dashboard
+          fi
       # Zip the file, makes a zip containing a zip but fixes download problems due to too many small files
       - name: package files (win)
         if: matrix.os == 'windows-latest'
