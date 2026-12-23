@@ -193,8 +193,21 @@ def test_english_sentences():
         "The EmpireOne defeated the EmpireTwo and The Chosen in a space battle in the Sol system during the Great War "
         "(exhaustion: attackers 10.0%, defenders 20.0%)."
     )
+
+
+@pytest.mark.parametrize(
+    "planet_class, class_name, expected",
+    [
+        ("pc_shattered", "Shattered World", "was destroyed. It is now a Shattered World."),
+        ("pc_gray_goo", "Nanite World", "was transformed. It is now a Nanite World."),
+        (None, None, "was destroyed. No trace remains."),
+    ],
+)
+def test_only_destroyed_planets_are_called_destroyed(monkeypatch, planet_class, class_name, expected):
+    monkeypatch.setattr(PLANET, "planet_class", planet_class)
+    monkeypatch.setattr(PLANET, "planetclass", class_name)
     event = {**BASE, "event_type": "planet_destroyed", "planet": PLANET}
-    assert text_of(render(event)) == "The planet Terra, owned by the EmpireOne, was destroyed. It is now a Gaia World."
+    assert text_of(render(event)) == f"The planet Terra, owned by the EmpireOne, {expected}"
 
 
 @pytest.mark.parametrize("call_type", ["subject", "secret_fealty", "some_new_call_type"])

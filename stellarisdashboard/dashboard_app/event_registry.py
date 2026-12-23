@@ -633,9 +633,17 @@ def _envoy_sentence(message: str, **overrides) -> str:
     )
 
 
+# The importer also records other drastic changes as planet_destroyed, e.g. a storm that leaves a Nanite World.
+DESTROYED_PLANET_CLASSES = ("pc_shattered", "pc_egg_cracked", "pc_ringworld_habitable_damaged")
+
+
 def _planet_destroyed_sentence() -> str:
     owner = Part("owner", '"country" in event', ", owned by the %(country)s,")
-    return _sentence("The planet %(planet)s{system}{owner} was destroyed.", IN_SYSTEM, owner) + _if(
+    return _if(
+        f'event["planet"].planet_class in {(None, *DESTROYED_PLANET_CLASSES)}',
+        _sentence("The planet %(planet)s{system}{owner} was destroyed.", IN_SYSTEM, owner),
+        _sentence("The planet %(planet)s{system}{owner} was transformed.", IN_SYSTEM, owner),
+    ) + _if(
         'event["planet"].planet_class is not none',
         _a_an(
             'event["planet"].planetclass',

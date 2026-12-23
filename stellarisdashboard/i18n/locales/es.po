@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 17:53+0100\n"
+"POT-Creation-Date: 2026-12-23 20:27+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -940,139 +940,139 @@ msgstr "%(country)s llevó a la Liga de Potencias No Alineadas a la guerra contr
 msgid "The %(country)s lost a war, shattering the myth of Fallen Empire invincibility."
 msgstr "%(country)s perdió una guerra y acabó con el mito de la invencibilidad de los Imperios Caídos."
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1267
+#: stellarisdashboard/dashboard_app/event_registry.py:1275
 msgid "excavating"
 msgstr "excavando"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1267
+#: stellarisdashboard/dashboard_app/event_registry.py:1275
 msgid "fully excavated"
 msgstr "excavación completa"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1267
-#: stellarisdashboard/dashboard_app/event_registry.py:1281
+#: stellarisdashboard/dashboard_app/event_registry.py:1275
+#: stellarisdashboard/dashboard_app/event_registry.py:1289
 msgid "paused"
 msgstr "en pausa"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1269
+#: stellarisdashboard/dashboard_app/event_registry.py:1277
 #, python-format
 msgid "Chapter %(index)s"
 msgstr "Capítulo %(index)s"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1270
+#: stellarisdashboard/dashboard_app/event_registry.py:1278
 #, python-format
 msgid "Chapter %(index)s: %(detail)s"
 msgstr "Capítulo %(index)s: %(detail)s"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1271
+#: stellarisdashboard/dashboard_app/event_registry.py:1279
 #, python-format
 msgid "Chapter %(index)s by the %(country)s"
 msgstr "Capítulo %(index)s por %(country)s"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1272
+#: stellarisdashboard/dashboard_app/event_registry.py:1280
 #, python-format
 msgid "Chapter %(index)s: %(detail)s by the %(country)s"
 msgstr "Capítulo %(index)s: %(detail)s por %(country)s"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1281
+#: stellarisdashboard/dashboard_app/event_registry.py:1289
 msgid "exploring"
 msgstr "explorando"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1281
+#: stellarisdashboard/dashboard_app/event_registry.py:1289
 msgid "fully explored"
 msgstr "exploración completa"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1283
+#: stellarisdashboard/dashboard_app/event_registry.py:1291
 #, python-format
 msgid "Step %(index)s"
 msgstr "Paso %(index)s"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1284
+#: stellarisdashboard/dashboard_app/event_registry.py:1292
 #, python-format
 msgid "Step %(index)s: %(detail)s"
 msgstr "Paso %(index)s: %(detail)s"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1285
+#: stellarisdashboard/dashboard_app/event_registry.py:1293
 #, python-format
 msgid "Step %(index)s by the %(country)s"
 msgstr "Paso %(index)s por %(country)s"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1286
+#: stellarisdashboard/dashboard_app/event_registry.py:1294
 #, python-format
 msgid "Step %(index)s: %(detail)s by the %(country)s"
 msgstr "Paso %(index)s: %(detail)s por %(country)s"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1294
+#: stellarisdashboard/dashboard_app/event_registry.py:1302
 msgid "contact made"
 msgstr "contacto establecido"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1294
+#: stellarisdashboard/dashboard_app/event_registry.py:1302
 msgid "abandoned"
 msgstr "abandonado"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1294
-#: stellarisdashboard/dashboard_app/event_registry.py:1308
+#: stellarisdashboard/dashboard_app/event_registry.py:1302
+#: stellarisdashboard/dashboard_app/event_registry.py:1316
 msgid "in progress"
 msgstr "en curso"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1296
-#: stellarisdashboard/dashboard_app/event_registry.py:1310
+#: stellarisdashboard/dashboard_app/event_registry.py:1304
+#: stellarisdashboard/dashboard_app/event_registry.py:1318
 #, python-format
 msgid "Stage %(index)s"
 msgstr "Etapa %(index)s"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1297
-#: stellarisdashboard/dashboard_app/event_registry.py:1311
+#: stellarisdashboard/dashboard_app/event_registry.py:1305
+#: stellarisdashboard/dashboard_app/event_registry.py:1319
 #, python-format
 msgid "Stage %(index)s: %(detail)s"
 msgstr "Etapa %(index)s: %(detail)s"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1298
-#: stellarisdashboard/dashboard_app/event_registry.py:1312
+#: stellarisdashboard/dashboard_app/event_registry.py:1306
+#: stellarisdashboard/dashboard_app/event_registry.py:1320
 #, python-format
 msgid "Stage %(index)s by the %(country)s"
 msgstr "Etapa %(index)s por %(country)s"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1299
-#: stellarisdashboard/dashboard_app/event_registry.py:1313
+#: stellarisdashboard/dashboard_app/event_registry.py:1307
+#: stellarisdashboard/dashboard_app/event_registry.py:1321
 #, python-format
 msgid "Stage %(index)s: %(detail)s by the %(country)s"
 msgstr "Etapa %(index)s: %(detail)s por %(country)s"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1308
+#: stellarisdashboard/dashboard_app/event_registry.py:1316
 msgid "completed"
 msgstr "completada"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1308
+#: stellarisdashboard/dashboard_app/event_registry.py:1316
 msgid "failed"
 msgstr "fracasada"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1308
+#: stellarisdashboard/dashboard_app/event_registry.py:1316
 msgid "ended"
 msgstr "terminada"
 
 #. how a harmful situation (a deficit, a revolt) ended: at its worst, or dropped to nothing
-#: stellarisdashboard/dashboard_app/event_registry.py:1316
+#: stellarisdashboard/dashboard_app/event_registry.py:1324
 msgid "escalated"
 msgstr "agravada"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1316
+#: stellarisdashboard/dashboard_app/event_registry.py:1324
 msgid "averted"
 msgstr "evitada"
 
 #. the state of a situation and how far its progress bar is filled, e.g. "in progress, 62%"
-#: stellarisdashboard/dashboard_app/event_registry.py:1332
+#: stellarisdashboard/dashboard_app/event_registry.py:1340
 #, python-format
 msgid "%(state)s, %(percent)s%%"
 msgstr "%(state)s, %(percent)s%%"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1340
+#: stellarisdashboard/dashboard_app/event_registry.py:1348
 #, python-format
 msgid "%(num)s chapter"
 msgid_plural "%(num)s chapters"
 msgstr[0] "%(num)s capítulo"
 msgstr[1] "%(num)s capítulos"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1342
+#: stellarisdashboard/dashboard_app/event_registry.py:1350
 #, python-format
 msgid "%(num)s step"
 msgid_plural "%(num)s steps"
@@ -1080,13 +1080,13 @@ msgstr[0] "%(num)s paso"
 msgstr[1] "%(num)s pasos"
 
 #. the furthest stage a situation reached, e.g. "stage 3"
-#: stellarisdashboard/dashboard_app/event_registry.py:1345
+#: stellarisdashboard/dashboard_app/event_registry.py:1353
 #, python-format
 msgctxt "situation"
 msgid "stage %(num)s"
 msgstr "etapa %(num)s"
 
-#: stellarisdashboard/dashboard_app/event_registry.py:1346
+#: stellarisdashboard/dashboard_app/event_registry.py:1354
 #, python-format
 msgid "%(num)s stage"
 msgid_plural "%(num)s stages"
@@ -1095,7 +1095,7 @@ msgstr[1] "%(num)s etapas"
 
 #. a stage of a first contact and the empire that reached it, e.g.
 #. "Communications established by the United Nations of Earth". %(country)s is the empire (a link)
-#: stellarisdashboard/dashboard_app/event_registry.py:1362
+#: stellarisdashboard/dashboard_app/event_registry.py:1370
 #, python-format
 msgid "%(detail)s by the %(country)s"
 msgstr "%(detail)s por %(country)s"
@@ -2627,45 +2627,71 @@ msgstr "%(country)s firmó la paz en %(war)s."
 
 #. %(planet)s: name of a planet (a link). %(system)s: name of a star system (a link). %(country)s: name
 #. of an empire (a link), usually reads like "United Nations of Earth"
-#: stellarisdashboard/dashboard_app/event_registry.py:REGISTRY[planet_destroyed]:4
+#: stellarisdashboard/dashboard_app/event_registry.py:REGISTRY[planet_destroyed]:5
 #, python-format
 msgid "The planet %(planet)s in the %(system)s system, owned by the %(country)s, was destroyed."
 msgstr "El planeta %(planet)s, en el sistema %(system)s, propiedad de %(country)s, fue destruido."
 
 #. %(planet)s: name of a planet (a link). %(system)s: name of a star system (a link)
-#: stellarisdashboard/dashboard_app/event_registry.py:REGISTRY[planet_destroyed]:7
+#: stellarisdashboard/dashboard_app/event_registry.py:REGISTRY[planet_destroyed]:8
 #, python-format
 msgid "The planet %(planet)s in the %(system)s system was destroyed."
 msgstr "El planeta %(planet)s, en el sistema %(system)s, fue destruido."
 
 #. %(planet)s: name of a planet (a link). %(country)s: name of an empire (a link), usually reads like
 #. "United Nations of Earth"
-#: stellarisdashboard/dashboard_app/event_registry.py:REGISTRY[planet_destroyed]:12
+#: stellarisdashboard/dashboard_app/event_registry.py:REGISTRY[planet_destroyed]:13
 #, python-format
 msgid "The planet %(planet)s, owned by the %(country)s, was destroyed."
 msgstr "El planeta %(planet)s, propiedad de %(country)s, fue destruido."
 
 #. %(planet)s: name of a planet (a link)
-#: stellarisdashboard/dashboard_app/event_registry.py:REGISTRY[planet_destroyed]:15
+#: stellarisdashboard/dashboard_app/event_registry.py:REGISTRY[planet_destroyed]:16
 #, python-format
 msgid "The planet %(planet)s was destroyed."
 msgstr "El planeta %(planet)s fue destruido."
 
+#. %(planet)s: name of a planet (a link). %(system)s: name of a star system (a link). %(country)s: name
+#. of an empire (a link), usually reads like "United Nations of Earth"
+#: stellarisdashboard/dashboard_app/event_registry.py:REGISTRY[planet_destroyed]:23
+#, python-format
+msgid "The planet %(planet)s in the %(system)s system, owned by the %(country)s, was transformed."
+msgstr "El planeta %(planet)s, en el sistema %(system)s, propiedad de %(country)s, se ha transformado."
+
+#. %(planet)s: name of a planet (a link). %(system)s: name of a star system (a link)
+#: stellarisdashboard/dashboard_app/event_registry.py:REGISTRY[planet_destroyed]:26
+#, python-format
+msgid "The planet %(planet)s in the %(system)s system was transformed."
+msgstr "El planeta %(planet)s, en el sistema %(system)s, se ha transformado."
+
+#. %(planet)s: name of a planet (a link). %(country)s: name of an empire (a link), usually reads like
+#. "United Nations of Earth"
+#: stellarisdashboard/dashboard_app/event_registry.py:REGISTRY[planet_destroyed]:31
+#, python-format
+msgid "The planet %(planet)s, owned by the %(country)s, was transformed."
+msgstr "El planeta %(planet)s, propiedad de %(country)s, se ha transformado."
+
+#. %(planet)s: name of a planet (a link)
+#: stellarisdashboard/dashboard_app/event_registry.py:REGISTRY[planet_destroyed]:34
+#, python-format
+msgid "The planet %(planet)s was transformed."
+msgstr "El planeta %(planet)s se ha transformado."
+
 #. %(planet_class)s: the class of the planet, e.g. "Barren World". The English text has the variants
 #. "a" and "an" of this sentence
-#: stellarisdashboard/dashboard_app/event_registry.py:REGISTRY[planet_destroyed]:21
+#: stellarisdashboard/dashboard_app/event_registry.py:REGISTRY[planet_destroyed]:41
 #, python-format
 msgid "It is now an %(planet_class)s."
 msgstr "Ahora es: %(planet_class)s."
 
 #. %(planet_class)s: the class of the planet, e.g. "Barren World". The English text has the variants
 #. "a" and "an" of this sentence
-#: stellarisdashboard/dashboard_app/event_registry.py:REGISTRY[planet_destroyed]:24
+#: stellarisdashboard/dashboard_app/event_registry.py:REGISTRY[planet_destroyed]:44
 #, python-format
 msgid "It is now a %(planet_class)s."
 msgstr "Ahora es: %(planet_class)s."
 
-#: stellarisdashboard/dashboard_app/event_registry.py:REGISTRY[planet_destroyed]:27
+#: stellarisdashboard/dashboard_app/event_registry.py:REGISTRY[planet_destroyed]:47
 msgid "No trace remains."
 msgstr "No queda ni rastro."
 
