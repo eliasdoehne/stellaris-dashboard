@@ -198,3 +198,9 @@ def test_astral_rift_description(fixture_renderer, text, expected):
 def test_astral_rift_description_has_no_double_quotes(fixture_renderer):
     fixture_renderer.name_mapping["astral_rift.1.name"] = 'Impossible "Glass"'
     assert datamodel.render_astral_rift_description("corridors|astral_rift.1") == "Corridors: Impossible 'Glass'"
+
+
+def test_difficulty(fixture_renderer):
+    fixture_renderer.name_mapping.update(DIFFICULTY_CADET="Kadett", admiral="Leader class", DIFFICULTY_ADMIRAL="Admiral")
+    names = {key: datamodel.Game(db_difficulty=key).difficulty for key in ("cadet", "admiral", "from_a_mod")}
+    assert names == {"cadet": "Kadett", "admiral": "Admiral", "from_a_mod": "from_a_mod"}

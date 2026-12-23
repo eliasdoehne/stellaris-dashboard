@@ -652,7 +652,7 @@ class Game(Base):
 
     @property
     def galaxy(self):
-        return f"{self.galaxy_template} {self.galaxy_shape}"
+        return f"{self.galaxy_template} · {self.galaxy_shape}"
 
     @property
     def galaxy_template(self):
@@ -664,7 +664,8 @@ class Game(Base):
 
     @property
     def difficulty(self):
-        return game_info.lookup_key(self.db_difficulty)
+        key = self.db_difficulty
+        return game_info.lookup_key_if_known(f"DIFFICULTY_{key.upper()}") or game_info.lookup_key(key)
 
     @property
     def last_updated(self):
