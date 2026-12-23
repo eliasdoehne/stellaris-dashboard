@@ -110,7 +110,7 @@ test("the letters of a name are inside the territory, in reading order", () => {
   const measure = (text) => 0.6 * text.length;
   const quarter = xs.flatMap((x, i) => (x > 0 && x < 900 && ys[i] > 0 ? [i] : []));
   const [systems, second] = geometry.connectedParts(territory, quarter);
-  const letters = geometry.layoutCountryName(territory, "Greater Terran Union", systems, measure);
+  const [letters] = geometry.layoutCountryName(territory, "Greater Terran Union", systems, measure);
   assert.equal(letters.map((l) => l.ch).join("").replace(/ /g, ""), "GREATERTERRANUNION");
   const inside = letters.filter((l) => systems.includes(territory.systemAt(l.x, l.y)));
   assert.ok(inside.length >= 0.95 * letters.length);
@@ -118,8 +118,8 @@ test("the letters of a name are inside the territory, in reading order", () => {
   assert.ok(letters[3].x > letters[0].x);
   // a second part that is almost as large has the name as well
   assert.ok(second.length >= 0.4 * systems.length);
-  assert.equal(geometry.layoutCountryName(territory, "One", quarter, measure).length, 6);
+  assert.deepEqual(geometry.layoutCountryName(territory, "One", quarter, measure).map((place) => place.length), [3, 3]);
   assert.deepEqual(geometry.layoutCountryName(territory, "Nobody", [], measure), []);
   // a single system
-  assert.equal(geometry.layoutCountryName(territory, "One", [0], measure).length, 3);
+  assert.deepEqual(geometry.layoutCountryName(territory, "One", [0], measure).map((place) => place.length), [3]);
 });

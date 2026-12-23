@@ -181,14 +181,17 @@
   let countryInfo = []; // country index -> {name, id, and colors}
   let keyToIndex = new Map(); // in-game key -> country index
   let systemInfo = []; // {stars, planets, bypass, isSpecial}
+  const starLooks = new Map(); // type and scale -> what the pictures of such stars need, see starPicture
+  let pulsars = []; // {i, dx, dy, look}
   let nebulae = []; // {name, x, y, radius, color, image}
   let haze = null; // these are painted once
   let dust = [];
+  let dustPicture = null; // the dust as one picture, for the view of the whole galaxy
 
   // per date
   let currentDays = 0;
   let ownerIdx = null; // Int32Array: country index per system, -1 unclaimed
-  let shapes = []; // per country {signature, path, box, letters, systemCount}, null without systems
+  let shapes = []; // per country {signature, countryName, path, box, names, systemCount}, null without systems
   let lanePaths = []; // Path2D per country (lanes whose ends share this owner)
   let otherLanes = null; // Path2D of the other lanes
   let capitals = new Set(); // systems with the capital of their owner
@@ -218,7 +221,8 @@
     shapes = geometry.countryBorders(territory, ownerIdx, countryKeys.length).map(({ systems, edges }, c) => {
       if (!systems.length) return null;
       const signature = `${systems}|${edges}`;
-      if (shapes[c] && shapes[c].signature === signature) return shapes[c];
+      const countryName = countryInfo[c].name;
+      if (shapes[c] && shapes[c].signature === signature && shapes[c].countryName === countryName) return shapes[c];
       const path = new Path2D();
       const box = [Infinity, Infinity, -Infinity, -Infinity];
       for (const i of systems) {
@@ -232,8 +236,8 @@
         for (let k = 2; k < loop.length; k += 2) path.lineTo(loop[k], loop[k + 1]);
         path.closePath();
       }
-      const letters = geometry.layoutCountryName(territory, countryInfo[c].name, systems, countryNameWidth);
-      return { signature, path, box, letters: letters.filter(({ ch }) => ch !== " "), systemCount: systems.length };
+      const names = geometry.layoutCountryName(territory, countryName, systems, countryNameWidth);
+      return { signature, countryName, path, box, names: names.map(placeName), systemCount: systems.length };
     });
 
     lanePaths = new Array(countryKeys.length);
@@ -255,6 +259,14 @@
     }
     placedNames.key = null;
     if (dateLabel) dateLabel.textContent = daysToDate(days);
+  }
+
+  // A name with its box on the map. Its picture is painted when it is first seen.
+  function placeName(letters) {
+    const size = letters[0].size;
+    const [xs, ys] = [letters.map(({ x }) => x), letters.map(({ y }) => y)];
+    const box = [Math.min(...xs) - size, Math.min(...ys) - size, Math.max(...xs) + size, Math.max(...ys) + size];
+    return { letters: letters.filter(({ ch }) => ch !== " "), size, box, picture: null };
   }
 
   // Colonies are only shown in the space of a country, as the others may be hidden.
@@ -352,16 +364,37 @@
     });
   }
 
-  // Pulsars and planets move slowly while they can be seen.
+  // Pulsars and planets move slowly while they can be seen, but not while another window has the focus: that is
+  // the game most of the time, which needs the GPU. Only they are drawn anew, on a copy of all the rest.
   let hasMotion = false; // whether the last frame had some of them
   let animationTimer = 0;
   let videoTime = null; // ms, during a timelapse export
+  const still = art.newCanvas(0, 0); // the copy
+  let isStillCurrent = false;
   function keepMoving() {
-    if (!hasMotion || !options.animate || animationTimer || recording) return;
+    if (!hasMotion || !options.animate || animationTimer || recording || !document.hasFocus()) return;
     animationTimer = setTimeout(() => {
       animationTimer = 0;
-      requestDraw();
+      if (!drawQueued) requestAnimationFrame(() => document.hasFocus() && drawMotion());
     }, ANIMATION_INTERVAL);
+  }
+  window.addEventListener("focus", keepMoving);
+  window.addEventListener("blur", () => {
+    clearTimeout(animationTimer);
+    animationTimer = 0;
+    still.width = still.height = 0; // frees its memory
+    isStillCurrent = false;
+  });
+
+  let clock = 0; // ms, stands still while nothing is drawn
+  let clockReadAt = 0;
+  function animationTime() {
+    if (!options.animate) return 0;
+    if (videoTime !== null) return videoTime;
+    const now = performance.now();
+    clock += Math.min(now - clockReadAt, 100);
+    clockReadAt = now;
+    return clock;
   }
 
   function useScreenSpace() {
@@ -377,6 +410,8 @@
   }
 
   const isVisible = (x, y, margin) => x > -margin && y > -margin && x < vw + margin && y < vh + margin;
+  const isBoxVisible = ([x0, y0, x1, y1]) =>
+    toScreenX(x1) > 0 && toScreenX(x0) < vw && toScreenY(y0) > 0 && toScreenY(y1) < vh;
 
   // Draws a sprite around a point on the screen, `size` pixels wide.
   function drawSprite(name, color, x, y, size, opacity) {
@@ -389,24 +424,61 @@
 
   function draw() {
     if (!map || !vw || !vh) return;
+    isStillCurrent = false;
+    drawStill();
+    drawMoving();
+    keepMoving();
+  }
+
+  // The next step of the animation.
+  function drawMotion() {
+    if (isStillCurrent) {
+      copyCanvas(still, ctx);
+    } else {
+      drawStill();
+      if (still.width !== canvas.width || still.height !== canvas.height) {
+        [still.width, still.height] = [canvas.width, canvas.height];
+      }
+      copyCanvas(canvas, stillCtx);
+      isStillCurrent = true;
+    }
+    drawMoving();
+    keepMoving();
+  }
+  const stillCtx = still.getContext("2d", { alpha: false });
+  function copyCanvas(from, to) {
+    to.setTransform(1, 0, 0, 1, 0, 0);
+    to.globalAlpha = 1;
+    to.drawImage(from, 0, 0);
+  }
+
+  // Everything that only changes with the view and the date
+  function drawStill() {
     const d = dz();
-    const time = options.animate ? (videoTime === null ? performance.now() : videoTime) : 0;
-    hasMotion = false;
     drawBackground(d);
     drawTerritory();
     if (options.lanes) drawLanes(d);
     // over the stars where they are dots, and behind them where they can be told apart
     const areNamesBehind = d > SYSTEM_NAMES_DZOOM;
     if (areNamesBehind) drawCountryNames(d);
-    if (d > PLANETS_DZOOM) drawPlanets(d, time);
-    drawStars(d, time);
+    if (d > PLANETS_DZOOM) drawOrbits(d);
+    drawStars(d);
     drawMarkers();
     drawVignette();
     if (!areNamesBehind) drawCountryNames(d);
     if (options.nebulae) drawNebulaNames();
     if (options.names && d > SYSTEM_NAMES_DZOOM) drawSystemNames(d);
     ctx.globalAlpha = 1;
-    keepMoving();
+  }
+
+  function drawMoving() {
+    const d = dz();
+    const time = animationTime();
+    hasMotion = false;
+    useScreenSpace();
+    if (d > PLANETS_DZOOM) drawPlanets(d, time);
+    drawBeams(d, time);
+    ctx.globalAlpha = 1;
   }
 
   function unitGradient(x, y, radius, stops) {
@@ -446,8 +518,14 @@
       ctx.globalAlpha = 0.3 - 0.15 * smoothstep(1, 4, d);
       drawTexture(haze.image, haze.x0, haze.y0, haze.x1, haze.y1);
     }
-    ctx.globalAlpha = 1;
-    for (const { color, size, points } of dust) {
+    // one picture from afar, where all of the dust is in view
+    const single = dustPicture ? smoothstep(0.5, 1.1, d) : 1;
+    if (single < 1) {
+      ctx.globalAlpha = 1 - single;
+      drawTexture(dustPicture, haze.x0, haze.y0, haze.x1, haze.y1);
+    }
+    ctx.globalAlpha = single;
+    for (const { color, size, points } of single > 0 ? dust : []) {
       ctx.fillStyle = color;
       for (let k = 0; k < points.length; k += 2) {
         const x = toScreenX(points[k]);
@@ -482,40 +560,25 @@
     useMapSpace();
     ctx.globalAlpha = 1;
     ctx.lineJoin = "round";
-    const visible = [];
     shapes.forEach((shape, c) => {
-      if (!shape) return;
-      const [x0, y0, x1, y1] = shape.box;
-      const isInView = toScreenX(x1) > 0 && toScreenX(x0) < vw && toScreenY(y0) > 0 && toScreenY(y1) < vh;
-      if (isInView) visible.push([shape.path, countryInfo[c]]);
-    });
-    // half of a line is inside the border, and only that half is drawn
-    const inside = (path, drawLines) => {
+      if (!shape || !isBoxVisible(shape.box)) return;
+      const { path, box } = shape;
+      const { fill, glow, border } = countryInfo[c];
+      // half of a line is inside the border, and only that half is drawn
       ctx.save();
       ctx.clip(path);
-      drawLines();
-      ctx.restore();
-    };
-    for (const [path, { fill, glow }] of visible) {
       ctx.fillStyle = fill;
-      ctx.fill(path);
-      inside(path, () => {
-        ctx.strokeStyle = glow;
-        for (const width of GLOW_WIDTHS) {
-          ctx.lineWidth = 2 * width * Math.min(R, 70 / s);
-          ctx.stroke(path);
-        }
-      });
-    }
-    // a dark line keeps neighbours apart
-    ctx.lineWidth = 2.6 / s;
-    ctx.strokeStyle = "rgba(4,6,14,0.47)";
-    for (const [path] of visible) ctx.stroke(path);
-    ctx.lineWidth = 2.4 / s;
-    for (const [path, { border }] of visible) {
-      ctx.strokeStyle = border;
-      inside(path, () => ctx.stroke(path));
-    }
+      ctx.fillRect(box[0], box[1], box[2] - box[0], box[3] - box[1]);
+      const line = (width, color) => {
+        ctx.lineWidth = width;
+        ctx.strokeStyle = color;
+        ctx.stroke(path);
+      };
+      for (const width of GLOW_WIDTHS) line(2 * width * Math.min(R, 70 / s), glow);
+      line(2.6 / s, "rgba(4,6,14,0.47)"); // keeps neighbours apart
+      line(2.4 / s, border);
+      ctx.restore();
+    });
   }
 
   function drawLanes(d) {
@@ -532,24 +595,36 @@
     ctx.globalCompositeOperation = "source-over";
   }
 
-  function drawPlanets(d, time) {
-    useScreenSpace();
-    const fade = smoothstep(PLANETS_DZOOM, PLANETS_DZOOM + 0.8, d);
+  // Calls back with the visible systems that have planets, and their place on the screen.
+  function forPlanetSystems(callback) {
     for (let i = 0; i < n; i++) {
       const x = toScreenX(sx[i]);
       const y = toScreenY(sy[i]);
       const { planets } = systemInfo[i];
-      if (!planets.length || !isVisible(x, y, 0.5 * R * view.scale)) continue;
-      hasMotion = true;
-      ctx.globalAlpha = fade;
-      ctx.strokeStyle = "rgba(150,185,230,0.08)";
-      ctx.lineWidth = 0.8;
+      if (planets.length && isVisible(x, y, 0.5 * R * view.scale)) callback(planets, x, y, i);
+    }
+  }
+  const planetOpacity = (d) => smoothstep(PLANETS_DZOOM, PLANETS_DZOOM + 0.8, d);
+
+  function drawOrbits(d) {
+    useScreenSpace();
+    ctx.globalAlpha = planetOpacity(d);
+    ctx.strokeStyle = "rgba(150,185,230,0.08)";
+    ctx.lineWidth = 0.8;
+    forPlanetSystems((planets, x, y) => {
       ctx.beginPath();
       for (const { orbit } of planets) {
         ctx.moveTo(x + orbit * R * view.scale, y);
         ctx.arc(x, y, orbit * R * view.scale, 0, 2 * Math.PI);
       }
       ctx.stroke();
+    });
+  }
+
+  function drawPlanets(d, time) {
+    ctx.globalAlpha = planetOpacity(d);
+    forPlanetSystems((planets, x, y, i) => {
+      hasMotion = true;
       for (const planet of planets) {
         const angle = planet.phase + (time / 1000) * planet.speed;
         const orbit = planet.orbit * R * view.scale;
@@ -563,70 +638,100 @@
         ctx.lineWidth = 1;
         ctx.stroke();
       }
-    }
+    });
   }
 
-  function drawStars(d, time) {
-    useScreenSpace();
-    const detail = smoothstep(0.8, 2.4, d); // of the special stars, which are dots like all others from afar
-    const dots = new Map(); // color -> [x, y, radius, ...]
+  // How much of the special stars can be seen, which are dots like all others from afar
+  const starDetail = (d) => smoothstep(0.8, 2.4, d);
+
+  // The turning beams of the pulsars
+  function drawBeams(d, time) {
+    const detail = starDetail(d);
+    if (detail === 0) return;
     ctx.globalCompositeOperation = "lighter";
+    for (const { i, dx, dy, look } of pulsars) {
+      const x = toScreenX(sx[i] + dx * R);
+      const y = toScreenY(sy[i] + dy * R);
+      if (!isVisible(x, y, 80)) continue;
+      hasMotion = true;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(-0.5 - time / 2900);
+      drawSprite("beam", look.star.bright, 0, 0, px(0.8 * R, 0, 150), 0.47 * detail);
+      ctx.restore();
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  // A star with its glow as one picture for the current zoom, as there can be a thousand on the screen.
+  function starPicture(look, d) {
+    if (look.paintedFor === view.scale * dpr) return look.picture;
+    const { star, scale, picture } = look;
+    const detail = starDetail(d);
+    const parts = [
+      ["glow", star.color, px(0.7 * R * scale, 5, 150), 0.59 * (0.25 + 0.55 * detail)],
+      ["glow", star.bright, px(0.3 * R * scale, 2, 48), 0.35 + 0.65 * detail],
+    ];
+    if (star.flare && d > 1.4) parts.push(["flare", star.bright, px(0.6 * R * scale, 0, 110), 0.35 * smoothstep(1.4, 2.8, d)]);
+    if (star.ring && detail > 0) parts.push(["ring", star.color, px(0.36 * R, 0, 60), 0.35 * detail]);
+    const size = Math.ceil(dpr * Math.max(...parts.map((part) => part[2]))) + 2;
+    picture.width = picture.height = size; // clears it
+    const paint = picture.getContext("2d");
+    paint.globalCompositeOperation = "lighter";
+    for (const [name, color, width, opacity] of parts) {
+      paint.globalAlpha = opacity;
+      paint.drawImage(art.sprite(name, color, width * dpr), (size - width * dpr) / 2, (size - width * dpr) / 2, width * dpr, width * dpr);
+    }
+    paint.globalAlpha = 0.5 + 0.5 * detail;
+    paint.fillStyle = rgb(star.bright);
+    paint.beginPath();
+    paint.arc(size / 2, size / 2, dpr * px(0.045 * R * scale, px(0.05 * R, 0.5, 1), 4), 0, 2 * Math.PI);
+    paint.fill();
+    look.paintedFor = view.scale * dpr;
+    return picture;
+  }
+
+  function drawStars(d) {
+    useScreenSpace();
+    const detail = starDetail(d);
+    const blackHoles = [];
+    const signs = []; // of the bypasses
     for (let i = 0; i < n; i++) {
       const cx = toScreenX(sx[i]);
       const cy = toScreenY(sy[i]);
       if (!isVisible(cx, cy, 80)) continue;
       const { stars, bypass } = systemInfo[i];
-      for (const { type, dx, dy, scale } of stars) {
-        const x = cx + dx * R * view.scale;
-        const y = cy - dy * R * view.scale;
-        const star = STARS[type];
-        if (type === "black_hole") {
-          if (detail < 1) {
-            ctx.globalAlpha = 0.6 * (1 - detail);
-            ctx.fillStyle = "rgb(190,165,150)";
-            ctx.fillRect(x - 1, y - 1, 2, 2);
-          }
-          if (detail > 0) {
-            ctx.globalCompositeOperation = "source-over";
-            drawSprite("blackHole", "", x, y, px(0.6 * R, 5, 130), detail);
-            ctx.globalCompositeOperation = "lighter";
-          }
-          continue;
-        }
-        drawSprite("glow", star.color, x, y, px(0.7 * R * scale, 5, 150), 0.59 * (0.25 + 0.55 * detail));
-        if (star.flare && d > 1.4) {
-          drawSprite("flare", star.bright, x, y, px(0.6 * R * scale, 0, 110), 0.35 * smoothstep(1.4, 2.8, d));
-        }
-        if (star.beam && detail > 0) {
-          hasMotion = true;
-          ctx.save();
-          ctx.translate(x, y);
-          ctx.rotate(-0.5 - time / 2900);
-          drawSprite("beam", star.bright, 0, 0, px(0.8 * R, 0, 150), 0.47 * detail);
-          ctx.restore();
-        }
-        if (star.ring && detail > 0) drawSprite("ring", star.color, x, y, px(0.36 * R, 0, 60), 0.35 * detail);
-        drawSprite("glow", star.bright, x, y, px(0.3 * R * scale, 2, 48), 0.35 + 0.65 * detail);
-        if (!dots.has(star)) dots.set(star, []);
-        dots.get(star).push(x, y, px(0.045 * R * scale, px(0.05 * R, 0.5, 1), 4));
+      for (const { dx, dy, look } of stars) {
+        (look ? look.places : blackHoles).push(cx + dx * R * view.scale, cy - dy * R * view.scale);
       }
-      if (bypass && detail > 0) {
-        const sign = bypass.kind === "wormhole" ? "ring" : "gate";
-        const opacity = (bypass.isActive ? 0.9 : 0.45) * 0.7 * detail;
-        drawSprite(sign, GATE_COLORS[bypass.kind] || GATE_COLORS.gateway, cx, cy, px(0.42 * R, 0, 26), opacity);
-      }
+      if (bypass && detail > 0) signs.push([bypass, cx, cy]);
     }
-    ctx.globalAlpha = 0.5 + 0.5 * detail;
-    for (const [star, list] of dots) {
-      ctx.fillStyle = rgb(star.bright);
-      ctx.beginPath();
-      for (let k = 0; k < list.length; k += 3) {
-        ctx.moveTo(list[k] + list[k + 2], list[k + 1]);
-        ctx.arc(list[k], list[k + 1], list[k + 2], 0, 2 * Math.PI);
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 1;
+    for (const look of starLooks.values()) {
+      const { places } = look;
+      if (!places.length) continue;
+      const picture = starPicture(look, d);
+      const size = picture.width / dpr;
+      for (let k = 0; k < places.length; k += 2) {
+        ctx.drawImage(picture, places[k] - size / 2, places[k + 1] - size / 2, size, size);
       }
-      ctx.fill();
+      places.length = 0;
+    }
+    for (const [bypass, x, y] of signs) {
+      const sign = bypass.kind === "wormhole" ? "ring" : "gate";
+      const opacity = (bypass.isActive ? 0.9 : 0.45) * 0.7 * detail;
+      drawSprite(sign, GATE_COLORS[bypass.kind] || GATE_COLORS.gateway, x, y, px(0.42 * R, 0, 26), opacity);
     }
     ctx.globalCompositeOperation = "source-over";
+    for (let k = 0; k < blackHoles.length; k += 2) {
+      if (detail < 1) {
+        ctx.globalAlpha = 0.6 * (1 - detail);
+        ctx.fillStyle = "rgb(190,165,150)";
+        ctx.fillRect(blackHoles[k] - 1, blackHoles[k + 1] - 1, 2, 2);
+      }
+      if (detail > 0) drawSprite("blackHole", "", blackHoles[k], blackHoles[k + 1], px(0.6 * R, 5, 130), detail);
+    }
   }
 
   function drawMarkers() {
@@ -660,36 +765,52 @@
   // The names of countries show once they can be read, and give way to the names of the systems.
   function drawCountryNames(d) {
     const dim = 1 - 0.55 * smoothstep(0.5, 1.2, d);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = OUTLINE;
+    useScreenSpace();
     shapes.forEach((shape, c) => {
       if (!shape) return;
-      ctx.fillStyle = countryInfo[c].label;
-      let size = 0;
-      let opacity = 0;
-      for (const write of ["strokeText", "fillText"]) {
-        for (const letter of shape.letters) {
-          if (letter.size !== size) {
-            size = letter.size;
-            const height = size * view.scale;
-            opacity = smoothstep(7, 12, height) * (1 - smoothstep(32, 64, height)) * dim;
-            ctx.font = `400 ${height}px ${COUNTRY_FONT}`;
-            ctx.lineWidth = Math.min(3, 0.16 * height);
-          }
-          if (opacity < 0.02) continue;
-          const x = toScreenX(letter.x);
-          const y = toScreenY(letter.y);
-          if (!isVisible(x, y, 70)) continue;
-          const [cos, sin] = [dpr * Math.cos(letter.angle), dpr * Math.sin(letter.angle)];
-          ctx.setTransform(cos, -sin, sin, cos, dpr * x, dpr * y);
-          ctx.globalAlpha = opacity * (write === "strokeText" ? 0.45 : 0.8);
-          ctx[write](letter.ch, 0, 0);
-        }
-        size = 0;
+      for (const name of shape.names) {
+        const height = name.size * view.scale;
+        const opacity = smoothstep(7, 12, height) * (1 - smoothstep(32, 64, height)) * dim;
+        if (opacity < 0.02) name.picture = null;
+        if (opacity < 0.02 || !isBoxVisible(name.box)) continue;
+        const [x0, y0, x1, y1] = name.box;
+        ctx.globalAlpha = opacity;
+        ctx.drawImage(
+          namePicture(name, countryInfo[c].label, height),
+          toScreenX(x0),
+          toScreenY(y1),
+          (x1 - x0) * view.scale,
+          (y1 - y0) * view.scale
+        );
       }
     });
+  }
+
+  // The picture of a name, as drawing outlined letters is slow. Its resolution is right for a range of zooms.
+  function namePicture(name, color, height) {
+    const fontSize = Math.round(Math.pow(2, Math.ceil(2 * Math.log2(height * dpr)) / 2));
+    if (name.picture && name.fontSize === fontSize && name.color === color) return name.picture;
+    const [x0, y0, x1, y1] = name.box;
+    const scale = fontSize / name.size;
+    const picture = art.newCanvas(Math.ceil((x1 - x0) * scale), Math.ceil((y1 - y0) * scale));
+    const paint = picture.getContext("2d");
+    paint.textAlign = "center";
+    paint.textBaseline = "middle";
+    paint.lineJoin = "round";
+    paint.font = `400 ${fontSize}px ${COUNTRY_FONT}`;
+    paint.lineWidth = Math.min(3 * dpr, 0.16 * fontSize);
+    paint.strokeStyle = OUTLINE;
+    paint.fillStyle = color;
+    for (const [write, opacity] of [["strokeText", 0.45], ["fillText", 0.8]]) {
+      paint.globalAlpha = opacity;
+      for (const { ch, x, y, angle } of name.letters) {
+        const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+        paint.setTransform(cos, -sin, sin, cos, (x - x0) * scale, (y1 - y) * scale);
+        paint[write](ch, 0, 0);
+      }
+    }
+    Object.assign(name, { picture, fontSize, color });
+    return picture;
   }
 
   function drawNebulaNames() {
@@ -799,20 +920,22 @@
     const rect = stage.getBoundingClientRect();
     const w = Math.round(rect.width);
     const h = Math.round(rect.height);
-    const ratio = window.devicePixelRatio || 1;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2); // more would cost a lot and hardly show
     if (w === vw && h === vh && ratio === dpr) return;
     const first = !vw || !vh;
     vw = w;
     vh = h;
+    if (ratio !== dpr || !backgroundStars.length) {
+      backgroundStars = art.backgroundStars(art.hashText(cfg.gameName), ratio).map((layer) => ({
+        ...layer,
+        pattern: ctx.createPattern(layer.tile, "repeat"),
+      }));
+    }
     dpr = ratio;
     canvas.width = Math.max(1, Math.round(vw * dpr));
     canvas.height = Math.max(1, Math.round(vh * dpr));
     canvas.style.width = vw + "px";
     canvas.style.height = vh + "px";
-    backgroundStars = art.backgroundStars(art.hashText(cfg.gameName), dpr).map((layer) => ({
-      ...layer,
-      pattern: ctx.createPattern(layer.tile, "repeat"),
-    }));
     if (map && vw && vh) {
       if (!fitted || first) {
         firstView();
@@ -1239,6 +1362,10 @@
 
   // ---------------------------------------------------------------- load
   function prepare(payload) {
+    // the systems stay where they are during a game, and most countries keep their shape
+    const isSame = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+    const hasSameSystems = map !== null && isSame(map.xy, payload.xy) && isSame(map.lanes, payload.lanes);
+    const oldShapes = new Map(hasSameSystems ? countryKeys.map((key, c) => [key, shapes[c]]) : []);
     map = payload;
     n = map.names.length;
     sx = new Float64Array(n);
@@ -1247,10 +1374,10 @@
       sx[i] = map.xy[2 * i];
       sy[i] = map.xy[2 * i + 1];
     }
-    territory = geometry.buildTerritory(sx, sy, map.lanes);
+    if (!hasSameSystems) territory = geometry.buildTerritory(sx, sy, map.lanes);
     R = territory.radius;
-    shapes = [];
     countryKeys = Object.keys(map.countries).map(Number);
+    shapes = countryKeys.map((key) => oldShapes.get(key) || null);
     keyToIndex = new Map(countryKeys.map((k, i) => [k, i]));
     countryInfo = countryKeys.map((k) => {
       const [name, flagColor, id] = map.countries[k];
@@ -1279,17 +1406,31 @@
     for (const info of systemInfo) {
       info.isSpecial = info.stars.length > 1 || ["black_hole", "pulsar", "neutron", "rift"].includes(info.stars[0].type);
     }
+    pulsars = systemInfo.flatMap(({ stars }, i) =>
+      stars.filter(({ look }) => look && look.star.beam).map((star) => ({ ...star, i }))
+    );
     selectedIndex = map.sysids.indexOf(selectedSystem);
+  }
+
+  // Stars of the same type and scale share a look; black holes have none, they are drawn on their own.
+  function starLook(type, scale) {
+    if (type === "black_hole") return null;
+    const key = `${type},${scale}`;
+    if (!starLooks.has(key)) {
+      starLooks.set(key, { star: STARS[type], scale, places: [], picture: art.newCanvas(1, 1), paintedFor: 0 });
+    }
+    return starLooks.get(key);
   }
 
   // The stars of a system, at offsets in units of R.
   function placeStars(i) {
     const types = starTypes(map.stars[i]);
-    if (types.length === 1) return [{ type: types[0], dx: 0, dy: 0, scale: STARS[types[0]].scale }];
+    if (types.length === 1) return [{ type: types[0], dx: 0, dy: 0, look: starLook(types[0], STARS[types[0]].scale) }];
     const distance = types.length > 2 ? 0.11 : 0.09;
     return types.map((type, k) => {
       const angle = (2 * Math.PI * k) / types.length + (i % 7);
-      return { type, dx: distance * Math.cos(angle), dy: distance * Math.sin(angle), scale: 0.8 * STARS[type].scale };
+      const look = starLook(type, 0.8 * STARS[type].scale);
+      return { type, dx: distance * Math.cos(angle), dy: distance * Math.sin(angle), look };
     });
   }
 
@@ -1329,7 +1470,11 @@
     }));
     dust = art.dustStars(territory, seed);
     await nextTask();
-    if (n) haze = art.galacticHaze(territory, seed);
+    if (n) {
+      haze = art.galacticHaze(territory, seed);
+      const scale = Math.min(baseScale * dpr, 2048 / Math.max(haze.x1 - haze.x0, haze.y1 - haze.y0));
+      dustPicture = art.dustPicture(dust, haze, scale, scale / baseScale);
+    }
     requestDraw();
     for (const nebula of nebulae) {
       await nextTask();

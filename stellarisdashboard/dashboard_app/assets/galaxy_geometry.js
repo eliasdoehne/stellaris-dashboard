@@ -321,21 +321,19 @@
   const LINE_HEIGHT = 1.12;
   const SLICES = 9;
 
-  // The letters of a country's name on its territory: {ch, x, y, angle, size}. The size is in map units, so a
-  // name fits its territory at every zoom. measure gives the width of a text in em.
+  // The places of a country's name on its territory, each a list of letters {ch, x, y, angle, size} of the same
+  // size. It is in map units, so a name fits its territory at every zoom. measure gives the width of a text in em.
   function layoutCountryName(territory, name, systems, measure) {
     const [main, ...others] = connectedParts(territory, systems).filter((part) =>
       part.some((i) => territory.rings[i].length)
     );
-    if (!main) return [];
+    if (!main || !name) return [];
     const owned = new Set(systems);
-    const letters = layoutName(territory, owned, main, name, measure, 1);
-    for (const part of others) {
-      if (part.length >= Math.max(4, main.length * 0.4)) {
-        letters.push(...layoutName(territory, owned, part, name, measure, 0.8));
-      }
-    }
-    return letters;
+    const large = others.filter((part) => part.length >= Math.max(4, main.length * 0.4));
+    return [
+      layoutName(territory, owned, main, name, measure, 1),
+      ...large.map((part) => layoutName(territory, owned, part, name, measure, 0.8)),
+    ];
   }
 
   // The direction in which a set of points is longest, almost level for round ones.

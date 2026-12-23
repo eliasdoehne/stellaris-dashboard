@@ -310,6 +310,21 @@
     return groups;
   }
 
+  // All dust stars in one picture for the view of the whole galaxy, with `scale` pixels per map unit.
+  function dustPicture(groups, { x0, y0, x1, y1 }, scale, dotScale) {
+    const canvas = newCanvas(Math.ceil((x1 - x0) * scale), Math.ceil((y1 - y0) * scale));
+    const ctx = canvas.getContext("2d");
+    ctx.globalCompositeOperation = "lighter";
+    for (const { color, size, points } of groups) {
+      ctx.fillStyle = color;
+      const width = size * dotScale;
+      for (let k = 0; k < points.length; k += 2) {
+        ctx.fillRect((points[k] - x0) * scale - width / 2, (y1 - points[k + 1]) * scale - width / 2, width, width);
+      }
+    }
+    return canvas;
+  }
+
   // The stars far behind the galaxy: tiles that repeat, in layers that follow the map at different speeds.
   // Their sizes differ, so that the repetition does not show.
   function backgroundStars(seed, dpr) {
@@ -331,6 +346,7 @@
   }
 
   window.galaxyArt = {
+    newCanvas,
     hashText,
     randomNumbers,
     sprite,
@@ -338,6 +354,7 @@
     nebulaCloud,
     nebulaColor,
     dustStars,
+    dustPicture,
     backgroundStars,
   };
 })();
