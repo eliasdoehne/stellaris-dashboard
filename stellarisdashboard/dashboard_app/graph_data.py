@@ -875,8 +875,8 @@ def _player_key(conn: sqlite3.Connection) -> Optional[int]:
 
 
 def perspective_options(game_id: str) -> List[Dict[str, Any]]:
-    """The countries that can be chosen as the perspective, as {"value": in-game ID, "label": name}: the
-    real countries that the player is allowed to see, in the order of the database."""
+    """The countries that can be chosen as the perspective, as {"value": in-game ID, "label": name}, in the
+    order of the database. Empty if the graphs only show the details of the player's country."""
     with datamodel.get_db_session(game_id) as session:
         show_everything = datamodel.effective_show_everything(session)
     conn = _connect(game_id)
@@ -888,6 +888,8 @@ def perspective_options(game_id: str) -> List[Dict[str, Any]]:
 
 def _perspective_options(conn: sqlite3.Connection, show_everything: bool) -> List[Dict[str, Any]]:
     options = []
+    if not visibility.can_choose_perspective(_player_key(conn) is not None, show_everything):
+        return options
     for info in _country_infos(conn, show_everything).values():
         # visibility differs: the setting show_all_country_types does not add the other types
         if visibility.is_listed_type(info.country_type, False) and not info.hidden:
