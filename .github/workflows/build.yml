@@ -18,91 +18,75 @@ concurrency:
 jobs:
   build:
     runs-on: ${{ matrix.os }}
-    # Normal runs finish in 3-5 min; cap so a hung test process (e.g. macOS
-    # orphan subprocess) can't sit until the 6-hour default timeout.
     timeout-minutes: 20
+    env:
+      # `uv run` must not replace the cached parser wheel with a new build
+      UV_NO_SYNC: "1"
     strategy:
       # Don't let one OS failing kill the others' feedback.
       fail-fast: false
       matrix:
         python-version:
           - '3.14'
-        # PRs build on ubuntu only (fastest, still validates that the
-        # PyInstaller package assembles). The full three-OS matrix runs on
-        # pushes to master, tags, and manual dispatch, where the per-OS
-        # release artifacts actually matter.
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "windows-latest", "macOS-latest"]') }}
+        # PRs: ubuntu. Pushes to master: also windows, which most players use.
+        # Tags and manual runs: also macOS, whose runners are often scarce.
+        os: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]'
+          || github.ref == 'refs/heads/master' && github.event_name == 'push' && '["ubuntu-latest", "windows-latest"]'
+          || '["ubuntu-latest", "windows-latest", "macOS-latest"]') }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
         with:
-          submodules: 'true'
+          python-version: ${{ matrix.python-version }}
+          # downloading the few dependencies is as fast as restoring a cache
+          enable-cache: false
+      # Only saved when the whole job passes, so a cached wheel is a tested one.
+      - name: Cache the rust_parser wheel
+        id: wheel
+        uses: actions/cache@v6
+        with:
+          path: wheels
+          key: rust-parser-${{ matrix.os }}-${{ matrix.python-version }}-${{ hashFiles('stellarisdashboard/parsing/rust_parser/src/**', 'stellarisdashboard/parsing/rust_parser/*.toml', 'stellarisdashboard/parsing/rust_parser/Cargo.lock') }}
+      # These four steps only run when the Rust sources changed.
       - name: Install rust toolchain
-        uses: dtolnay/rust-toolchain@v1
-        with:
-          profile: minimal
-          toolchain: stable
-          override: true
+        if: steps.wheel.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@stable
       - name: Cache cargo build
-        # Caches ~/.cargo and the crate's target/ dir so the rust_parser
-        # compile (via maturin during uv sync) and `cargo test` don't start
-        # cold on every run.
+        if: steps.wheel.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: "stellarisdashboard/parsing/rust_parser"
-      - name: Install uv
-        uses: astral-sh/setup-uv@v6
-        with:
-          python-version: ${{ matrix.python-version }}
-          enable-cache: true
-      - name: Install dependencies and build rust-parser
-        # uv sync resolves all dependencies and builds the rust_parser
-        # workspace member (via maturin), which requires the rust toolchain above.
-        run: uv sync
       - name: Run cargo test
+        if: steps.wheel.outputs.cache-hit != 'true'
         run: cargo test
         working-directory: "stellarisdashboard/parsing/rust_parser"
+      - name: Build the rust_parser wheel
+        if: steps.wheel.outputs.cache-hit != 'true'
+        run: uv build --package rust_parser --wheel --out-dir wheels
+      - name: Install dependencies
+        shell: bash
+        run: |
+          uv sync --locked --no-install-package rust-parser
+          uv pip install --no-deps wheels/*.whl
       - name: Tests
-        run: uv run python -m pytest -m "not skip_github_actions" --verbose
+        timeout-minutes: 10
+        run: uv run python -m pytest -m "not skip_github_actions" --verbose -n auto --dist worksteal
       - name: JavaScript tests
         # The Node of the runner; the tests need no packages. They don't depend on the OS.
         if: matrix.os == 'ubuntu-latest'
         run: node --test test/js/*.test.js
       - name: pyInstaller build
         run: uv run pyinstaller pyinstaller-package.spec
-      # Boot the frozen exe to catch runtime-only import failures the static
-      # Analysis misses. The dashboard runs until interrupted, so we give it a
-      # few seconds: still alive => booted clean; early non-zero exit => crash.
-      - name: pyInstaller boot smoke test (unix)
-        if: matrix.os != 'windows-latest'
+      # Catches runtime-only import failures that the static analysis misses.
+      - name: pyInstaller boot smoke test
+        shell: bash
         run: |
-          # macOS runners have no `timeout`: run it in the background and check it is still alive after 20 s.
           dist/stellarisdashboard-build/dashboard &
-          pid=$!
-          sleep 20
-          if kill -0 "$pid" 2>/dev/null; then
-            kill "$pid"
-            echo "dashboard booted OK (still running)"
-          else
-            set +e
-            wait "$pid"
-            code=$?
-            set -e
-            if [ "$code" = "0" ]; then
-              echo "dashboard booted OK (exit 0)"
-            else
-              echo "dashboard crashed on startup (exit $code)"; exit "$code"
-            fi
-          fi
-      - name: pyInstaller boot smoke test (win)
-        if: matrix.os == 'windows-latest'
-        run: |
-          $p = Start-Process -FilePath "dist/stellarisdashboard-build/dashboard.exe" -PassThru
-          Start-Sleep -Seconds 20
-          if ($p.HasExited -and $p.ExitCode -ne 0) {
-            Write-Error "dashboard crashed on startup (exit $($p.ExitCode))"; exit $p.ExitCode
-          }
-          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
-          Write-Host "dashboard booted OK"
+          curl --silent --show-error --fail --output /dev/null \
+            --retry 60 --retry-delay 1 --retry-max-time 60 --retry-connrefused http://127.0.0.1:28053/
+          kill $!
       # Zip the file, makes a zip containing a zip but fixes download problems due to too many small files
       - name: package files (win)
         if: matrix.os == 'windows-latest'
@@ -118,10 +102,12 @@ jobs:
           zip -r $base_dir/stellarisdashboard-${{ matrix.os }}.zip *
           popd
       - name: Publish
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: stellarisdashboard-${{ matrix.os }}.zip
           path: stellarisdashboard-${{ matrix.os }}.zip
+          compression-level: 0  # already a zip
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 90 }}
 
   release:
     needs: build
@@ -131,7 +117,7 @@ jobs:
       contents: write
     steps:
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
       - name: Prepare release files
