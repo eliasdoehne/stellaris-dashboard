@@ -172,7 +172,7 @@ def _codex_links(query: ledger_timeline.LedgerQuery) -> list:
     """(label, URL) of the tables of the Codex to go on from an entity."""
     kind = query.params.focus_kind
 
-    def url(table, country_id=None):
+    def url(table, country_id):
         return url_for("codex_page", game_id=query.game_id, kind=table, country=country_id)
 
     if kind == "country":
@@ -180,7 +180,7 @@ def _codex_links(query: ledger_timeline.LedgerQuery) -> list:
         return [(_(label), url(table, query.focus.country_id)) for label, table in (
             (N_("Leaders"), "leader"), (N_("Wars"), "war"), (N_("Colonies"), "planet"))]
     labels = {"leader": N_("All leaders"), "war": N_("All wars"), "planet": N_("All colonies")}
-    return [(_(labels[kind]), url(kind))] if kind in labels else []
+    return [(_(labels[kind]), url(kind, "all"))] if kind in labels else []
 
 
 def _rows_by_year(query: ledger_timeline.LedgerQuery, builder: "EventTemplateDictBuilder",

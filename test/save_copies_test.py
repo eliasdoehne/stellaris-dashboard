@@ -18,7 +18,6 @@ def settings(tmp_path, monkeypatch):
     monkeypatch.setattr(config.CONFIG, "base_output_path", tmp_path / "out")
     monkeypatch.setattr(config.CONFIG, "keep_failed_saves", True)
     monkeypatch.setattr(config.CONFIG, "failed_saves_max_size_mb", 1000)
-    monkeypatch.setattr(config.CONFIG, "debug_mode", False)
     return config.CONFIG
 
 

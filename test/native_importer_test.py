@@ -420,7 +420,6 @@ def test_an_import_continued_from_the_database_gives_the_same_result(tmp_path):
 )
 def test_real_save(tmp_path):
     # Test a real save end to end
-    config.CONFIG.debug_mode = True
     config.CONFIG.base_output_path = tmp_path
     cli.f_parse_saves(save_path="test/saves")
     db_files = list(tmp_path.glob('**/*.db'))

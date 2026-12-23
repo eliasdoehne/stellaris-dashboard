@@ -68,8 +68,14 @@ def codex_page(game_id=""):
             return unchanged
         columns, rows = _TABLES.get_or_build((game_id, state, kind), lambda: _BUILDERS[kind](session, game_id, state))
         empires = {c.country_id: c for c in utils.known_empires(session)}
-        # an unknown id shows all: it may be one of a hidden empire
-        empire = empires.get(request.args.get("country", type=int)) if kind != "country" else None
+        player = next((c for c in empires.values() if c.is_player), None)
+        requested = request.args.get("country")
+        if kind == "country":
+            empire = None
+        elif kind == "leader" and requested is None:  # there are too many leaders to start with all of them
+            empire = player
+        else:  # an unknown id shows all: it may be one of a hidden empire
+            empire = empires.get(request.args.get("country", type=int))
         if empire is not None:
             rows = [row for row in rows if empire.country_id in row.countries]
         sort, descending = _sorting(columns)
@@ -77,11 +83,10 @@ def codex_page(game_id=""):
             rows = _sorted(rows, sort, descending)
 
         def url(**changes):
-            args = dict(kind=kind, country=empire.country_id if empire else None, sort=request.args.get("sort") if sort else None)
+            args = dict(kind=kind, country=requested, sort=request.args.get("sort") if sort else None)
             args.update(changes)
             return url_for("codex_page", game_id=game_id, **{k: v for k, v in args.items() if v is not None})
 
-        player = next((c for c in empires.values() if c.is_player), None)
         scopes = [(_("All empires"), None)] if kind != "country" else []
         if scopes and player is not None:
             scopes.append((pgettext("ledger scope", "Your empire"), player))
@@ -92,9 +97,9 @@ def codex_page(game_id=""):
             game_name=game_id,
             country=game["country_name"],
             current_date=game["game_date"],
-            kinds=[(_(label), key == kind, url(kind=key, sort=None, country=None if key == "country" else (empire and empire.country_id)))
+            kinds=[(_(label), key == kind, url(kind=key, sort=None, country=None if key == "country" else requested))
                    for key, label in KINDS],
-            scopes=[(label, scope is empire, url(country=scope.country_id if scope else None)) for label, scope in scopes],
+            scopes=[(label, scope is empire, url(country=scope.country_id if scope else "all")) for label, scope in scopes],
             columns=[
                 dict(column=c, sorted=("descending" if descending else "ascending") if c.key == sort else None,
                      url=url(sort=c.key if (descending if c.key == sort else not c.largest_first) else f"-{c.key}"))

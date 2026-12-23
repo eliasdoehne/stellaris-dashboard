@@ -144,16 +144,17 @@ def _names(kind, **args):
 
 
 @pytest.mark.parametrize("kind, names", [
-    ("country", ["You", "Ally"]), ("leader", ["L2", "L1", "L3"]), ("war", ["The War"]), ("planet", ["Colony"])])
+    ("country", ["You", "Ally"]), ("leader", ["L2", "L1"]), ("war", ["The War"]), ("planet", ["Colony"])])
 def test_the_codex_lists_what_the_player_knows(game, kind, names):
     assert _names(kind) == names
 
 
 def test_the_codex_filters_by_empire(game):
     assert _names("leader", country=ALLY) == ["L3"]
+    assert _names("leader", country="all") == ["L2", "L1", "L3"]
     assert _names("planet", country=ALLY) == []
     # a hidden or unknown empire is no filter, and is not named
-    assert _names("leader", country=STRANGER) == _names("leader", country=99) == _names("leader")
+    assert _names("leader", country=STRANGER) == _names("leader", country=99) == _names("leader", country="all")
     assert "Stranger" not in _get(f"/codex/{GAME}?kind=leader&country={STRANGER}")
 
 

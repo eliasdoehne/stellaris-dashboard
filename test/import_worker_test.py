@@ -44,7 +44,6 @@ def output(tmp_path, monkeypatch):
     monkeypatch.setattr(config.CONFIG, "base_output_path", tmp_path / "out")
     monkeypatch.setattr(config.CONFIG, "keep_failed_saves", True)
     monkeypatch.setattr(config.CONFIG, "failed_saves_max_size_mb", 1000)
-    monkeypatch.setattr(config.CONFIG, "debug_mode", False)
     return tmp_path / "out"
 
 
@@ -84,9 +83,9 @@ def test_module_does_not_import_the_dashboard_app():
     assert done.returncode == 0, done.stderr[-2000:]
 
 
-def test_settings_snapshot_has_every_setting_and_the_debug_mode():
+def test_settings_snapshot_has_every_setting():
     snapshot = import_worker.settings_snapshot()
-    assert set(snapshot) == set(config.SETTINGS) | {"debug_mode"}
+    assert set(snapshot) == set(config.SETTINGS)
 
 
 def test_parse_failure_is_reported_and_kept(worker, output, tmp_path):
