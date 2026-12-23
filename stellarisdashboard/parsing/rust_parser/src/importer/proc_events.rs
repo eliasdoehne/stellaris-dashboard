@@ -3033,6 +3033,24 @@ fn finish_war(
 // ===========================================================================
 // CountryDestroyedProcessor & SubjectProcessor
 // ===========================================================================
+/// The country (db_id) that owns the planet (db_id) in this save.
+fn owner_of_planet(
+    state: &CampaignState,
+    save: &SaveData<'_>,
+    ctx: &SaveContext<'_>,
+    planet_db_id: i64,
+) -> Option<i64> {
+    let owns_it = |cid: &&i64| {
+        ctx.country_rec_map[*cid]
+            .owned_planets
+            .iter()
+            .filter_map(|&colony_id| resolve_colony_to_planet_id(save, colony_id))
+            .any(|pid| state.planets.get(&pid).is_some_and(|p| p.db_id == planet_db_id))
+    };
+    let owner = ctx.country_ids_sorted.iter().find(owns_it)?;
+    state.countries.get(owner).map(|c| c.db_id)
+}
+
 pub fn proc_country_destroyed(
     state: &mut CampaignState,
     save: &SaveData<'_>,
@@ -3081,8 +3099,14 @@ pub fn proc_country_destroyed(
                 date_days = wd;
             }
         } else if let Some(&(_, overlord_db, _)) = state.open_subjects.get(&cid) {
-            cause = "subject";
-            target_db = Some(overlord_db);
+            // Not integrated if a country other than the overlord owns its last known capital.
+            let capital_owner = state.countries[&cid]
+                .capital_planet_db_id
+                .and_then(|capital| owner_of_planet(state, save, ctx, capital));
+            if capital_owner.is_none_or(|owner| owner == overlord_db) {
+                cause = "subject";
+                target_db = Some(overlord_db);
+            }
         }
 
         let desc = if !cause.is_empty() {
