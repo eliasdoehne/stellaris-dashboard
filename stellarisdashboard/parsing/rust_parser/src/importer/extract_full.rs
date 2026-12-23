@@ -2037,22 +2037,20 @@ fn extract_one_planet<'a>(cur: &mut Cursor<'a>, id_s: &'a str, gs: &mut SaveData
             rec.buildings_cache = Some(v);
         }
         "deposits" => cur.read_i64_list_into(&mut rec.deposits),
-        "timed_modifier" => {
+        "timed_modifier" => cur.inside("items", |cur| {
             cur.for_each_map_or_list(|c| {
-                let mut mname = "no modifier";
+                let mut name = None;
                 let mut days = None;
                 c.fields(|c, mk| match mk {
-                    "modifier" => c.set(&mut mname),
-                    "days" => {
-                        if let Some(d) = c.read_i64_or_skip() {
-                            days = if d == -1 { None } else { Some(d) };
-                        }
-                    }
+                    "modifier" => name = c.read_str_or_skip(),
+                    "days" => days = c.read_i64_or_skip().filter(|&d| d >= 0),
                     _ => c.skip_value(),
                 });
-                rec.timed_modifiers.push((mname, days));
+                if let Some(name) = name {
+                    rec.timed_modifiers.push((name, days));
+                }
             });
-        }
+        }),
         "planet_modifier" => cur.read_str_list_into(&mut rec.planet_modifiers),
         "terraform_process" => {
             cur.inside("planet_class", |cur| {

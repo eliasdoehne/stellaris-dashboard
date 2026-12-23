@@ -17,7 +17,7 @@ def _planet(name, districts=(), buildings=(), deposits=(), timed=(), permanent=(
         "districts": list(districts),
         "buildings_cache": list(buildings),
         "deposits": list(deposits),
-        "timed_modifier": [{"modifier": m, "days": days} for m, days in timed],
+        "timed_modifier": {"items": [{"modifier": m, "days": days} for m, days in timed]},
         "planet_modifier": list(permanent),
     }
 
@@ -65,7 +65,7 @@ SAVES = [
     _gamestate(
         "2300.02.01",
         {
-            # generator removed, city grows, farming new; a lab added; m_a expires later
+            # generator removed, city grows, farming new; a lab added
             1: _planet(
                 "One",
                 districts=[0, 3],
@@ -131,10 +131,10 @@ EXPECTED = {
         (1, "d_energy_1", 0),
         (3, "d_minerals_2", 1),
     ],
-    "modifiers": [
-        (1, "m_d", 10),
+    "modifiers": [  # with the date they run out, 2300.03.01 is day 36060
+        (1, "m_d", 36070),
         (1, "pm_x", None),
-        (2, "m_b", 20),
+        (2, "m_b", 36080),
     ],
 }
 
