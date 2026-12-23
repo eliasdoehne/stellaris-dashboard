@@ -52,8 +52,21 @@
                     <p class="act-status-title">{{ _("Waiting for new saves") }}</p>
                 {% endif %}
             </div>
-            {% if status.errors or status.warnings %}
             <div class="act-status-flags">
+                {% set w = status.watcher %}
+                {% if w.started_at %}
+                <span class="act-watcher">
+                    {% if not w.path_exists %}
+                        <span class="act-flag act-flag--warn">{{ _("Save folder not found") }}</span>
+                        <code>{{ w.save_path }}</code> · <a class="textlink" href="/settings/#setting-save_file_path">{{ _("Settings") }}</a>
+                    {% elif w.stopped %}
+                        {{ _("Watcher stopped") }}
+                    {% else %}
+                        <span title="{{ w.save_path }}">{{ _("Watching save folder") }}</span>
+                        {% if w.last_scan_at %}<span class="act-dim">· {{ _("checked %(ago)s", ago=format_ago(w.last_scan_at)) }}</span>{% endif %}
+                    {% endif %}
+                </span>
+                {% endif %}
                 {% if status.errors %}
                 <a class="act-flag act-flag--neg" href="#activity-log">{{ ngettext("%(num)s error", "%(num)s errors", status.errors) }}</a>
                 {% endif %}
@@ -61,19 +74,10 @@
                 <a class="act-flag act-flag--warn" href="#activity-log">{{ ngettext("%(num)s warning", "%(num)s warnings", status.warnings) }}</a>
                 {% endif %}
             </div>
-            {% endif %}
         </div>
 
         {% if status.running %}
             <div class="act-progress act-progress--busy" role="progressbar" aria-label="{{ _('Importing') }}"><span></span></div>
-        {% endif %}
-
-        {% if status.state == "problem" and not status.running and not status.waiting and not (job and job.is_active) %}
-            {% set last = status.last %}
-            <p class="act-error"><code>{{ last.error }}</code></p>
-            {% if status.keep_failed_saves %}
-            <p class="act-status-meta">{% trans trimmed %}Failed copy kept — reprocess on <a class="textlink" href="/import/#failed-saves">Import Saves</a>.{% endtrans %}</p>
-            {% endif %}
         {% endif %}
 
         {% if job and job.is_active %}
@@ -86,21 +90,6 @@
                     · <a class="textlink" href="/import/">{{ _("Import Saves") }}</a>
                 </p>
             </div>
-        {% endif %}
-
-        {% set w = status.watcher %}
-        {% if w.started_at %}
-        <p class="act-watcher">
-            {% if not w.path_exists %}
-                <span class="act-flag act-flag--warn">{{ _("Save folder not found") }}</span>
-                <code>{{ w.save_path }}</code> · <a class="textlink" href="/settings/#setting-save_file_path">{{ _("Settings") }}</a>
-            {% elif w.stopped %}
-                {{ _("Watcher stopped") }}
-            {% else %}
-                <span title="{{ w.save_path }}">{{ _("Watching save folder") }}</span>
-                {% if w.last_scan_at %}<span class="act-dim">· {{ _("checked %(ago)s", ago=format_ago(w.last_scan_at)) }}</span>{% endif %}
-            {% endif %}
-        </p>
         {% endif %}
     </div>
 </section>

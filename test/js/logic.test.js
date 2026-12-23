@@ -147,3 +147,10 @@ test("which ledger pages start with the latest events", () => {
     assert.ok(!logic.startsWithLatestEvents(search), search);
   }
 });
+
+test("the pointer in a chart finds the nearest save", () => {
+  const saves = [0, 50, 100].map((x) => [x, "2210.01.01", "a.sav", [[null, "–"]]]);
+  assert.equal(logic.nearestSave(saves, 90, 200), 1);
+  assert.equal(logic.nearestSave(saves, 500, 200), 2);
+  assert.equal(logic.nearestSave([], 1, 200), null);
+});

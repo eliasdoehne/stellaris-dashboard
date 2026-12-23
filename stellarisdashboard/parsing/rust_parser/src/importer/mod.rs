@@ -15,7 +15,7 @@ pub mod state;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 use std::sync::{mpsc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
@@ -26,6 +26,7 @@ use crate::importer::clausewitz_json::date_to_days;
 use crate::importer::extract_full::{extract_save, extract_save_from_text, OwnedSave, SaveData};
 use crate::importer::hydrate::hydrate_from_db;
 use crate::importer::proc_core::run_all_processors;
+use crate::importer::sql::insert;
 use crate::importer::state::{CampaignState, GameInfoMetadata};
 use crate::zip_io::read_zip_entry;
 
@@ -49,6 +50,10 @@ struct SaveOutcome {
 
 /// A save that was read by a parser thread.
 struct ParsedSave {
+    /// `None` for a text
+    path: Option<String>,
+    /// Bytes of the file
+    size: Option<i64>,
     contents: Result<Contents, String>,
     seconds: f64,
 }
@@ -69,21 +74,30 @@ impl ParsedSave {
             contents => Ok(contents),
         });
         Self {
+            path: None,
+            size: None,
             contents,
             seconds: start.elapsed().as_secs_f64(),
         }
     }
 
     fn read_file(path: &str, imported_dates: &FxHashSet<i64>) -> Self {
-        Self::read(|| {
+        let mut size = None;
+        let save = Self::read(|| {
             let zip = std::fs::read(path).map_err(|e| format!("could not read the file: {e}"))?;
+            size = Some(zip.len() as i64);
             match meta_date(&zip) {
                 Some(date) if date_to_days(&date).is_some_and(|days| imported_dates.contains(&days)) => {
                     Ok(Contents::AlreadyImported(date))
                 }
                 _ => extract_save(&zip).map(Contents::Save),
             }
-        })
+        });
+        Self {
+            path: Some(path.to_string()),
+            size,
+            ..save
+        }
     }
 }
 
@@ -279,7 +293,32 @@ impl Campaign {
             }
         }
         outcome.timings.import = start.elapsed().as_secs_f64();
+        if let (Some(path), true) = (save.path, outcome.imported || outcome.error.is_some()) {
+            self.record_import(&path, save.size, &outcome)?;
+        }
         Ok(outcome)
+    }
+
+    /// Keeps how an import went, for the Activity page.
+    fn record_import(&self, path: &str, size: Option<i64>, outcome: &SaveOutcome) -> rusqlite::Result<()> {
+        // with what this transaction has written so far, but without the write-ahead log
+        let db_size: i64 = self.conn.query_row(
+            "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()",
+            [],
+            |row| row.get(0),
+        )?;
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+        insert!(&self.conn, save_import {
+            finished_at: now.as_secs_f64(),
+            save_path: path,
+            date: outcome.game_date.as_deref().and_then(date_to_days),
+            save_size: size,
+            db_size: db_size,
+            parse_seconds: outcome.timings.parse,
+            import_seconds: outcome.timings.import,
+            failed_stage: outcome.failed_stage,
+            error: outcome.error,
+        })
     }
 
     fn process(&mut self, save: &SaveData<'_>, replace_existing: bool) -> rusqlite::Result<bool> {

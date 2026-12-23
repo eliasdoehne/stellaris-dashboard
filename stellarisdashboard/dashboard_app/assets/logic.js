@@ -148,6 +148,20 @@
         return params.get("order") !== "oldest" && !["before", "after", "year"].some(function (name) { return params.has(name); });
     }
 
+    // The index of the save that the pointer (in pixels) is closest to in the charts of the Activity page.
+    // points: see import_charts.py. Only the date matters, so that every save can be reached.
+    function nearestSave(points, left, width) {
+        var best = null, bestDistance = Infinity;
+        points.forEach(function (point, index) {
+            var distance = Math.abs(point[0] / 100 * width - left);
+            if (distance < bestDistance) {
+                best = index;
+                bestDistance = distance;
+            }
+        });
+        return best;
+    }
+
     var logic = {
         START_YEAR: START_YEAR,
         DAYS_PER_YEAR: DAYS_PER_YEAR,
@@ -162,6 +176,7 @@
         zoomedRange: zoomedRange,
         isRefreshDue: isRefreshDue,
         startsWithLatestEvents: startsWithLatestEvents,
+        nearestSave: nearestSave,
     };
     if (typeof module === "object") module.exports = logic;
     else window.dashboardLogic = logic;

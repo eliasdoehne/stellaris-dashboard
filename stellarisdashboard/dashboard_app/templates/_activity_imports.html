@@ -1,12 +1,34 @@
-{# KPI tiles and recent imports of the current session with 2-stage timings.
+{# Failed imports, KPI tiles and, for a game, the charts of its imported saves.
    Polls itself; the server answers 204 (no swap) until there is a new import. #}
-{% from "_icons.html" import icon %}
+{% from "_activity_macros.html" import axes %}
 <div id="activity-imports" class="act-imports"
      hx-get="{{ url_for('activity_imports', game=game_id or None) }}" hx-vals='{"known": {{ imports_seq }}}'
      hx-trigger="every 3s [document.visibilityState === 'visible']" hx-swap="outerHTML">
-    <div class="kpi-grid act-kpis act-kpis--{{ kpis|length }}">
+    {% if failures %}
+    <section class="act-card act-failures" aria-labelledby="act-failures-title">
+        <header class="act-card-head">
+            <h2 class="act-card-title" id="act-failures-title">{{ _("Failed imports") }}</h2>
+            {% if keep_failed_saves %}<span class="act-note">{% trans trimmed %}Failed copy kept — reprocess on <a class="textlink" href="/import/#failed-saves">Import Saves</a>.{% endtrans %}</span>{% endif %}
+        </header>
+        <ul class="act-failure-list">
+            {% for r in failures %}
+            <li>
+                <span class="act-mono act-failure-save" title="{{ r.save_path }}">{{ r.save_name }}</span>
+                {% if show_game %}<a class="textlink act-failure-meta" href="{{ url_for('activity_page', game_id=r.game_id) }}">{{ r.game_id }}</a>{% endif %}
+                <span class="act-failure-meta" title="{{ format_timestamp(r.finished_at) }}">{{ format_when(r.finished_at) }}</span>
+                <code class="act-failure-error">{{ r.error }}</code>
+            </li>
+            {% endfor %}
+        </ul>
+        {% if num_failures > failures|length %}
+        <p class="act-note">{{ _("Showing latest %(shown)s of %(total)s", shown=failures|length, total=num_failures) }}</p>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    <div class="act-kpis act-kpis--{{ kpis|length }}">
         {% for t in kpis %}
-        <div class="kpi-tile act-kpi">
+        <div class="act-kpi">
             <span class="kpi-label">{{ t.label }}</span>
             <span class="kpi-value">{{ t.value }}</span>
             <span class="kpi-meta{% if t.tone %} act-tone--{{ t.tone }}{% endif %}">
@@ -16,70 +38,79 @@
         {% endfor %}
     </div>
 
-    <section class="act-card" aria-labelledby="act-imports-title">
+    {% if charts %}
+    {% set save = charts.latest_save %}
+    {# activity.js shows the values of the save under the pointer; without a pointer, those of the latest import #}
+    <section class="act-card act-charts" aria-labelledby="act-charts-title" data-import-charts
+             data-points="{{ charts.points }}" data-latest="{{ charts.latest }}">
         <header class="act-card-head">
-            <h2 class="act-card-title" id="act-imports-title">{{ _("Recent imports") }}</h2>
-            {% if rows %}
-            <ul class="act-legend" aria-label="{{ _('Legend') }}">
-                <li><span class="act-swatch act-seg--parse"></span>{{ _("Parse") }}</li>
-                <li><span class="act-swatch act-seg--import"></span>{{ _("Import") }}</li>
-            </ul>
-            {% endif %}
+            <h2 class="act-card-title" id="act-charts-title">{{ _("Imported saves") }}</h2>
+            <p class="act-readout" aria-live="polite" aria-atomic="true">
+                {# Translators: before the date and file name of the save that was imported last #}
+                <span class="act-readout-rest">{{ _("Latest import") }}</span>
+                <span class="act-readout-date" data-read="date">{{ save.game_date }}</span>
+                <span class="act-readout-name act-ellipsis" data-read="name">{{ save.save_name }}</span>
+                {# for screen readers: the values of a save chosen with the arrow keys #}
+                <span class="act-unseen" data-read-values></span>
+            </p>
         </header>
-        {% if rows %}
-        <div class="act-table">
-            <div class="act-row act-row--head" aria-hidden="true">
-                <span></span>
-                <span>{{ _("Time") }}</span>
-                <span>{% if show_game_column %}{{ _("Save and game") }}{% else %}{{ _("Save") }}{% endif %}</span>
-                <span>{{ _("Date") }}</span>
-                <span>{{ _("Result") }}</span>
-                <span>{{ _("Duration") }}</span>
-            </div>
-            {% for row in rows %}
-            {% set r = row.record %}
-            <details class="act-item act-item--{{ r.outcome }}" data-import-key="{{ r.key }}">
-                <summary class="act-row">
-                    <span class="act-chevron" aria-hidden="true">▸</span>
-                    <span class="act-mono act-dim act-ellipsis" title="{{ format_timestamp(r.finished_at) }} · {{ format_ago(r.finished_at) }}">{{ format_when(r.finished_at) }}</span>
-                    <span class="act-save">
-                        <span class="act-mono act-ellipsis" title="{{ r.save_path }}">{{ r.save_name }}</span>
-                        {% if show_game_column %}<span class="act-save-game act-ellipsis">{{ r.game_id }}</span>{% endif %}
+        <div class="act-chart-grid" tabindex="0" role="group" aria-labelledby="act-charts-title">
+            <figure class="act-chart act-chart--wide">
+                <figcaption>
+                    <span class="act-chart-label">{{ _("Recent imports") }}</span>
+                    <span class="act-chart-value" data-read="total">{{ format_duration(save.total_seconds) }}</span>
+                    <span class="act-chart-note">
+                        {# Translators: a part of the time it took to import a save: reading (parsing) the file #}
+                        <span><span class="act-swatch act-swatch--parse"></span>{{ _("Parsing") }} <span class="act-chart-part" data-read="parse">{{ format_duration(save.parse_seconds) }}</span></span>
+                        {# Translators: a part of the time it took to import a save: adding it to the game's database #}
+                        <span><span class="act-swatch act-swatch--update"></span>{{ _("Database update") }} <span class="act-chart-part" data-read="update">{{ format_duration(save.import_seconds) }}</span></span>
                     </span>
-                    <span class="act-mono act-date">{{ r.game_date or "–" }}</span>
-                    <span class="act-result"><span class="act-badge act-badge--{{ r.outcome }}">{{ outcome_label(r.outcome) }}</span></span>
-                    <span class="act-duration">
-                        <span class="act-bar" aria-hidden="true">
-                            {% for seg in row.segments %}<span class="act-seg act-seg--{{ seg.key }}" style="width: {{ '%.2f'|format(seg.width) }}%" title="{{ seg.label }}: {{ format_duration(seg.seconds) }}"></span>{% endfor %}
-                        </span>
-                        <span class="act-duration-value">{{ format_duration(r.total_seconds) }}</span>
-                    </span>
-                </summary>
-                <div class="act-detail">
-                    {% if r.error %}
-                    <p class="act-error"><code>{{ r.error }}</code></p>
-                    {% if r.outcome == "failed" and keep_failed_saves %}<p class="act-detail-hint">{% trans trimmed %}Reprocess on <a class="textlink" href="/import/#failed-saves">Import Saves</a>.{% endtrans %}</p>{% endif %}
-                    {% endif %}
-                    <dl class="act-facts act-facts--inline">
-                        {% if show_game_column %}<dt>{{ _("Game") }}</dt><dd><a class="textlink act-mono" href="{{ url_for('activity_page', game_id=r.game_id) }}">{{ r.game_id }}</a></dd>{% endif %}
-                        <dt>{{ _("Source") }}</dt><dd>{{ source_label(r.source) }}</dd>
-                        <dt>{{ _("Size") }}</dt><dd>{{ format_bytes(r.save_size) }}</dd>
-                        {% for seg in row.segments %}<dt><span class="act-swatch act-seg--{{ seg.key }}"></span>{{ seg.label }}</dt><dd>{{ format_duration(seg.seconds) }}</dd>{% endfor %}
-                        <dt>{{ _("File") }}</dt>
-                        <dd class="act-path-row">
-                            <span class="act-path act-mono" title="{{ r.save_path }}">{{ r.save_path }}</span>
-                            <button type="button" class="icon-button act-copy-btn" data-copy-text="{{ r.save_path }}" title="{{ _('Copy path') }}" aria-label="{{ _('Copy path') }}">{{ icon("copy") }}</button>
-                        </dd>
-                    </dl>
+                </figcaption>
+                <div class="act-plot" aria-hidden="true">
+                    {{ axes(charts.recent.y_ticks, charts.recent.x_ticks) }}
+                    <div class="act-bars act-bars--recent">
+                        {% for bar in charts.recent.bars %}<span class="act-bar" data-save="{{ bar.save }}"><span class="act-seg act-seg--update" style="height: {{ '%.2f'|format(bar.update_height) }}%"></span><span class="act-seg act-seg--parse" style="height: {{ '%.2f'|format(bar.parse_height) }}%"></span></span>{% endfor %}
+                    </div>
                 </div>
-            </details>
+            </figure>
+            <figure class="act-chart act-chart--wide">
+                {% set total = ngettext("%(num)s save", "%(num)s saves", charts.histogram.total) %}
+                <figcaption>
+                    {# Translators: a histogram of how long the imports of all saves took #}
+                    <span class="act-chart-label">{{ _("All imports by duration") }}</span>
+                    <span class="act-chart-value" data-bin-count data-rest="{{ total }}">{{ total }}</span>
+                    <span class="act-chart-note"><span data-bin-text data-rest="{{ _('Median %(duration)s', duration=charts.median) }}">{{ _("Median %(duration)s", duration=charts.median) }}</span></span>
+                </figcaption>
+                <div class="act-plot" aria-hidden="true">
+                    {{ axes(charts.histogram.y_ticks, charts.histogram.x_ticks) }}
+                    <div class="act-bars">
+                        {% for bin in charts.histogram.bins %}<span class="act-bar" data-bin="{{ loop.index0 }}" data-count="{{ ngettext("%(num)s save", "%(num)s saves", bin.count) }}" data-text="{{ bin.text }}"><span class="act-seg" style="height: {{ '%.2f'|format(bin.height) }}%"></span></span>{% endfor %}
+                    </div>
+                    <span class="act-median" style="left: {{ '%.2f'|format(charts.histogram.median_x) }}%"></span>
+                </div>
+            </figure>
+            {% for chart in charts.charts %}
+            <figure class="act-chart" data-chart="{{ loop.index0 }}">
+                <figcaption>
+                    <span class="act-chart-label">{{ chart.label }}</span>
+                    <span class="act-chart-value" data-chart-value>{{ chart.value }}</span>
+                </figcaption>
+                <div class="act-plot" aria-hidden="true">
+                    {{ axes(chart.y_ticks, charts.x_ticks) }}
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+                        {% if chart.area %}<path class="act-area" d="{{ chart.area }}"/>{% endif %}
+                        {% if chart.band %}<path class="act-band" d="{{ chart.band }}"/>{% endif %}
+                        <path class="act-line" d="{{ chart.line }}"/>
+                        {% if chart.dots %}<path class="act-dots" d="{{ chart.dots }}"/>{% endif %}
+                    </svg>
+                    <span class="act-cursor" hidden></span>
+                    <span class="act-point" hidden></span>
+                </div>
+            </figure>
             {% endfor %}
         </div>
-        {% if num_imports > rows|length %}
-        <p class="act-foot-note">{{ _("Showing latest %(shown)s of %(total)s", shown=rows|length, total=num_imports) }}</p>
-        {% endif %}
-        {% else %}
-        <p class="act-empty">{{ _("No saves imported in this session.") }}</p>
-        {% endif %}
     </section>
+    {% elif game_id %}
+    <div class="act-card"><p class="act-empty">{{ _("No saves of this game were imported yet.") }}</p></div>
+    {% endif %}
 </div>

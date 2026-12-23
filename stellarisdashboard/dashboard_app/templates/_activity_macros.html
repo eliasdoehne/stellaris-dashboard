@@ -1,0 +1,5 @@
+{# The grid lines and texts of the axes of a plot on the Activity page: (position in %, text) #}
+{% macro axes(y_ticks, x_ticks) %}
+{% for y, text in y_ticks %}<span class="act-gridline" style="top: {{ '%.2f'|format(y) }}%"></span><span class="act-y" style="top: {{ '%.2f'|format(y) }}%">{{ text }}</span>{% endfor %}
+{% for x, text in x_ticks %}<span class="act-x{% if x > 92 %} act-x--last{% endif %}{% if loop.index is even %} act-x--minor{% endif %}" style="left: {{ '%.2f'|format(x) }}%">{{ text }}</span>{% endfor %}
+{% endmacro %}

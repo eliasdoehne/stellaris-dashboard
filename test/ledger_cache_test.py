@@ -150,6 +150,7 @@ def game():
 @pytest.fixture(autouse=True)
 def fresh_caches():
     serving_cache.clear_all()
+    datamodel.GAME_INDEX.invalidate()  # it may still show the saves that the previous test added
     yield
     serving_cache.clear_all()
 

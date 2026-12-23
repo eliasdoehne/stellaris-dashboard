@@ -70,9 +70,14 @@ faster but slower to cancel.
 ## After an import
 
 `import_worker.after_import(result, source)` runs in the dashboard process for every save. It drops
-cached data of the game and records the result for the Activity page. The Activity page keeps everything
-in memory (`activity.STORE`, `activity.LOG`); `ImportWorker.snapshot()` tells it what is queued. The
+cached data of the game and records the result for the Activity page. What happens in a session is kept
+in memory (`activity.STORE`, `activity.LOG`); `ImportWorker.snapshot()` tells the page what is queued. The
 worker's log handler adds the game to each record, so that the page can show the messages of a game.
+
+The importer also adds a row to the table `save_import` of the game's database, in the transaction of the
+save: its timings and sizes, or the error if it failed. The charts of the game's Activity page show these
+rows, and its log starts with those of earlier sessions. Saves that are skipped have no row, and neither
+have failures without a usable database, such as a crash of the worker.
 
 ## Start methods and PyInstaller
 

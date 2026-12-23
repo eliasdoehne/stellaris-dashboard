@@ -92,6 +92,7 @@ def test_http_access_lines_are_not_captured_and_polling_is_not_logged_at_all():
     assert request('"GET /settings/ HTTP/1.1"')  # still in the terminal
     assert not request('"GET /activity/chip?seen=3 HTTP/1.1"')
     assert not request('"GET /activity/log?after=5 HTTP/1.1"')
+    assert not request('"GET /activity/backups?known=5 HTTP/1.1"')
     log.handle(logging.LogRecord("werkzeug", logging.INFO, __file__, 1, " * Running on http://x", None, None))
     log.handle(logging.LogRecord("werkzeug", logging.ERROR, __file__, 1, "a problem", None, None))
     assert [e.message for e in log.entries_with_seq()[0]] == ["a problem"]
@@ -118,7 +119,7 @@ def test_record_import_and_timing_summary():
     store = activity.STORE
     store.record_import(
         result(
-            imported=True, game_date="2200.02.01", parse_seconds=1.0, import_seconds=3.0, save_size=1234,
+            imported=True, game_date="2200.02.01", parse_seconds=1.0, import_seconds=3.0,
         ),
         activity.SOURCE_IMPORT,
     )
@@ -129,15 +130,12 @@ def test_record_import_and_timing_summary():
     store.record_import(result("game2", failed_stage="parse", error="broken"))
     first, second, third, fourth = store.imports()
     assert (first.source, first.outcome, first.total_seconds) == ("import", "imported", 4.0)
-    assert first.save_size == 1234 and first.error is None
-    assert first.key == f"run-{first.seq}"
+    assert first.error is None
     assert third.outcome == activity.OUTCOME_SKIPPED
     assert fourth.outcome == activity.OUTCOME_FAILED and fourth.error == "parse: broken"
     assert [r.game_id for r in store.imports("game1")] == ["game1", "game1"]
     assert store.last_import("game1") is second
     assert store.game_ids() == ["game2", "game1"]
-    summary = activity.summarize_timings(store.imports())
-    assert summary == dict(count=2, median=3.5, fastest=3.0, slowest=4.0, last=3.0)
 
 
 def test_after_import_records_the_result():
