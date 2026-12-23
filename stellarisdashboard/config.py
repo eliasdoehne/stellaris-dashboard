@@ -505,6 +505,33 @@ def _validate_tab_layout(layout_dict):
     return processed
 
 
+# How many saves are backed up: one save per this many months of the game, 0 for every save
+BACKUP_INTERVAL_MONTHS = {
+    "all": 0,
+    "quarter": 3,
+    "half_year": 6,
+    "year": 12,
+    "five_years": 60,
+    "ten_years": 120,
+}
+
+
+def _backup_interval_choices():
+    # the names are translated by the settings page
+    return {key: key for key in BACKUP_INTERVAL_MONTHS}
+
+
+def _validate_backup_path(path):
+    # the save watcher would import the backups as new saves, and they would be backed up again
+    save_path = CONFIG.save_file_path if CONFIG is not None else None
+    if save_path is not None and path.resolve().is_relative_to(save_path.resolve()):
+        raise InvalidSettingValue(
+            N_("The backup folder %(folder)s is inside of the save files folder. Choose another one."),
+            folder=str(path),
+        )
+    return path
+
+
 def _is_number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
@@ -546,7 +573,7 @@ def _validate_market_fee(fees):
 
 
 # Sections of the settings page, in display order. The labels are in dashboard_app/settings.py.
-CATEGORIES = ("game_files", "visibility", "multiplayer", "import", "interface", "server")
+CATEGORIES = ("game_files", "visibility", "multiplayer", "import", "backup", "interface", "server")
 
 
 def _settings(*specs: SettingSpec) -> Dict[str, SettingSpec]:
@@ -587,8 +614,18 @@ SETTINGS: Dict[str, SettingSpec] = _settings(
         "failed_saves_max_size_mb", INT, default=1000, category="import", min_value=1,
         advanced=True, depends_on="keep_failed_saves",
     ),
-    SettingSpec("backup_saves", BOOL, default=False, category="import"),
     SettingSpec("threads", INT, default=4, category="import", min_value=1, advanced=True),
+    # --- backing up saves, see save_backup.py
+    SettingSpec("backup_saves", BOOL, default=False, category="backup"),
+    SettingSpec(
+        "backup_interval", CHOICE, default="all", category="backup", choices=_backup_interval_choices,
+        depends_on="backup_saves",
+    ),
+    # None: save_backups in the output folder
+    SettingSpec(
+        "backup_path", PATH, default=None, category="backup", validate=_validate_backup_path,
+        depends_on="backup_saves",
+    ),
     # --- interface
     SettingSpec(
         "dashboard_language", CHOICE, default=i18n.AUTO, category="interface",
@@ -666,7 +703,7 @@ def _is_current_default(key, value):
 
 
 def _to_yaml_value(key, value):
-    return str(value) if SETTINGS[key].kind == PATH else value
+    return str(value) if SETTINGS[key].kind == PATH and value is not None else value
 
 
 SETTINGS_FILE_HEADER = """\

@@ -56,7 +56,8 @@ def game_extra(game_id: Optional[str], **more) -> Dict[str, Any]:
 
 
 def short_logger_name(name: str) -> str:
-    return name[len("stellarisdashboard.") :] if name.startswith("stellarisdashboard.") else name
+    """The module, for a narrow column."""
+    return name.rpartition(".")[2] if name.startswith("stellarisdashboard.") else name
 
 
 def strip_game_prefix(message: str, game_id: Optional[str]) -> str:
@@ -96,8 +97,8 @@ class LogCapture(logging.Handler):
         self._formatter = logging.Formatter("%(message)s")
 
     def emit(self, record: logging.LogRecord) -> None:
-        if _is_access_log(record):
-            return  # one line per HTTP request: noise next to what the dashboard did
+        if record.name == "werkzeug" and record.levelno < logging.WARNING:
+            return  # HTTP requests and the messages of a starting server: noise next to what the dashboard did
         try:
             text = self._formatter.format(record)
         except Exception:

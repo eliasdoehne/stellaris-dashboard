@@ -13,7 +13,7 @@ import threading
 
 import click
 
-from stellarisdashboard import activity, config, import_worker
+from stellarisdashboard import activity, bulk_import, config, import_worker, save_backup
 from stellarisdashboard.parsing import save_copies, save_parser
 
 logger = logging.getLogger(__name__)
@@ -51,7 +51,8 @@ def monitor_saves(save_path):
 
 def f_monitor_saves(save_path=None, stop_event: threading.Event = None):
     """
-    Monitor the save path for new files, and have the import worker process import them.
+    Monitor the save path for new files, and have the import worker process import them. Also back them
+    up, if that is turned on.
 
     :param save_path: Override for the path defined in the config.CONFIG object.
     :param stop_event: Signals that the program is shutting down.
@@ -65,12 +66,18 @@ def f_monitor_saves(save_path=None, stop_event: threading.Event = None):
     save_reader.mark_all_existing_saves_processed()
     activity.STORE.watcher_started(save_path)
     worker = import_worker.get_import_worker()
+    stop_backups = threading.Event()
+    threading.Thread(
+        target=save_backup.run_backup_loop, args=(save_path, stop_backups), name="save-backup", daemon=True
+    ).start()
     waiting = False
     try:
         while not stop_event.is_set():
             new_saves = save_reader.get_new_savefiles()
             activity.STORE.watcher_scanned(len(new_saves), save_reader.save_parent_dir.is_dir())
             for save_file in new_saves:
+                if bulk_import.rebuild_if_outdated(save_file):
+                    continue
                 worker.submit(save_file, save_file.parent.name, activity.SOURCE_WATCHER).add_done_callback(_log_result)
                 waiting = False
                 if worker.num_waiting > 1:
@@ -80,6 +87,7 @@ def f_monitor_saves(save_path=None, stop_event: threading.Event = None):
                 logger.info(f"Waiting for new saves in {config.CONFIG.save_file_path}")
             stop_event.wait(POLLING_INTERVAL)
     finally:
+        stop_backups.set()
         activity.STORE.watcher_stopped()
         import_worker.shutdown_import_worker(timeout=5)
 

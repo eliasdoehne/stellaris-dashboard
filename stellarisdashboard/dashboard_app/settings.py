@@ -19,6 +19,7 @@ def category_labels() -> Dict[str, str]:
         "visibility": _("Data Visibility"),
         "multiplayer": _("Multiplayer"),
         "import": _("Import Saves"),
+        "backup": _("Save Backups"),
         "interface": _("Interface"),
         "server": _("Server"),
     }
@@ -31,6 +32,7 @@ def category_intros() -> Dict[str, str]:
         "visibility": _("How much the dashboard shows about other empires."),
         "multiplayer": _("Keep the empires of other players hidden in multiplayer games."),
         "import": _("How the dashboard reads new saves while you play."),
+        "backup": _("Stellaris keeps only a few autosaves per game. With copies of them, the history of a game can be imported again later, for example after an update of the dashboard."),
         "interface": _("Language, graphs and other display options."),
         "server": _("Network and logging options of the dashboard app."),
     }
@@ -88,8 +90,16 @@ def setting_texts() -> Dict[str, Dict[str, str]]:
             description=_("When the failed_saves folder grows beyond this size, the oldest copies are deleted."),
         ),
         "backup_saves": dict(
-            label=_("Back up all saves"),
-            description=_("Copy every save file the dashboard reads to the save_backups folder in the output folder, so the full history can be imported again later. WARNING: This folder has no size limit and grows by one save file per autosave."),
+            label=_("Back up saves"),
+            description=_("Copy new saves to the backup folder while the dashboard runs, before the game deletes them. The save folder of the game is never changed."),
+        ),
+        "backup_interval": dict(
+            label=_("Saves to back up"),
+            description=_("Fewer saves need less space, but a history imported from them has less detail: 100 years of monthly autosaves take about 5 GB, one save per year about 0.4 GB. The newest save of each game is always kept as well. Backups you already have are not deleted; to do that, select the game on the Import Saves page."),
+        ),
+        "backup_path": dict(
+            label=_("Backup folder"),
+            description=_("Where the backups are stored, in a folder for each game. It can be on another disk. The folder has no size limit, but nothing is copied when its disk is almost full. If it contains a different save of the same name, that one is moved to a folder ending in _replaced. Leave blank to use the save_backups folder in the output folder."),
         ),
         "threads": dict(
             label=_("CPU cores for bulk imports"),
@@ -150,9 +160,21 @@ def _units() -> Dict[str, str]:
     }
 
 
+def backup_interval_labels() -> Dict[str, str]:
+    return {
+        "all": _("Every save"),
+        "quarter": _("One save every 3 months"),
+        "half_year": _("One save every 6 months"),
+        "year": _("One save every year"),
+        "five_years": _("One save every 5 years"),
+        "ten_years": _("One save every 10 years"),
+    }
+
+
 def _choice_labels() -> Dict[str, Dict[str, str]]:
     """Display names of choices that need translation, by setting key."""
     return {
+        "backup_interval": backup_interval_labels(),
         "dashboard_language": {i18n.AUTO: _("Same as Stellaris language")},
     }
 
@@ -204,6 +226,12 @@ def _view_value(spec: config.SettingSpec, value) -> Any:
     if spec.kind in (config.BOOL, config.INT, config.FLOAT):
         return value
     return "" if value is None else str(value)
+
+
+def _placeholder(key: str, default) -> str:
+    if key == "backup_path":  # depends on the output folder
+        return str(config.CONFIG.base_output_path / "save_backups")
+    return str(default)
 
 
 def _is_set(row: Dict[str, Any]) -> bool:
@@ -338,7 +366,7 @@ def settings_view(
             label=texts[key]["label"],
             description=texts[key]["description"],
             unit=units.get(key),
-            placeholder=str(default) if spec.kind == config.PATH else None,
+            placeholder=_placeholder(key, default) if spec.kind == config.PATH else None,
             min=spec.min_value,
             max=spec.max_value,
             choices=choices,

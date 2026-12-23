@@ -31,7 +31,7 @@ def test_every_setting_has_a_default():
 def test_defaults_are_valid():
     for key, spec in config.SETTINGS.items():
         default = config.DEFAULT_SETTINGS[key]
-        if spec.kind == config.PATH:
+        if spec.kind == config.PATH and default is not None:
             default = str(default)
         parsed = spec.parse(default)
         assert parsed is config.USE_DEFAULT or spec.comparable_value(parsed) == spec.comparable_value(

@@ -7,8 +7,8 @@ a separate worker process: `stellarisdashboard/import_worker.py`.
 ```
 dashboard process                                worker process
   save watcher (cli.f_monitor_saves)
-  import page (bulk_import.ImportJob)  --paths-->  back up the saves
-  ImportWorker: queue per game                    rust_parser.CampaignImporter: parse, import
+  import page (bulk_import.ImportJob)  --paths-->  rust_parser.CampaignImporter: parse, import
+  ImportWorker: queue per game
   Activity page (activity.STORE)      <-results-   an ImportResult per save
   logging (stdout, log.txt)           <--logs---   QueueHandler
 ```
@@ -30,6 +30,8 @@ The save watcher polls the save folder twice a second while the game runs, with
   as failed. It gets another chance if it changes.
 - Saves that exist when the dashboard starts are left to the import page, except one that is just being
   written.
+
+The saves are copied to the backup folder independently of this, see [save-backups.md](save-backups.md).
 
 `parse-saves` takes all saves of a single scan, without these checks.
 

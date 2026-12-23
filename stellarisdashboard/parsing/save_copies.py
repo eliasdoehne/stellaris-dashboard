@@ -1,15 +1,12 @@
 """
-Copies of save files kept in the output folder, so they can be imported again later.
+Copies of the saves that failed to parse or import, so they can be imported again later.
 
-- Failed saves: saves that failed to parse or import are copied to
-  <base_output_path>/failed_saves/<game_id>/ together with a JSON record of the error. Oldest copies are deleted once the folder exceeds
-  failed_saves_max_size_mb. The import page (or `stellarisdashboardcli
-  reprocess-failed-saves`) imports them again and deletes the copies that now import cleanly.
-- Backups: with backup_saves enabled, every save read by the dashboard is copied to
-  <base_output_path>/save_backups/<game_id>/ (no size limit).
+They are kept in <base_output_path>/failed_saves/<game_id>/ together with a JSON record of the error. The
+oldest copies are deleted once the folder exceeds failed_saves_max_size_mb. The import page (or
+`stellarisdashboardcli reprocess-failed-saves`) imports them again and deletes the copies that now import
+cleanly.
 
-Both folders use the same layout as the Stellaris save folder, so they can be passed to
-`stellarisdashboardcli parse-saves --save-path`.
+The backups of all saves are something else, see save_backup.
 """
 
 import dataclasses
@@ -28,7 +25,6 @@ from stellarisdashboard import config
 logger = logging.getLogger(__name__)
 
 FAILED_SAVES_DIR = "failed_saves"
-BACKUP_SAVES_DIR = "save_backups"
 
 # the stage in which a save failed, as reported by the importer
 STAGE_PARSE = "parse"
@@ -40,10 +36,6 @@ _META_NAME_RE = re.compile(r'^name="(.*)"', re.MULTILINE)
 
 def failed_saves_path() -> pathlib.Path:
     return config.CONFIG.base_output_path / FAILED_SAVES_DIR
-
-
-def backup_saves_path() -> pathlib.Path:
-    return config.CONFIG.base_output_path / BACKUP_SAVES_DIR
 
 
 def read_save_meta(save_file: pathlib.Path) -> Tuple[Optional[str], str]:
@@ -183,29 +175,6 @@ def _date_key(game_date: Optional[str]) -> Tuple[int, ...]:
         return tuple(int(x) for x in game_date.split("."))
     except (AttributeError, ValueError):
         return (10**9,)
-
-
-def back_up_save(
-    save_file: pathlib.Path, game_id: str, game_date: Optional[str] = None
-) -> Optional[pathlib.Path]:
-    """Copy a save to the backup folder if backup_saves is enabled. Never raises."""
-    if not config.CONFIG.backup_saves:
-        return None
-    try:
-        if is_kept_copy(save_file) or save_file.resolve().is_relative_to(
-            backup_saves_path().resolve()
-        ):
-            return None
-        dest = _copy_destination(save_file, game_id, backup_saves_path(), game_date)
-        if dest.exists():
-            return dest
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(save_file, dest)
-        logger.info(f"Backed up {save_file.name} to {dest}")
-        return dest
-    except Exception:
-        logger.exception(f"Could not back up save {save_file}")
-        return None
 
 
 def select_copies_to_delete(

@@ -15,6 +15,7 @@ test/import_worker_test.py checks that.
 import atexit
 import collections
 import concurrent.futures
+import contextlib
 import dataclasses
 import logging
 import logging.handlers
@@ -22,6 +23,7 @@ import multiprocessing
 import os
 import pathlib
 import signal
+import sqlite3
 import sys
 import threading
 import time
@@ -54,6 +56,18 @@ class ImportResult:
 
 class ImportWorkerError(RuntimeError):
     """A save was not imported because the worker was shut down."""
+
+
+class NewDatabaseError(ImportWorkerError):
+    """A game was not rebuilt because its present database could not be put aside. It is unchanged."""
+
+
+@dataclasses.dataclass(eq=False)
+class Rebuild:
+    """Shared by the saves that are imported into a new database of a game, see ImportWorker.submit."""
+
+    started: bool = False
+    error: Optional[str] = None
 
 
 def settings_snapshot() -> Dict[str, Any]:
@@ -127,6 +141,30 @@ def _get_importer(game_id: str):
     return _importer[1]
 
 
+def _start_new_database(game_id: str, settings: Dict[str, Any]) -> None:
+    """Replace the database of a game, which has schema version 0. Fails if it cannot be renamed."""
+    _apply_settings(settings)
+    _close_importer()
+    _get_importer(game_id)
+
+
+def set_schema_version(db_file: pathlib.Path, version: int) -> Optional[int]:
+    """
+    Set the schema version of a database, and return the previous one (None if there is no database).
+    With version 0, the dashboard does not show the database, and the importer renames it and starts a new
+    one, as for the databases of other versions of the dashboard.
+    """
+    if not db_file.exists():
+        return None
+    with contextlib.closing(sqlite3.connect(db_file, timeout=30)) as connection:
+        if connection.execute("SELECT count(*) FROM sqlite_master").fetchone()[0] == 0:
+            return None  # empty
+        previous = connection.execute("PRAGMA user_version").fetchone()[0]
+        if previous != version:
+            connection.execute(f"PRAGMA user_version = {version:d}")
+        return previous
+
+
 def _close_importer() -> None:
     global _importer
     if _importer is not None:
@@ -135,14 +173,15 @@ def _close_importer() -> None:
 
 
 def _import_saves(
-    save_files: List[pathlib.Path], game_id: str, replace_existing: bool, settings: Dict[str, Any]
+    save_files: List[pathlib.Path],
+    game_id: str,
+    replace_existing: bool,
+    settings: Dict[str, Any],
 ) -> List[ImportResult]:
     """Import saves of a game in the given order."""
     global _current_game_id
     _current_game_id = game_id
     _apply_settings(settings)
-    for save_file in save_files:
-        save_copies.back_up_save(save_file, game_id)
     try:
         outcomes = _get_importer(game_id).import_saves(
             [str(f.absolute()) for f in save_files],
@@ -215,12 +254,23 @@ def after_import(result: ImportResult, source: str) -> None:
     activity.STORE.record_import(result, source)
 
 
+def _present_file(save_file: pathlib.Path) -> pathlib.Path:
+    """The save, or its backup if the game deleted it while it waited."""
+    if save_file.exists():
+        return save_file
+    from stellarisdashboard import save_backup  # not needed by the worker
+
+    backup = save_backup.COPIED.get(save_file)
+    return backup if backup is not None and backup.exists() else save_file
+
+
 @dataclasses.dataclass(frozen=True)
 class _Job:
     save_file: pathlib.Path
     game_id: str
     source: str
     replace_existing: bool
+    rebuild: Optional[Rebuild]
     future: concurrent.futures.Future
 
 
@@ -258,6 +308,7 @@ class ImportWorker:
         game_id: str,
         source: str,
         replace_existing: bool = False,
+        rebuild: Optional[Rebuild] = None,
     ) -> "concurrent.futures.Future[ImportResult]":
         """
         Queue a save for import. The future resolves to an ImportResult, also if the import fails. It
@@ -266,12 +317,14 @@ class ImportWorker:
 
         :param source: Why the save is imported, one of activity.SOURCE_*.
         :param replace_existing: Replace a gamestate of the same date instead of skipping the save.
+        :param rebuild: Before the first save with this object is imported, the present database of the game is
+            put aside and a new one is started. If this fails, all of them fail with NewDatabaseError.
         """
         future = concurrent.futures.Future()
         with self._changed:
             if self._closed:
                 raise ImportWorkerError("The import worker has been shut down")
-            job = _Job(pathlib.Path(save_file), game_id, source, replace_existing, future)
+            job = _Job(pathlib.Path(save_file), game_id, source, replace_existing, rebuild, future)
             self._waiting.setdefault(game_id, collections.deque()).append(job)
             if self._thread is None:
                 self._thread = threading.Thread(target=self._run, name="import-worker", daemon=True)
@@ -294,7 +347,15 @@ class ImportWorker:
     def _run(self) -> None:
         while chunk := self._next_chunk():
             try:
+                if chunk[0].rebuild is not None:
+                    self._start_rebuild(chunk[0].game_id, chunk[0].rebuild)
                 results = self._import(chunk)
+            except NewDatabaseError as e:
+                with self._changed:
+                    self._running = []
+                for job in chunk:
+                    job.future.set_exception(e)
+                continue
             except ImportWorkerError as e:
                 with self._changed:
                     self._running = []
@@ -322,7 +383,10 @@ class ImportWorker:
                     )
                     jobs, chunk = self._waiting[game_id], []
                     while jobs and len(chunk) < CHUNK_SIZE:
-                        if chunk and jobs[0].replace_existing != chunk[0].replace_existing:
+                        if chunk and (
+                            jobs[0].replace_existing != chunk[0].replace_existing
+                            or jobs[0].rebuild is not chunk[0].rebuild
+                        ):
                             break
                         job = jobs.popleft()
                         if job.future.set_running_or_notify_cancel():
@@ -335,6 +399,40 @@ class ImportWorker:
                 self._changed.wait()
         return []
 
+    def _start_rebuild(self, game_id: str, rebuild: Rebuild) -> None:
+        """Replace the database of the game by a new one, unless this was done for an earlier chunk."""
+        from stellarisdashboard import datamodel, serving_cache  # not needed by the worker
+
+        if rebuild.started:
+            return
+        if rebuild.error is not None:
+            raise NewDatabaseError(rebuild.error)
+        db_file = config.CONFIG.db_path / f"{game_id}.db"
+        previous = None
+        try:
+            # The importer renames the database, which Windows refuses while it is open: with another
+            # version, the pages do not open it again, and what they have open is closed.
+            previous = set_schema_version(db_file, 0)
+            datamodel.dispose_engine(game_id)
+            self._get_executor().submit(_start_new_database, game_id, settings_snapshot()).result()
+            rebuild.started = True
+        except Exception as e:
+            if isinstance(e, concurrent.futures.BrokenExecutor):
+                self._executor = None
+            logger.exception(f"Could not start a new database of {game_id}", extra=activity.game_extra(game_id))
+            if previous is not None:
+                try:
+                    set_schema_version(db_file, previous)
+                except Exception:  # the worker has to go on with the other saves
+                    logger.exception(f"Could not restore the database of {game_id}", extra=activity.game_extra(game_id))
+            if self._closed:
+                raise ImportWorkerError("The import worker was shut down before the import") from e
+            rebuild.error = f"The database of {game_id} could not be replaced: {e}"
+            raise NewDatabaseError(rebuild.error) from e
+        finally:
+            datamodel.invalidate_game(game_id)
+            serving_cache.game_imported(game_id, may_replace=True)
+
     def _import(self, chunk: List[_Job]) -> List[ImportResult]:
         job = chunk[0]
         try:
@@ -342,7 +440,7 @@ class ImportWorker:
                 self._get_executor()
                 .submit(
                     _import_saves,
-                    [j.save_file for j in chunk],
+                    [_present_file(j.save_file) for j in chunk],
                     job.game_id,
                     job.replace_existing,
                     settings_snapshot(),

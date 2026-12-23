@@ -16,6 +16,7 @@
     var TEXT_COLOR = "rgba(217,217,217,1)"; // --text
     var TEXT_DIM = "rgba(151,163,156,1)"; // --text-dim
     var GRID_COLOR = "rgba(58,79,71,0.6)"; // --line
+    var AREA_BORDER_COLOR = "rgba(0,0,0,0.65)"; // between stacked areas
     var FONT = "12px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
     var SUBDUED_ALPHA = 0.28; // the other countries, in a plot in which the player stands out
     var PLAYER_WIDTH = 2.6;
@@ -123,7 +124,8 @@
                 width: options.compact ? 1.5 : 2,
             };
             if (filled) {
-                entry.width = 0.5;
+                entry.stroke = AREA_BORDER_COLOR;
+                entry.width = 1;
                 var fill = hexToRgba(trace.color, 0.5);
                 var below = lastOfGroup[layer.group];
                 if (below < 0) {

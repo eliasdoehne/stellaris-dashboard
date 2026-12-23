@@ -93,7 +93,8 @@ def test_http_access_lines_are_not_captured_and_polling_is_not_logged_at_all():
     assert not request('"GET /activity/chip?seen=3 HTTP/1.1"')
     assert not request('"GET /activity/log?after=5 HTTP/1.1"')
     log.handle(logging.LogRecord("werkzeug", logging.INFO, __file__, 1, " * Running on http://x", None, None))
-    assert [e.message for e in log.entries_with_seq()[0]] == [" * Running on http://x"]
+    log.handle(logging.LogRecord("werkzeug", logging.ERROR, __file__, 1, "a problem", None, None))
+    assert [e.message for e in log.entries_with_seq()[0]] == ["a problem"]
 
 
 def test_capture_is_installed_on_the_root_logger():
@@ -156,7 +157,7 @@ def test_watcher_state(tmp_path):
 
 
 def test_short_logger_name():
-    assert activity.short_logger_name("stellarisdashboard.parsing.save_parser") == "parsing.save_parser"
+    assert activity.short_logger_name("stellarisdashboard.parsing.save_parser") == "save_parser"
 
 
 def test_strip_game_prefix():

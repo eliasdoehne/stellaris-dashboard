@@ -1,0 +1,14 @@
+{# Polls itself while backups are turned on. The server only answers if something changed. #}
+<div {% if enabled %}hx-get="/import/backup?known={{ version }}" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+    {% if enabled %}
+        {% if problem %}<p class="import-error" role="alert">{{ problem }}</p>{% endif %}
+        <p>{% trans trimmed folder=folder %}New saves are copied to <code>{{ folder }}</code> while the dashboard runs.{% endtrans %}</p>
+        <p class="import-meta">
+            {{ interval }}
+            · {{ ngettext("%(num)s backup, %(size)s", "%(num)s backups, %(size)s", num_backups, size=total_size) }}
+            {% if last_name %}· {{ _("last copied: %(name)s, %(time)s", name=last_name, time=last_time) }}{% endif %}
+        </p>
+    {% elif num_backups %}
+        <p class="import-meta">{{ ngettext("%(num)s backup, %(size)s", "%(num)s backups, %(size)s", num_backups, size=total_size) }} · <code>{{ folder }}</code></p>
+    {% endif %}
+</div>

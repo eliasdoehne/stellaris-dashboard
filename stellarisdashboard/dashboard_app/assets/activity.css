@@ -435,7 +435,7 @@ a.act-flag:hover { border-color: var(--amber-deep); text-decoration: none; }
 }
 .log-row {
     display: grid;
-    grid-template-columns: 4.9rem 4.6rem minmax(0, 1fr);
+    grid-template-columns: 4.9rem 4.6rem 8.5rem minmax(0, 1fr);
     gap: 0.6rem;
     padding: 0.08rem 0.75rem;
     border-left: 2px solid transparent;
@@ -448,7 +448,7 @@ details[open] > .log-row--more .log-msg::after { content: " ▾"; }
 .log-time { color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .log-level { color: var(--text-faint); }
 .log-msg { color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }
-.log-src { margin-left: 0.6rem; font-size: 0.72rem; color: var(--text-faint); white-space: nowrap; }
+.log-src { color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .log-game { margin-right: 0.2rem; color: var(--cyan-soft); }
 .log-line--warning { background: hsla(44, 70%, 50%, 0.06); }
 .log-line--warning .log-level { color: var(--warn); }
@@ -459,7 +459,7 @@ details[open] > .log-row--more .log-msg::after { content: " ▾"; }
 .log-line.is-new { animation: log-new 1.6s ease-out; }
 @keyframes log-new { from { background: rgba(55, 198, 224, 0.12); } }
 .log-detail {
-    margin: 0.1rem 0.75rem 0.4rem 10.95rem;
+    margin: 0.1rem 0.75rem 0.4rem 20.05rem;
     padding: 0.5rem 0.7rem;
     font-size: 0.74rem;
     line-height: 1.45;
@@ -484,6 +484,6 @@ details[open] > .log-row--more .log-msg::after { content: " ▾"; }
 .act-follow:not([hidden]) { margin-top: 0.6rem; }
 @media (max-width: 700px) {
     .log-row { grid-template-columns: 4.9rem minmax(0, 1fr); }
-    .log-level { display: none; }
+    .log-level, .log-src { display: none; }
     .log-detail { margin-left: 0.75rem; }
 }

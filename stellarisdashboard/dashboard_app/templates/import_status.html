@@ -8,11 +8,11 @@
         {% set name = job.empire_name or job.game_label %}
         <h2>
             {# Translators: heading of the import status, %(name)s is the name of the empire (or the game) #}
-            {% if job.status == "running" %}{% if job.is_reprocess %}{{ _("Reprocessing %(name)s", name=name) }}{% else %}{{ _("Importing %(name)s", name=name) }}{% endif %}
-            {% elif job.status == "cancelling" %}{% if job.is_reprocess %}{{ _("Cancelling reprocessing of %(name)s", name=name) }}{% else %}{{ _("Cancelling import of %(name)s", name=name) }}{% endif %}
-            {% elif job.status == "finished" %}{% if job.is_reprocess %}{{ _("Finished reprocessing %(name)s", name=name) }}{% else %}{{ _("Finished importing %(name)s", name=name) }}{% endif %}
-            {% elif job.status == "cancelled" %}{% if job.is_reprocess %}{{ _("Cancelled reprocessing of %(name)s", name=name) }}{% else %}{{ _("Cancelled import of %(name)s", name=name) }}{% endif %}
-            {% else %}{% if job.is_reprocess %}{{ _("Reprocessing failed: %(name)s", name=name) }}{% else %}{{ _("Import failed: %(name)s", name=name) }}{% endif %}
+            {% if job.status == "running" %}{% if job.is_reprocess %}{{ _("Reprocessing %(name)s", name=name) }}{% elif job.is_rebuild %}{{ _("Rebuilding the history of %(name)s", name=name) }}{% else %}{{ _("Importing %(name)s", name=name) }}{% endif %}
+            {% elif job.status == "cancelling" %}{% if job.is_reprocess %}{{ _("Cancelling reprocessing of %(name)s", name=name) }}{% elif job.is_rebuild %}{{ _("Cancelling the rebuild of %(name)s", name=name) }}{% else %}{{ _("Cancelling import of %(name)s", name=name) }}{% endif %}
+            {% elif job.status == "finished" %}{% if job.is_reprocess %}{{ _("Finished reprocessing %(name)s", name=name) }}{% elif job.is_rebuild %}{{ _("Finished rebuilding the history of %(name)s", name=name) }}{% else %}{{ _("Finished importing %(name)s", name=name) }}{% endif %}
+            {% elif job.status == "cancelled" %}{% if job.is_reprocess %}{{ _("Cancelled reprocessing of %(name)s", name=name) }}{% elif job.is_rebuild %}{{ _("Cancelled the rebuild of %(name)s", name=name) }}{% else %}{{ _("Cancelled import of %(name)s", name=name) }}{% endif %}
+            {% else %}{% if job.is_reprocess %}{{ _("Reprocessing failed: %(name)s", name=name) }}{% elif job.is_rebuild %}{{ _("Rebuild failed: %(name)s", name=name) }}{% else %}{{ _("Import failed: %(name)s", name=name) }}{% endif %}
             {% endif %}
         </h2>
         <p class="import-meta">{{ job.game_label }}</p>

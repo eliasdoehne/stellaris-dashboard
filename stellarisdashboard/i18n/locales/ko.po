@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-22 21:29+0100\n"
+"POT-Creation-Date: 2026-12-23 01:21+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ko\n"
@@ -18,30 +18,25 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
-#: stellarisdashboard/bulk_import.py:161
+#: stellarisdashboard/bulk_import.py:221 stellarisdashboard/bulk_import.py:404
 #, python-format
 msgid "No save files found for game %(game_id)s in %(save_path)s."
 msgstr "%(game_id)s의 세이브 파일을 %(save_path)s에서 찾을 수 없습니다."
 
-#: stellarisdashboard/bulk_import.py:227
+#: stellarisdashboard/bulk_import.py:309
 msgid "all games"
 msgstr "모든 게임"
 
-#: stellarisdashboard/bulk_import.py:295
-#, python-format
-msgid "The save files folder %(save_path)s does not exist. Check the settings."
-msgstr "세이브 파일 폴더 %(save_path)s이(가) 존재하지 않습니다. 설정을 확인하세요."
-
-#: stellarisdashboard/bulk_import.py:300
+#: stellarisdashboard/bulk_import.py:387
 #, python-format
 msgid "All saves of %(game_id)s are already imported."
 msgstr "%(game_id)s의 모든 세이브를 이미 가져왔습니다."
 
-#: stellarisdashboard/bulk_import.py:317 stellarisdashboard/bulk_import.py:325
+#: stellarisdashboard/bulk_import.py:471 stellarisdashboard/bulk_import.py:479
 msgid "There are no kept copies of failed saves to reprocess."
 msgstr "다시 처리할 실패한 세이브의 보관본이 없습니다."
 
-#: stellarisdashboard/bulk_import.py:347
+#: stellarisdashboard/bulk_import.py:501
 #, python-format
 msgid "An import of %(game_id)s is already running. Wait for it to finish or cancel it."
 msgstr "%(game_id)s 가져오기가 이미 실행 중입니다. 끝날 때까지 기다리거나 취소하세요."
@@ -115,22 +110,27 @@ msgstr "%(value)s은(는) 올바른 호스트 이름 또는 주소가 아닙니�
 msgid "Expected a mapping of tab names to lists of graph IDs."
 msgstr "탭 이름과 그래프 ID 목록의 매핑이 필요합니다."
 
-#: stellarisdashboard/config.py:514
+#: stellarisdashboard/config.py:529 stellarisdashboard/save_backup.py:338
+#, python-format
+msgid "The backup folder %(folder)s is inside of the save files folder. Choose another one."
+msgstr "백업 폴더 %(folder)s이(가) 세이브 파일 폴더 안에 있습니다. 다른 폴더를 선택하세요."
+
+#: stellarisdashboard/config.py:541
 msgid "Expected a list of resources."
 msgstr "자원 목록이 필요합니다."
 
-#: stellarisdashboard/config.py:523
+#: stellarisdashboard/config.py:550
 #, python-format
 msgid ""
 "Every resource needs a name and a base_price (a number, or null if it cannot be traded), got "
 "%(value)s."
 msgstr "모든 자원에는 name과 base_price(숫자, 거래할 수 없으면 null)가 필요하지만 %(value)s이(가) 입력되었습니다."
 
-#: stellarisdashboard/config.py:534
+#: stellarisdashboard/config.py:561
 msgid "Expected a list of market fees."
 msgstr "시장 수수료 목록이 필요합니다."
 
-#: stellarisdashboard/config.py:542
+#: stellarisdashboard/config.py:569
 #, python-format
 msgid "Every market fee needs a date (like 2200.01.01) and a fee (like 0.3), got %(value)s."
 msgstr "모든 시장 수수료에는 date(예: 2200.01.01)와 fee(예: 0.3)가 필요하지만 %(value)s이(가) 입력되었습니다."
@@ -356,7 +356,7 @@ msgid "Running since"
 msgstr "실행 시작"
 
 #: stellarisdashboard/dashboard_app/activity_page.py:452
-#: stellarisdashboard/dashboard_app/settings.py:127
+#: stellarisdashboard/dashboard_app/settings.py:137
 msgid "Log level"
 msgstr "로그 수준"
 
@@ -3566,6 +3566,14 @@ msgstr "방어측 전쟁 피로도"
 msgid "%(country)s (%(call_type)s)"
 msgstr "%(country)s (%(call_type)s)"
 
+#: stellarisdashboard/dashboard_app/import_page.py:174
+msgid "Saves are being imported. Try again when this is finished."
+msgstr "세이브를 가져오는 중입니다. 완료된 후 다시 시도하세요."
+
+#: stellarisdashboard/dashboard_app/import_page.py:180
+msgid "The backups changed meanwhile. Check the number again."
+msgstr "그사이에 백업이 변경되었습니다. 개수를 다시 확인하세요."
+
 #: stellarisdashboard/dashboard_app/ledger_search.py:23
 #: stellarisdashboard/dashboard_app/templates/codex_page.html:13
 msgid "Empires"
@@ -3796,42 +3804,54 @@ msgid "Import Saves"
 msgstr "세이브 가져오기"
 
 #: stellarisdashboard/dashboard_app/settings.py:22
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:2
+msgid "Save Backups"
+msgstr "세이브 백업"
+
+#: stellarisdashboard/dashboard_app/settings.py:23
 msgid "Interface"
 msgstr "인터페이스"
 
-#: stellarisdashboard/dashboard_app/settings.py:23
+#: stellarisdashboard/dashboard_app/settings.py:24
 msgid "Server"
 msgstr "서버"
 
-#: stellarisdashboard/dashboard_app/settings.py:30
+#: stellarisdashboard/dashboard_app/settings.py:31
 msgid "Where the dashboard finds your saves and the files of the game."
 msgstr "대시보드가 저장 파일과 게임 파일을 찾는 위치입니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:31
+#: stellarisdashboard/dashboard_app/settings.py:32
 msgid "How much the dashboard shows about other empires."
 msgstr "대시보드에 다른 제국에 대한 정보를 얼마나 표시할지 설정합니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:32
+#: stellarisdashboard/dashboard_app/settings.py:33
 msgid "Keep the empires of other players hidden in multiplayer games."
 msgstr "멀티플레이어 게임에서 다른 플레이어의 제국을 숨깁니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:33
+#: stellarisdashboard/dashboard_app/settings.py:34
 msgid "How the dashboard reads new saves while you play."
 msgstr "플레이하는 동안 대시보드가 새 저장 파일을 읽는 방식입니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:34
+#: stellarisdashboard/dashboard_app/settings.py:35
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:4
+msgid ""
+"Stellaris keeps only a few autosaves per game. With copies of them, the history of a game can be "
+"imported again later, for example after an update of the dashboard."
+msgstr "스텔라리스는 게임마다 자동 저장을 몇 개만 보관합니다. 그 사본이 있으면, 예를 들어 대시보드를 업데이트한 후에 게임의 기록을 나중에 다시 가져올 수 있습니다."
+
+#: stellarisdashboard/dashboard_app/settings.py:36
 msgid "Language, graphs and other display options."
 msgstr "언어, 그래프 및 기타 표시 옵션입니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:35
+#: stellarisdashboard/dashboard_app/settings.py:37
 msgid "Network and logging options of the dashboard app."
 msgstr "대시보드 앱의 네트워크 및 로그 옵션입니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:43
+#: stellarisdashboard/dashboard_app/settings.py:45
 msgid "Save files folder"
 msgstr "세이브 파일 폴더"
 
-#: stellarisdashboard/dashboard_app/settings.py:44
+#: stellarisdashboard/dashboard_app/settings.py:46
 msgid ""
 "Where the dashboard will look for new Stellaris save files. It should contain a folder for each "
 "game, and each of those folders should contain one or more .sav files. Leave blank to reset to "
@@ -3840,95 +3860,95 @@ msgstr ""
 "대시보드가 새 Stellaris 저장 파일을 찾는 위치입니다. 게임마다 폴더가 하나씩 있어야 하며, 각 폴더에는 .sav 파일이 하나 이상 있어야 합니다. 비워 두면 "
 "기본값으로 초기화됩니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:47
+#: stellarisdashboard/dashboard_app/settings.py:49
 msgid "Stellaris user data folder"
 msgstr "스텔라리스 사용자 데이터 폴더"
 
-#: stellarisdashboard/dashboard_app/settings.py:48
+#: stellarisdashboard/dashboard_app/settings.py:50
 msgid ""
 "Where the dashboard will look for user data such as enabled mods. It should contain the "
 "dlc_load.json file. Leave blank to reset to default."
 msgstr "대시보드가 활성화된 모드 등의 사용자 데이터를 찾을 위치입니다. dlc_load.json 파일이 들어 있어야 합니다. 비워 두면 기본값으로 초기화됩니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:51
+#: stellarisdashboard/dashboard_app/settings.py:53
 msgid "Stellaris install folder"
 msgstr "스텔라리스 설치 폴더"
 
-#: stellarisdashboard/dashboard_app/settings.py:52
+#: stellarisdashboard/dashboard_app/settings.py:54
 msgid "Where the dashboard will look for Stellaris game data. Leave blank to reset to default."
 msgstr "대시보드가 스텔라리스 게임 데이터를 찾을 위치입니다. 비워 두면 기본값으로 초기화됩니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:55
+#: stellarisdashboard/dashboard_app/settings.py:57
 msgid "Stellaris language"
 msgstr "스텔라리스 언어"
 
-#: stellarisdashboard/dashboard_app/settings.py:56
+#: stellarisdashboard/dashboard_app/settings.py:58
 msgid ""
 "The language to use for the names of empires, technologies and other text from the game. Use the "
 "same language as in the game."
 msgstr "제국, 기술 등 게임에서 가져오는 이름과 텍스트에 사용할 언어입니다. 게임과 같은 언어를 사용하세요."
 
-#: stellarisdashboard/dashboard_app/settings.py:59
+#: stellarisdashboard/dashboard_app/settings.py:61
 msgid "Show information for all countries"
 msgstr "모든 국가의 정보 표시"
 
-#: stellarisdashboard/dashboard_app/settings.py:60
+#: stellarisdashboard/dashboard_app/settings.py:62
 msgid "Show information for all countries, including unknown ones."
 msgstr "알 수 없는 국가를 포함하여 모든 국가의 정보를 표시합니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:63
+#: stellarisdashboard/dashboard_app/settings.py:65
 msgid "Show all country types"
 msgstr "모든 국가 유형 표시"
 
-#: stellarisdashboard/dashboard_app/settings.py:64
+#: stellarisdashboard/dashboard_app/settings.py:66
 msgid "Check to include special countries like enclaves, leviathans or the shroud."
 msgstr "엔클레이브, 리바이어던, 쉬라우드 같은 특수 국가를 포함하려면 선택하세요."
 
-#: stellarisdashboard/dashboard_app/settings.py:67
+#: stellarisdashboard/dashboard_app/settings.py:69
 msgid "Filter history ledger by event type"
 msgstr "사건 유형별로 기록 필터링"
 
-#: stellarisdashboard/dashboard_app/settings.py:68
+#: stellarisdashboard/dashboard_app/settings.py:70
 msgid ""
 "If enabled, only a selection of relevant historical events are shown in the event ledger, "
 "depending on the page."
 msgstr "활성화하면 페이지에 따라 관련성이 높은 역사적 사건만 사건 기록에 표시됩니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:71
+#: stellarisdashboard/dashboard_app/settings.py:73
 msgid "Your multiplayer username"
 msgstr "멀티플레이어 사용자 이름"
 
-#: stellarisdashboard/dashboard_app/settings.py:72
+#: stellarisdashboard/dashboard_app/settings.py:74
 msgid ""
 "By default, data for countries controlled by players with any other username are hidden (see "
 "below setting). This setting does not affect single-player games."
 msgstr "기본적으로 다른 사용자 이름의 플레이어가 조종하는 국가의 데이터는 숨겨집니다(아래 설정 참조). 이 설정은 싱글플레이어 게임에는 영향을 주지 않습니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:75
+#: stellarisdashboard/dashboard_app/settings.py:77
 msgid "Hide other players"
 msgstr "다른 플레이어 숨기기"
 
-#: stellarisdashboard/dashboard_app/settings.py:76
+#: stellarisdashboard/dashboard_app/settings.py:78
 msgid ""
 "If enabled, hides information for countries controlled by players that do not match the above "
 "multiplayer Username"
 msgstr "활성화하면 위의 멀티플레이어 사용자 이름과 일치하지 않는 플레이어가 조종하는 국가의 정보를 숨깁니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:79
+#: stellarisdashboard/dashboard_app/settings.py:81
 msgid "Skip saves after processing"
 msgstr "처리 후 세이브 건너뛰기"
 
-#: stellarisdashboard/dashboard_app/settings.py:80
+#: stellarisdashboard/dashboard_app/settings.py:82
 msgid ""
 "After processing a save, the next X saves are skipped. Use this if the dashboard cannot keep up "
 "with autosaves."
 msgstr "저장 파일을 처리한 후 다음 X개의 저장 파일을 건너뜁니다. 대시보드가 자동 저장을 따라가지 못할 때 사용하세요."
 
-#: stellarisdashboard/dashboard_app/settings.py:83
+#: stellarisdashboard/dashboard_app/settings.py:85
 msgid "Keep copies of failed saves"
 msgstr "실패한 세이브의 사본 보관"
 
-#: stellarisdashboard/dashboard_app/settings.py:84
+#: stellarisdashboard/dashboard_app/settings.py:86
 msgid ""
 "Copy saves that fail to import to the failed_saves folder in the output folder, with a record of "
 "the error, so they can be imported again after a fix with \"stellarisdashboardcli reprocess-"
@@ -3937,85 +3957,111 @@ msgstr ""
 "가져오기에 실패한 세이브를 오류 기록과 함께 출력 폴더의 failed_saves 폴더로 복사하여, 문제 수정 후 \"stellarisdashboardcli reprocess-"
 "failed-saves\"로 다시 가져올 수 있게 합니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:87
+#: stellarisdashboard/dashboard_app/settings.py:89
 msgid "Failed saves folder size limit"
 msgstr "실패한 저장 파일 폴더 크기 제한"
 
-#: stellarisdashboard/dashboard_app/settings.py:88
+#: stellarisdashboard/dashboard_app/settings.py:90
 msgid "When the failed_saves folder grows beyond this size, the oldest copies are deleted."
 msgstr "failed_saves 폴더가 이 크기를 넘으면 가장 오래된 사본부터 삭제됩니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:91
-msgid "Back up all saves"
-msgstr "모든 세이브 백업"
+#: stellarisdashboard/dashboard_app/settings.py:93
+msgid "Back up saves"
+msgstr "세이브 백업하기"
 
-#: stellarisdashboard/dashboard_app/settings.py:92
+#: stellarisdashboard/dashboard_app/settings.py:94
 msgid ""
-"Copy every save file the dashboard reads to the save_backups folder in the output folder, so the "
-"full history can be imported again later. WARNING: This folder has no size limit and grows by one"
-" save file per autosave."
-msgstr ""
-"대시보드가 읽는 모든 세이브 파일을 출력 폴더의 save_backups 폴더로 복사하여, 나중에 전체 기록을 다시 가져올 수 있게 합니다. 경고: 이 폴더에는 크기 제한이 "
-"없으며 자동 저장마다 세이브 파일이 하나씩 늘어납니다."
+"Copy new saves to the backup folder while the dashboard runs, before the game deletes them. The "
+"save folder of the game is never changed."
+msgstr "대시보드가 실행되는 동안, 게임이 삭제하기 전에 새 세이브를 백업 폴더로 복사합니다. 게임의 세이브 파일 폴더는 절대 변경되지 않습니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:95
+#: stellarisdashboard/dashboard_app/settings.py:97
+msgid "Saves to back up"
+msgstr "백업할 세이브"
+
+#: stellarisdashboard/dashboard_app/settings.py:98
+msgid ""
+"Fewer saves need less space, but a history imported from them has less detail: 100 years of "
+"monthly autosaves take about 5 GB, one save per year about 0.4 GB. The newest save of each game "
+"is always kept as well. Backups you already have are not deleted; to do that, select the game on "
+"the Import Saves page."
+msgstr ""
+"세이브가 적을수록 공간이 덜 필요하지만, 그 세이브에서 가져온 기록은 덜 상세합니다. 100년치 월간 자동 저장은 약 5 GB, 1년에 세이브 하나는 약 0.4 GB를 "
+"차지합니다. 또한 각 게임의 최신 세이브는 항상 보관됩니다. 이미 있는 백업은 삭제되지 않습니다. 삭제하려면 세이브 가져오기 페이지에서 게임을 선택하세요."
+
+#: stellarisdashboard/dashboard_app/settings.py:101
+msgid "Backup folder"
+msgstr "백업 폴더"
+
+#: stellarisdashboard/dashboard_app/settings.py:102
+msgid ""
+"Where the backups are stored, in a folder for each game. It can be on another disk. The folder "
+"has no size limit, but nothing is copied when its disk is almost full. If it contains a different"
+" save of the same name, that one is moved to a folder ending in _replaced. Leave blank to use the"
+" save_backups folder in the output folder."
+msgstr ""
+"백업을 저장하는 위치로, 게임마다 폴더가 하나씩 만들어집니다. 다른 디스크에 둘 수도 있습니다. 폴더에는 크기 제한이 없지만, 해당 디스크가 거의 가득 차면 아무것도 복사하지"
+" 않습니다. 폴더에 이름이 같은 다른 세이브가 있으면, 기존 세이브를 이름이 _replaced로 끝나는 폴더로 옮깁니다. 비워 두면 출력 폴더의 save_backups 폴더를"
+" 사용합니다."
+
+#: stellarisdashboard/dashboard_app/settings.py:105
 msgid "CPU cores for bulk imports"
 msgstr "일괄 가져오기에 사용할 CPU 코어 수"
 
-#: stellarisdashboard/dashboard_app/settings.py:96
+#: stellarisdashboard/dashboard_app/settings.py:106
 msgid ""
 "Number of saves that are read at the same time when many are imported from the Import Saves page "
 "or the command line. More are faster but need more memory. New saves are always imported one at a"
 " time."
 msgstr "세이브 가져오기 페이지나 명령줄에서 여러 세이브를 가져올 때 동시에 읽는 세이브 수입니다. 많을수록 빠르지만 더 많은 메모리가 필요합니다. 새 세이브는 항상 하나씩 가져옵니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:99
+#: stellarisdashboard/dashboard_app/settings.py:109
 msgid "Dashboard language"
 msgstr "대시보드 언어"
 
-#: stellarisdashboard/dashboard_app/settings.py:100
+#: stellarisdashboard/dashboard_app/settings.py:110
 msgid "The language of the dashboard's own text. By default, the same language as the game."
 msgstr "대시보드 자체 텍스트의 언어입니다. 기본값은 게임과 같은 언어입니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:103
+#: stellarisdashboard/dashboard_app/settings.py:113
 msgid "Graph height"
 msgstr "그래프 높이"
 
-#: stellarisdashboard/dashboard_app/settings.py:104
+#: stellarisdashboard/dashboard_app/settings.py:114
 msgid "Height of graphs in pixels."
 msgstr "그래프의 높이(픽셀)입니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:107
+#: stellarisdashboard/dashboard_app/settings.py:117
 msgid "Initial graph resolution"
 msgstr "초기 그래프 해상도"
 
-#: stellarisdashboard/dashboard_app/settings.py:108
+#: stellarisdashboard/dashboard_app/settings.py:118
 msgid "Number of points used when first loading the graphs. Set to 0 to load full data."
 msgstr "그래프를 처음 불러올 때 사용하는 점의 개수입니다. 0으로 설정하면 전체 데이터를 불러옵니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:111
+#: stellarisdashboard/dashboard_app/settings.py:121
 msgid "Check for new versions"
 msgstr "새 버전 확인"
 
-#: stellarisdashboard/dashboard_app/settings.py:112
+#: stellarisdashboard/dashboard_app/settings.py:122
 msgid ""
 "When using the Workshop mod for in-game access, a message will be displayed if a newer version of"
 " the separate dashboard app is available."
 msgstr "게임 내 접근용 워크숍 모드를 사용할 때, 별도의 대시보드 앱에 새 버전이 있으면 메시지가 표시됩니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:115
+#: stellarisdashboard/dashboard_app/settings.py:125
 msgid "Open in browser on start"
 msgstr "시작 시 브라우저에서 열기"
 
-#: stellarisdashboard/dashboard_app/settings.py:116
+#: stellarisdashboard/dashboard_app/settings.py:126
 msgid "Open the dashboard in your default web browser when the dashboard app starts."
 msgstr "대시보드 앱이 시작될 때 기본 웹 브라우저에서 대시보드를 엽니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:119
+#: stellarisdashboard/dashboard_app/settings.py:129
 msgid "Host"
 msgstr "호스트"
 
-#: stellarisdashboard/dashboard_app/settings.py:120
+#: stellarisdashboard/dashboard_app/settings.py:130
 msgid ""
 "The network address the dashboard listens on. The default, 127.0.0.1, only allows access from "
 "this computer. Use 0.0.0.0 to allow access from other devices in your network."
@@ -4023,107 +4069,131 @@ msgstr ""
 "대시보드가 수신 대기하는 네트워크 주소입니다. 기본값인 127.0.0.1은 이 컴퓨터에서만 접속할 수 있습니다. 네트워크의 다른 기기에서도 접속하려면 0.0.0.0을 "
 "사용하세요."
 
-#: stellarisdashboard/dashboard_app/settings.py:123
+#: stellarisdashboard/dashboard_app/settings.py:133
 msgid "Port"
 msgstr "포트"
 
-#: stellarisdashboard/dashboard_app/settings.py:124
+#: stellarisdashboard/dashboard_app/settings.py:134
 msgid "The port the dashboard listens on, as in http://localhost:28053/."
 msgstr "대시보드가 수신 대기하는 포트입니다(예: http://localhost:28053/)."
 
-#: stellarisdashboard/dashboard_app/settings.py:128
+#: stellarisdashboard/dashboard_app/settings.py:138
 msgid "How much detail is written to the console log. Use DEBUG when reporting a problem."
 msgstr "콘솔 로그에 기록할 상세 수준입니다. 문제를 보고할 때는 DEBUG를 사용하세요."
 
-#: stellarisdashboard/dashboard_app/settings.py:131
+#: stellarisdashboard/dashboard_app/settings.py:141
 msgid "Write log to file"
 msgstr "로그를 파일에 기록"
 
-#: stellarisdashboard/dashboard_app/settings.py:132
+#: stellarisdashboard/dashboard_app/settings.py:142
 msgid "Also write the log to log.txt in the output folder."
 msgstr "로그를 출력 폴더의 log.txt에도 기록합니다."
 
 #. unit after a number input, short for megabytes
-#: stellarisdashboard/dashboard_app/settings.py:143
+#: stellarisdashboard/dashboard_app/settings.py:153
 msgid "MB"
 msgstr "MB"
 
 #. unit after a number input, short for pixels
-#: stellarisdashboard/dashboard_app/settings.py:145
+#: stellarisdashboard/dashboard_app/settings.py:155
 msgid "px"
 msgstr "px"
 
 #. unit after a number input: "Skip saves after processing: [3] saves"
-#: stellarisdashboard/dashboard_app/settings.py:147
+#: stellarisdashboard/dashboard_app/settings.py:157
 msgid "saves"
 msgstr "저장 파일"
 
 #. unit after a number input: the number of data points loaded per graph
-#: stellarisdashboard/dashboard_app/settings.py:149
+#: stellarisdashboard/dashboard_app/settings.py:159
 msgid "points"
 msgstr "포인트"
 
-#: stellarisdashboard/dashboard_app/settings.py:156
+#: stellarisdashboard/dashboard_app/settings.py:165
+msgid "Every save"
+msgstr "모든 세이브"
+
+#: stellarisdashboard/dashboard_app/settings.py:166
+msgid "One save every 3 months"
+msgstr "3개월마다 세이브 1개"
+
+#: stellarisdashboard/dashboard_app/settings.py:167
+msgid "One save every 6 months"
+msgstr "6개월마다 세이브 1개"
+
+#: stellarisdashboard/dashboard_app/settings.py:168
+msgid "One save every year"
+msgstr "1년마다 세이브 1개"
+
+#: stellarisdashboard/dashboard_app/settings.py:169
+msgid "One save every 5 years"
+msgstr "5년마다 세이브 1개"
+
+#: stellarisdashboard/dashboard_app/settings.py:170
+msgid "One save every 10 years"
+msgstr "10년마다 세이브 1개"
+
+#: stellarisdashboard/dashboard_app/settings.py:178
 msgid "Same as Stellaris language"
 msgstr "스텔라리스 언어와 동일"
 
-#: stellarisdashboard/dashboard_app/settings.py:162
+#: stellarisdashboard/dashboard_app/settings.py:184
 msgid "Save files found in this folder."
 msgstr "이 폴더에서 저장 파일을 찾았습니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:163
+#: stellarisdashboard/dashboard_app/settings.py:185
 msgid "The Stellaris game files are in this folder."
 msgstr "이 폴더에 Stellaris 게임 파일이 있습니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:164
+#: stellarisdashboard/dashboard_app/settings.py:186
 msgid "The dlc_load.json file is in this folder."
 msgstr "이 폴더에 dlc_load.json 파일이 있습니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:170
+#: stellarisdashboard/dashboard_app/settings.py:192
 msgid ""
 "No save files found. This folder should contain a folder for each game, which each contain .sav "
 "files."
 msgstr "저장 파일을 찾을 수 없습니다. 이 폴더에는 게임마다 폴더가 하나씩 있어야 하며, 각 폴더에 .sav 파일이 들어 있어야 합니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:171
+#: stellarisdashboard/dashboard_app/settings.py:193
 msgid ""
 "The Stellaris game files were not found. This folder should contain the localisation and flags "
 "folders."
 msgstr "Stellaris 게임 파일을 찾을 수 없습니다. 이 폴더에는 localisation 및 flags 폴더가 있어야 합니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:172
+#: stellarisdashboard/dashboard_app/settings.py:194
 msgid "This folder should contain the dlc_load.json file."
 msgstr "이 폴더에는 dlc_load.json 파일이 있어야 합니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:192
+#: stellarisdashboard/dashboard_app/settings.py:214
 msgid "This folder does not exist."
 msgstr "이 폴더가 존재하지 않습니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:362
+#: stellarisdashboard/dashboard_app/settings.py:390
 #, python-format
 msgid "Only applies when “%(setting)s” is turned on."
 msgstr "“%(setting)s”이(가) 켜져 있을 때만 적용됩니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:364
+#: stellarisdashboard/dashboard_app/settings.py:392
 #, python-format
 msgid "Only applies when “%(setting)s” is filled in."
 msgstr "“%(setting)s”이(가) 입력되어 있을 때만 적용됩니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:423
+#: stellarisdashboard/dashboard_app/settings.py:451
 msgid "Some settings were not applied:"
 msgstr "일부 설정이 적용되지 않았습니다:"
 
-#: stellarisdashboard/dashboard_app/settings.py:432
+#: stellarisdashboard/dashboard_app/settings.py:460
 #: stellarisdashboard/dashboard_app/templates/_settings_content.html:109
 #, python-format
 msgid "Restart the dashboard to apply: %(settings)s"
 msgstr "적용하려면 대시보드를 다시 시작하세요: %(settings)s"
 
-#: stellarisdashboard/dashboard_app/settings.py:475
+#: stellarisdashboard/dashboard_app/settings.py:503
 msgid "Settings saved."
 msgstr "설정을 저장했습니다."
 
-#: stellarisdashboard/dashboard_app/settings.py:487
+#: stellarisdashboard/dashboard_app/settings.py:515
 msgid "All settings were reset to their defaults."
 msgstr "모든 설정이 기본값으로 초기화되었습니다."
 
@@ -4249,7 +4319,7 @@ msgid "Reprocess on <a class=\"textlink\" href=\"/import/#failed-saves\">Import 
 msgstr "<a class=\"textlink\" href=\"/import/#failed-saves\">세이브 가져오기</a>에서 다시 처리하세요."
 
 #: stellarisdashboard/dashboard_app/templates/_activity_imports.html:64
-#: stellarisdashboard/dashboard_app/templates/import_page.html:19
+#: stellarisdashboard/dashboard_app/templates/import_page.html:20
 msgid "Game"
 msgstr "게임"
 
@@ -4773,8 +4843,11 @@ msgstr "일부 게임이 표시되지 않습니다"
 #: stellarisdashboard/dashboard_app/templates/game_index.html:39
 msgid ""
 "The data of these games was stored by another version of the dashboard. To see them again, <a "
-"href=\"/import/\">import their saves</a>, before you continue to play them."
-msgstr "이 게임들의 데이터는 다른 버전의 대시보드에서 저장되었습니다. 다시 보려면 게임을 계속 플레이하기 전에 <a href=\"/import/\">해당 세이브를 가져오세요</a>."
+"href=\"/import/\">import their saves</a>. This also happens by itself when you continue to play "
+"one of them."
+msgstr ""
+"이 게임들의 데이터는 다른 버전의 대시보드에서 저장되었습니다. 다시 보려면 <a href=\"/import/\">해당 세이브를 가져오세요</a>. 그중 한 게임을 계속 "
+"플레이하면 자동으로도 가져옵니다."
 
 #: stellarisdashboard/dashboard_app/templates/game_index.html:44
 msgid "No games available"
@@ -4800,6 +4873,43 @@ msgstr "이미 가지고 있는 세이브를 가져오려면 <a href=\"/import/\
 msgid "%(num)s save · updated %(last_updated)s"
 msgid_plural "%(num)s saves · updated %(last_updated)s"
 msgstr[0] "세이브 %(num)s개 · %(last_updated)s 업데이트"
+
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:5
+#, python-format
+msgid ""
+"New saves will be copied to <code>%(folder)s</code>, which can grow to several GB per game. The "
+"save folder of the game is never changed."
+msgstr "새 세이브는 <code>%(folder)s</code>에 복사되며, 이 폴더는 게임당 수 GB까지 커질 수 있습니다. 게임의 세이브 파일 폴더는 절대 변경되지 않습니다."
+
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:9
+msgid "Change the backup settings"
+msgstr "백업 설정 변경"
+
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:12
+msgid "Turn on save backups"
+msgstr "세이브 백업 켜기"
+
+#: stellarisdashboard/dashboard_app/templates/import_backup.html:13
+msgid "Choose the folder and how many saves are kept"
+msgstr "폴더와 보관할 세이브 수 선택"
+
+#: stellarisdashboard/dashboard_app/templates/import_backup_status.html:5
+#, python-format
+msgid "New saves are copied to <code>%(folder)s</code> while the dashboard runs."
+msgstr "대시보드가 실행되는 동안 새 세이브가 <code>%(folder)s</code>에 복사됩니다."
+
+#: stellarisdashboard/dashboard_app/templates/import_backup_status.html:8
+#: stellarisdashboard/dashboard_app/templates/import_backup_status.html:12
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:6
+#, python-format
+msgid "%(num)s backup, %(size)s"
+msgid_plural "%(num)s backups, %(size)s"
+msgstr[0] "백업 %(num)s개, %(size)s"
+
+#: stellarisdashboard/dashboard_app/templates/import_backup_status.html:9
+#, python-format
+msgid "last copied: %(name)s, %(time)s"
+msgstr "마지막 복사: %(name)s, %(time)s"
 
 #: stellarisdashboard/dashboard_app/templates/import_failed_saves.html:7
 msgid "Failed saves"
@@ -4847,36 +4957,41 @@ msgstr "기록 없음"
 #, python-format
 msgid ""
 "The dashboard picks up new saves while it runs. Here you can import the saves a game already has "
-"in the save files folder <code>%(save_path)s</code>. Saves that are already imported are skipped."
+"in the save files folder <code>%(save_path)s</code> and in the save backups. Saves that are "
+"already imported are skipped."
 msgstr ""
-"대시보드는 실행 중에 새 세이브를 자동으로 가져옵니다. 여기서는 세이브 파일 폴더 <code>%(save_path)s</code>에 이미 있는 게임의 세이브를 가져올 수 "
-"있습니다. 이미 가져온 세이브는 건너뜁니다."
+"대시보드는 실행 중에 새 세이브를 자동으로 가져옵니다. 여기서는 세이브 파일 폴더 <code>%(save_path)s</code>와 세이브 백업에 이미 있는 게임의 세이브를 "
+"가져올 수 있습니다. 이미 가져온 세이브는 건너뜁니다."
 
-#: stellarisdashboard/dashboard_app/templates/import_page.html:19
+#: stellarisdashboard/dashboard_app/templates/import_page.html:20
 msgid "Saves"
 msgstr "세이브"
 
-#: stellarisdashboard/dashboard_app/templates/import_page.html:19
+#: stellarisdashboard/dashboard_app/templates/import_page.html:20
+msgid "Backups"
+msgstr "백업"
+
+#: stellarisdashboard/dashboard_app/templates/import_page.html:20
 msgid "Imported"
 msgstr "가져옴"
 
 #. button to choose a game whose saves are then shown for import
-#: stellarisdashboard/dashboard_app/templates/import_page.html:31
+#: stellarisdashboard/dashboard_app/templates/import_page.html:33
 msgctxt "import page button"
 msgid "Select"
 msgstr "선택"
 
-#: stellarisdashboard/dashboard_app/templates/import_page.html:41
+#: stellarisdashboard/dashboard_app/templates/import_page.html:43
 msgid "No saves found"
 msgstr "세이브를 찾을 수 없음"
 
-#: stellarisdashboard/dashboard_app/templates/import_page.html:42
+#: stellarisdashboard/dashboard_app/templates/import_page.html:44
 msgid ""
 "The save files folder should contain a folder for each game, which each contain <code>.sav</code>"
 " files."
 msgstr "세이브 파일 폴더에는 게임마다 폴더가 있어야 하며, 각 폴더에는 <code>.sav</code> 파일이 들어 있어야 합니다."
 
-#: stellarisdashboard/dashboard_app/templates/import_page.html:43
+#: stellarisdashboard/dashboard_app/templates/import_page.html:45
 msgid "Check the save files folder in the Settings."
 msgstr "설정에서 세이브 파일 폴더를 확인하세요."
 
@@ -4890,18 +5005,18 @@ msgstr "(%(first)s ~ %(last)s)"
 msgid "(%(date)s)"
 msgstr "(%(date)s)"
 
-#. %(num)s is the number of saves in the folder, %(imported)s the number of those already imported,
-#. %(to_import)s the number still to import. %(date_range)s is empty or the dates of the saves to
-#. import in parentheses.
+#. %(num)s is the number of saves in the save folder and the backups, %(imported)s the number of those
+#. already imported, %(to_import)s the number still to import. %(date_range)s is empty or the dates of
+#. the saves to import in parentheses.
 #: stellarisdashboard/dashboard_app/templates/import_plan.html:16
 #, python-format
 msgid ""
-"%(num)s save in the folder, %(imported)s already imported, <strong>%(to_import)s to "
+"%(num)s save found, %(imported)s already imported, <strong>%(to_import)s to "
 "import</strong>%(date_range)s."
 msgid_plural ""
-"%(num)s saves in the folder, %(imported)s already imported, <strong>%(to_import)s to "
+"%(num)s saves found, %(imported)s already imported, <strong>%(to_import)s to "
 "import</strong>%(date_range)s."
-msgstr[0] "폴더에 세이브 %(num)s개, 이미 가져온 세이브 %(imported)s개, <strong>가져올 세이브 %(to_import)s개</strong>%(date_range)s."
+msgstr[0] "세이브 %(num)s개 발견, 이미 가져온 세이브 %(imported)s개, <strong>가져올 세이브 %(to_import)s개</strong>%(date_range)s."
 
 #: stellarisdashboard/dashboard_app/templates/import_plan.html:22
 #, python-format
@@ -4933,11 +5048,39 @@ msgid "Import %(num)s save"
 msgid_plural "Import %(num)s saves"
 msgstr[0] "세이브 %(num)s개 가져오기"
 
+#: stellarisdashboard/dashboard_app/templates/import_plan.html:39
+msgid "Rebuild the history from the saves"
+msgstr "세이브에서 기록 다시 만들기"
+
+#: stellarisdashboard/dashboard_app/templates/import_plan.html:40
+msgid ""
+"This imports all saves of the game again into a new database, for example to use what a new "
+"version of the dashboard reads from them. The present database is kept as a file in the output "
+"folder."
+msgstr ""
+"게임의 모든 세이브를 새 데이터베이스로 다시 가져옵니다. 예를 들어 새 버전의 대시보드가 세이브에서 읽어 오는 내용을 활용할 수 있습니다. 현재 데이터베이스는 출력 폴더에 "
+"파일로 보관됩니다."
+
+#: stellarisdashboard/dashboard_app/templates/import_plan.html:43
+#, python-format
+msgid "%(num)s imported date has no save anymore. It will be missing in the new history."
+msgid_plural "%(num)s imported dates have no save anymore. They will be missing in the new history."
+msgstr[0] "가져온 날짜 중 %(num)s개는 더 이상 세이브가 없습니다. 새 기록에는 포함되지 않습니다."
+
+#: stellarisdashboard/dashboard_app/templates/import_plan.html:49
+msgid "Rebuild the history"
+msgstr "기록 다시 만들기"
+
 #. heading of the import status, %(name)s is the name of the empire (or the game)
 #: stellarisdashboard/dashboard_app/templates/import_status.html:11
 #, python-format
 msgid "Reprocessing %(name)s"
 msgstr "%(name)s 다시 처리 중"
+
+#: stellarisdashboard/dashboard_app/templates/import_status.html:11
+#, python-format
+msgid "Rebuilding the history of %(name)s"
+msgstr "%(name)s 기록 다시 만드는 중"
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:11
 #, python-format
@@ -4951,6 +5094,11 @@ msgstr "%(name)s 다시 처리를 취소하는 중"
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:12
 #, python-format
+msgid "Cancelling the rebuild of %(name)s"
+msgstr "%(name)s 기록 다시 만들기를 취소하는 중"
+
+#: stellarisdashboard/dashboard_app/templates/import_status.html:12
+#, python-format
 msgid "Cancelling import of %(name)s"
 msgstr "%(name)s 가져오기를 취소하는 중"
 
@@ -4958,6 +5106,11 @@ msgstr "%(name)s 가져오기를 취소하는 중"
 #, python-format
 msgid "Finished reprocessing %(name)s"
 msgstr "%(name)s 다시 처리 완료"
+
+#: stellarisdashboard/dashboard_app/templates/import_status.html:13
+#, python-format
+msgid "Finished rebuilding the history of %(name)s"
+msgstr "%(name)s 기록 다시 만들기 완료"
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:13
 #, python-format
@@ -4971,6 +5124,11 @@ msgstr "%(name)s 다시 처리가 취소됨"
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:14
 #, python-format
+msgid "Cancelled the rebuild of %(name)s"
+msgstr "%(name)s 기록 다시 만들기가 취소됨"
+
+#: stellarisdashboard/dashboard_app/templates/import_status.html:14
+#, python-format
 msgid "Cancelled import of %(name)s"
 msgstr "%(name)s 가져오기가 취소됨"
 
@@ -4978,6 +5136,11 @@ msgstr "%(name)s 가져오기가 취소됨"
 #, python-format
 msgid "Reprocessing failed: %(name)s"
 msgstr "다시 처리 실패: %(name)s"
+
+#: stellarisdashboard/dashboard_app/templates/import_status.html:15
+#, python-format
+msgid "Rebuild failed: %(name)s"
+msgstr "다시 만들기 실패: %(name)s"
 
 #: stellarisdashboard/dashboard_app/templates/import_status.html:15
 #, python-format
@@ -5023,6 +5186,41 @@ msgstr "취소"
 #: stellarisdashboard/dashboard_app/templates/import_status.html:48
 msgid "Timeline Graphs"
 msgstr "타임라인 그래프"
+
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:8
+#, python-format
+msgid "Backups deleted, %(size)s freed."
+msgstr "백업을 삭제하여 %(size)s를 확보했습니다."
+
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:9
+msgid ""
+"To free space, keep only some of the backups of this game. A history imported from them later has"
+" less detail. The data that is already imported does not change."
+msgstr "공간을 확보하려면 이 게임의 백업 중 일부만 보관하세요. 나중에 그 백업에서 가져온 기록은 덜 상세합니다. 이미 가져온 데이터는 바뀌지 않습니다."
+
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:11
+msgid "Saves to keep"
+msgstr "보관할 세이브"
+
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:16
+msgid "Show what would be deleted"
+msgstr "삭제될 항목 보기"
+
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:23
+#, python-format
+msgid "This deletes %(num)s of %(total)s backups for good (%(size)s)."
+msgid_plural "This deletes %(num)s of %(total)s backups for good (%(size)s)."
+msgstr[0] "백업 %(total)s개 중 %(num)s개(%(size)s)를 영구적으로 삭제합니다."
+
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:24
+#, python-format
+msgid "Delete %(num)s backup"
+msgid_plural "Delete %(num)s backups"
+msgstr[0] "백업 %(num)s개 삭제"
+
+#: stellarisdashboard/dashboard_app/templates/import_thin_out.html:27
+msgid "There is nothing to delete: the game has no more backups than that."
+msgstr "삭제할 것이 없습니다. 이 게임의 백업은 그보다 많지 않습니다."
 
 #: stellarisdashboard/dashboard_app/templates/layout.html:22
 msgid "Navigation"
@@ -5561,172 +5759,182 @@ msgstr ", "
 msgid "%(others)s and %(last)s"
 msgstr "%(others)s 및 %(last)s"
 
-#: stellarisdashboard/datamodel.py:188
+#: stellarisdashboard/datamodel.py:204
 msgctxt "war outcome"
 msgid "In Progress"
 msgstr "진행 중"
 
-#: stellarisdashboard/datamodel.py:189
+#: stellarisdashboard/datamodel.py:205
 msgctxt "war outcome"
 msgid "Truce"
 msgstr "휴전"
 
-#: stellarisdashboard/datamodel.py:190
+#: stellarisdashboard/datamodel.py:206
 msgctxt "war outcome"
 msgid "Resolution Unknown"
 msgstr "결과 불명"
 
-#: stellarisdashboard/datamodel.py:191
+#: stellarisdashboard/datamodel.py:207
 msgctxt "war outcome"
 msgid "Attacker Victory"
 msgstr "공격측 승리"
 
-#: stellarisdashboard/datamodel.py:192
+#: stellarisdashboard/datamodel.py:208
 msgctxt "war outcome"
 msgid "Defender Victory"
 msgstr "방어측 승리"
 
 #. a bypass (wormhole, gateway, ...) that is not working; %(bypass)s is its name
-#: stellarisdashboard/datamodel.py:798
+#: stellarisdashboard/datamodel.py:814
 #, python-format
 msgid "%(bypass)s (inactive)"
 msgstr "%(bypass)s (비활성)"
 
 #. the type of a regular country, as opposed to e.g. "Fallen Empire" or "Primitive"
-#: stellarisdashboard/datamodel.py:910
+#: stellarisdashboard/datamodel.py:926
 msgctxt "country type"
 msgid "Empire"
 msgstr "제국"
 
 #. %(old)s and %(new)s are government types
-#: stellarisdashboard/datamodel.py:1054
+#: stellarisdashboard/datamodel.py:1070
 #, python-format
 msgid "Type changed from \"%(old)s\" to \"%(new)s\"."
 msgstr "유형이 \"%(old)s\"에서 \"%(new)s\"(으)로 변경되었다."
 
 #. %(old)s and %(new)s are authorities, e.g. "Democratic"
-#: stellarisdashboard/datamodel.py:1064
+#: stellarisdashboard/datamodel.py:1080
 #, python-format
 msgid "Authority changed from %(old)s to %(new)s."
 msgstr "통치 체제가 %(old)s에서 %(new)s(으)로 변경되었다."
 
 #. %(civics)s is a comma-separated list of civics
-#: stellarisdashboard/datamodel.py:1078
+#: stellarisdashboard/datamodel.py:1094
 #, python-format
 msgid "Removed civics %(civics)s."
 msgstr "신조 %(civics)s을(를) 제거했다."
 
 #. %(civics)s is a comma-separated list of civics
-#: stellarisdashboard/datamodel.py:1082
+#: stellarisdashboard/datamodel.py:1098
 #, python-format
 msgid "Adopted civics %(civics)s."
 msgstr "신조 %(civics)s을(를) 채택했다."
 
 #. %(ethics)s is a comma-separated list of ethics
-#: stellarisdashboard/datamodel.py:1086
+#: stellarisdashboard/datamodel.py:1102
 #, python-format
 msgid "Abandoned ethics %(ethics)s."
 msgstr "성향 %(ethics)s을(를) 버렸다."
 
 #. %(ethics)s is a comma-separated list of ethics
-#: stellarisdashboard/datamodel.py:1090
+#: stellarisdashboard/datamodel.py:1106
 #, python-format
 msgid "Embraced ethics %(ethics)s."
 msgstr "성향 %(ethics)s을(를) 받아들였다."
 
 #. name of a war that several wars share, followed by the main
 #. empires of both sides, e.g. "War in Heaven (Empire A vs Empire B)".
-#: stellarisdashboard/datamodel.py:1518
+#: stellarisdashboard/datamodel.py:1534
 #, python-format
 msgid "%(name)s (%(attackers)s vs %(defenders)s)"
 msgstr "%(name)s (%(attackers)s 대 %(defenders)s)"
 
 #. name of a war without a name in the game: the empires on both sides,
 #. e.g. "Empire A, Empire B vs Empire C". %(attackers)s and %(defenders)s are lists of empires.
-#: stellarisdashboard/datamodel.py:1526
+#: stellarisdashboard/datamodel.py:1542
 #, python-format
 msgid "%(attackers)s vs %(defenders)s"
 msgstr "%(attackers)s 대 %(defenders)s"
 
 #: stellarisdashboard/dashboard_app/history_ledger.py:655
-#: stellarisdashboard/dashboard_app/history_ledger.py:659 stellarisdashboard/datamodel.py:1596
+#: stellarisdashboard/dashboard_app/history_ledger.py:659 stellarisdashboard/datamodel.py:1612
 msgid "Unknown"
 msgstr "알 수 없음"
 
 #. a dig site and the chapter of its excavation, e.g. "Under the Ice (chapter 3)"
-#: stellarisdashboard/datamodel.py:2018
+#: stellarisdashboard/datamodel.py:2034
 #, python-format
 msgid "%(name)s (chapter %(chapter)s)"
 msgstr "%(name)s (%(chapter)s장)"
 
 #. an astral rift and the name of the event of its exploration, e.g. "The Corridors: Rift Anomaly"
-#: stellarisdashboard/datamodel.py:2047
+#: stellarisdashboard/datamodel.py:2063
 #, python-format
 msgid "%(name)s: %(title)s"
 msgstr "%(name)s: %(title)s"
 
-#: stellarisdashboard/datamodel.py:2079
+#: stellarisdashboard/datamodel.py:2095
 msgid "contact detected"
 msgstr "접촉 감지"
 
-#: stellarisdashboard/datamodel.py:2080
+#: stellarisdashboard/datamodel.py:2096
 msgid "investigation progressed"
 msgstr "조사 진전"
 
-#: stellarisdashboard/datamodel.py:2081
+#: stellarisdashboard/datamodel.py:2097
 msgid "complications arose"
 msgstr "문제 발생"
 
-#: stellarisdashboard/datamodel.py:2082
+#: stellarisdashboard/datamodel.py:2098
 msgid "communications established"
 msgstr "교신 수립"
 
-#: stellarisdashboard/datamodel.py:2083
+#: stellarisdashboard/datamodel.py:2099
 msgid "communications failed"
 msgstr "교신 실패"
 
-#: stellarisdashboard/datamodel.py:2086
+#: stellarisdashboard/datamodel.py:2102
 msgid "hostile"
 msgstr "적대적"
 
-#: stellarisdashboard/datamodel.py:2087
+#: stellarisdashboard/datamodel.py:2103
 msgid "proactive"
 msgstr "적극적"
 
-#: stellarisdashboard/datamodel.py:2088
+#: stellarisdashboard/datamodel.py:2104
 msgid "cautious"
 msgstr "신중한"
 
 #. a stage of a first contact and the approach taken, e.g. "communications established (cautious)"
-#: stellarisdashboard/datamodel.py:2102
+#: stellarisdashboard/datamodel.py:2118
 #, python-format
 msgid "%(stage)s (%(approach)s)"
 msgstr "%(stage)s (%(approach)s)"
 
 #. a country that is subject of another one, as in "The X became a subject of the Y."
-#: stellarisdashboard/datamodel.py:2120
+#: stellarisdashboard/datamodel.py:2136
 msgid "subject"
 msgstr "속국"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "..."-rank Defender of the Galaxy."
-#: stellarisdashboard/datamodel.py:2151
+#: stellarisdashboard/datamodel.py:2167
 #, python-format
 msgid "\"%(name)s\"-rank Defender of the Galaxy"
 msgstr "\"%(name)s\" 등급의 은하 수호자"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "Risk"-level threat to the galaxy."
-#: stellarisdashboard/datamodel.py:2153
+#: stellarisdashboard/datamodel.py:2169
 #, python-format
 msgid "\"%(name)s\"-level threat to the galaxy"
 msgstr "은하에 대한 \"%(name)s\" 등급 위협"
 
 #. %(name)s is the name of a federation
-#: stellarisdashboard/datamodel.py:2279
+#: stellarisdashboard/datamodel.py:2295
 #, python-format
 msgid "\"%(name)s\" federation"
 msgstr "\"%(name)s\" 연방"
 
-#: stellarisdashboard/datamodel.py:2465
+#: stellarisdashboard/datamodel.py:2481
 msgid "Unknown Event"
 msgstr "알 수 없는 사건"
+
+#: stellarisdashboard/save_backup.py:288
+#, python-format
+msgid "The disk of the backup folder %(folder)s is almost full."
+msgstr "백업 폴더 %(folder)s의 디스크가 거의 가득 찼습니다."
+
+#: stellarisdashboard/save_backup.py:467 stellarisdashboard/save_backup.py:472
+#, python-format
+msgid "Saves could not be copied to %(folder)s: %(error)s"
+msgstr "세이브를 %(folder)s에 복사할 수 없습니다: %(error)s"
 
