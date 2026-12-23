@@ -678,7 +678,8 @@ class EventTemplateDictBuilder:
                 m = modifier.name
             modifiers.append(m)
         if modifiers:
-            details[pgettext("ledger detail", "Modifiers")] = join_comma(sorted(modifiers))
+            # a modifier may be listed twice, e.g. as mineral_poor and pm_mineral_poor
+            details[pgettext("ledger detail", "Modifiers")] = join_comma(sorted(set(modifiers)))
 
         resource_deposits = []
         other_deposits = []
