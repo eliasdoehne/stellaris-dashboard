@@ -260,8 +260,21 @@ def war_call_type_label(call_type: str) -> str:
         "offensive": pgettext("war call type", "offensive"),
         "defensive": pgettext("war call type", "defensive"),
         "alliance": pgettext("war call type", "alliance"),
+        "subject": pgettext("war call type", "subject"),
+        "trade_deal": pgettext("war call type", "trade deal"),
     }
     return labels.get(call_type) or str(call_type)
+
+
+def gender_label(gender: str) -> str:
+    return game_info.lookup_id_name("OTHER" if gender == "other" else gender)
+
+
+def _known_or_unknown(key: str, loc_prefix: str = "") -> str:
+    """The game's name for a property of a government, some countries have none in the save."""
+    if key in ("other", "unknown_personality"):
+        return _("Unknown")
+    return game_info.lookup_id_name(key, loc_prefix=loc_prefix)
 
 
 class EventTemplateDictBuilder:
@@ -443,6 +456,8 @@ class EventTemplateDictBuilder:
 
     def get_link(self, entity) -> markupsafe.Markup:
         """The name of an entity, linked to its ledger page if it has one."""
+        if entity is None:
+            return markupsafe.escape(_("None"))
         kind = ledger_timeline.focus_kind(entity)
         if kind is not None and utils.is_hidden_entity(entity):
             return markupsafe.escape(entity.rendered_name)
@@ -519,7 +534,7 @@ class EventTemplateDictBuilder:
             pgettext("ledger detail", "Subclass"): subclass or _("None"),
             pgettext("ledger detail", "Traits"): join_comma(leader_model.rendered_traits),
             pgettext("ledger detail", "Species"): leader_model.species.rendered_name,
-            pgettext("ledger detail", "Gender"): game_info.convert_id_to_name(leader_model.gender),
+            pgettext("ledger detail", "Gender"): gender_label(leader_model.gender),
             pgettext("ledger detail", "Ethic"): game_info.lookup_key(leader_model.ethic),
             pgettext("ledger detail", "Previous Position"): game_info.lookup_key(f"job_{leader_model.job}")
             if leader_model.job is not None else _("None"),
@@ -544,9 +559,9 @@ class EventTemplateDictBuilder:
         if gov is not None:
             details.update(
                 {
-                    pgettext("ledger detail", "Personality"): game_info.lookup_id_name(gov.personality, loc_prefix="personality_"),
-                    pgettext("ledger detail", "Government Type"): game_info.lookup_key(gov.gov_type),
-                    pgettext("ledger detail", "Authority"): game_info.lookup_key(gov.authority),
+                    pgettext("ledger detail", "Personality"): _known_or_unknown(gov.personality, "personality_"),
+                    pgettext("ledger detail", "Government Type"): _known_or_unknown(gov.gov_type),
+                    pgettext("ledger detail", "Authority"): _known_or_unknown(gov.authority),
                     pgettext("ledger detail", "Ethics"): join_comma(
                         [game_info.lookup_key(e) for e in sorted(gov.ethics)]
                     ),

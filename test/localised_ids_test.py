@@ -3,7 +3,8 @@ import pathlib
 
 import pytest
 
-from stellarisdashboard import datamodel, game_info
+from stellarisdashboard import config, datamodel, game_info
+from stellarisdashboard.dashboard_app import graph_data, history_ledger
 
 
 def _clear_caches():
@@ -204,3 +205,38 @@ def test_difficulty(fixture_renderer):
     fixture_renderer.name_mapping.update(DIFFICULTY_CADET="Kadett", admiral="Leader class", DIFFICULTY_ADMIRAL="Admiral")
     names = {key: datamodel.Game(db_difficulty=key).difficulty for key in ("cadet", "admiral", "from_a_mod")}
     assert names == {"cadet": "Kadett", "admiral": "Admiral", "from_a_mod": "from_a_mod"}
+
+
+def test_icons_are_replaced_by_the_name_of_the_game(fixture_renderer):
+    fixture_renderer.name_mapping.update(
+        energy="$concept_energy$", concept_energy="Energie-Credits", concept_trade="Handel", sr_dark_matter="Dunkle Materie"
+    )
+    text = "§G£energy£ +2§!, £trade_value£ +1, £sr_dark_matter£ +1, £from_a_mod£ +1"
+    assert fixture_renderer.strip_markup(text) == "Energie-Credits +2, Handel +1, Dunkle Materie +1, From A Mod +1"
+
+
+def test_country_types_with_another_key(fixture_renderer):
+    fixture_renderer.name_mapping["voidworms_plural"] = "Leerenwürmer"
+    types = ("voidworms", "enclave", "guardian_sphere", "primal_mind")
+    names = [datamodel.Country(country_type=t).rendered_type for t in types]
+    assert names == ["Leerenwürmer", "Enclave", "Guardian", "Primal Mind"]
+
+
+def test_planet_modifier_with_another_key(fixture_renderer):
+    fixture_renderer.name_mapping["lush_planet"] = "Üppig"
+    description = datamodel.SharedDescription(text="pm_lush")
+    assert datamodel.PlanetModifier(db_description=description).name == "Üppig"
+
+
+def test_details_of_leaders_and_governments(fixture_renderer):
+    fixture_renderer.name_mapping.update(female="Weiblich", OTHER="Andere", personality_hegemonic="Hegemonial")
+    assert [history_ledger.gender_label(g) for g in ("female", "other")] == ["Weiblich", "Andere"]
+    keys = [("unknown_personality", "personality_"), ("hegemonic", "personality_"), ("other", "")]
+    assert [history_ledger._known_or_unknown(*k) for k in keys] == ["Unknown", "Hegemonial", "Unknown"]
+
+
+def test_legend_of_pops_without_faction_or_ethos(fixture_renderer, monkeypatch):
+    monkeypatch.setattr(config.CONFIG, "stellaris_language", "l_german")
+    faction, ethos = (graph_data._pop_stats_label_function(table) for table in ("faction", "ethos"))
+    assert [faction("No faction (enslaved)"), faction("Some Faction")] == ["Keine Fraktion (versklavt)", "Some Faction"]
+    assert [ethos("ethic_no_ethos"), ethos("ethic_xenophile")] == ["Kein Ethos", "Xenophile"]

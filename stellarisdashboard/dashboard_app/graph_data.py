@@ -486,7 +486,16 @@ def _pop_stats_label_function(table: str):
     if table == "stratum":
         return lambda key: game_info.lookup_id_name(key, loc_prefix="pop_cat_")
     if table == "ethos":
-        return lambda key: game_info.lookup_id_name(key, "ethic")
+        return lambda key: _("No Ethos") if key == "ethic_no_ethos" else game_info.lookup_id_name(key, "ethic")
+    if table == "faction":
+        # what the importer calls the pops without a faction
+        labels = {
+            "No faction": _("No faction"),
+            "No faction (enslaved)": _("No faction (enslaved)"),
+            "No faction (purge)": _("No faction (purge)"),
+            "No faction (non-sentient robot)": _("No faction (non-sentient robot)"),
+        }
+        return lambda key: labels.get(key, key)
     return lambda key: key
 
 
@@ -575,7 +584,7 @@ def _budget_plots(req: _Request, persp: _Perspective, items) -> Dict[str, bytes]
     for series, _column in plots:
         for i in has_items:  # the gamestates without any budget item are left out
             series.present[i] = True
-        result[series.spec.plot_id] = _build_fragment(req, series, lambda key: key)
+        result[series.spec.plot_id] = _build_fragment(req, series, lambda key: game_info.lookup_key_if_known(key) or key)
     return result
 
 

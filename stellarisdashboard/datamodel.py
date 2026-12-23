@@ -927,7 +927,17 @@ class Country(Base):
         if self.country_type == "default":
             # Translators: the type of a regular country, as opposed to e.g. "Fallen Empire" or "Primitive"
             return pgettext("country type", "Empire")
-        return game_info.lookup_id_name(self.country_type)
+        if self.country_type == "enclave":
+            return pgettext("country type", "Enclave")
+        if self.country_type.startswith("guardian_"):
+            # Translators: the type of a "country" that is a powerful space creature or station (a leviathan)
+            return pgettext("country type", "Guardian")
+        key = {
+            "primal_mind": "NAME_Primal_Mind",
+            "voidworms": "voidworms_plural",
+            "mindwarden_enclave": "gov_mindwarden_enclave",
+        }.get(self.country_type)
+        return key and game_info.lookup_key_if_known(key) or game_info.lookup_id_name(self.country_type)
 
     def get_government_for_date(self, date_in_days) -> "Government":
         # could be slow, but fine for now
@@ -1896,7 +1906,8 @@ class PlanetModifier(Base):
     @property
     def name(self):
         # the localisation key lacks the modifier's prefix
-        return game_info.lookup_id_name(self.db_description.text.removeprefix("pm_"), "pm")
+        modifier = self.db_description.text.removeprefix("pm_")
+        return game_info.lookup_key_if_known(f"{modifier}_planet") or game_info.lookup_id_name(modifier, "pm")
 
 
 class PopStatsBySpecies(Base):
