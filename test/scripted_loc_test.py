@@ -42,6 +42,7 @@ def renderer(monkeypatch):
         "coloured": "§RRepeal§! X",
         "concept_pop": "Pop",
         "with_concepts": "['concept_pop'] and ['concept_pop', Pops]",
+        "with_typed_links": "['some_type:coloured'], ['some_type:group:concept_pop'] and [ 'some_type:unknown_x', this ]",
         "target_start": "[Root.GetName] survey",
         "target_middle": "Watch [event_target:some_target.GetName] closely",
         "target_end": "Probe [Root.GetName]",
@@ -170,6 +171,7 @@ def test_scripted_loc_key(renderer, name, facts, expected):
         ({"key": "d_dark_matter"}, "Dark Matter +1"),
         ({"key": "coloured"}, "Repeal X"),
         ({"key": "with_concepts"}, "Pop and Pops"),
+        ({"key": "with_typed_links"}, "Repeal X, Pop and this"),
         ({"key": "[not a script]", "literal": "yes"}, "[not a script]"),
         # scopes and grammar suffixes
         ({"key": "[event_target:some_target.GetName] Moon"}, "Moon"),

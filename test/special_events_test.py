@@ -109,7 +109,7 @@ def test_war_results_ignore_leviathan_events(tmp_path):
 @pytest.mark.parametrize("restart", [False, True])
 @pytest.mark.parametrize(
     "new_owner, cause, target",
-    [(OVERLORD, "subject", OVERLORD), (None, "subject", OVERLORD), (REBELS, None, None)],
+    [(OVERLORD, "subject", OVERLORD), (None, None, None), (REBELS, None, None)],
     ids=["integrated", "planet_without_owner", "lost_to_rebels"],
 )
 @pytest.mark.parametrize("carrier", ["planet", "ship"])

@@ -3099,11 +3099,11 @@ pub fn proc_country_destroyed(
                 date_days = wd;
             }
         } else if let Some(&(_, overlord_db, _)) = state.open_subjects.get(&cid) {
-            // Not integrated if a country other than the overlord owns its last known capital.
+            // Integrated only if the overlord now owns its last known capital, which others may have taken or destroyed.
             let capital_owner = state.countries[&cid]
                 .capital_planet_db_id
                 .and_then(|capital| owner_of_planet(state, save, ctx, capital));
-            if capital_owner.is_none_or(|owner| owner == overlord_db) {
+            if capital_owner == Some(overlord_db) {
                 cause = "subject";
                 target_db = Some(overlord_db);
             }
