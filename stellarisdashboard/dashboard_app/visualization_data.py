@@ -16,9 +16,9 @@ logger = logging.getLogger(__name__)
 
 _COUNTRY_COLORS = serving_cache.GameCache(16)  # (game ID, install path) -> CountryColors
 
-COLOR_PHYSICS = (0.12, 0.4, 0.66)
-COLOR_SOCIETY = (0.23, 0.59, 0.35)
-COLOR_ENGINEERING = (0.75, 0.59, 0.12)
+COLOR_PHYSICS = (62, 142, 214)
+COLOR_SOCIETY = (72, 170, 104)
+COLOR_ENGINEERING = (217, 154, 43)
 
 
 @enum.unique
