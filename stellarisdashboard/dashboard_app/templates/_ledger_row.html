@@ -2,14 +2,16 @@
             <time class="ledger-date">{% if row.date_year %}<span class="ledger-date-year">{{ row.date_year }}.</span>{% endif %}{{ row.date }}</time>
             <span class="cat-dot" title="{{ row.category_label }}"></span>
             {% if row.is_storyline %}
-            <details class="ledger-story">
-                <summary>
+            {% set summary %}
                     <span class="ledger-text">{{ render_sentence(item, links) }}</span>
                     <span class="ledger-meta">
                         <span class="story-state state-{{ item.state }}">{{ row.state_label }}</span>
                         {{ row.stage_count_label }}
                     </span>
-                </summary>
+            {% endset %}
+            {% if item.stages %}
+            <details class="ledger-story">
+                <summary>{{ summary }}</summary>
                 <ol class="story-stages">
                     {% for stage in item.stages %}
                     <li><time class="ledger-date">{{ stage.start_date }}</time>
@@ -17,6 +19,9 @@
                     {% endfor %}
                 </ol>
             </details>
+            {% else %}{# just begun, nothing to expand #}
+            <div>{{ summary }}</div>
+            {% endif %}
             {% else %}
             <span class="ledger-text">{{ render_sentence(item, links) }}{% if row.end_date %}<span class="ledger-span" title="{{ _('Ended %(date)s', date=row.end_date) }}">→ {{ row.end_date }}</span>{% endif %}</span>
             {% endif %}

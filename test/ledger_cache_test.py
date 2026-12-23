@@ -130,6 +130,12 @@ def game():
                     event(ET.first_contact_stage, year, 2, countries[x], countries[y], storyline=line.storyline_id,
                           stage=2, description="none"),
                 ])
+        # a first contact that has just begun
+        line, = _add(s, datamodel.Storyline(
+            storyline_type=st.first_contact, state=datamodel.StorylineState.active, start_date_days=62 * 360,
+            country_id=countries["Alpha"], target_country_id=countries["Delta"], system_id=systems[3]))
+        s.add(event(ET.first_contact_process, 2262, 0, countries["Alpha"], countries["Delta"],
+                    storyline=line.storyline_id))
         for i, year in enumerate((2240, 2250)):
             line, = _add(s, datamodel.Storyline(
                 storyline_type=st.dig_site, state=datamodel.StorylineState.active, title="site",
@@ -238,6 +244,12 @@ def test_a_page_holds_the_rows_that_the_index_counts(game, level):
 def test_both_sides_of_a_contact_share_a_row(game):
     page = _get(f"/history/{GAME}?level=everything&year=2220&cat=diplomacy").get_data(as_text=True)
     assert page.count('<details class="ledger-story">') == 1
+
+
+def test_a_storyline_without_stages_does_not_expand(game):
+    page = _get(f"/history/{GAME}?level=everything&year=2262&cat=diplomacy").get_data(as_text=True)
+    assert page.count('class="story-state state-active"') == 1
+    assert "<details class=\"ledger-story\">" not in page
 
 
 def test_events_of_special_countries_need_the_setting(game, monkeypatch):
