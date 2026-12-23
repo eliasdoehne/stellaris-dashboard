@@ -11,7 +11,7 @@ from game_db import write_session
 
 ET = datamodel.HistoricalEventType
 GAME = "factsgame"
-YOU, ALLY, STRANGER = 1, 2, 3
+YOU, ALLY, STRANGER, OTHER_PLAYER, CRISIS = 1, 2, 3, 4, 5
 RESEARCHER, RULER, FOREIGNER, HIDDEN = 1, 2, 3, 4
 WAR = 1
 
@@ -29,6 +29,10 @@ def game():
             s.add(datamodel.Country(country_id=i, game_id=1, country_name=name, country_type="default", is_player=i == YOU,
                                     is_other_player=False, country_id_in_game=i,
                                     first_player_contact_date=None if i == STRANGER else 0))
+        s.add(datamodel.Country(country_id=OTHER_PLAYER, game_id=1, country_name="Friend", country_type="default",
+                                is_player=False, is_other_player=True, country_id_in_game=OTHER_PLAYER))
+        s.add(datamodel.Country(country_id=CRISIS, game_id=1, country_name="Crisis", country_type="swarm", is_player=False,
+                                is_other_player=False, country_id_in_game=CRISIS, first_player_contact_date=0))
         s.add(datamodel.Species(species_id=1, game_id=1, species_name="Humans", species_class="HUM"))
         s.add(datamodel.System(system_id=1, game_id=1, name="Sol", system_id_in_game=1, star_class="sc_g", country_id=YOU))
         s.flush()
@@ -51,7 +55,7 @@ def game():
                             outcome=datamodel.WarOutcome.truce))
         s.flush()
         s.add_all(datamodel.WarParticipant(warparticipant_id=i, war_id=WAR, country_id=i, is_attacker=i == YOU)
-                  for i in (YOU, ALLY))
+                  for i in (YOU, ALLY, OTHER_PLAYER))
         s.flush()
 
         def event(kind, year, country=None, end=None, **columns):
@@ -63,9 +67,12 @@ def game():
         event(ET.councilor, 1, YOU, 5, leader_id=RESEARCHER, description_id=1)
         event(ET.fleet_command, 6, YOU, None, leader_id=RESEARCHER, fleet_id=1)
         event(ET.councilor, 8, YOU, 9, leader_id=RESEARCHER, description_id=1)
+        event(ET.councilor, 2, YOU, 3, leader_id=RESEARCHER, description_id=1)  # overlaps the first term
+        event(ET.councilor, 19, YOU, None, leader_id=RESEARCHER, description_id=1)  # not closed, but they left in 2220
         event(ET.councilor, 1, YOU, 9, leader_id=RULER, description_id=2)
         event(ET.ruled_empire, 9, YOU, None, leader_id=RULER)
-        for year, end, description in ((0, 2, 3), (4, 7, 4), (9, None, 5)):  # in the first term, between, unfinished
+        for year, end, description in ((0, 2, 3), (4, 7, 4), (9, None, 5), (28, 30, 4)):
+            # in the first term, between, unfinished, after they left
             event(ET.researched_technology, year, YOU, end, description_id=description)
         event(ET.researched_technology, 0, ALLY, 2, description_id=3)
         for known in (True, True, False):
@@ -83,6 +90,18 @@ def game():
             s.add_all(datamodel.CombatParticipant(combat_id=n, war_participant_id=i, is_attacker=(i == YOU) == you_attack)
                       for i in (YOU, ALLY))
             event(ET.fleet_combat, 11, war_id=WAR, combat_id=n, system_id=1)
+        # a battle of another player that the player does not know of
+        s.add(datamodel.Combat(combat_id=4, system_id=1, war_id=WAR, date=11 * 360, attacker_victory=True,
+                               combat_type=datamodel.CombatType.ships))
+        s.flush()
+        s.add_all(datamodel.CombatParticipant(combat_id=4, war_participant_id=i, is_attacker=i == ALLY)
+                  for i in (ALLY, OTHER_PLAYER))
+        event(ET.fleet_combat, 11, war_id=WAR, combat_id=4, system_id=1, event_is_known_to_player=False)
+        # the importer ends the term of a governor on the day before the save, or on the day of the first save
+        for start, end in ((40 * 360, 50 * 360 - 1), (20 * 360, 30 * 360 - 1)):
+            s.add(datamodel.HistoricalEvent(
+                event_type=ET.governed_sector, start_date_days=start, end_date_days=end, country_id=YOU, leader_id=RULER,
+                planet_id=1, description_id=6 if start == 40 * 360 else 3, event_is_known_to_player=True))
         s.commit()
     yield GAME
     datamodel.dispose_engines()
@@ -132,10 +151,26 @@ def test_a_career_lists_the_positions_in_order(index):
     with datamodel.get_db_session(GAME) as session:
         careers = ledger_facts.careers(session, index, [RESEARCHER, RULER, FOREIGNER])
     # the fleet command ended with the leader
-    assert [p.years for p in careers[RESEARCHER]] == ["2201–2205, 2208–2209", "2206–2220"]
+    assert [p.years for p in careers[RESEARCHER]] == ["2201–2205, 2208–2209, 2219–2220", "2206–2220"]
     assert careers[RESEARCHER][1].label == "Commander of First Fleet"
     assert [(p.label, p.years) for p in careers[RULER]][1] == ("Ruler", "since 2209")
+    # governors: a former and the present one
+    assert [p.years for p in careers[RULER]][2:] == ["2220–2229", "since 2240"]
     assert FOREIGNER not in careers
+
+
+@pytest.mark.parametrize("hide_other_players, battles", [(True, 3), (False, 4)])
+def test_battles_of_hidden_players_stay_hidden_with_show_everything(game, monkeypatch, hide_other_players, battles):
+    monkeypatch.setattr(config.CONFIG, "show_everything", True)
+    monkeypatch.setattr(config.CONFIG, "hide_other_players", hide_other_players)
+    with datamodel.get_db_session(GAME) as session:
+        index = ledger_index.get_index(session, GAME, serving_cache.game_state(session, GAME))
+    assert dict(ledger_facts.tallies(index, "war", WAR))["Battles"] == battles
+
+
+def test_only_empires_that_the_codex_lists_link_to_it(game):
+    assert f"/codex/{GAME}?kind=war&amp;country={ALLY}" in _get(f"/history/{GAME}?country={ALLY}")
+    assert f"country={CRISIS}" not in "".join(re.findall(r'href="/codex/[^"]*', _get(f"/history/{GAME}?country={CRISIS}")))
 
 
 def _names(kind, **args):

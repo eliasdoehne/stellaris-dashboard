@@ -7,7 +7,7 @@ from typing import Dict, Iterable, List, NamedTuple, Optional
 import markupsafe
 from flask import abort, render_template, request, url_for
 
-from stellarisdashboard import datamodel, game_info, serving_cache, visibility
+from stellarisdashboard import config, datamodel, game_info, serving_cache, visibility
 from stellarisdashboard.dashboard_app import (
     event_grouping,
     event_registry,
@@ -176,6 +176,8 @@ def _codex_links(query: ledger_timeline.LedgerQuery) -> list:
         return url_for("codex_page", game_id=query.game_id, kind=table, country=country_id)
 
     if kind == "country":
+        if not visibility.is_listed_type(query.focus.country_type, config.CONFIG.show_all_country_types):
+            return []  # the Codex cannot filter by it
         # Translators: links from the page of an empire to the lists of its leaders, wars and colonies
         return [(_(label), url(table, query.focus.country_id)) for label, table in (
             (N_("Leaders"), "leader"), (N_("Wars"), "war"), (N_("Colonies"), "planet"))]

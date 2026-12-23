@@ -9,7 +9,8 @@ from typing import Dict, Iterable, List, NamedTuple, Optional, Tuple
 from sqlalchemy.orm import joinedload
 
 from stellarisdashboard import datamodel
-from stellarisdashboard.dashboard_app.ledger_index import LedgerIndex, year_of
+from stellarisdashboard.dashboard_app import utils
+from stellarisdashboard.dashboard_app.ledger_index import LedgerIndex, end_of_term, year_of
 from stellarisdashboard.datamodel import HistoricalEventType as ET, StorylineType as ST
 from stellarisdashboard.i18n import N_, gettext as _, pgettext
 
@@ -88,6 +89,9 @@ _POSITION_WEIGHTS = {
 }
 
 
+_GOVERNOR_TYPES = (ET.governed_sector, ET.governed_planet)
+
+
 def careers(session, index: LedgerIndex, leader_ids: Iterable[int]) -> Dict[int, List[Position]]:
     """leader id -> the positions they held, in the order in which they first did."""
     events_by_leader = index.events_by("leader")
@@ -103,13 +107,16 @@ def careers(session, index: LedgerIndex, leader_ids: Iterable[int]) -> Dict[int,
             joinedload(HE.db_description), joinedload(HE.fleet), joinedload(HE.planet)
         ):
             labels[event.historical_event_id] = _position_label(event)
+    today = utils.get_most_recent_date(session)
     result = collections.defaultdict(dict)
     for i, e in spans.items():  # chronological per leader
         position = result[e.leader_id].setdefault(
             labels[i], Position(labels[i], _POSITION_WEIGHTS[e.event_type], []))
-        end = e.end_date_days
-        if end is None and e.leader is not None and e.leader.is_active is False and e.leader.last_date is not None:
-            end = e.leader.last_date
+        end = end_of_term(e)
+        # each import moves the end of a governor's term up to the day before the save
+        if e.event_type in _GOVERNOR_TYPES and end is not None and end >= today - 1 and (
+                e.leader is None or e.leader.is_active is not False):
+            end = None
         first, last = year_of(e.start_date_days), None if end is None else year_of(end)
         if position.spans and (position.spans[-1][1] is None or first <= position.spans[-1][1]):
             previous_first, previous_last = position.spans.pop()

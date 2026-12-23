@@ -141,6 +141,13 @@ def _shown_event_types() -> Dict[str, tuple]:
     return info
 
 
+def end_of_term(e: _Ev) -> Optional[int]:
+    """The last day of a position of a leader, None while they hold it. It ends with the leader at the latest."""
+    if e.end_date_days is None and e.leader is not None and e.leader.is_active is False:
+        return e.leader.last_date
+    return e.end_date_days
+
+
 class LedgerIndex:
     def __init__(self, evs, storylines, players, battles, research_seats):
         self.evs: List[_Ev] = evs
@@ -198,9 +205,9 @@ class LedgerIndex:
             if ti is None:
                 continue
             # Which events the ledger shows. visibility differs: those that the player knows of are shown even if
-            # the country is hidden, and those without a country even if the target or the combat is.
-            if not known and (not show_everything or country is not None and (
-                    country in hidden or target in hidden or combat in hidden_combats)):
+            # the country is hidden.
+            if not known and (
+                    not show_everything or country in hidden or target in hidden or combat in hidden_combats):
                 continue
             if country in unlisted and et not in any_types:  # visibility differs: with the crises, unlike the lists
                 continue
@@ -241,11 +248,12 @@ class LedgerIndex:
         seats = [e for e in self.evs if e.event_type == datamodel.HistoricalEventType.councilor
                  and e.description_id in self._research_seats and e.leader_id is not None]
         for seat in seats:
-            end = float("inf") if seat.end_date_days is None else seat.end_date_days
+            end = end_of_term(seat)
+            end = float("inf") if end is None else end
             by_leader[seat.leader_id] += [
                 e for e in technologies[seat.country_id] if seat.start_date_days <= e.end_date_days <= end]
-        for leader_id in {seat.leader_id for seat in seats}:
-            by_leader[leader_id].sort(key=lambda e: e.rank)
+        for leader_id in {seat.leader_id for seat in seats}:  # terms can overlap
+            by_leader[leader_id] = sorted(set(by_leader[leader_id]), key=lambda e: e.rank)
 
     def _countries_of(self, e: _Ev) -> set:
         countries = {e.country_id, e.target_country_id}
