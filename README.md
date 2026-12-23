@@ -121,7 +121,7 @@ Only saves that still exist can be imported, so turn on the save backups before 
 
 ## Language
 
-Names from the game (empires, leaders, systems, technologies, ...) are shown in the language that is set in the game when the dashboard starts, using the game's own localisation files. The `Stellaris language` setting can pick a different one. The dashboard's own text (menus, settings, graph titles and the sentences of the event ledger) follows the same language by default; the `Dashboard language` setting can pick a different one. Translations of the dashboard's text are welcome: see [docs/translating.md](docs/translating.md).
+Names from the game (empires, leaders, systems, technologies, ...) are shown in the language that is set in the game when the dashboard starts, using the game's own localisation files. The `Language` setting can pick a different one. The dashboard's own text (menus, settings, graph titles and the sentences of the event ledger) uses the same language. Translations of the dashboard's text are welcome: see [docs/translating.md](docs/translating.md).
 
 ## Visibility Settings
 
@@ -209,7 +209,7 @@ when using the dashboard.
 
 If you installed Stellaris in the default location at (`C:/Program Files (x86)/Steam/steamapps/common/Stellaris/` on windows), there is a good chance that everything will work without any additional actions. If your game (or Steam library) is not in the default location, you will need to change the "Stellaris install folder" setting and restart the dashboard.
 
-The dashboard uses the language that is set in the game, or English if it cannot find it. After changing the language in the game, restart the dashboard. The "Stellaris language" setting overrides it: it offers the languages of the game; a language added by a mod can be set in `config.yml` with its language code (like `stellaris_language: l_mylanguage`).
+The dashboard uses the language that is set in the game, or English if it cannot find it. After changing the language in the game, restart the dashboard. The "Language" setting overrides it: it offers the languages of the game; a language added by a mod can be set in `config.yml` with its language code (like `stellaris_language: l_mylanguage`).
 
 If you use mods that add new names, the dashboard *should* automatically find the required files. Note that if you change your mod list, any new modded names will not be loaded until you restart the dashboard. If modded names are not working at all, you might need to change your "Stellaris user data folder" setting and restart the dashboard. This should be the folder containing the `dlc_load.json` file as well as the `mod/` folder.
 
