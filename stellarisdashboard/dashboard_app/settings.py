@@ -53,10 +53,6 @@ def setting_texts() -> Dict[str, Dict[str, str]]:
             label=_("Stellaris install folder"),
             description=_("Where the dashboard will look for Stellaris game data. Leave blank to reset to default."),
         ),
-        "stellaris_language": dict(
-            label=_("Stellaris language"),
-            description=_("The language to use for the names of empires, technologies and other text from the game. By default, it is the language that is set in the game when the dashboard starts, or English if that is not found."),
-        ),
         "show_everything": dict(
             label=_("Show information for all countries"),
             description=_("Show information for all countries, including unknown ones."),
@@ -105,9 +101,9 @@ def setting_texts() -> Dict[str, Dict[str, str]]:
             label=_("CPU cores for bulk imports"),
             description=_("Number of saves that are read at the same time when many are imported from the Import Saves page or the command line. More are faster but need more memory. New saves are always imported one at a time."),
         ),
-        "dashboard_language": dict(
-            label=_("Dashboard language"),
-            description=_("The language of the dashboard's own text. By default, the same language as the game."),
+        "stellaris_language": dict(
+            label=_("Language"),
+            description=_("The language of the dashboard and of the names from the game. By default, it is the language that is set in the game when the dashboard starts, or English if that is not found."),
         ),
         "plot_height": dict(
             label=_("Graph height"),
@@ -175,7 +171,6 @@ def _choice_labels() -> Dict[str, Dict[str, str]]:
     """Display names of choices that need translation, by setting key."""
     return {
         "backup_interval": backup_interval_labels(),
-        "dashboard_language": {i18n.AUTO: _("Same as Stellaris language")},
         "stellaris_language": {
             i18n.AUTO: _(
                 "Same as in the game (%(language)s)",

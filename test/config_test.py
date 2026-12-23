@@ -97,7 +97,6 @@ def test_removed_settings_are_not_in_the_registry():
         ("market_fee", [{"date": "soon", "fee": 0.3}]),
         ("market_fee", 0.3),
         ("log_level", "VERBOSE"),
-        ("dashboard_language", "german"),
         ("stellaris_language", "english"),
         ("mp_username", {"name": "x"}),
         ("host", "local host"),
@@ -144,7 +143,6 @@ def test_reasons_are_human_readable():
         ("show_everything", "False", False),
         ("show_everything", False, False),
         ("log_level", "debug", "DEBUG"),
-        ("dashboard_language", "pt-BR", "pt_BR"),
         ("stellaris_language", "l_german", "l_german"),
         ("mp_username", 1234, "1234"),
         ("mp_username", " name ", "name"),
@@ -199,7 +197,7 @@ def test_the_interface_follows_the_language_of_the_game(tmp_path, monkeypatch):
     (tmp_path / "settings.txt").write_text('language="l_german"\n')
     monkeypatch.setattr(config, "CONFIG", config.Config(stellaris_user_data_path=tmp_path))
     assert i18n.current_locale() == "de"
-    monkeypatch.setattr(config.CONFIG, "dashboard_language", "en")
+    monkeypatch.setattr(i18n, "current_locale", lambda: "en")
     with flask_app.test_request_context():
         sections = settings.settings_view()
     language = next(s for section in sections for s in section["settings"] if s["key"] == "stellaris_language")
@@ -333,7 +331,6 @@ def test_settings_view_shape():
     assert all(s["error"] is None for s in by_key.values())
     server = next(s for s in sections if s["id"] == "server")
     assert server["intro"] and server["basic"] == [] and {s["key"] for s in server["advanced"]} >= {"port", "host"}
-    assert ("auto", "Same as Stellaris language") in by_key["dashboard_language"]["choices"]
     expected_keys = {
         "key", "kind", "value", "default", "is_default", "label", "description", "min", "max",
         "choices", "requires_restart", "advanced", "depends_on", "status",

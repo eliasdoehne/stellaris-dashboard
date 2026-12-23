@@ -2,12 +2,8 @@
 
 Names that come from the game (empires, leaders, systems, technologies, civics, ...)
 are rendered from the game's own localisation files, in the language of the
-`Stellaris language` setting, by default the one that is set in the game. The dashboard's own text (menus, settings, graph
+`Language` setting, by default the one that is set in the game. The dashboard's own text (menus, settings, graph
 titles, ledger sentences) is translated with gettext catalogs, so the two match.
-
-The `Dashboard language` setting picks the language of the dashboard's own text.
-By default (`Same as Stellaris language`) it follows the `Stellaris language`
-setting. It applies immediately, without a restart.
 
 ## Files
 
@@ -45,7 +41,7 @@ dashboard's wording differs from the official terms of the game in your language
 7. Use the terms the game uses in your language (resources, leader classes,
    diplomatic agreements, ...), so the dashboard reads like part of the game.
 
-To check a translation, set the `Dashboard language` in the settings and reload
+To check a translation, set the `Language` in the settings and reload
 the page.
 
 ## Adding translatable text (developers)

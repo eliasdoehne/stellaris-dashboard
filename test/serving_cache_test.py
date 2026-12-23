@@ -55,7 +55,7 @@ def test_simultaneous_requests_build_once(cache):
 def test_every_setting_is_part_of_the_signature(monkeypatch):
     signature = serving_cache.settings_signature()
     assert serving_cache.settings_signature() == signature
-    for key in ("show_everything", "stellaris_language", "dashboard_language", "plot_height"):
+    for key in ("show_everything", "stellaris_language", "plot_height"):
         with monkeypatch.context() as m:
             m.setattr(config.CONFIG, key, "other")
             assert serving_cache.settings_signature() != signature, key

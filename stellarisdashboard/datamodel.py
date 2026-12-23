@@ -1,4 +1,5 @@
 import contextlib
+import datetime
 import enum
 import itertools
 import json
@@ -652,7 +653,7 @@ class Game(Base):
 
     @property
     def galaxy(self):
-        return f"{self.galaxy_template} {self.galaxy_shape}"
+        return f"{self.galaxy_template} · {self.galaxy_shape}"
 
     @property
     def galaxy_template(self):
@@ -664,11 +665,13 @@ class Game(Base):
 
     @property
     def difficulty(self):
-        return game_info.lookup_key(self.db_difficulty)
+        key = self.db_difficulty
+        return game_info.lookup_key_if_known(f"DIFFICULTY_{key.upper()}") or game_info.lookup_key(key)
 
     @property
     def last_updated(self):
-        return f"{self.db_last_updated:%Y.%m.%d %H:%M}"
+        """The time of the last import in local time, the database has it in UTC."""
+        return f"{self.db_last_updated.replace(tzinfo=datetime.timezone.utc).astimezone():%Y.%m.%d %H:%M}"
 
 
 class SharedDescription(Base):
@@ -924,7 +927,17 @@ class Country(Base):
         if self.country_type == "default":
             # Translators: the type of a regular country, as opposed to e.g. "Fallen Empire" or "Primitive"
             return pgettext("country type", "Empire")
-        return game_info.lookup_id_name(self.country_type)
+        if self.country_type == "enclave":
+            return pgettext("country type", "Enclave")
+        if self.country_type.startswith("guardian_"):
+            # Translators: the type of a "country" that is a powerful space creature or station (a leviathan)
+            return pgettext("country type", "Guardian")
+        key = {
+            "primal_mind": "NAME_Primal_Mind",
+            "voidworms": "voidworms_plural",
+            "mindwarden_enclave": "gov_mindwarden_enclave",
+        }.get(self.country_type)
+        return key and game_info.lookup_key_if_known(key) or game_info.lookup_id_name(self.country_type)
 
     def get_government_for_date(self, date_in_days) -> "Government":
         # could be slow, but fine for now
@@ -1893,7 +1906,8 @@ class PlanetModifier(Base):
     @property
     def name(self):
         # the localisation key lacks the modifier's prefix
-        return game_info.lookup_id_name(self.db_description.text.removeprefix("pm_"), "pm")
+        modifier = self.db_description.text.removeprefix("pm_")
+        return game_info.lookup_key_if_known(f"{modifier}_planet") or game_info.lookup_id_name(modifier, "pm")
 
 
 class PopStatsBySpecies(Base):

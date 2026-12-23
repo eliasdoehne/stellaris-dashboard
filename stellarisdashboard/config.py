@@ -447,13 +447,6 @@ def _not_one_of_the_options(value):
     return InvalidSettingValue(N_("%(value)s is not one of the available options."), value=_display_value(value))
 
 
-def _validate_dashboard_language(value):
-    locale = i18n.normalize_dashboard_language(value)
-    if locale is None:
-        raise _not_one_of_the_options(value)
-    return locale
-
-
 def _validate_stellaris_language(value):
     if value == i18n.AUTO or value in STELLARIS_LANGUAGES or _STELLARIS_LANGUAGE_PATTERN.match(value):
         return value
@@ -481,11 +474,6 @@ def _stellaris_language_choices():
 
 def stellaris_language_name(key: str) -> str:
     return i18n.LANGUAGE_NAMES.get(i18n.STELLARIS_LANGUAGE_TO_LOCALE.get(key), key)
-
-
-def _dashboard_language_choices():
-    # the name of AUTO is translated by the settings page
-    return {i18n.AUTO: i18n.AUTO, **i18n.LANGUAGE_NAMES}
 
 
 def _log_level_choices():
@@ -597,7 +585,7 @@ def _validate_market_fee(fees):
 
 
 # Sections of the settings page, in display order. The labels are in dashboard_app/settings.py.
-CATEGORIES = ("game_files", "visibility", "multiplayer", "import", "backup", "interface", "server")
+CATEGORIES = ("interface", "game_files", "visibility", "multiplayer", "import", "backup", "server")
 
 
 def _settings(*specs: SettingSpec) -> Dict[str, SettingSpec]:
@@ -618,11 +606,6 @@ SETTINGS: Dict[str, SettingSpec] = _settings(
     SettingSpec(
         "stellaris_install_path", PATH, default_factory=_get_default_stellaris_install_path,
         category="game_files", must_exist=True, requires_restart=True,
-    ),
-    SettingSpec(
-        "stellaris_language", CHOICE, default=i18n.AUTO, category="game_files",
-        choices=_stellaris_language_choices, validate=_validate_stellaris_language,
-        requires_restart=True,
     ),
     # --- visibility
     SettingSpec("show_everything", BOOL, default=False, category="visibility"),
@@ -652,8 +635,9 @@ SETTINGS: Dict[str, SettingSpec] = _settings(
     ),
     # --- interface
     SettingSpec(
-        "dashboard_language", CHOICE, default=i18n.AUTO, category="interface",
-        choices=_dashboard_language_choices, validate=_validate_dashboard_language,
+        "stellaris_language", CHOICE, default=i18n.AUTO, category="interface",
+        choices=_stellaris_language_choices, validate=_validate_stellaris_language,
+        requires_restart=True,
     ),
     SettingSpec("plot_height", INT, default=640, category="interface", min_value=300, max_value=2000),
     SettingSpec("plot_time_resolution", INT, default=500, category="interface", min_value=0, max_value=10000),

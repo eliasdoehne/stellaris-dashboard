@@ -13,6 +13,13 @@ var_re = re.compile(r"\$(?P<key>\S+)\$")
 scripted_re = re.compile(r"\[([A-Za-z_][\w.]*)\]")  # e.g. [Root.GetName]
 concept_re = re.compile(r"\['(\w+)'(?:,\s*([^\]]*))?\]")  # e.g. ['concept_pop'] or ['concept_pop', Pops]
 icon_re = re.compile(r"£(\w+)(?:\|[^£]*)?£")  # e.g. £energy£
+# icons whose name has another localisation key
+ICON_KEYS = {
+    "trade_value": "trade",
+    "physics": "physics_research",
+    "society": "society_research",
+    "engineering": "engineering_research",
+}
 
 
 class NameRenderer:
@@ -117,7 +124,7 @@ class NameRenderer:
             render_template, substitution_values
         )
         render_template = self._handle_unresolved_variables(render_template)
-        return _strip_markup(render_template)
+        return self.strip_markup(render_template)
 
     def _resolve_scripted_loc(self, template, known=frozenset(), facts=None, values=None):
         """Resolves [...] other than the known variables: given values, then scripted loc; drops the rest."""
@@ -263,6 +270,17 @@ class NameRenderer:
         return render_template.strip()
 
     def _fmt_ord_number(self, num: int):
+        """The ordinal by the rule of the game's localisation, e.g. "n10+1:$C$st, def:$C$th"."""
+        rule = self.name_mapping.get("ORD", "").split("|||")[0]  # the other variants are for other genders
+        for condition, text in re.findall(r"([^\s:,]+):\s*([^,]+)", rule):
+            match = re.fullmatch(r"(?:n(\d+)\+)?(\d+)(?:\+\((\d+)-(\d+)\))?", condition)
+            if match:
+                modulus, base, low, high = (int(g or 0) for g in match.groups())
+                applies = base + low <= (num % modulus if modulus else num) <= base + high
+            else:
+                applies = condition == "def"
+            if applies:
+                return re.sub(r"\$C\$|N", str(num), text.strip())
         suffixes = {1: "st", 2: "nd", 3: "rd"} if num % 100 not in (11, 12, 13) else {}
         return f"{num}{suffixes.get(num % 10, 'th')}"
 
@@ -292,6 +310,19 @@ class NameRenderer:
                 break
         return adj_template.replace("*", noun.removesuffix(noun_suffix))
 
+    def strip_markup(self, text: str) -> str:
+        """Removes colour codes and replaces icons by their name, e.g. "§G£energy£ +2§!" -> "Energy Credits +2"."""
+        if "§" not in text and "£" not in text:
+            return text
+        return icon_re.sub(lambda m: self._icon_name(m.group(1)), re.sub(r"§.", "", text))
+
+    def _icon_name(self, icon: str) -> str:
+        key = ICON_KEYS.get(icon, icon)
+        for name in (self.name_mapping.get(f"concept_{key}"), self.name_mapping.get(key)):
+            if name and not re.search(r"[$£§\[]", name):
+                return name
+        return convert_id_to_name(icon, remove_prefix="sr")
+
     def _iter_localization_lines(self) -> Iterable[str]:
         for p in self.localization_files:
             with open(p, "rt", encoding="utf-8") as f:
@@ -299,13 +330,6 @@ class NameRenderer:
                     line = line.lstrip()
                     if line:
                         yield line
-
-
-def _strip_markup(text: str) -> str:
-    """Removes colour codes and replaces icons by their name, e.g. "§G£energy£ +2§!" -> "Energy +2"."""
-    if "§" not in text and "£" not in text:
-        return text
-    return icon_re.sub(lambda m: convert_id_to_name(m.group(1), remove_prefix="sr"), re.sub(r"§.", "", text))
 
 
 global_renderer: NameRenderer = None
@@ -341,7 +365,7 @@ def render_loc_text(text: str, facts: Optional[dict] = None, values: Optional[di
     """Renders a localisation value given what its scripted loc asks: trigger facts (see trigger_holds) and values."""
     renderer = get_global_renderer()
     text = renderer._resolve_scripted_loc(text, facts=facts, values=values)
-    return _strip_markup(renderer._handle_unresolved_variables(text))
+    return renderer.strip_markup(renderer._handle_unresolved_variables(text))
 
 
 @functools.lru_cache(maxsize=2**12)

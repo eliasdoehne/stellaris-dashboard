@@ -415,9 +415,9 @@ def test_settings_are_part_of_the_keys(game, monkeypatch, setting):
 def test_the_ui_locale_is_part_of_the_keys(game, monkeypatch):
     url = f"/history/{GAME}?level=everything"
     english = _get(url).get_data(as_text=True)
-    monkeypatch.setattr(config.CONFIG, "dashboard_language", "de")
+    monkeypatch.setattr(config.CONFIG, "stellaris_language", "l_german")
     assert _get(url).get_data(as_text=True) != english
-    monkeypatch.setattr(config.CONFIG, "dashboard_language", "en")
+    monkeypatch.setattr(config.CONFIG, "stellaris_language", "l_english")
     assert _get(url).get_data(as_text=True) == english
 
 

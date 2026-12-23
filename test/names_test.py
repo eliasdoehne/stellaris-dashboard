@@ -397,3 +397,16 @@ def test_name_rendering_with_test_files_english(test_case: NameTestcase):
 @pytest.mark.parametrize("number, text", [(1, "1st"), (2, "2nd"), (3, "3rd"), (4, "4th"), (11, "11th"), (12, "12th"), (13, "13th"), (21, "21st"), (111, "111th"), (112, "112th"), (122, "122nd")])
 def test_ordinal_numbers(number, text):
     assert game_info.NameRenderer([])._fmt_ord_number(number) == text
+
+
+@pytest.mark.parametrize("rule, expected", [
+    ("n100+10+(0-9):$C$th, n10+1:$C$st, n10+2:$C$nd, n10+3:$C$rd, def:$C$th", ["1st", "2nd", "3rd", "4th", "11th", "13th", "21st", "112th"]),
+    ("def:$C$.", ["1.", "2.", "3.", "4.", "11.", "13.", "21.", "112."]),
+    ("1:1ère, def:$C$ème|||masc: 1:1er, def:$C$ème", ["1ère", "2ème", "3ème", "4ème", "11ème", "13ème", "21ème", "112ème"]),
+    ("def:N.ª|||masc: def:N.º", ["1.ª", "2.ª", "3.ª", "4.ª", "11.ª", "13.ª", "21.ª", "112.ª"]),
+    ("def:第$C$", ["第1", "第2", "第3", "第4", "第11", "第13", "第21", "第112"]),
+])
+def test_ordinal_numbers_by_the_rule_of_the_game(rule, expected):
+    renderer = game_info.NameRenderer([])
+    renderer.name_mapping = {"ORD": rule}
+    assert [renderer._fmt_ord_number(n) for n in (1, 2, 3, 4, 11, 13, 21, 112)] == expected
