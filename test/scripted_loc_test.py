@@ -42,6 +42,13 @@ def renderer(monkeypatch):
         "coloured": "§RRepeal§! X",
         "concept_pop": "Pop",
         "with_concepts": "['concept_pop'] and ['concept_pop', Pops]",
+        "target_start": "[Root.GetName] survey",
+        "target_middle": "Watch [event_target:some_target.GetName] closely",
+        "target_end": "Probe [Root.GetName]",
+        "target_known": "Meet the [GetChosenName]",
+        "target_none": "Quiet Survey",
+        "target_reference": "$target_end$",
+        "target_partial_reference": "Again: $target_end$",
     }
     monkeypatch.setattr(game_info, "global_renderer", renderer)
     monkeypatch.setattr(game_info, "_scripted_loc", lambda: SCRIPTED_LOC)
@@ -164,6 +171,21 @@ def test_scripted_loc_key(renderer, name, facts, expected):
         ({"key": "coloured"}, "Repeal X"),
         ({"key": "with_concepts"}, "Pop and Pops"),
         ({"key": "[not a script]", "literal": "yes"}, "[not a script]"),
+        # scopes and grammar suffixes
+        ({"key": "[event_target:some_target.GetName] Moon"}, "Moon"),
+        ({"key": "[event_target:some_target.GetChosenName] Moon"}, "Moon"),  # not the facts of an event target
+        ({"key": "[event_target:some_target] Moon"}, "Moon"),
+        ({"key": "[owner.GetUnknownThing::<SOME_TAG>] Moon"}, "Moon"),
+        ({"key": "[owner.GetUnknownThing&NOM] Moon"}, "Moon"),
+        ({"key": "[owner.GetChosenName::<SOME_TAG>] Moon"}, "Chosen One Moon"),
+        ({"key": "[owner.GetChosenName&NOM] Moon"}, "Chosen One Moon"),
+        (
+            {
+                "key": "[event_target:t.GetName] II",
+                "variables": [{"key": "event_target:t.GetName", "value": {"key": "Marbell", "literal": "yes"}}],
+            },
+            "Marbell II",
+        ),
     ],
 )
 def test_render_scripted_names(renderer, name, expected):
@@ -199,3 +221,20 @@ def _leader(authority=None, gov_type="gov_test", ethic="ethic_militarist", trait
 )
 def test_render_scripted_trait(renderer, leader, trait, expected):
     assert leader.render_trait(trait) == expected
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("target_start", "… survey"),
+        ("target_middle|some_outcome", "Watch … closely"),
+        ("target_end", "Probe …"),
+        ("target_known", "Meet the Chosen One"),
+        ("target_none", "Quiet Survey"),
+        ("target_reference", "Probe …"),
+        ("target_partial_reference", "Again: Probe …"),
+        ("MISSING_PROJECT", "Missing Project"),
+    ],
+)
+def test_render_special_project(renderer, text, expected):
+    assert datamodel.render_special_project(text) == expected

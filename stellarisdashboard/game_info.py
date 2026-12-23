@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 # Regex explanation: https://regex101.com/r/qc0QhS/1
 loc_re = re.compile(r'\s*(?P<key>\S+?):\d*\s*"(?P<value>.*)"\s*(#.*)?')
 var_re = re.compile(r"\$(?P<key>\S+)\$")
-scripted_re = re.compile(r"\[([A-Za-z_][\w.]*)\]")  # e.g. [Root.GetName]
+scripted_re = re.compile(r"\[([A-Za-z_][\w.:&<>]*)\]")  # e.g. [Root.GetName] or [event_target:x.GetName&NOM]
 concept_re = re.compile(r"\['(\w+)'(?:,\s*([^\]]*))?\]")  # e.g. ['concept_pop'] or ['concept_pop', Pops]
 icon_re = re.compile(r"£(\w+)(?:\|[^£]*)?£")  # e.g. £energy£
 # icons whose name has another localisation key
@@ -94,7 +94,7 @@ class NameRenderer:
             logger.warning(f"Failed name: {name_json!r}")
         return rendered
 
-    def render_from_dict(self, name_dict: dict, tags: set[str] | None = None) -> str:
+    def render_from_dict(self, name_dict: dict, tags: set[str] | None = None, unresolved: str = "") -> str:
         if not isinstance(name_dict, dict):
             logger.warning(f"Expected name template dictionary, received {name_dict}")
             return str(name_dict)
@@ -115,20 +115,20 @@ class NameRenderer:
         tags.update(added_tags)
 
         if "value" in name_dict:
-            return self.render_from_dict(name_dict["value"], tags)
+            return self.render_from_dict(name_dict["value"], tags, unresolved)
 
         substitution_values = self._collect_substitution_values(name_dict, tags)
         render_template = self._resolve_scripted_loc(
-            render_template, known={key for key, _ in substitution_values}
+            render_template, known={key for key, _ in substitution_values}, unresolved=unresolved
         )
         render_template = self._substitute_variables(
             render_template, substitution_values
         )
-        render_template = self._handle_unresolved_variables(render_template)
+        render_template = self._handle_unresolved_variables(render_template, unresolved)
         return self.strip_markup(render_template)
 
-    def _resolve_scripted_loc(self, template, known=frozenset(), facts=None, values=None):
-        """Resolves [...] other than the known variables: given values, then scripted loc; drops the rest."""
+    def _resolve_scripted_loc(self, template, known=frozenset(), facts=None, values=None, unresolved=""):
+        """Resolves [...] other than the known variables: given values, then scripted loc; else unresolved."""
         if "[" not in template:
             return template
 
@@ -141,8 +141,11 @@ class NameRenderer:
                 return match.group(0)
             if values and expression in values:
                 return values[expression]
-            key = scripted_loc_key(expression.rpartition(".")[2], facts)
-            return self.render_from_dict({"key": key}) if key else ""
+            if "event_target:" in expression:  # the facts don't describe an event target
+                return unresolved
+            name = re.split("[:&]", expression.rpartition(".")[2])[0]  # without grammar suffixes like &NOM
+            key = scripted_loc_key(name, facts)
+            return self.render_from_dict({"key": key}, unresolved=unresolved) if key else unresolved
 
         resolved = scripted_re.sub(replace_scripted, concept_re.sub(replace_concept, template))
         return re.sub(r" {2,}", " ", resolved).strip(" -") if resolved != template else template
@@ -238,7 +241,7 @@ class NameRenderer:
                 )
         return render_template
 
-    def _handle_unresolved_variables(self, render_template):
+    def _handle_unresolved_variables(self, render_template, unresolved=""):
         # remove any identifiers remaining after substitution:
         for pattern in [
             r"\[[0-9]*\]",
@@ -254,7 +257,7 @@ class NameRenderer:
         # before the post-processing below splits the dotted key apart
         match_dotted_reference = re.fullmatch(r"\$([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)\$", render_template)
         if match_dotted_reference:
-            return lookup_key(match_dotted_reference.group(1))
+            return lookup_key(match_dotted_reference.group(1), unresolved)
         # post-processing: The above issue can cause
         render_template = ", ".join(s.strip() for s in render_template.split(","))
         render_template = ". ".join(s.strip() for s in render_template.split("."))
@@ -263,13 +266,13 @@ class NameRenderer:
         match_indirect_reference = re.match(r"\$([a-z0-9_]*)\$", render_template)
         if match_indirect_reference:
             second_lookup = match_indirect_reference.group(1)
-            render_template = lookup_key(second_lookup)
+            render_template = lookup_key(second_lookup, unresolved)
 
         # Find variables that were not resolved so far:
         for match in var_re.findall(render_template):
             if match == "ORD" or match == "R":
                 continue
-            resolved = lookup_key(match)
+            resolved = lookup_key(match, unresolved)
             render_template = re.sub(rf"\${match}\$", resolved, render_template)
 
         # the ". " join leaves a trailing space after a final dot, e.g. "S. I. D. N. I. "
@@ -349,17 +352,17 @@ def render_name(json_str: str):
     return get_global_renderer().render_from_json(json_str)
 
 
-def lookup_key(key: str) -> str:
+def lookup_key(key: str, unresolved: str = "") -> str:
     if key.startswith("{"):  # a stored name template rather than a key
         return render_name(key)
-    return get_global_renderer().render_from_dict({"key": key})
+    return get_global_renderer().render_from_dict({"key": key}, unresolved=unresolved)
 
 
-def lookup_key_if_known(key: str) -> Optional[str]:
+def lookup_key_if_known(key: str, unresolved: str = "") -> Optional[str]:
     """Localised text for the key, or None if the game's localisation has no entry for it."""
     if key not in get_global_renderer().name_mapping:
         return None
-    return lookup_key(key) or None
+    return lookup_key(key, unresolved) or None
 
 
 def loc_template(key: str) -> Optional[str]:
