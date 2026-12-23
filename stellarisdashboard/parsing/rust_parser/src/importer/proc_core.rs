@@ -1236,6 +1236,7 @@ fn collect_planet_entities<'a>(
     pid: i64,
     prec: Option<&'a PlanetRec<'a>>,
     crec: Option<&'a ColonyRec<'a>>,
+    today: i64,
 ) -> (
     Vec<(&'a str, i64)>,
     Vec<(&'a str, i64)>,
@@ -1299,11 +1300,11 @@ fn collect_planet_entities<'a>(
         }
     }
 
-    // Modifiers
+    // Modifiers: the save has the days that are left, the database the date
     let mut mod_map: BTreeMap<&'a str, Option<i64>> = BTreeMap::new();
     if let Some(p) = prec {
         for &(m, d) in &p.timed_modifiers {
-            mod_map.insert(m, d);
+            mod_map.insert(m, d.map(|days| today + days));
         }
         for &pm in &p.planet_modifiers {
             mod_map.insert(pm, None);
@@ -1463,7 +1464,7 @@ fn proc_planets(
         }
 
         let (districts, buildings, deposits, modifiers) =
-            collect_planet_entities(save, pid, prec, crec);
+            collect_planet_entities(save, pid, prec, crec, ctx.today);
 
         let dh = stable_digest_str_int(&districts);
         let bh = stable_digest_str_int(&buildings);

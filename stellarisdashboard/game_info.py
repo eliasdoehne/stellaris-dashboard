@@ -226,6 +226,11 @@ class NameRenderer:
                     ...
             if subst_key == "adjective":
                 subst_value = self._fmt_adjective(subst_value)
+                if "$1$" in subst_value:
+                    # The pattern places the noun itself, the default format in the template does not apply
+                    # (see 10 and 11 in the game's 99_README_GRAMMAR.txt).
+                    render_template = subst_value
+                    continue
             for l, r in parentheses:
                 render_template = render_template.replace(
                     f"{l}{subst_key}{r}", subst_value, 1

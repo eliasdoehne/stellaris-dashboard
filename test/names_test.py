@@ -410,3 +410,18 @@ def test_ordinal_numbers_by_the_rule_of_the_game(rule, expected):
     renderer = game_info.NameRenderer([])
     renderer.name_mapping = {"ORD": rule}
     assert [renderer._fmt_ord_number(n) for n in (1, 2, 3, 4, 11, 13, 21, 112)] == expected
+
+
+def test_a_pattern_for_adjectives_replaces_the_default_format():
+    renderer = game_info.NameRenderer([])
+    renderer.name_mapping = {"%ADJECTIVE%": "%adjective%-$1$", "Society": "Gesellschaft", "war_vs_adjectives": "$1$ - $2$ Krieg"}
+    renderer.adjective_templates = {"o": "*o $1$", "i": "* $1$"}
+
+    def adjective(noun, *variables):
+        return {"key": "%ADJECTIVE%", "variables": [{"key": "adjective", "value": {"key": noun}}, *variables]}
+
+    society = {"key": "1", "value": {"key": "Society"}}
+    assert renderer.render_from_dict(adjective("Karkato", society)) == "Karkato Gesellschaft"
+    assert renderer.render_from_dict(adjective("Quetzan", society)) == "Quetzan-Gesellschaft"  # no pattern for it
+    sides = [{"key": "1", "value": adjective("Karkato")}, {"key": "2", "value": adjective("Moltari")}]
+    assert renderer.render_from_dict({"key": "war_vs_adjectives", "variables": sides}) == "Karkato - Moltar Krieg"
