@@ -1,5 +1,5 @@
 // Activity page (templates/activity_page.html): the live log and copying it,
-// and keeping expanded import rows open when the list refreshes.
+// and reading the values of a save in the charts.
 // Delegated on document so it keeps working after hx-boost swaps the body.
 (function () {
     "use strict";
@@ -120,25 +120,153 @@
         }
     }, true);
 
-    // A refreshed list of imports keeps the rows open that were open.
-    var openImports = null;
-    document.addEventListener("htmx:beforeSwap", function (e) {
-        if (e.detail.shouldSwap && e.detail.target && e.detail.target.id === "activity-imports") {
-            openImports = Array.prototype.map.call(
-                e.detail.target.querySelectorAll("details[data-import-key][open]"),
-                function (d) { return d.getAttribute("data-import-key"); });
+    // ---- Charts of the imported saves (import_charts.py): all of them show the save under the pointer, or the
+    // one chosen with the arrow keys, else the latest import.
+    var TOTAL_TIME = 1; // the chart over the date that shows the import time
+    var pointer = null; // the last position of the mouse, for charts that are replaced under it
+
+    function chartData(section) {
+        if (!section._charts) {
+            section._charts = {
+                points: JSON.parse(section.dataset.points),
+                games: JSON.parse(section.dataset.games),
+                latest: Number(section.dataset.latest),
+                index: null, // of the save that is shown, null for the latest import
+                bin: null, // of the histogram
+                byKey: false, // chosen with the arrow keys
+            };
         }
-    });
-    document.addEventListener("htmx:afterSwap", function (e) {
-        if (!openImports) return;
-        var reqPath = e.detail.requestConfig && e.detail.requestConfig.path;
-        var isImports = (e.detail.target && e.detail.target.id === "activity-imports")
-            || (reqPath && reqPath.indexOf("/activity/imports") !== -1);
-        if (!isImports) return;
-        openImports.forEach(function (key) {
-            var d = document.querySelector('#activity-imports details[data-import-key="' + key + '"]');
-            if (d) d.open = true;
+        return section._charts;
+    }
+
+    // The save with an index, or the latest import for null. `bin`: a bar of the histogram that is pointed at instead.
+    function show(section, index, bin) {
+        var data = chartData(section);
+        if (data.index === index && data.bin === bin) return;
+        data.index = index;
+        data.bin = bin;
+        var reading = index !== null;
+        var point = data.points[reading ? index : data.latest];
+        var values = {date: point[2], name: point[3], game: data.games[point[1]], total: point[4][TOTAL_TIME][1], parse: point[5][0], update: point[5][1]};
+        section.classList.toggle("is-reading", reading || bin !== null);
+        section.classList.toggle("is-reading-save", reading);
+        section.querySelectorAll("[data-read]").forEach(function (el) { el.textContent = values[el.dataset.read]; });
+        section.querySelectorAll("[data-chart]").forEach(function (chart) {
+            var value = point[4][Number(chart.dataset.chart)];
+            var cursor = chart.querySelector(".act-cursor"), dot = chart.querySelector(".act-point");
+            chart.querySelector("[data-chart-value]").textContent = value[1];
+            cursor.hidden = !reading;
+            dot.hidden = !reading || value[0] === null;
+            cursor.style.left = dot.style.left = point[0] + "%";
+            dot.style.top = (value[0] || 0) + "%";
         });
-        openImports = null;
+        section.querySelectorAll(".act-bar").forEach(function (bar) {
+            bar.classList.toggle("is-current", bar.dataset.bin !== undefined
+                ? Number(bar.dataset.bin) === (bin !== null ? bin : point[6])
+                : bin !== null || Number(bar.dataset.save) === index);
+        });
+        var shown = bin === null ? null : section.querySelector('[data-bin="' + bin + '"]');
+        [["[data-bin-count]", "count"], ["[data-bin-text]", "text"]].forEach(function (part) {
+            var el = section.querySelector(part[0]);
+            el.textContent = shown ? shown.dataset[part[1]] : el.dataset.rest;
+        });
+    }
+
+    // the values are outside of the live region, whose text screen readers read when it changes
+    function announce(section) {
+        var texts = section.classList.contains("is-reading-save") ? Array.prototype.map.call(
+            section.querySelectorAll("[data-chart]"), function (chart) {
+                return chart.querySelector(".act-chart-label").textContent + " " + chart.querySelector("[data-chart-value]").textContent;
+            }) : [];
+        section.querySelector("[data-read-values]").textContent = texts.join(", ");
+    }
+
+    function showSave(section, index) { show(section, index, null); }
+
+    function readPointer() {
+        var sections = document.querySelectorAll("[data-import-charts]");
+        if (!sections.length) return;
+        var target = pointer && document.elementFromPoint(pointer.x, pointer.y);
+        var bar = target && target.closest(".act-bar"), plot = target && target.closest("[data-chart] .act-plot");
+        sections.forEach(function (section) {
+            var data = chartData(section);
+            if (!(bar || plot) || !section.contains(bar || plot)) {
+                // elsewhere on the page, the pointer must not undo the arrow keys
+                if (!data.byKey) showSave(section, null);
+                return;
+            }
+            data.byKey = false;
+            if (bar && bar.dataset.bin !== undefined) return show(section, null, Number(bar.dataset.bin));
+            if (bar) return showSave(section, Number(bar.dataset.save));
+            var box = plot.getBoundingClientRect();
+            showSave(section, window.dashboardLogic.nearestSave(
+                data.points, Number(plot.closest("[data-chart]").dataset.chart),
+                pointer.x - box.left, pointer.y - box.top, box.width, box.height));
+        });
+    }
+
+    // the total size of the backups at the time under the pointer
+    function readBackups() {
+        var section = document.querySelector("[data-backup-chart]");
+        if (!section) return;
+        var target = pointer && document.elementFromPoint(pointer.x, pointer.y);
+        var plot = section.querySelector(".act-plot"), reading = Boolean(target && plot.contains(target));
+        var cursor = plot.querySelector(".act-cursor"), dot = plot.querySelector(".act-point");
+        var found = ["", "", "", ""];
+        if (reading) {
+            section._points = section._points || JSON.parse(section.dataset.points);
+            var box = plot.getBoundingClientRect(), x = 100 * (pointer.x - box.left) / box.width;
+            // the last backup before that time
+            found = section._points.filter(function (p) { return p[0] <= x; }).pop() || section._points[0];
+            cursor.style.left = dot.style.left = found[0] + "%";
+            dot.style.top = found[1] + "%";
+        }
+        cursor.hidden = dot.hidden = !reading;
+        section.querySelector("[data-backup-time]").textContent = found[3];
+        section.querySelector("[data-backup-size]").textContent = found[2];
+    }
+
+    ["pointermove", "pointerdown"].forEach(function (type) {
+        document.addEventListener(type, function (e) {
+            pointer = {x: e.clientX, y: e.clientY};
+            readPointer();
+            readBackups();
+        });
+    });
+    document.documentElement.addEventListener("pointerleave", function (e) {
+        pointer = null;
+        if (e.pointerType === "touch") return; // the finger was lifted: keep the values until the next tap
+        readPointer();
+        readBackups();
+    });
+    // Only for new charts: the status is replaced all the time, which must not undo the arrow keys
+    document.addEventListener("htmx:load", function (e) {
+        function isNew(selector) { return e.target.matches(selector) || e.target.querySelector(selector); }
+        if (!pointer) return;
+        if (isNew("[data-import-charts]")) readPointer();
+        if (isNew("[data-backup-chart]")) readBackups();
+    });
+
+    document.addEventListener("keydown", function (e) {
+        var grid = e.target.closest && e.target.closest(".act-chart-grid");
+        if (!grid || e.ctrlKey || e.metaKey || e.altKey) return;
+        var section = grid.closest("[data-import-charts]"), data = chartData(section);
+        var last = data.points.length - 1, index = data.index === null ? data.latest : data.index;
+        if (e.key === "ArrowLeft") index = data.index === null ? index : Math.max(0, index - 1);
+        else if (e.key === "ArrowRight") index = Math.min(last, index + 1);
+        else if (e.key === "Home") index = 0;
+        else if (e.key === "End") index = last;
+        else if (e.key === "Escape") index = null;
+        else return;
+        e.preventDefault();
+        data.byKey = index !== null;
+        showSave(section, index);
+        announce(section);
+    });
+    document.addEventListener("focusout", function (e) {
+        var grid = e.target.closest && e.target.closest(".act-chart-grid");
+        if (!grid) return;
+        showSave(grid.closest("[data-import-charts]"), null);
+        announce(grid.closest("[data-import-charts]"));
     });
 })();

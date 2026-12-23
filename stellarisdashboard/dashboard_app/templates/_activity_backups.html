@@ -1,0 +1,38 @@
+{# The save backups: how much space they take. Polls itself; the server answers 204 unless something changed. #}
+{% from "_activity_macros.html" import axes %}
+<div id="activity-backups" hx-get="{{ url_for('activity_backups', game=scope) }}" hx-vals='{"known": "{{ backups_version }}"}'
+     hx-trigger="every 10s [document.visibilityState === 'visible']" hx-swap="outerHTML">
+    {% if backups %}
+    <section class="act-card act-backups" aria-labelledby="act-backups-title"{% if backups_chart %} data-backup-chart data-points="{{ backups_chart.points }}"{% endif %}>
+        <header class="act-card-head">
+            <h2 class="act-card-title" id="act-backups-title">{{ _("Save Backups") }}</h2>
+            <a class="textlink act-backups-link" href="/import/">{{ _("Manage backups") }}</a>
+        </header>
+        {% if backups.problem %}<p class="act-backups-problem act-tone--neg" role="alert">{{ backups.problem }}</p>{% endif %}
+        <div class="act-backups-body">
+            <div>
+                <p class="act-chart-label">{{ _("Total size") }}</p>
+                <p class="kpi-value">{{ backups.size }}</p>
+                <dl class="act-facts">
+                    <dt>{{ _("Backups") }}</dt><dd>{{ "{:,}".format(backups.num) }}{% if not backups.enabled %} · {{ _("turned off") }}{% endif %}</dd>
+                    {% if backups.all_games %}<dt>{{ pgettext("activity scope", "All games") }}</dt><dd>{{ backups.all_games }}</dd>{% endif %}
+                    {% if backups.largest %}<dt>{{ _("Largest game") }}</dt><dd>{{ backups.largest[0] }} · {{ backups.largest[1] }}</dd>{% endif %}
+                    {# Translators: free space on the disk of the backup folder #}
+                    <dt>{{ _("Free on disk") }}</dt><dd{% if backups.is_space_low %} class="act-tone--warn"{% endif %}>{% if backups.is_space_low %}<span class="act-flag-mark" aria-hidden="true">!</span>{% endif %}{{ backups.free }}</dd>
+                </dl>
+            </div>
+            {% if backups_chart %}
+            <div>
+                <p class="act-readout"><span class="act-readout-date" data-backup-time></span><span data-backup-size></span></p>
+                <div class="act-plot" aria-hidden="true">
+                    {{ axes(backups_chart.y_ticks, backups_chart.x_ticks) }}
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none"><g class="act-series act-series--0"><path class="act-area" d="{{ backups_chart.area }}"/><path class="act-line" d="{{ backups_chart.line }}"/></g></svg>
+                    <span class="act-cursor" hidden></span>
+                    <span class="act-point" hidden></span>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+    {% endif %}
+</div>

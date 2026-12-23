@@ -92,6 +92,7 @@ def test_http_access_lines_are_not_captured_and_polling_is_not_logged_at_all():
     assert request('"GET /settings/ HTTP/1.1"')  # still in the terminal
     assert not request('"GET /activity/chip?seen=3 HTTP/1.1"')
     assert not request('"GET /activity/log?after=5 HTTP/1.1"')
+    assert not request('"GET /activity/backups?known=5 HTTP/1.1"')
     log.handle(logging.LogRecord("werkzeug", logging.INFO, __file__, 1, " * Running on http://x", None, None))
     log.handle(logging.LogRecord("werkzeug", logging.ERROR, __file__, 1, "a problem", None, None))
     assert [e.message for e in log.entries_with_seq()[0]] == ["a problem"]
@@ -130,7 +131,6 @@ def test_record_import_and_timing_summary():
     first, second, third, fourth = store.imports()
     assert (first.source, first.outcome, first.total_seconds) == ("import", "imported", 4.0)
     assert first.save_size == 1234 and first.error is None
-    assert first.key == f"run-{first.seq}"
     assert third.outcome == activity.OUTCOME_SKIPPED
     assert fourth.outcome == activity.OUTCOME_FAILED and fourth.error == "parse: broken"
     assert [r.game_id for r in store.imports("game1")] == ["game1", "game1"]

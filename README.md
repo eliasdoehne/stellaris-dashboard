@@ -82,13 +82,18 @@ Check that the save file location is correctly configured in the dashboard setti
 The **Activity** page (`localhost:28053/activity/`, in the sidebar, or the `A` key) shows what the dashboard did since it started, so you never need its terminal window:
 
 - whether it is watching the save files folder, and the save it is importing right now (also from the **Import Saves** page);
-- each save imported during this session with its in-game date, the result (imported, already imported or failed) and how long reading and importing it took; open a row for its errors, timings and file path;
-- how long it took to prepare the graphs, galaxy map, event ledger and search of the pages you opened;
-- the log, which updates as messages are logged. Download it as a text file to attach it to a bug report. Set the log level to `DEBUG` in the settings for more detail, such as the timing of every step.
+- saves that could not be imported, with the error, until they are imported;
+- charts of the saves imported during this session. Point at a save in one chart to read its values in all of them (or use the arrow keys after selecting the charts):
+  - the last 20 imports, with the time it took to read each save file and to update the database;
+  - a histogram of the import times of all saves, which shows how fast imports are overall;
+  - save file size, import time and database size over the in-game date. With many saves, these show the median, and the range that most saves are in;
+- the total size of the [save backups](#save-backups) since the first one, and the free space on their disk, if there are any backups;
+- where the files of the dashboard and the game are, and how long it took to prepare the graphs, galaxy map, event ledger and search of the pages you opened;
+- at the bottom, the log, which updates as messages are logged. Download it as a text file to attach it to a bug report. Set the log level to `DEBUG` in the settings for more detail, such as the timing of every step.
 
 Opened from a game, **Activity** stays inside the game's sidebar and shows that game by default, with an *All games* toggle that keeps your current game selected. The small chip at the top right of every page shows the latest save date and import status dot (green: up to date, amber: importing, red: last import failed, hollow: not watching) and links straight to Activity. Failed imports for the open game also show a toast.
 
-Everything is kept in memory for the current run (up to the most recent 5,000 log messages and 2,000 imports), with no extra tables in the game databases. The terminal and `log.txt` show the same messages.
+Everything is kept in memory for the current run (up to the most recent 5,000 log messages and 5,000 imports), with no extra tables in the game databases. The terminal and `log.txt` show the same messages.
 
 ## Failed Saves and Backups
 
