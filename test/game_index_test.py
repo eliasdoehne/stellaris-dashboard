@@ -1,6 +1,8 @@
+import calendar
 import datetime
 import os
 import threading
+import time
 
 import pytest
 
@@ -64,7 +66,8 @@ def test_info_has_the_fields_callers_use():
     assert info["game_id"] == "alpha"
     assert info["game_date"] == datamodel.days_to_date(720)
     assert info["num_saves"] == 2
-    assert info["last_updated"] == "2026.01.02 03:04"
+    stored_utc = calendar.timegm((2026, 1, 2, 3, 4, 0))
+    assert info["last_updated"] == time.strftime("%Y.%m.%d %H:%M", time.localtime(stored_utc))
 
 
 def test_unchanged_games_are_not_read_again(monkeypatch):

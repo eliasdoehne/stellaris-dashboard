@@ -1,4 +1,5 @@
 import contextlib
+import datetime
 import enum
 import itertools
 import json
@@ -669,7 +670,8 @@ class Game(Base):
 
     @property
     def last_updated(self):
-        return f"{self.db_last_updated:%Y.%m.%d %H:%M}"
+        """The time of the last import in local time, the database has it in UTC."""
+        return f"{self.db_last_updated.replace(tzinfo=datetime.timezone.utc).astimezone():%Y.%m.%d %H:%M}"
 
 
 class SharedDescription(Base):
