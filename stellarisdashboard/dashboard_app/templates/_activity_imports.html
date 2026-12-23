@@ -1,4 +1,4 @@
-{# Failed imports, KPI tiles and the charts of the saves imported in this session.
+{# Failed imports, KPI tiles and, for a game, the charts of its imported saves.
    Polls itself; the server answers 204 (no swap) until there is a new import. #}
 {% from "_activity_macros.html" import axes %}
 <div id="activity-imports" class="act-imports"
@@ -42,7 +42,7 @@
     {% set save = charts.latest_save %}
     {# activity.js shows the values of the save under the pointer; without a pointer, those of the latest import #}
     <section class="act-card act-charts" aria-labelledby="act-charts-title" data-import-charts
-             data-points="{{ charts.points }}" data-latest="{{ charts.latest }}" data-games="{{ charts.games|map(attribute='name')|list|tojson|forceescape }}">
+             data-points="{{ charts.points }}" data-latest="{{ charts.latest }}">
         <header class="act-card-head">
             <h2 class="act-card-title" id="act-charts-title">{{ _("Imported saves") }}</h2>
             <p class="act-readout" aria-live="polite" aria-atomic="true">
@@ -50,7 +50,6 @@
                 <span class="act-readout-rest">{{ _("Latest import") }}</span>
                 <span class="act-readout-date" data-read="date">{{ save.game_date }}</span>
                 <span class="act-readout-name act-ellipsis" data-read="name">{{ save.save_name }}</span>
-                {% if charts.games|length > 1 %}<span class="act-readout-game act-ellipsis" data-read="game">{{ charts.games|selectattr("game_id", "equalto", save.game_id)|map(attribute="name")|first }}</span>{% endif %}
                 {# for screen readers: the values of a save chosen with the arrow keys #}
                 <span class="act-unseen" data-read-values></span>
             </p>
@@ -99,14 +98,10 @@
                 <div class="act-plot" aria-hidden="true">
                     {{ axes(chart.y_ticks, charts.x_ticks) }}
                     <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-                        {% for s in chart.series %}
-                        <g class="act-series act-series--{{ s.color }}">
-                            {% if s.area %}<path class="act-area" d="{{ s.area }}"/>{% endif %}
-                            {% if s.band %}<path class="act-band" d="{{ s.band }}"/>{% endif %}
-                            <path class="act-line" d="{{ s.line }}"/>
-                            {% if s.dots %}<path class="act-dots" d="{{ s.dots }}"/>{% endif %}
-                        </g>
-                        {% endfor %}
+                        {% if chart.area %}<path class="act-area" d="{{ chart.area }}"/>{% endif %}
+                        {% if chart.band %}<path class="act-band" d="{{ chart.band }}"/>{% endif %}
+                        <path class="act-line" d="{{ chart.line }}"/>
+                        {% if chart.dots %}<path class="act-dots" d="{{ chart.dots }}"/>{% endif %}
                     </svg>
                     <span class="act-cursor" hidden></span>
                     <span class="act-point" hidden></span>
@@ -114,18 +109,8 @@
             </figure>
             {% endfor %}
         </div>
-        {% if charts.games|length > 1 %}
-        <ul class="act-legend" aria-label="{{ _('Legend') }}">
-            {% for g in charts.games[:max_colored_games] %}
-            <li><a href="{{ url_for('activity_page', game_id=g.game_id) }}" title="{{ g.game_id }}"><span class="act-key act-series--{{ g.color }}"></span>{{ g.name }}</a></li>
-            {% endfor %}
-            {% if charts.games|length > max_colored_games %}
-            <li><span class="act-key act-series--{{ max_colored_games }}"></span>{{ ngettext("%(num)s other game", "%(num)s other games", charts.games|length - max_colored_games) }}</li>
-            {% endif %}
-        </ul>
-        {% endif %}
     </section>
-    {% else %}
-    <div class="act-card"><p class="act-empty">{{ _("No saves imported in this session.") }}</p></div>
+    {% elif game_id %}
+    <div class="act-card"><p class="act-empty">{{ _("No saves of this game were imported yet.") }}</p></div>
     {% endif %}
 </div>

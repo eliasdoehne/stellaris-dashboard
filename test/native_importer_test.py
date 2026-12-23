@@ -6,11 +6,12 @@ import sqlite3
 import struct
 import subprocess
 import sys
+import time
 import zipfile
 
 import pytest
 
-from importer_helpers import import_gamestate_dict, import_gamestates, open_importer
+from importer_helpers import import_gamestate_dict, import_gamestates, open_importer, open_session
 from stellarisdashboard import activity, cli, config, datamodel, import_worker
 
 
@@ -439,3 +440,27 @@ def test_real_save(tmp_path):
             totals["faction_support"] += con.execute("SELECT COUNT(*) FROM popstats_faction WHERE support > 0").fetchone()[0]
     for name, total in totals.items():
         assert total > 0, f"No {name} were extracted from the test saves"
+
+
+def test_imports_are_kept_with_their_timings_and_errors(tmp_path):
+    good, broken, missing = (tmp_path / name for name in ("good.sav", "broken.sav", "missing.sav"))
+    _make_synthetic_sav(good, "2200.02.01")
+    broken.write_bytes(b"not a zip file")
+    before = time.time()
+    with open_importer(tmp_path / "g.db") as importer:
+        importer.import_saves([str(good), str(broken), str(missing)])
+        importer.import_saves([str(good)])  # skipped
+        importer.import_saves([str(good)], replace_existing=True)
+        importer.import_gamestate_str('date="2203.01.01"\ngalaxy={ }')  # not from a file
+    with open_session(tmp_path / "g.db") as session:
+        first, second, third, replaced = session.query(datamodel.SaveImport).order_by(datamodel.SaveImport.save_import_id)
+        assert before <= first.finished_at <= second.finished_at <= time.time()
+        assert (first.save_path, first.save_name, first.game_date) == (str(good), good.name, "2200.02.01")
+        assert first.save_size == good.stat().st_size
+        assert first.db_size > 0 and first.db_size % 4096 == 0
+        assert first.parse_seconds > 0 and first.import_seconds > 0
+        assert first.failed_stage is None and first.error is None
+        assert (second.save_name, second.failed_stage) == (broken.name, "parse") and second.error
+        assert (third.save_name, third.failed_stage, third.save_size) == ("missing.sav", "parse", None)
+        assert (replaced.save_name, replaced.failed_stage) == (good.name, None)
+        assert session.query(datamodel.GameState).count() == 2

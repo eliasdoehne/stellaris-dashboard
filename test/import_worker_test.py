@@ -110,13 +110,11 @@ def test_import_of_a_tiny_save(worker, output, tmp_path):
     assert result.imported
     assert result.game_date == "2200.01.05"
     assert result.parse_seconds > 0 and result.import_seconds > 0
-    assert result.save_size == save.stat().st_size
-    assert result.db_size > 0 and result.db_size % 4096 == 0
     assert (output / "db" / "game1.db").exists()
     assert not (output / "failed_saves" / "game1" / "tiny.sav").exists()
     # the same date again is skipped without a new gamestate
     again = worker.submit(save, "game1", IMPORT).result(60)
-    assert not again.imported and again.error is None and again.db_size is None
+    assert not again.imported and again.error is None
     # replace_existing=True re-imports the same date cleanly
     replaced = worker.submit(save, "game1", IMPORT, replace_existing=True).result(60)
     assert replaced.imported

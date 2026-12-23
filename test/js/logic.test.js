@@ -149,12 +149,8 @@ test("which ledger pages start with the latest events", () => {
 });
 
 test("the pointer in a chart finds the nearest save", () => {
-  const save = (x, game, y) => [x, game, "2210.01.01", "a.sav", [[y, "1 MB"]]];
-  const one = [save(0, 0, 50), save(50, 0, null), save(100, 0, 10)];
-  assert.equal(logic.nearestSave(one, 0, 90, 0, 200, 100), 1); // only the date matters, also without a value
-  assert.equal(logic.nearestSave(one, 0, 500, 0, 200, 100), 2);
-  const two = [save(50, 0, 20), save(50, 1, 80), save(52, 1, null)];
-  assert.equal(logic.nearestSave(two, 0, 104, 90, 200, 100), 1);
-  assert.equal(logic.nearestSave(two, 0, 104, 10, 200, 100), 0);
-  assert.equal(logic.nearestSave([], 0, 1, 1, 200, 100), null);
+  const saves = [0, 50, 100].map((x) => [x, "2210.01.01", "a.sav", [[null, "–"]]]);
+  assert.equal(logic.nearestSave(saves, 90, 200), 1);
+  assert.equal(logic.nearestSave(saves, 500, 200), 2);
+  assert.equal(logic.nearestSave([], 1, 200), null);
 });

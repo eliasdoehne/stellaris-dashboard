@@ -487,6 +487,19 @@ CREATE TABLE popstats_stratum (
 	FOREIGN KEY(country_data_id) REFERENCES country_data (country_data_id),
 	FOREIGN KEY(stratum_description_id) REFERENCES shared_description (description_id)
 );
+CREATE TABLE save_import (
+	save_import_id INTEGER NOT NULL,
+	finished_at FLOAT NOT NULL,
+	save_path VARCHAR NOT NULL,
+	date INTEGER,
+	save_size INTEGER,
+	db_size INTEGER,
+	parse_seconds FLOAT NOT NULL,
+	import_seconds FLOAT NOT NULL,
+	failed_stage VARCHAR(20),
+	error VARCHAR,
+	PRIMARY KEY (save_import_id)
+);
 CREATE TABLE shared_description (
 	description_id INTEGER NOT NULL,
 	text VARCHAR(500),

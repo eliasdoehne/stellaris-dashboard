@@ -839,6 +839,37 @@ class GameState(Base):
         return f"Gamestate of {self.game.game_name} @ {days_to_date(self.date)}"
 
 
+class SaveImport(Base):
+    """
+    An import of a save file into this database, for the Activity page: one that added or replaced a gamestate,
+    or that failed. Written by the importer together with the gamestate.
+    """
+
+    __tablename__ = "save_import"
+    save_import_id = Column(Integer, primary_key=True)  # in the order of the imports
+    finished_at = Column(Float, nullable=False)  # Unix time
+    save_path = Column(String, nullable=False)
+    date = Column(Integer)  # of the gamestate, None if it could not be read
+    save_size = Column(Integer)  # bytes
+    db_size = Column(Integer)  # bytes of this database after the import
+    parse_seconds = Column(Float, nullable=False)
+    import_seconds = Column(Float, nullable=False)
+    failed_stage = Column(String(20))  # save_copies.STAGE_*, None if it was imported
+    error = Column(String)
+
+    @property
+    def save_name(self) -> str:
+        return pathlib.PurePath(self.save_path).name
+
+    @property
+    def game_date(self) -> Optional[str]:
+        return days_to_date(self.date) if self.date is not None else None
+
+    @property
+    def total_seconds(self) -> float:
+        return self.parse_seconds + self.import_seconds
+
+
 class Country(Base):
     __tablename__ = "country"
     country_id = Column(Integer, primary_key=True)

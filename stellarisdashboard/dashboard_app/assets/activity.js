@@ -129,7 +129,6 @@
         if (!section._charts) {
             section._charts = {
                 points: JSON.parse(section.dataset.points),
-                games: JSON.parse(section.dataset.games),
                 latest: Number(section.dataset.latest),
                 index: null, // of the save that is shown, null for the latest import
                 bin: null, // of the histogram
@@ -147,12 +146,12 @@
         data.bin = bin;
         var reading = index !== null;
         var point = data.points[reading ? index : data.latest];
-        var values = {date: point[2], name: point[3], game: data.games[point[1]], total: point[4][TOTAL_TIME][1], parse: point[5][0], update: point[5][1]};
+        var values = {date: point[1], name: point[2], total: point[3][TOTAL_TIME][1], parse: point[4][0], update: point[4][1]};
         section.classList.toggle("is-reading", reading || bin !== null);
         section.classList.toggle("is-reading-save", reading);
         section.querySelectorAll("[data-read]").forEach(function (el) { el.textContent = values[el.dataset.read]; });
         section.querySelectorAll("[data-chart]").forEach(function (chart) {
-            var value = point[4][Number(chart.dataset.chart)];
+            var value = point[3][Number(chart.dataset.chart)];
             var cursor = chart.querySelector(".act-cursor"), dot = chart.querySelector(".act-point");
             chart.querySelector("[data-chart-value]").textContent = value[1];
             cursor.hidden = !reading;
@@ -162,7 +161,7 @@
         });
         section.querySelectorAll(".act-bar").forEach(function (bar) {
             bar.classList.toggle("is-current", bar.dataset.bin !== undefined
-                ? Number(bar.dataset.bin) === (bin !== null ? bin : point[6])
+                ? Number(bar.dataset.bin) === (bin !== null ? bin : point[5])
                 : bin !== null || Number(bar.dataset.save) === index);
         });
         var shown = bin === null ? null : section.querySelector('[data-bin="' + bin + '"]');
@@ -199,9 +198,7 @@
             if (bar && bar.dataset.bin !== undefined) return show(section, null, Number(bar.dataset.bin));
             if (bar) return showSave(section, Number(bar.dataset.save));
             var box = plot.getBoundingClientRect();
-            showSave(section, window.dashboardLogic.nearestSave(
-                data.points, Number(plot.closest("[data-chart]").dataset.chart),
-                pointer.x - box.left, pointer.y - box.top, box.width, box.height));
+            showSave(section, window.dashboardLogic.nearestSave(data.points, pointer.x - box.left, box.width));
         });
     }
 

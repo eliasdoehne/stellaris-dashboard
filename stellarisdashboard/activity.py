@@ -4,7 +4,7 @@ What the dashboard did since it started, for the Activity page: the log, the sav
 
 Everything here is kept in memory, bounded, and lost when the dashboard stops. The import worker
 sends its log records and ImportResults to the dashboard process (import_worker), which
-records them here — with zero database writes from the Activity layer.
+records them here. The importer also keeps the imports in the database of the game (datamodel.SaveImport).
 
 This module only depends on the standard library, so that config can install the log capture
 before anything else is imported.
@@ -15,10 +15,9 @@ import contextlib
 import dataclasses
 import logging
 import pathlib
-import statistics
 import threading
 import time
-from typing import Any, Deque, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Deque, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -179,8 +178,6 @@ class ImportRecord:
     source: str
     outcome: str
     finished_at: float
-    save_size: Optional[int]  # bytes
-    db_size: Optional[int]  # bytes of the game's database after this save
     parse_seconds: float
     import_seconds: float
     error: Optional[str]
@@ -250,8 +247,6 @@ class ActivityStore:
                 source=source,
                 outcome=outcome,
                 finished_at=time.time(),
-                save_size=result.save_size,
-                db_size=result.db_size,
                 parse_seconds=result.parse_seconds,
                 import_seconds=result.import_seconds,
                 error=f"{result.failed_stage}: {result.error}" if result.error is not None else None,
@@ -349,19 +344,6 @@ class ActivityStore:
         self.watcher = WatcherState()
         self.started_at = time.time()
         LOG.clear()
-
-
-def summarize_timings(records: Iterable[ImportRecord]) -> Dict[str, Any]:
-    """Typical timings of the imported saves among `records`."""
-    imported = [r for r in records if r.outcome == OUTCOME_IMPORTED]
-    totals = [r.total_seconds for r in imported]
-    return dict(
-        count=len(imported),
-        median=statistics.median(totals) if totals else None,
-        fastest=min(totals) if totals else None,
-        slowest=max(totals) if totals else None,
-        last=totals[-1] if totals else None,
-    )
 
 
 def _is_access_log(record: logging.LogRecord) -> bool:
