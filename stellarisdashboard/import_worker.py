@@ -51,6 +51,7 @@ class ImportResult:
     parse_seconds: float = 0.0
     import_seconds: float = 0.0
     save_size: Optional[int] = None  # bytes
+    db_size: Optional[int] = None  # bytes of the game's database after this save
     replace_existing: bool = False  # it replaced the gamestate of its date, if there was one
 
 
@@ -205,6 +206,7 @@ def _import_saves(
             parse_seconds=outcome["timings"]["parse"],
             import_seconds=outcome["timings"]["import"],
             save_size=_size(save_file),
+            db_size=outcome["db_size"],
             replace_existing=replace_existing,
         )
         if result.error is not None:

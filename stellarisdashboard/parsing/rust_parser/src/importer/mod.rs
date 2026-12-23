@@ -45,6 +45,8 @@ struct SaveOutcome {
     failed_stage: Option<&'static str>,
     error: Option<String>,
     timings: Timings,
+    /// Bytes of the database after this save, without SQLite's write-ahead log
+    db_size: Option<i64>,
 }
 
 /// A save that was read by a parser thread.
@@ -252,6 +254,7 @@ impl Campaign {
                 parse: save.seconds,
                 import: 0.0,
             },
+            db_size: None,
         };
         match save.contents {
             Err(error) => {
@@ -279,7 +282,19 @@ impl Campaign {
             }
         }
         outcome.timings.import = start.elapsed().as_secs_f64();
+        if outcome.imported {
+            outcome.db_size = Some(self.database_size()?);
+        }
         Ok(outcome)
+    }
+
+    /// In a transaction, this includes what it has written so far.
+    fn database_size(&self) -> rusqlite::Result<i64> {
+        self.conn.query_row(
+            "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()",
+            [],
+            |row| row.get(0),
+        )
     }
 
     fn process(&mut self, save: &SaveData<'_>, replace_existing: bool) -> rusqlite::Result<bool> {

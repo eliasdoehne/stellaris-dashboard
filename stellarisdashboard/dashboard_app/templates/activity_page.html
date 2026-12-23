@@ -7,7 +7,7 @@
     <dd class="{% if f.path or f.copyable %}act-path-row{% elif f.mono %}act-mono act-break{% endif %}{% if f.ok is defined and not f.ok %} act-tone--{{ 'warn' if f.warn_only else 'neg' }}{% endif %}">
         {% if f.ok is defined and not f.ok %}<span class="act-flag-mark" aria-hidden="true">!</span>{% endif %}
         {% if f.path %}
-            <span class="act-path act-mono" title="{{ f.value }}">{{ f.value }}</span>
+            <span class="act-path act-mono" title="{{ f.value }}"><bdi>{{ f.value }}</bdi></span>
             <button type="button" class="icon-button act-copy-btn" data-copy-text="{{ f.value }}" title="{{ _('Copy path') }}" aria-label="{{ _('Copy path') }}">{{ icon("copy") }}</button>
             {% if f.href %}<a class="textlink act-fact-link" href="{{ f.href }}">{{ _("Settings") }}</a>{% endif %}
         {% elif f.copyable %}
@@ -18,6 +18,16 @@
     </dd>
     {% endfor %}
 </dl>
+{% endmacro %}
+{% macro game_row(g) %}
+<li><a href="{{ g.href }}">
+    <span class="act-games-name">{{ g.name }}</span>
+    <span class="act-games-meta">
+        <span class="act-games-id act-mono act-ellipsis" title="{{ g.game_id }}">{{ g.game_id }}</span>
+        {% if g.date %}<span class="act-games-date act-mono">· {{ g.date }}</span>{% endif %}
+    </span>
+    <span class="act-games-count">{% if g.imported %}{{ ngettext("%(num)s save imported", "%(num)s saves imported", g.imported) }}{% endif %}{% if g.problems %} <span class="act-badge act-badge--failed">{{ ngettext("%(num)s with errors", "%(num)s with errors", g.problems) }}</span>{% endif %}</span>
+</a></li>
 {% endmacro %}
 {% block body %}
 <div class="activity page">
@@ -37,6 +47,31 @@
 
     {% include "_activity_imports.html" %}
 
+    {% include "_activity_backups.html" %}
+
+    {# without boxes of their own: background facts next to each other #}
+    <section class="act-card act-details">
+        {% if not scope and games %}
+        <div class="act-detail-group">
+            <h2 class="act-card-title">{{ _("Games") }}</h2>
+            <ul class="act-games">{% for g in games[:max_listed_games] %}{{ game_row(g) }}{% endfor %}</ul>
+            {% if games|length > max_listed_games %}
+            <details class="act-more">
+                <summary>{{ ngettext("%(num)s more game", "%(num)s more games", games|length - max_listed_games) }}</summary>
+                <ul class="act-games">{% for g in games[max_listed_games:] %}{{ game_row(g) }}{% endfor %}</ul>
+            </details>
+            {% endif %}
+        </div>
+        {% endif %}
+        {% for group in fact_groups %}
+        <div class="act-detail-group">
+            <h2 class="act-card-title">{{ group.title }}</h2>
+            {{ fact_rows(group.facts) }}
+        </div>
+        {% endfor %}
+    </section>
+
+    {# last on the page: it is long and grows #}
     <section class="act-card act-log" id="activity-log" aria-labelledby="act-log-title"
              data-log-url="{{ url_for('activity_log') }}" data-log-game="{{ scope or '' }}" data-log-seq="{{ log.last_seq }}">
         <header class="act-card-head act-log-head">
@@ -50,53 +85,7 @@
             <ol class="log-lines" data-log-lines>{% with entries = log.entries %}{% include "_activity_log_lines.html" %}{% endwith %}</ol>
             <p class="act-empty log-empty" data-log-empty {% if log.entries %}hidden{% endif %}>{{ _("No log entries.") }}</p>
         </div>
-        <footer class="act-log-foot">
-            <button type="button" class="act-follow" data-log-follow hidden>{{ _("Jump to latest") }} ↓</button>
-        </footer>
+        <button type="button" class="act-follow" data-log-follow hidden>{{ _("Jump to latest") }} ↓</button>
     </section>
-
-    {% if performance %}
-    <section class="act-card" aria-labelledby="act-performance-title">
-        <header class="act-card-head"><h2 class="act-card-title" id="act-performance-title">{{ _("Page preparation times") }}</h2></header>
-        {{ fact_rows(performance) }}
-    </section>
-    {% endif %}
-
-    {% if scope %}
-    <div class="act-columns--even">
-        <section class="act-card" aria-labelledby="act-game-db-title">
-            <header class="act-card-head"><h2 class="act-card-title" id="act-game-db-title">{{ _("Game & database") }}</h2></header>
-            {{ fact_rows(game_db_facts) }}
-        </section>
-        <section class="act-card" aria-labelledby="act-game-saves-title">
-            <header class="act-card-head"><h2 class="act-card-title" id="act-game-saves-title">{{ _("Save files") }}</h2></header>
-            {{ fact_rows(game_save_facts) }}
-        </section>
-    </div>
-    {% else %}
-    <div class="act-columns--even">
-        <section class="act-card" aria-labelledby="act-facts-title">
-            <header class="act-card-head"><h2 class="act-card-title" id="act-facts-title">{{ _("Dashboard") }}</h2></header>
-            {{ fact_rows(facts) }}
-        </section>
-        {% if games %}
-        <section class="act-card" aria-labelledby="act-games-title">
-            <header class="act-card-head"><h2 class="act-card-title" id="act-games-title">{{ _("Games") }}</h2></header>
-            <ul class="act-games">
-                {% for g in games %}
-                <li><a href="{{ g.href }}">
-                    <span class="act-games-name">{{ g.name }}</span>
-                    <span class="act-games-meta">
-                        <span class="act-games-id act-mono act-ellipsis" title="{{ g.game_id }}">{{ g.game_id }}</span>
-                        {% if g.date %}<span class="act-games-date act-mono">· {{ g.date }}</span>{% endif %}
-                    </span>
-                    <span class="act-games-count">{% if g.imported %}{{ ngettext("%(num)s save imported", "%(num)s saves imported", g.imported) }}{% endif %}{% if g.problems %} <span class="act-badge act-badge--failed">{{ ngettext("%(num)s with errors", "%(num)s with errors", g.problems) }}</span>{% endif %}</span>
-                </a></li>
-                {% endfor %}
-            </ul>
-        </section>
-        {% endif %}
-    </div>
-    {% endif %}
 </div>
 {% endblock %}

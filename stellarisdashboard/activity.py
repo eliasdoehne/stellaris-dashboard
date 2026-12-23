@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 GAME_ATTR = "game_id"
 
 MAX_LOG_ENTRIES = 5000
-MAX_IMPORTS = 2000
+MAX_IMPORTS = 5000  # about 400 years of monthly autosaves
 _MAX_DETAIL_CHARS = 12000
 
 # ActivityStore.startup_steps
@@ -180,14 +180,10 @@ class ImportRecord:
     outcome: str
     finished_at: float
     save_size: Optional[int]  # bytes
+    db_size: Optional[int]  # bytes of the game's database after this save
     parse_seconds: float
     import_seconds: float
     error: Optional[str]
-
-    @property
-    def key(self) -> str:
-        """Identifies the import on the page when refreshing the table."""
-        return f"run-{self.seq}"
 
     @property
     def total_seconds(self) -> float:
@@ -255,6 +251,7 @@ class ActivityStore:
                 outcome=outcome,
                 finished_at=time.time(),
                 save_size=result.save_size,
+                db_size=result.db_size,
                 parse_seconds=result.parse_seconds,
                 import_seconds=result.import_seconds,
                 error=f"{result.failed_stage}: {result.error}" if result.error is not None else None,
@@ -373,7 +370,7 @@ def _is_access_log(record: logging.LogRecord) -> bool:
 
 
 # requests the open pages repeat every few seconds to stay up to date
-_POLLING_REQUESTS = ('"GET /activity/chip', '"GET /activity/status', '"GET /activity/imports', '"GET /activity/log?')
+_POLLING_REQUESTS = ('"GET /activity/chip', '"GET /activity/status', '"GET /activity/imports', '"GET /activity/backups', '"GET /activity/log?')
 
 
 def _drop_polling_requests(record: logging.LogRecord) -> bool:

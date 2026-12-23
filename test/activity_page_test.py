@@ -56,15 +56,13 @@ def test_whole_dashboard_page(client, monkeypatch):
     assert "something general" in html
     assert 'act-kpis--3' in html
     assert 'class="rail-link is-active"' in html and "Activity" in html
-    assert "Slowest import steps" not in html
-    assert "Parse" in html and "Import" in html
-    assert "act-seg--parse" in html and "act-seg--import" in html
-    assert "act-seg--process" not in html and "act-seg--commit" not in html
+    assert html.count("<figure") == 5
+    assert "1.50 s" in html and "2.50 s" in html  # the parts of the latest import
     assert "page-subtitle" not in html
     assert "Kept in memory" not in html
     assert "Imports are kept in memory" not in html
-    expected_path = str(pathlib.Path("/saves") / "game1" / "autosave_2210.01.01.sav")
-    assert f'data-copy-text="{expected_path}"' in html
+    # nothing comes after the log
+    assert html.index('id="act-log-title"') > max(html.index("act-games-date"), html.index("Settings file"))
     assert "2210.01.01 Processed Gamestate" in html
     assert "act-games-date" in html and "2210.01.01" in html
     assert ">test<" in html  # short_logger_name
@@ -85,8 +83,7 @@ def test_game_page_shows_only_the_game_and_stays_in_game_rail(client, engines):
     assert "general message" not in html  # general messages are opt-in on a game's page
     assert "This game" in html and "All games" in html
     assert "act-kpis--4" in html
-    assert "Game & database" in html and "Save files" in html
-    assert "Slowest import steps" not in html
+    assert "Database file" in html and "Failed save copies" in html
     assert "Log of this import" not in html
     assert "page-subtitle" not in html
     assert "Kept in memory" not in html
@@ -129,7 +126,8 @@ def test_game_page_without_a_database(client, engines):
     record("brand_new", save="first.sav", failed_stage="import", error="boom")
     html = client.get("/activity/brand_new").get_data(as_text=True)
     assert "first.sav" in html
-    assert "act-item--failed" in html
+    assert "Failed imports" in html and "boom" in html
+    assert "data-import-charts" not in html
     assert not (config.CONFIG.db_path / "brand_new.db").exists()
 
 
@@ -363,13 +361,13 @@ def test_status_off_after_import_and_keep_failed_saves_and_skipped(client, monke
     html = client.get("/activity/status?game=game1").get_data(as_text=True)
     assert "already imported" in html and "Last save imported" not in html
 
-    # problem state respects keep_failed_saves setting
+    # the failed imports respect the keep_failed_saves setting
     record(save="bad.sav", failed_stage="parse", error="bad zip")
     monkeypatch.setattr(config.CONFIG, "keep_failed_saves", False)
-    html_no_copy = client.get("/activity/status?game=game1").get_data(as_text=True)
+    html_no_copy = client.get("/activity/imports?game=game1").get_data(as_text=True)
     assert "Failed copy kept" not in html_no_copy
     monkeypatch.setattr(config.CONFIG, "keep_failed_saves", True)
-    html_copy = client.get("/activity/status?game=game1").get_data(as_text=True)
+    html_copy = client.get("/activity/imports?game=game1").get_data(as_text=True)
     assert "Failed copy kept" in html_copy
 
 
@@ -418,3 +416,26 @@ def test_database_tile_hides_rolling_save_folder_count_when_up_to_date(client, m
     html_missing = client.get("/activity/game1").get_data(as_text=True)
     assert "2 saves not imported" in html_missing
     assert 'href="/import/">2 saves not imported</a>' in html_missing
+
+
+def test_failed_imports_are_listed_until_the_save_is_imported(client):
+    broken = dict(failed_stage="parse", error="bad zip")
+    for day in range(1, 6):
+        record(save=f"save{day}.sav", **broken)
+    html = client.get("/activity/imports").get_data(as_text=True)
+    assert "save5.sav" in html and "save3.sav" in html and "save2.sav" not in html
+    assert "Showing latest 3 of 5" in html
+    record(save="save5.sav")
+    html = client.get("/activity/imports").get_data(as_text=True)
+    assert "Showing latest 3 of 4" in html
+    for day in range(1, 5):
+        record(save=f"save{day}.sav")
+    assert "Failed imports" not in client.get("/activity/imports").get_data(as_text=True)
+
+
+def test_long_list_of_games_is_cut(client):
+    for i in range(activity_page.MAX_LISTED_GAMES + 2):
+        record(f"game{i}")
+    html = client.get("/activity/").get_data(as_text=True)
+    assert "2 more games" in html
+    assert f"{activity_page.MAX_LISTED_GAMES + 2 - 3} other games" in html  # in the legend of the charts
