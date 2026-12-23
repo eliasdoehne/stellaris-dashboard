@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 20:27+0100\n"
+"POT-Creation-Date: 2026-12-23 20:52+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -5162,75 +5162,120 @@ msgstr ""
 msgid "Nothing to show yet."
 msgstr "Пока нечего показать."
 
+#. tooltip on the territory of a country on the galaxy map; %(num)s is a number
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:10
 #, python-format
-msgid "Selected system: %(system)s (%(owner)s)"
-msgstr "Выбранная система: %(system)s (%(owner)s)"
+msgid "Systems: %(num)s"
+msgstr "Системы: %(num)s"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:11
+#. colonized planets in a star system on the galaxy map; %(num)s is a number
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:12
+#, python-format
+msgid "Colonies: %(num)s"
+msgstr "Колонии: %(num)s"
+
+#. on the galaxy map, a system that has the capital of a country
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:14
+#, python-format
+msgid "Capital of %(country)s"
+msgstr "Столица: %(country)s"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:19
 msgid "Unclaimed"
 msgstr "Ничья"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:12
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:20
 msgid "Failed to load galaxy map."
 msgstr "Не удалось загрузить карту галактики."
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:13
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:21
 msgid "Stop and Save"
 msgstr "Остановить и сохранить"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:14
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:22
 msgid "Start date must be before end date."
 msgstr "Начальная дата должна быть раньше конечной."
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:15
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:23
 msgid "This browser cannot record videos."
 msgstr "Этот браузер не может записывать видео."
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:29
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:37
 msgid "Loading galaxy…"
 msgstr "Загрузка галактики…"
 
 #. keep the <strong id="galaxy-date-label"> tag around the date, the map updates it
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:32
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:40
 #, python-format
 msgid "Galaxy Map at <strong id=\"galaxy-date-label\">%(date)s</strong>"
 msgstr "Карта галактики на <strong id=\"galaxy-date-label\">%(date)s</strong>"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:38
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:43
+msgid "Zoom in"
+msgstr "Приблизить"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:44
+msgid "Zoom out"
+msgstr "Отдалить"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:45
+msgid "Show the whole galaxy"
+msgstr "Показать всю галактику"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:51
 msgid "Date"
 msgstr "Дата"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:41
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:54
 msgid "Click the map to select a system"
 msgstr "Нажмите на карту, чтобы выбрать систему"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:46
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:58
+msgid "Display"
+msgstr "Отображение"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:59
+msgid "System names"
+msgstr "Названия систем"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:60
+msgid "Hyperlanes"
+msgstr "Гиперпути"
+
 #: stellarisdashboard/dashboard_app/templates/galaxy_map.html:61
+msgid "Nebulae"
+msgstr "Туманности"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:62
+msgid "Animations"
+msgstr "Анимация"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:67
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:82
 msgid "Timelapse Export"
 msgstr "Экспорт таймлапса"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:48
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:69
 msgid "Start date"
 msgstr "Начальная дата"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:51
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:72
 msgid "End date"
 msgstr "Конечная дата"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:54
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:75
 msgid "Step size (days)"
 msgstr "Размер шага (дни)"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:57
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:78
 msgid "Frame time (ms)"
 msgstr "Время кадра (мс)"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:60
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:81
 msgid "Export Timelapse"
 msgstr "Экспортировать таймлапс"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:64
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:85
 msgid ""
 "Saves the map as you see it here as a video in your downloads. Keep this tab open until it is "
 "done."
@@ -5238,7 +5283,7 @@ msgstr ""
 "Сохраняет карту в том виде, в каком вы видите её здесь, как видео в папку загрузок. Не закрывайте"
 " эту вкладку до завершения."
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:65
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:86
 msgid ""
 "Plays the map as you see it here and saves it as a video in your downloads. Keep this tab open "
 "and visible until it is done."
@@ -6310,158 +6355,158 @@ msgid "Defender Victory"
 msgstr "Победа защитников"
 
 #. a bypass (wormhole, gateway, ...) that is not working; %(bypass)s is its name
-#: stellarisdashboard/datamodel.py:817
+#: stellarisdashboard/datamodel.py:830
 #, python-format
 msgid "%(bypass)s (inactive)"
 msgstr "%(bypass)s (не работает)"
 
 #. the type of a regular country, as opposed to e.g. "Fallen Empire" or "Primitive"
-#: stellarisdashboard/datamodel.py:960
+#: stellarisdashboard/datamodel.py:973
 msgctxt "country type"
 msgid "Empire"
 msgstr "Империя"
 
-#: stellarisdashboard/datamodel.py:962
+#: stellarisdashboard/datamodel.py:975
 msgctxt "country type"
 msgid "Enclave"
 msgstr "Анклав"
 
 #. the type of a "country" that is a powerful space creature or station (a leviathan)
-#: stellarisdashboard/datamodel.py:965
+#: stellarisdashboard/datamodel.py:978
 msgctxt "country type"
 msgid "Guardian"
 msgstr "Страж"
 
 #. %(old)s and %(new)s are government types
-#: stellarisdashboard/datamodel.py:1114
+#: stellarisdashboard/datamodel.py:1127
 #, python-format
 msgid "Type changed from \"%(old)s\" to \"%(new)s\"."
 msgstr "Тип изменён с «%(old)s» на «%(new)s»."
 
 #. %(old)s and %(new)s are authorities, e.g. "Democratic"
-#: stellarisdashboard/datamodel.py:1124
+#: stellarisdashboard/datamodel.py:1137
 #, python-format
 msgid "Authority changed from %(old)s to %(new)s."
 msgstr "Власть изменена с %(old)s на %(new)s."
 
 #. %(civics)s is a comma-separated list of civics
-#: stellarisdashboard/datamodel.py:1138
+#: stellarisdashboard/datamodel.py:1151
 #, python-format
 msgid "Removed civics %(civics)s."
 msgstr "Удалены гражданские принципы: %(civics)s."
 
 #. %(civics)s is a comma-separated list of civics
-#: stellarisdashboard/datamodel.py:1142
+#: stellarisdashboard/datamodel.py:1155
 #, python-format
 msgid "Adopted civics %(civics)s."
 msgstr "Приняты гражданские принципы: %(civics)s."
 
 #. %(ethics)s is a comma-separated list of ethics
-#: stellarisdashboard/datamodel.py:1146
+#: stellarisdashboard/datamodel.py:1159
 #, python-format
 msgid "Abandoned ethics %(ethics)s."
 msgstr "Отвергнуты этики: %(ethics)s."
 
 #. %(ethics)s is a comma-separated list of ethics
-#: stellarisdashboard/datamodel.py:1150
+#: stellarisdashboard/datamodel.py:1163
 #, python-format
 msgid "Embraced ethics %(ethics)s."
 msgstr "Приняты этики: %(ethics)s."
 
 #. name of a war that several wars share, followed by the main
 #. empires of both sides, e.g. "War in Heaven (Empire A vs Empire B)".
-#: stellarisdashboard/datamodel.py:1578
+#: stellarisdashboard/datamodel.py:1591
 #, python-format
 msgid "%(name)s (%(attackers)s vs %(defenders)s)"
 msgstr "%(name)s (%(attackers)s против %(defenders)s)"
 
 #. name of a war without a name in the game: the empires on both sides,
 #. e.g. "Empire A, Empire B vs Empire C". %(attackers)s and %(defenders)s are lists of empires.
-#: stellarisdashboard/datamodel.py:1586
+#: stellarisdashboard/datamodel.py:1599
 #, python-format
 msgid "%(attackers)s vs %(defenders)s"
 msgstr "%(attackers)s против %(defenders)s"
 
 #: stellarisdashboard/dashboard_app/history_ledger.py:312
 #: stellarisdashboard/dashboard_app/history_ledger.py:727
-#: stellarisdashboard/dashboard_app/history_ledger.py:731 stellarisdashboard/datamodel.py:1656
+#: stellarisdashboard/dashboard_app/history_ledger.py:731 stellarisdashboard/datamodel.py:1669
 msgid "Unknown"
 msgstr "Неизвестно"
 
 #. a dig site and the chapter of its excavation, e.g. "Under the Ice (chapter 3)"
-#: stellarisdashboard/datamodel.py:2079
+#: stellarisdashboard/datamodel.py:2092
 #, python-format
 msgid "%(name)s (chapter %(chapter)s)"
 msgstr "%(name)s (глава %(chapter)s)"
 
 #. an astral rift and the name of the event of its exploration, e.g. "The Corridors: Rift Anomaly"
-#: stellarisdashboard/datamodel.py:2108
+#: stellarisdashboard/datamodel.py:2121
 #, python-format
 msgid "%(name)s: %(title)s"
 msgstr "%(name)s: %(title)s"
 
-#: stellarisdashboard/datamodel.py:2140
+#: stellarisdashboard/datamodel.py:2153
 msgid "contact detected"
 msgstr "обнаружен контакт"
 
-#: stellarisdashboard/datamodel.py:2141
+#: stellarisdashboard/datamodel.py:2154
 msgid "investigation progressed"
 msgstr "расследование продвинулось"
 
-#: stellarisdashboard/datamodel.py:2142
+#: stellarisdashboard/datamodel.py:2155
 msgid "complications arose"
 msgstr "возникли осложнения"
 
-#: stellarisdashboard/datamodel.py:2143
+#: stellarisdashboard/datamodel.py:2156
 msgid "communications established"
 msgstr "связь установлена"
 
-#: stellarisdashboard/datamodel.py:2144
+#: stellarisdashboard/datamodel.py:2157
 msgid "communications failed"
 msgstr "связь не удалась"
 
-#: stellarisdashboard/datamodel.py:2147
+#: stellarisdashboard/datamodel.py:2160
 msgid "hostile"
 msgstr "враждебный"
 
-#: stellarisdashboard/datamodel.py:2148
+#: stellarisdashboard/datamodel.py:2161
 msgid "proactive"
 msgstr "инициативный"
 
-#: stellarisdashboard/datamodel.py:2149
+#: stellarisdashboard/datamodel.py:2162
 msgid "cautious"
 msgstr "осторожный"
 
 #. a stage of a first contact and the approach taken, e.g. "communications established (cautious)"
-#: stellarisdashboard/datamodel.py:2163
+#: stellarisdashboard/datamodel.py:2176
 #, python-format
 msgid "%(stage)s (%(approach)s)"
 msgstr "%(stage)s (%(approach)s)"
 
 #. a country that is subject of another one, as in "The X became a subject of the Y."
-#: stellarisdashboard/datamodel.py:2181
+#: stellarisdashboard/datamodel.py:2194
 msgid "subject"
 msgstr "подчинённый"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "..."-rank Defender of the Galaxy."
-#: stellarisdashboard/datamodel.py:2212
+#: stellarisdashboard/datamodel.py:2225
 #, python-format
 msgid "\"%(name)s\"-rank Defender of the Galaxy"
 msgstr "Защитник галактики ранга «%(name)s»"
 
 #. %(name)s is the name of a crisis level, as in "The X became a "Risk"-level threat to the galaxy."
-#: stellarisdashboard/datamodel.py:2214
+#: stellarisdashboard/datamodel.py:2227
 #, python-format
 msgid "\"%(name)s\"-level threat to the galaxy"
 msgstr "Угроза для галактики уровня «%(name)s»"
 
 #. %(name)s is the name of a federation
-#: stellarisdashboard/datamodel.py:2340
+#: stellarisdashboard/datamodel.py:2353
 #, python-format
 msgid "\"%(name)s\" federation"
 msgstr "Федерация «%(name)s»"
 
-#: stellarisdashboard/datamodel.py:2526
+#: stellarisdashboard/datamodel.py:2539
 msgid "Unknown Event"
 msgstr "Неизвестное событие"
 

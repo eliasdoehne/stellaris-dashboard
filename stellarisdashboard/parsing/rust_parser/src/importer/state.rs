@@ -16,6 +16,7 @@ pub struct IdGen {
     pub system: i64,
     pub hyperlane: i64,
     pub bypass: i64,
+    pub nebula: i64,
     pub country: i64,
     pub system_ownership: i64,
     pub country_data: i64,

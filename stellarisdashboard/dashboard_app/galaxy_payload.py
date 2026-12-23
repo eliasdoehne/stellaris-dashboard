@@ -9,23 +9,27 @@ Payload layout (JSON; ``i`` is the index into the sorted-by-in-game-ID systems):
 
 * ``names[i]``, ``sysids[i]`` (database ``system_id``, for ledger links), ``xy`` (flat x, y;
   with the signs flipped, so that the map has the orientation of the game)
-* ``verts``: flat x, y of the deduplicated Voronoi vertices (1 decimal)
-* ``terr[i]``: vertex indices of the territory polygon of system ``i``
-* ``ridges``: flat quadruples ``(sideA, sideB, v1, v2)``; a side is a system index or -1 for
-  the artificial outer ring. A ridge is drawn as a border iff its two sides have different owners.
+* ``stars[i]``: star class
+* ``planets[i]``: flat pairs of an index into ``planetClasses`` and the day of the colonization or null,
+  without stars and asteroids
 * ``lanes``: flat pairs of system indices
 * ``owners[i]``: flat pairs ``(day, countryKey)`` sorted by day: who owns the system from that day
   on. The key is null if it is unclaimed, as it is before the first pair.
 * ``countries``: ``{countryKey: [name, [r, g, b], database country_id]}``. The space of a country
-  that is hidden (see visibility.py) is unclaimed.
+  that is hidden (see visibility.py) is unclaimed, and its colonies and capital are left out.
+* ``capitals``: flat pairs ``(system index, countryKey)``, as of the latest date
+* ``bypasses``: ``[system index, type, network, is active]``, as of the latest date
+* ``nebulae``: ``[name, x, y, radius]``
+* ``classNames``: the names of the star classes and bypass types
 """
 import json
-from typing import Any, Dict, Hashable, List, Optional, Set, Tuple
-
-import rust_parser
+from typing import Any, Dict, Hashable, List, Optional, Set
 
 from stellarisdashboard import activity, config, datamodel, game_info, serving_cache, visibility
 from stellarisdashboard.dashboard_app import visualization_data
+
+# stars are planets as well in the game; asteroids would crowd the map
+_NO_PLANETS = ("star", "asteroid", "pc_black_hole", "pc_pulsar")
 
 _MAPS = serving_cache.GameCache(8)  # (game ID, state) -> JSON document
 
@@ -40,7 +44,7 @@ def build_payload(game_id: str) -> Dict[str, Any]:
     with datamodel.get_db_session(game_id) as session:
         conn = session.connection()
         systems = conn.exec_driver_sql(
-            "SELECT system_id, system_id_in_game, name, coordinate_x, coordinate_y, country_id "
+            "SELECT system_id, system_id_in_game, name, coordinate_x, coordinate_y, star_class, country_id "
             "FROM system ORDER BY system_id_in_game ASC, system_id ASC"
         ).fetchall()
         hyperlanes = conn.exec_driver_sql(
@@ -55,26 +59,35 @@ def build_payload(game_id: str) -> Dict[str, Any]:
             "SELECT country_id, country_id_in_game, country_name, is_player, is_other_player, first_player_contact_date "
             "FROM country ORDER BY country_id ASC"
         ).fetchall()
+        planets = conn.exec_driver_sql(
+            "SELECT system_id, planet_class, colonized_date FROM planet "
+            "WHERE system_id IS NOT NULL AND planet_class IS NOT NULL ORDER BY planet_id_in_game ASC"
+        ).fetchall()
+        capitals = conn.exec_driver_sql(
+            "SELECT p.system_id, c.country_id FROM country c JOIN planet p ON p.planet_id = c.capital_planet_id "
+            "ORDER BY c.country_id ASC"
+        ).fetchall()
+        bypasses = conn.exec_driver_sql(
+            "SELECT b.system_id, d.text, b.network_id, b.is_active FROM bypass b "
+            "JOIN shared_description d ON d.description_id = b.bypass_type_description_id ORDER BY b.bypass_id ASC"
+        ).fetchall()
+        nebulae = conn.exec_driver_sql(
+            "SELECT name, coordinate_x, coordinate_y, radius FROM nebula ORDER BY nebula_id ASC"
+        ).fetchall()
         latest_date = conn.exec_driver_sql("SELECT coalesce(max(date), 0) FROM gamestate").scalar()
         show_everything = bool(datamodel.effective_show_everything(session))
         hide_other_players = config.CONFIG.hide_other_players
 
     sys_idx_by_db_id: Dict[int, int] = {}
-    coords: List[Tuple[float, float]] = []
     raw_names: List[str] = []
     sysids: List[int] = []
     xy: List[float] = []
-    for i, (sys_id, _ig, name, x, y, _cid) in enumerate(systems):
+    for i, (sys_id, _ig, name, x, y, _star, _cid) in enumerate(systems):
         sys_idx_by_db_id[sys_id] = i
-        px = -float(x or 0.0)
-        py = -float(y or 0.0)
-        coords.append((px, py))
         raw_names.append(name or "")
         sysids.append(sys_id)
-        xy.append(_round1(px))
-        xy.append(_round1(py))
-
-    verts, terr, ridges = rust_parser.compute_galaxy_voronoi(coords)
+        xy.append(_round1(-(x or 0.0)))
+        xy.append(_round1(-(y or 0.0)))
 
     lane_set = set()
     lanes: List[int] = []
@@ -120,17 +133,47 @@ def build_payload(game_id: str) -> Dict[str, Any]:
             db_id,
         ]
 
+    planet_classes: Dict[str, int] = {}
+    planet_entries: List[List[Optional[int]]] = [[] for _ in systems]
+    for sys_id, planet_class, colonized in planets:
+        i = sys_idx_by_db_id.get(sys_id)
+        if i is None or planet_class.endswith(_NO_PLANETS):
+            continue
+        is_settled_by_shown = any(key is not None for key in owners[i][1::2])
+        class_index = planet_classes.setdefault(planet_class.removeprefix("pc_"), len(planet_classes))
+        planet_entries[i] += [class_index, colonized if is_settled_by_shown else None]
+
+    capital_entries: List[int] = []
+    for sys_id, country_db_id in capitals:
+        if sys_id in sys_idx_by_db_id and key_by_db_id[country_db_id] in shown:
+            capital_entries += [sys_idx_by_db_id[sys_id], key_by_db_id[country_db_id]]
+
+    class_names = {row[-2]: game_info.lookup_id_name(row[-2], remove_prefix="sc") for row in systems if row[-2]}
+    for _sys_id, kind, _network, _active in bypasses:
+        class_names[kind] = game_info.lookup_key_if_known(f"BYPASS_{kind.upper()}") or game_info.lookup_id_name(kind)
+
     payload = dict(
         date=latest_date,
         names=[game_info.render_name(name) for name in raw_names],
         sysids=sysids,
         xy=xy,
-        verts=verts,
-        terr=terr,
-        ridges=ridges,
+        stars=[row[-2] for row in systems],
+        planetClasses=list(planet_classes),
+        planets=planet_entries,
         lanes=lanes,
         owners=owners,
         countries=country_entries,
+        capitals=capital_entries,
+        bypasses=[
+            [sys_idx_by_db_id[sys_id], kind, network, bool(active)]
+            for sys_id, kind, network, active in bypasses
+            if sys_id in sys_idx_by_db_id
+        ],
+        nebulae=[
+            [game_info.render_name(name), _round1(-(x or 0.0)), _round1(-(y or 0.0)), radius]
+            for name, x, y, radius in nebulae
+        ],
+        classNames=class_names,
     )
     return payload
 

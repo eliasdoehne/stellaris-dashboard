@@ -338,6 +338,16 @@ CREATE TABLE leader (
 	FOREIGN KEY(species_id) REFERENCES species (species_id),
 	FOREIGN KEY(fleet_id) REFERENCES fleet (fleet_id)
 );
+CREATE TABLE nebula (
+	nebula_id INTEGER NOT NULL,
+	game_id INTEGER,
+	name VARCHAR(80),
+	coordinate_x FLOAT,
+	coordinate_y FLOAT,
+	radius FLOAT,
+	PRIMARY KEY (nebula_id),
+	FOREIGN KEY(game_id) REFERENCES game (game_id)
+);
 CREATE TABLE planet (
 	planet_id INTEGER NOT NULL,
 	planet_name VARCHAR(50),

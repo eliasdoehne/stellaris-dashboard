@@ -7,7 +7,7 @@ sides' CPU and memory count.
 | Page | Data | Drawn by |
 |---|---|---|
 | Graphs | `graph_data.py`: `GET /api/graphs/<game>/<tab>`, one JSON fragment per plot | `assets/graphs.js` (uPlot) |
-| Galaxy map | `galaxy_payload.py`: `GET /galaxy/<game>/map.json`, the map at every date | `assets/galaxy_map.js` (canvas) |
+| Galaxy map | `galaxy_payload.py`: `GET /galaxy/<game>/map.json`, the map at every date | `assets/galaxy_map.js` (canvas), `assets/galaxy_geometry.js` (territories, places of the names), `assets/galaxy_art.js` (sprites, haze, nebulae) |
 | Event ledger | `ledger_index.py` (which rows), `ledger_timeline.py` (the page), `history_ledger.py` (the rows) | Jinja, with htmx fragments |
 | Codex | `codex.py`: a table per kind of entity | Jinja |
 | Search, previews | `ledger_search.py`, `entity_preview.py` | Jinja fragments |
@@ -61,7 +61,8 @@ http from another computer, or without a supported codec, a `MediaRecorder` reco
 instead, which needs a visible tab.
 
 The scripts are plain files without a build step. What needs no page (dates, owners, stacking, when to
-refresh) is in `assets/logic.js`, which both the pages and the tests in `test/js` load. Run the tests with
+refresh) is in `assets/logic.js`, and the geometry of the galaxy map in `assets/galaxy_geometry.js`. Both the pages
+and the tests in `test/js` load them. Run the tests with
 `node --test test/js/*.test.js`, or without an installed Node with
 `uv run --no-project --with nodejs-wheel node --test test/js/*.test.js`.
 
@@ -111,8 +112,7 @@ listens for it and asks for its own data:
   series without asking the server.
 - **SQLite is read from Python only.** On Linux and macOS, SQLite's locks belong to the process: a second SQLite
   library in it (`rusqlite` brings its own) drops Python's locks on a database when it closes the same file. The
-  Rust importer runs in the import worker process; in the serving process, Rust only computes
-  (`compute_galaxy_voronoi`).
+  Rust importer runs in the import worker process.
 
 ## Measuring
 

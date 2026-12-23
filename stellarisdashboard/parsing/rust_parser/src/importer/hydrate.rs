@@ -100,7 +100,7 @@ pub fn hydrate_from_db(
         }
     };
 
-    // Hydrate max IDs across all 43 tables
+    // Hydrate max IDs across all 44 tables
     state.ids = IdGen {
         game: max_id(conn, "game", "game_id")?,
         gamestate: max_id(conn, "gamestate", "gamestate_id")?,
@@ -108,6 +108,7 @@ pub fn hydrate_from_db(
         system: max_id(conn, "system", "system_id")?,
         hyperlane: max_id(conn, "hyperlane", "hyperlane_id")?,
         bypass: max_id(conn, "bypass", "bypass_id")?,
+        nebula: max_id(conn, "nebula", "nebula_id")?,
         country: max_id(conn, "country", "country_id")?,
         system_ownership: max_id(conn, "system_ownership", "system_ownership_id")?,
         country_data: max_id(conn, "country_data", "country_data_id")?,

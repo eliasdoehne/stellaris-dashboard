@@ -51,6 +51,13 @@ galactic_object={{
         starbases={{ 0 }}
     }}
 }}
+nebula={{
+    coordinate={{ x=29.17 y=-391.71 }}
+    name={{ key="Arija_Patch" }}
+    radius=30
+    galactic_object=0
+}}
+nebula={{ coordinate={{ x=-100 y=50 }} name={{ key="Veil" }} radius=45 }}
 starbase_mgr={{
     starbases={{
         0={{ level="starbase_level_outpost" station=100 }}
@@ -131,6 +138,11 @@ def test_imported_rows_are_read_by_the_orm(tmp_path, monkeypatch):
             assert cds[1].net_energy == pytest.approx(12.5)
             assert cds[1].controlled_systems == 1
             assert session.query(datamodel.Planet).count() == 2
+            nebulae = session.query(datamodel.Nebula).order_by(datamodel.Nebula.nebula_id).all()
+            # not repeated by the second save
+            assert [(n.name, n.coordinate_x, n.coordinate_y, n.radius) for n in nebulae] == [
+                ('{"key": "Arija_Patch"}', 29.17, -391.71, 30), ('{"key": "Veil"}', -100, 50, 45)
+            ]
     finally:
         datamodel.dispose_engines()
 

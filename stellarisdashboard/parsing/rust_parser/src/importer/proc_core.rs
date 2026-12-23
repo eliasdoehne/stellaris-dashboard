@@ -296,8 +296,9 @@ pub fn run_all_processors(
         system_map,
     };
 
-    // Execute all 45 processors in exact dependency order!
+    // Execute all 46 processors in exact dependency order!
     proc_systems(state, save, &ctx, db)?;
+    proc_nebulae(state, save, &ctx, db)?;
     proc_bypasses(state, save, &ctx, db)?;
     proc_countries(state, save, &mut ctx, db)?;
     proc_fleet_ownership(save, &mut ctx);
@@ -411,6 +412,33 @@ fn proc_systems(
                 },
             );
         }
+    }
+    Ok(())
+}
+
+// ===========================================================================
+// NebulaProcessor
+// ===========================================================================
+fn proc_nebulae(
+    state: &mut CampaignState,
+    save: &SaveData<'_>,
+    ctx: &SaveContext<'_>,
+    db: &Connection,
+) -> SqlResult<()> {
+    // nebulae never change, so those of the first save are enough
+    if state.ids.nebula > 0 {
+        return Ok(());
+    }
+    for rec in &save.nebulae {
+        state.ids.nebula += 1;
+        insert!(db, nebula {
+            nebula_id: state.ids.nebula,
+            game_id: ctx.game_id,
+            name: clausewitz_slice_to_py_json(rec.name_raw, ""),
+            coordinate_x: rec.x,
+            coordinate_y: rec.y,
+            radius: rec.radius,
+        })?;
     }
     Ok(())
 }

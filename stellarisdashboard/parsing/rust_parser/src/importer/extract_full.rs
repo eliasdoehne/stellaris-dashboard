@@ -8,7 +8,7 @@ use crate::zip_io::{read_zip_entry, PaddedBytes};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 // ===========================================================================
-// Zero-Copy Typed Save Data Model (100% of all 43 tables / 45 processors)
+// Zero-Copy Typed Save Data Model (100% of all 44 tables / 46 processors)
 // ===========================================================================
 
 #[derive(Debug, Default)]
@@ -22,6 +22,7 @@ pub struct SaveData<'a> {
 
     pub systems: Vec<SystemRec<'a>>,
     pub bypasses: FxHashMap<i64, BypassRec<'a>>,
+    pub nebulae: Vec<NebulaRec<'a>>,
     pub countries: Vec<CountryRec<'a>>,
     pub starbases: FxHashMap<i64, StarbaseRec<'a>>,
     pub ships: FxHashMap<i64, ShipRec<'a>>,
@@ -72,6 +73,14 @@ pub struct SystemRec<'a> {
     pub planets: Vec<i64>,
     pub bypasses: Vec<i64>,
     pub previous_owner: Option<i64>,
+}
+
+#[derive(Debug, Default)]
+pub struct NebulaRec<'a> {
+    pub name_raw: &'a str,
+    pub x: f64,
+    pub y: f64,
+    pub radius: f64,
 }
 
 #[derive(Debug, Default)]
@@ -959,6 +968,21 @@ fn extract_section<'a>(cur: &mut Cursor<'a>, section: &'a str, gs: &mut SaveData
         }
         "galactic_object" => {
             cur.records(|cur, id| extract_one_system(cur, id, gs));
+        }
+        // one section per nebula
+        "nebula" => {
+            let mut rec = NebulaRec::default();
+            cur.block(|cur, k| match k {
+                "name" => rec.name_raw = cur.read_raw_value(),
+                "coordinate" => cur.block(|cur, ck| match ck {
+                    "x" => cur.set(&mut rec.x),
+                    "y" => cur.set(&mut rec.y),
+                    _ => cur.skip_value(),
+                }),
+                "radius" => cur.set(&mut rec.radius),
+                _ => cur.skip_value(),
+            });
+            gs.nebulae.push(rec);
         }
         "bypasses" => {
             cur.records(|cur, id| {

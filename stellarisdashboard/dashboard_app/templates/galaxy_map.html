@@ -6,8 +6,16 @@
 
 {% block body %}
 {# Texts for galaxy_map.js. Messages with %(placeholders)s are filled in by the script, so the placeholders are passed through unchanged here. #}
+{# Translators: tooltip on the territory of a country on the galaxy map; %(num)s is a number #}
+{% set systems_label = _("Systems: %(num)s", num="%(num)s") %}
+{# Translators: colonized planets in a star system on the galaxy map; %(num)s is a number #}
+{% set colonies_label = _("Colonies: %(num)s", num="%(num)s") %}
+{# Translators: on the galaxy map, a system that has the capital of a country #}
+{% set capital_label = _("Capital of %(country)s", country="%(country)s") %}
 {% set labels = {
-    "selectedSystem": _("Selected system: %(system)s (%(owner)s)", system="%(system)s", owner="%(owner)s"),
+    "systems": systems_label,
+    "colonies": colonies_label,
+    "capital": capital_label,
     "unclaimed": _("Unclaimed"),
     "loadFailed": _("Failed to load galaxy map."),
     "stopRecording": _("Stop and Save"),
@@ -31,6 +39,11 @@
             {# Translators: keep the <strong id="galaxy-date-label"> tag around the date, the map updates it #}
             {% trans trimmed date=current_date %}Galaxy Map at <strong id="galaxy-date-label">{{ date }}</strong>{% endtrans %}
         </div>
+        <div class="galaxy-zoom">
+            <button type="button" id="galaxy-zoom-in" title="{{ _('Zoom in') }}" aria-label="{{ _('Zoom in') }}">+</button>
+            <button type="button" id="galaxy-zoom-out" title="{{ _('Zoom out') }}" aria-label="{{ _('Zoom out') }}">&minus;</button>
+            <button type="button" id="galaxy-zoom-fit" title="{{ _('Show the whole galaxy') }}" aria-label="{{ _('Show the whole galaxy') }}">&#x2922;</button>
+        </div>
     </div>
 
     <aside class="galaxy-controls">
@@ -38,7 +51,15 @@
             <h3 class="galaxy-control-title">{{ _("Date") }}</h3>
             <input type="range" id="galaxy-date-slider" class="galaxy-slider"
                    min="0" max="{{ max_date }}" step="1" value="{{ max_date }}">
-            <p id="galaxy-selection" class="galaxy-selection tl-hint">{{ _("Click the map to select a system") }}</p>
+            <p id="galaxy-selection" class="galaxy-selection">{{ _("Click the map to select a system") }}</p>
+        </section>
+
+        <section class="galaxy-control-group">
+            <h3 class="galaxy-control-title">{{ _("Display") }}</h3>
+            <label class="galaxy-check"><input type="checkbox" data-galaxy-option="names"> {{ _("System names") }}</label>
+            <label class="galaxy-check"><input type="checkbox" data-galaxy-option="lanes"> {{ _("Hyperlanes") }}</label>
+            <label class="galaxy-check"><input type="checkbox" data-galaxy-option="nebulae"> {{ _("Nebulae") }}</label>
+            <label class="galaxy-check"><input type="checkbox" data-galaxy-option="animate"> {{ _("Animations") }}</label>
         </section>
 
         <section class="galaxy-control-group">
@@ -71,5 +92,7 @@
 
 {# deferred, so that they run after the shared scripts (logic.js) #}
 <script src="{{ asset_url('webm.js') }}" defer></script>
+<script src="{{ asset_url('galaxy_geometry.js') }}" defer></script>
+<script src="{{ asset_url('galaxy_art.js') }}" defer></script>
 <script src="{{ asset_url('galaxy_map.js') }}" defer></script>
 {% endblock %}

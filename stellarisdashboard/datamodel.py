@@ -737,6 +737,19 @@ class System(Base):
         return f'System "{self.name}" @ {self.coordinate_x}, {self.coordinate_y}'
 
 
+class Nebula(Base):
+    """A nebula on the galaxy map. Its coordinates are like those of systems."""
+
+    __tablename__ = "nebula"
+    nebula_id = Column(Integer, primary_key=True)
+    game_id = Column(ForeignKey(Game.game_id))
+
+    name = Column(String(80))
+    coordinate_x = Column(Float)
+    coordinate_y = Column(Float)
+    radius = Column(Float)
+
+
 class SystemOwnership(Base):
     """Represent the timespan during which some empire owned a given system."""
 

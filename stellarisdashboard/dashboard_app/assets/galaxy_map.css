@@ -13,7 +13,7 @@
 
 .galaxy-stage {
   position: relative;
-  background: var(--inset);
+  background: #03050b; /* space is dark in every theme */
   border: 1px solid var(--line);
   border-radius: var(--radius);
   overflow: hidden;
@@ -33,15 +33,20 @@
   z-index: 2;
   max-width: 260px;
   padding: 4px 8px;
-  background: rgba(20, 25, 25, 0.92);
-  border: 1px solid var(--line);
+  background: rgba(8, 12, 24, 0.92);
+  border: 1px solid rgba(140, 170, 220, 0.25);
   border-radius: var(--radius-sm);
-  color: var(--text);
+  color: rgba(230, 236, 245, 0.75);
   font-family: var(--font-body);
   font-size: 12px;
   line-height: 1.4;
   white-space: pre-line;
   pointer-events: none;
+}
+
+.galaxy-tooltip::first-line {
+  color: #e6ecf5;
+  font-weight: 600;
 }
 
 .galaxy-loading {
@@ -61,10 +66,10 @@
   left: 50%;
   transform: translateX(-50%);
   padding: 4px 12px;
-  background: rgba(20, 25, 25, 0.72);
-  border: 1px solid var(--line);
+  background: rgba(8, 12, 24, 0.72);
+  border: 1px solid rgba(140, 170, 220, 0.18);
   border-radius: var(--radius-sm);
-  color: var(--text);
+  color: #e6ecf5;
   font-family: var(--font-body);
   font-size: 14px;
   pointer-events: none;
@@ -72,6 +77,38 @@
 
 .galaxy-date-readout strong {
   color: var(--amber-bright);
+}
+
+.galaxy-zoom {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(140, 170, 220, 0.22);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: rgba(8, 12, 24, 0.78);
+}
+
+.galaxy-zoom button {
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: #cfd9ea;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.galaxy-zoom button + button {
+  border-top: 1px solid rgba(140, 170, 220, 0.15);
+}
+
+.galaxy-zoom button:hover {
+  background: rgba(120, 160, 230, 0.16);
+  color: #fff;
 }
 
 .galaxy-controls {
@@ -101,6 +138,7 @@
   width: 100%;
   box-sizing: border-box;
   margin: 0;
+  padding: 0;
   accent-color: var(--amber);
 }
 
@@ -109,6 +147,32 @@
   font-size: 13px;
   line-height: 1.5;
   color: var(--text);
+}
+
+.galaxy-sel-line {
+  display: block;
+  color: var(--text-dim);
+}
+
+.galaxy-sel-line i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
+.galaxy-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.galaxy-check input {
+  accent-color: var(--amber);
 }
 
 .galaxy-timelapse summary {

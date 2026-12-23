@@ -1,6 +1,6 @@
 # `rust_parser`
 
-PyO3 extension that imports Stellaris `.sav` files into the game databases and computes the territories of the galaxy map.
+PyO3 extension that imports Stellaris `.sav` files into the game databases.
 
 | Module | Role |
 |---|---|
@@ -11,9 +11,8 @@ PyO3 extension that imports Stellaris `.sav` files into the game databases and c
 | `importer/proc_core.rs`, `importer/proc_events.rs` | The processors: compare a save with the `CampaignState` (`state.rs`) and emit changed rows and events. |
 | `importer/sink.rs`, `importer/schema.sql` | SQL statements and table definitions. |
 | `importer/hydrate.rs` | Rebuilds the `CampaignState` from an existing database. |
-| `voronoi.rs` | System territories and borders of the galaxy map. |
 
-Python API: `CampaignImporter` (imports saves of one game and keeps the state between them, see [docs/import-worker.md](../../../docs/import-worker.md)) and `compute_galaxy_voronoi`. All release the GIL while they work.
+Python API: `CampaignImporter` (imports saves of one game and keeps the state between them, see [docs/import-worker.md](../../../docs/import-worker.md)). It releases the GIL while it works.
 
 ## Things to know
 

@@ -1,11 +1,13 @@
 /* Galaxy map renderer (Canvas2D).
  *
- * The whole map arrives as one cached JSON payload (see galaxy_payload.py for its layout):
- * geometry, the changes of ownership per system and the visible countries. Everything that
- * depends on the selected date (who owns which system, territory colours, hyperlane
- * colours, borders, empire labels) is resolved here, so moving the date slider needs no
- * network request and only redraws the canvas. The timelapse export draws the map from one date
- * to another and encodes it with WebCodecs, or records it with a MediaRecorder where that is missing.
+ * The whole map arrives as one cached JSON payload (see galaxy_payload.py for its layout). Everything that
+ * depends on the selected date (who owns which system, borders, names of countries, colonies) is resolved
+ * here, so moving the date slider needs no network request. The territories and the places of the names come
+ * from galaxy_geometry.js, the pictures from galaxy_art.js.
+ *
+ * All of the map, with its background, is on one canvas, so that the timelapse export has it too. The export
+ * draws the map from one date to another and encodes it with WebCodecs, or records it with a MediaRecorder
+ * where that is missing.
  */
 (function () {
   "use strict";
@@ -15,13 +17,17 @@
 
   const cfg = JSON.parse(root.dataset.galaxyConfig);
   const { daysToDate, dateToDays, ownerAt, timelapseDays } = window.dashboardLogic; // logic.js
+  const geometry = window.galaxyGeometry;
+  const art = window.galaxyArt;
 
   // Translated texts from galaxy_map.html, with English fallbacks.
   const labels = Object.assign(
     {
-      selectedSystem: "Selected system: %(system)s (%(owner)s)",
       unclaimed: "Unclaimed",
       loadFailed: "Failed to load galaxy map.",
+      systems: "Systems: %(num)s",
+      colonies: "Colonies: %(num)s",
+      capital: "Capital of %(country)s",
       stopRecording: "Stop and Save",
       wrongDates: "Start date must be before end date.",
       notSupported: "This browser cannot record videos.",
@@ -43,66 +49,152 @@
     );
   }
 
-  // --- theme colors (kept in sync with assets/theme.css) ---
-  const UNOWNED_DOT = "rgb(150,160,156)";
-  const HYPERLANE_OWNED_ALPHA = 150 / 255;
-  const HYPERLANE_FAINT = "rgba(90,110,104," + 70 / 255 + ")";
-  const BORDER_COLOR = "rgba(235,238,236," + 230 / 255 + ")";
-  const FILL_ALPHA = 48 / 255;
-  const SYS_LABEL_COLOR = "rgb(223,230,227)";
-  const SYS_LABEL_BG = "rgba(20,25,25," + 170 / 255 + ")";
-  const COUNTRY_LABEL_BG = "rgba(10,14,14," + 150 / 255 + ")";
+  // ---------------------------------------------------------------- look
+  const COUNTRY_FONT = "Bahnschrift, 'DIN Alternate', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
+  const SYSTEM_FONT = "'Segoe UI', system-ui, 'Helvetica Neue', Arial, sans-serif";
+  const OUTLINE = "rgb(3,5,12)"; // around texts
+  const LANE_COLOR = "rgba(110,205,235,0.15)";
 
-  // Label visibility is tiered by how far you've zoomed past the initial "fit"
-  // zoom (dz, in powers of two), so it behaves the same regardless of galaxy size.
-  //   country labels: shown from COUNTRY_DZOOM_MIN up (hidden when zoomed out
-  //                   very far, where they'd pile into an unreadable heap).
-  //   system labels:  owned-only from +OWNED, then every system from +ALL.
-  const COUNTRY_DZOOM_MIN = -0.8;
-  const LABEL_DZOOM_OWNED = 1.5;
-  const LABEL_DZOOM_ALL = 3.0;
+  // Colors and relative sizes of the stars.
+  const STARS = {
+    b: { color: [150, 175, 255], scale: 1.3, flare: true },
+    a: { color: [200, 215, 255], scale: 1.15, flare: true },
+    f: { color: [245, 245, 255], scale: 1.05 },
+    g: { color: [255, 228, 160], scale: 1 },
+    k: { color: [255, 186, 110], scale: 0.95 },
+    m: { color: [255, 120, 85], scale: 0.85 },
+    m_giant: { color: [255, 95, 65], scale: 1.55 },
+    t: { color: [200, 105, 150], scale: 0.65 },
+    neutron: { color: [150, 240, 255], scale: 0.75, flare: true, ring: true },
+    pulsar: { color: [110, 195, 255], scale: 0.85, flare: true, beam: true },
+    black_hole: { color: [255, 190, 120], scale: 1 },
+    rift: { color: [120, 80, 255], scale: 1.4, flare: true, ring: true },
+    toxoid: { color: [175, 255, 90], scale: 1.1 },
+  };
+  for (const star of Object.values(STARS)) {
+    star.color = mix(star.color, [235, 235, 235], 0.3);
+    star.bright = mix(star.color, [255, 255, 255], 0.4);
+  }
+  // The stars of the systems with several, as in the star classes of the game.
+  const MULTIPLE_STARS = {
+    binary_1: ["a", "pulsar"],
+    binary_2: ["b", "neutron"],
+    binary_3: ["m_giant", "b"],
+    binary_4: ["m_giant", "f"],
+    binary_5: ["b", "b"],
+    binary_6: ["m", "g"],
+    binary_7: ["k", "f"],
+    binary_8: ["g", "f"],
+    binary_9: ["a", "f"],
+    binary_10: ["a", "t"],
+    trinary_1: ["g", "m", "k"],
+    trinary_2: ["b", "a", "f"],
+    trinary_3: ["k", "f", "g"],
+    trinary_4: ["b", "k", "t"],
+    quaternary_1: ["f", "f", "f", "g"],
+  };
+  function starTypes(starClass) {
+    const name = (starClass || "").replace(/^sc_(crisis_)?/, "").replace(/_star$/, "");
+    return MULTIPLE_STARS[name] || [STARS[name] ? name : "g"];
+  }
+  const GATE_COLORS = { wormhole: [200, 130, 255], lgate: [120, 255, 200], gateway: [120, 200, 255] };
 
-  // Label size on screen: pxAtFit * 2^dz, clamped to a readable range.
-  const SYS_LABEL_PX_AT_FIT = 4.5;
-  const SYS_LABEL_PX = [9, 26];
-  const COUNTRY_LABEL_PX_AT_FIT = 15;
-  const COUNTRY_LABEL_PX = [12, 23];
+  // Color and relative size of a planet in the close view.
+  const HABITABLE = /^(continental|ocean|tropical|desert|arid|savannah|alpine|arctic|tundra)$/;
+  const PLANET_LOOKS = [
+    [/^gas_giant$/, [226, 176, 128], 1.7],
+    [/^gaia$/, [110, 240, 170], 1.2],
+    [HABITABLE, [100, 200, 160], 1.1],
+    [/^(molten|volcanic)$/, [240, 120, 70], 0.9],
+    [/^(frozen|barren_cold)$/, [170, 205, 235], 0.85],
+    [/^toxic$/, [190, 210, 90], 1],
+    [/^(ringworld|habitat|ark)/, [200, 220, 255], 1],
+    [/^(astral_scar|shrouded)$/, [190, 120, 255], 0.9],
+    [/^/, [165, 160, 155], 0.85],
+  ].map(([pattern, color, size]) => ({ pattern, color: rgb(color), size }));
+  const MAX_PLANETS = 10;
 
-  const DOT_RADIUS = 2.5; // px
+  // The zoom relative to the first view (dz, in powers of two) decides what is shown, so that it does not
+  // depend on the size of the galaxy.
+  const MIN_DZOOM = -1;
+  const MAX_DZOOM = 6.5;
+  const SYSTEM_NAMES_DZOOM = 0.7;
+  const PLANETS_DZOOM = 3.4;
   const PICK_RADIUS = 8; // px, forgiving hover/click target around the small dots
-  const MIN_DZOOM = -2;
-  const MAX_DZOOM = 10;
+  const ANIMATION_INTERVAL = 40; // ms
+
+  function mix(color, other, t) {
+    return color.map((v, k) => Math.round(v + (other[k] - v) * t));
+  }
+  function rgb([r, g, b], a = 1) {
+    return `rgba(${r},${g},${b},${a})`;
+  }
+  // Country colors that can be read against space: less saturated, and not too dark.
+  function mapColor(color) {
+    const light = 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2];
+    const muted = mix(color, [light, light, light], 0.22);
+    return light < 70 ? mix(muted, [255, 255, 255], (70 - light) / 160) : muted;
+  }
+  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+  function smoothstep(from, to, v) {
+    const t = clamp((v - from) / (to - from), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  // The width of a text in em.
+  function measurer(weight, font) {
+    const context = document.createElement("canvas").getContext("2d");
+    context.font = `${weight} 100px ${font}`;
+    const widths = new Map();
+    return (text) => {
+      if (!widths.has(text)) widths.set(text, context.measureText(text).width / 100);
+      return widths.get(text);
+    };
+  }
+  const countryNameWidth = measurer(400, COUNTRY_FONT);
+  const systemNameWidth = measurer(500, SYSTEM_FONT);
 
   const stage = root.querySelector(".galaxy-stage");
   const canvas = document.getElementById("galaxy-canvas");
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { alpha: false });
   const tooltip = document.getElementById("galaxy-tooltip");
   const loadingEl = document.getElementById("galaxy-loading");
   const dateLabel = document.getElementById("galaxy-date-label");
   const slider = document.getElementById("galaxy-date-slider");
   const selectionEl = document.getElementById("galaxy-selection");
-  const fontFamily = getComputedStyle(document.body).fontFamily || "sans-serif";
+
+  const options = {
+    names: true,
+    lanes: true,
+    nebulae: true,
+    animate: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  };
 
   // ---------------------------------------------------------------- data
   let map = null; // the payload
   let n = 0; // number of systems
   let sx = null; // Float64Array: system x
   let sy = null;
+  let territory = null; // see galaxy_geometry.js
+  let R = 20; // its radius, the unit for the sizes on the map
   let countryKeys = []; // country index -> in-game country key
-  let countryInfo = []; // country index -> {name, id, rgb, fill, lane, solid, bright}
+  let countryInfo = []; // country index -> {name, id, and colors}
   let keyToIndex = new Map(); // in-game key -> country index
+  let systemInfo = []; // {stars, planets, bypass, isSpecial}
+  let nebulae = []; // {name, x, y, radius, color, image}
+  let haze = null; // these are painted once
+  let dust = [];
 
   // per date
+  let currentDays = 0;
   let ownerIdx = null; // Int32Array: country index per system, -1 unclaimed
-  let fillPaths = []; // Path2D per country
+  let shapes = []; // per country {signature, path, box, letters, systemCount}, null without systems
   let lanePaths = []; // Path2D per country (lanes whose ends share this owner)
-  let faintLanes = null; // Path2D of the other lanes
-  let borderPath = null;
-  let dotsByCountry = []; // arrays of system indices per country
-  let unownedDots = [];
-  let countryLabels = []; // {name, x, y, color}
+  let otherLanes = null; // Path2D of the other lanes
+  let capitals = new Set(); // systems with the capital of their owner
   let latestDays = cfg.maxDate; // the end of the slider
   let selectedSystem = null; // database ID
+  let selectedIndex = -1;
 
   // view: world point at the canvas centre, and pixels per world unit
   let view = { cx: 0, cy: 0, scale: 1 };
@@ -111,139 +203,142 @@
   let vh = 0;
   let dpr = 1;
   let fitted = false;
+  let backgroundStars = [];
+  let drift = { x: 0, y: 0 }; // how far the map was dragged, moves the background stars
 
   // ---------------------------------------------------------------- per date
-  function brighten(rgb, t) {
-    const c = rgb.map((v) => Math.round(v + (255 - v) * t));
-    return `rgb(${c[0]},${c[1]},${c[2]})`;
-  }
-
   function applyDate(days) {
-    const { owners, terr, verts, ridges, lanes } = map;
-    const nc = countryKeys.length;
+    currentDays = days;
+    ownerIdx = Int32Array.from(map.owners, (changes) => {
+      const key = ownerAt(changes, days);
+      return key === null ? geometry.UNCLAIMED : keyToIndex.get(key);
+    });
 
-    ownerIdx = new Int32Array(n);
-    for (let i = 0; i < n; i++) {
-      const key = ownerAt(owners[i], days);
-      ownerIdx[i] = key === null ? -1 : keyToIndex.get(key);
-    }
-
-    fillPaths = new Array(nc);
-    lanePaths = new Array(nc);
-    dotsByCountry = new Array(nc);
-    for (let c = 0; c < nc; c++) dotsByCountry[c] = [];
-    unownedDots = [];
-    const sumX = new Float64Array(nc);
-    const sumY = new Float64Array(nc);
-    const count = new Int32Array(nc);
-
-    for (let i = 0; i < n; i++) {
-      const c = ownerIdx[i];
-      if (c < 0) {
-        unownedDots.push(i);
-        continue;
+    // few countries change from one date to the next, the others keep their shape
+    shapes = geometry.countryBorders(territory, ownerIdx, countryKeys.length).map(({ systems, edges }, c) => {
+      if (!systems.length) return null;
+      const signature = `${systems}|${edges}`;
+      if (shapes[c] && shapes[c].signature === signature) return shapes[c];
+      const path = new Path2D();
+      const box = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const i of systems) {
+        box[0] = Math.min(box[0], sx[i] - R);
+        box[1] = Math.min(box[1], sy[i] - R);
+        box[2] = Math.max(box[2], sx[i] + R);
+        box[3] = Math.max(box[3], sy[i] + R);
       }
-      dotsByCountry[c].push(i);
-      sumX[c] += sx[i];
-      sumY[c] += sy[i];
-      count[c] += 1;
-      const poly = terr[i];
-      if (poly.length < 3) continue;
-      let p = fillPaths[c];
-      if (!p) p = fillPaths[c] = new Path2D();
-      p.moveTo(verts[2 * poly[0]], verts[2 * poly[0] + 1]);
-      for (let k = 1; k < poly.length; k++) p.lineTo(verts[2 * poly[k]], verts[2 * poly[k] + 1]);
-      p.closePath();
-    }
+      for (const loop of geometry.countryOutline(territory, edges)) {
+        path.moveTo(loop[0], loop[1]);
+        for (let k = 2; k < loop.length; k += 2) path.lineTo(loop[k], loop[k + 1]);
+        path.closePath();
+      }
+      const letters = geometry.layoutCountryName(territory, countryInfo[c].name, systems, countryNameWidth);
+      return { signature, path, box, letters: letters.filter(({ ch }) => ch !== " "), systemCount: systems.length };
+    });
 
-    faintLanes = new Path2D();
+    lanePaths = new Array(countryKeys.length);
+    otherLanes = new Path2D();
+    const { lanes } = map;
     for (let j = 0; j < lanes.length; j += 2) {
-      const a = lanes[j];
-      const b = lanes[j + 1];
-      const ca = ownerIdx[a];
-      let p = faintLanes;
-      if (ca >= 0 && ca === ownerIdx[b]) p = lanePaths[ca] || (lanePaths[ca] = new Path2D());
-      p.moveTo(sx[a], sy[a]);
-      p.lineTo(sx[b], sy[b]);
+      const [a, b] = [lanes[j], lanes[j + 1]];
+      const c = ownerIdx[a];
+      let path = otherLanes;
+      if (c >= 0 && c === ownerIdx[b]) path = lanePaths[c] || (lanePaths[c] = new Path2D());
+      path.moveTo(sx[a], sy[a]);
+      path.lineTo(sx[b], sy[b]);
     }
 
-    borderPath = new Path2D();
-    for (let j = 0; j < ridges.length; j += 4) {
-      const a = ridges[j];
-      const b = ridges[j + 1];
-      const oa = a >= 0 ? ownerIdx[a] : -1;
-      const ob = b >= 0 ? ownerIdx[b] : -1;
-      if (oa === ob) continue;
-      const v1 = ridges[j + 2];
-      const v2 = ridges[j + 3];
-      borderPath.moveTo(verts[2 * v1], verts[2 * v1 + 1]);
-      borderPath.lineTo(verts[2 * v2], verts[2 * v2 + 1]);
+    capitals = new Set();
+    for (let j = 0; j < map.capitals.length; j += 2) {
+      const i = map.capitals[j];
+      if (ownerIdx[i] >= 0 && countryKeys[ownerIdx[i]] === map.capitals[j + 1]) capitals.add(i);
     }
-
-    countryLabels = [];
-    for (let c = 0; c < nc; c++) {
-      if (!count[c]) continue;
-      countryLabels.push({
-        name: countryInfo[c].name,
-        x: sumX[c] / count[c],
-        y: sumY[c] / count[c],
-        color: countryInfo[c].bright,
-      });
-    }
-
+    placedNames.key = null;
     if (dateLabel) dateLabel.textContent = daysToDate(days);
   }
 
+  // Colonies are only shown in the space of a country, as the others may be hidden.
+  const isColony = (i, planet) => ownerIdx[i] >= 0 && planet.colonized !== null && planet.colonized <= currentDays;
+  const colonyCount = (i) => systemInfo[i].planets.filter((planet) => isColony(i, planet)).length;
+
   // ---------------------------------------------------------------- view
   function fitView() {
-    if (n === 0) {
-      baseScale = 1;
-      view = { cx: 0, cy: 0, scale: 1 };
-      return;
-    }
-    let minX = Infinity,
-      maxX = -Infinity,
-      minY = Infinity,
-      maxY = -Infinity;
+    let [minX, maxX, minY, maxY] = [Infinity, -Infinity, Infinity, -Infinity];
     for (let i = 0; i < n; i++) {
-      if (sx[i] < minX) minX = sx[i];
-      if (sx[i] > maxX) maxX = sx[i];
-      if (sy[i] < minY) minY = sy[i];
-      if (sy[i] > maxY) maxY = sy[i];
+      minX = Math.min(minX, sx[i]);
+      maxX = Math.max(maxX, sx[i]);
+      minY = Math.min(minY, sy[i]);
+      maxY = Math.max(maxY, sy[i]);
     }
-    if (!Number.isFinite(minX)) {
-      baseScale = 1;
-      view = { cx: 0, cy: 0, scale: 1 };
-      return;
-    }
-    const w = Math.max(maxX - minX, 1);
-    const h = Math.max(maxY - minY, 1);
-    // Fit with a small margin (2^-0.15).
-    baseScale = Math.min((vw || 800) / w, (vh || 800) / h) * Math.pow(2, -0.15);
+    if (!Number.isFinite(maxX - minX + maxY - minY)) [minX, maxX, minY, maxY] = [0, 0, 0, 0];
+    // room for the territory of the outer systems, and a small margin
+    const w = maxX - minX + 2.5 * R;
+    const h = maxY - minY + 2.5 * R;
+    baseScale = Math.min((vw || 800) / w, (vh || 800) / h) * Math.pow(2, -0.12);
     view = { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, scale: baseScale };
+  }
+
+  // The first view is the one in the address (#x,y,dz), if there is one, so that it survives a reload.
+  function firstView() {
+    fitView();
+    fitted = true;
+    const [cx, cy, zoom] = location.hash.slice(1).split(",").map(Number);
+    if (Number.isFinite(cx + cy + zoom)) view = { cx, cy, scale: clampScale(baseScale * Math.pow(2, zoom)) };
+  }
+  let hashTimer = 0;
+  function viewChanged() {
+    clearTimeout(hashTimer);
+    hashTimer = setTimeout(() => {
+      history.replaceState(history.state, "", `#${view.cx.toFixed(1)},${view.cy.toFixed(1)},${dz().toFixed(2)}`);
+    }, 400);
   }
 
   const dz = () => Math.log2(view.scale / baseScale);
 
   function clampScale(s) {
-    return Math.min(Math.max(s, baseScale * Math.pow(2, MIN_DZOOM)), baseScale * Math.pow(2, MAX_DZOOM));
+    return clamp(s, baseScale * Math.pow(2, MIN_DZOOM), baseScale * Math.pow(2, MAX_DZOOM));
   }
 
   const toScreenX = (x) => (x - view.cx) * view.scale + vw / 2;
   const toScreenY = (y) => vh / 2 - (y - view.cy) * view.scale;
+  const toMapX = (px) => view.cx + (px - vw / 2) / view.scale;
+  const toMapY = (py) => view.cy - (py - vh / 2) / view.scale;
 
   function zoomAt(px, py, factor) {
     const next = clampScale(view.scale * factor);
-    const wx = view.cx + (px - vw / 2) / view.scale;
-    const wy = view.cy - (py - vh / 2) / view.scale;
+    const wx = toMapX(px);
+    const wy = toMapY(py);
     view.scale = next;
     view.cx = wx - (px - vw / 2) / next;
     view.cy = wy + (py - vh / 2) / next;
+    viewChanged();
   }
 
   function panBy(dx, dy) {
     view.cx -= dx / view.scale;
     view.cy += dy / view.scale;
+    drift.x += dx;
+    drift.y += dy;
+    viewChanged();
+  }
+
+  // Moves the view for a zoom button.
+  function animateView(target) {
+    stopInertia();
+    const start = { ...view };
+    const startTime = performance.now();
+    const step = (now) => {
+      const t = smoothstep(0, 250, now - startTime);
+      view.scale = start.scale * Math.pow(target.scale / start.scale, t);
+      // the centre moves so that no point of the map goes back and forth
+      const part = target.scale === start.scale ? t : (1 / view.scale - 1 / start.scale) / (1 / target.scale - 1 / start.scale);
+      view.cx = start.cx + (target.cx - start.cx) * part;
+      view.cy = start.cy + (target.cy - start.cy) * part;
+      inertiaFrame = t < 1 ? requestAnimationFrame(step) : 0;
+      draw();
+      viewChanged();
+    };
+    inertiaFrame = requestAnimationFrame(step);
   }
 
   // ---------------------------------------------------------------- drawing
@@ -257,101 +352,445 @@
     });
   }
 
-  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+  // Pulsars and planets move slowly while they can be seen.
+  let hasMotion = false; // whether the last frame had some of them
+  let animationTimer = 0;
+  let videoTime = null; // ms, during a timelapse export
+  function keepMoving() {
+    if (!hasMotion || !options.animate || animationTimer || recording) return;
+    animationTimer = setTimeout(() => {
+      animationTimer = 0;
+      requestDraw();
+    }, ANIMATION_INTERVAL);
+  }
+
+  function useScreenSpace() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function useMapSpace() {
+    const s = dpr * view.scale;
+    ctx.setTransform(s, 0, 0, -s, (dpr * vw) / 2 - view.cx * s, (dpr * vh) / 2 + view.cy * s);
+  }
+  // from (-1, -1) in one corner of the canvas to (1, 1) in the other
+  function useUnitSpace() {
+    ctx.setTransform(canvas.width / 2, 0, 0, canvas.height / 2, canvas.width / 2, canvas.height / 2);
+  }
+
+  const isVisible = (x, y, margin) => x > -margin && y > -margin && x < vw + margin && y < vh + margin;
+
+  // Draws a sprite around a point on the screen, `size` pixels wide.
+  function drawSprite(name, color, x, y, size, opacity) {
+    ctx.globalAlpha = opacity;
+    ctx.drawImage(art.sprite(name, color, size * dpr), x - size / 2, y - size / 2, size, size);
+  }
+
+  // A length on the map in pixels, within limits
+  const px = (length, min, max) => clamp(length * view.scale, min, max);
 
   function draw() {
     if (!map || !vw || !vh) return;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // world space (y up)
-    const s = view.scale;
-    ctx.setTransform(dpr * s, 0, 0, -dpr * s, dpr * (vw / 2 - view.cx * s), dpr * (vh / 2 + view.cy * s));
-    for (let c = 0; c < fillPaths.length; c++) {
-      if (!fillPaths[c]) continue;
-      ctx.fillStyle = countryInfo[c].fill;
-      ctx.fill(fillPaths[c]);
-    }
-    ctx.lineWidth = 1 / s;
-    ctx.lineCap = "round";
-    ctx.strokeStyle = HYPERLANE_FAINT;
-    ctx.stroke(faintLanes);
-    for (let c = 0; c < lanePaths.length; c++) {
-      if (!lanePaths[c]) continue;
-      ctx.strokeStyle = countryInfo[c].lane;
-      ctx.stroke(lanePaths[c]);
-    }
-    ctx.lineCap = "butt";
-    ctx.lineWidth = 1.2 / s;
-    ctx.strokeStyle = BORDER_COLOR;
-    ctx.stroke(borderPath);
-
-    // screen space
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const r = DOT_RADIUS;
-    const dot = (list) => {
-      ctx.beginPath();
-      for (const i of list) {
-        const x = toScreenX(sx[i]);
-        const y = toScreenY(sy[i]);
-        if (x < -10 || y < -10 || x > vw + 10 || y > vh + 10) continue;
-        ctx.moveTo(x + r, y);
-        ctx.arc(x, y, r, 0, 6.2832);
-      }
-      ctx.fill();
-    };
-    ctx.fillStyle = UNOWNED_DOT;
-    dot(unownedDots);
-    for (let c = 0; c < dotsByCountry.length; c++) {
-      ctx.fillStyle = countryInfo[c].solid;
-      dot(dotsByCountry[c]);
-    }
-
-    drawLabels();
+    const d = dz();
+    const time = options.animate ? (videoTime === null ? performance.now() : videoTime) : 0;
+    hasMotion = false;
+    drawBackground(d);
+    drawTerritory();
+    if (options.lanes) drawLanes(d);
+    // over the stars where they are dots, and behind them where they can be told apart
+    const areNamesBehind = d > SYSTEM_NAMES_DZOOM;
+    if (areNamesBehind) drawCountryNames(d);
+    if (d > PLANETS_DZOOM) drawPlanets(d, time);
+    drawStars(d, time);
+    drawMarkers();
+    drawVignette();
+    if (!areNamesBehind) drawCountryNames(d);
+    if (options.nebulae) drawNebulaNames();
+    if (options.names && d > SYSTEM_NAMES_DZOOM) drawSystemNames(d);
+    ctx.globalAlpha = 1;
+    keepMoving();
   }
 
-  function drawLabels() {
-    const d = dz();
-    const zoomFactor = Math.pow(2, d);
-    ctx.textBaseline = "middle";
+  function unitGradient(x, y, radius, stops) {
+    const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    for (const [at, color] of stops) gradient.addColorStop(at, color);
+    return gradient;
+  }
+  const SKY = [
+    unitGradient(0, -0.1, 0.95, [[0, "rgba(30,32,58,0.4)"], [1, "rgba(30,32,58,0)"]]),
+    unitGradient(0.6, 0.8, 1.4, [[0, "rgba(18,38,60,0.25)"], [1, "rgba(18,38,60,0)"]]),
+  ];
+  const VIGNETTE = unitGradient(0, 0, Math.SQRT2, [[0, "rgba(0,0,0,0)"], [0.55, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.35)"]]);
 
-    if (d >= LABEL_DZOOM_OWNED) {
-      const all = d >= LABEL_DZOOM_ALL;
-      const px = clamp(SYS_LABEL_PX_AT_FIT * zoomFactor, SYS_LABEL_PX[0], SYS_LABEL_PX[1]);
-      ctx.font = `${px}px ${fontFamily}`;
-      ctx.textAlign = "left";
-      const padX = 3;
-      const padY = 1;
-      for (let i = 0; i < n; i++) {
-        if (!all && ownerIdx[i] < 0) continue;
-        const x = toScreenX(sx[i]);
-        const y = toScreenY(sy[i]);
-        if (x < -200 || y < -20 || x > vw + 20 || y > vh + 20) continue;
-        const text = map.names[i];
-        const w = ctx.measureText(text).width;
-        ctx.fillStyle = SYS_LABEL_BG;
-        ctx.fillRect(x + 7 - padX, y - px / 2 - padY, w + 2 * padX, px + 2 * padY);
-        ctx.fillStyle = SYS_LABEL_COLOR;
-        ctx.fillText(text, x + 7, y);
-      }
+  function drawBackground(d) {
+    useUnitSpace();
+    ctx.globalAlpha = 1;
+    for (const fill of ["#03050b", ...SKY]) {
+      ctx.fillStyle = fill;
+      ctx.fillRect(-1, -1, 2, 2);
+    }
+    for (const { tile, pattern, speed } of backgroundStars) {
+      const x = Math.round((drift.x * speed * dpr) % tile.width);
+      const y = Math.round((drift.y * speed * dpr) % tile.height);
+      ctx.setTransform(1, 0, 0, 1, x, y);
+      ctx.fillStyle = pattern;
+      ctx.fillRect(-x, -y, canvas.width, canvas.height);
     }
 
-    if (d >= COUNTRY_DZOOM_MIN) {
-      const px = clamp(COUNTRY_LABEL_PX_AT_FIT * zoomFactor, COUNTRY_LABEL_PX[0], COUNTRY_LABEL_PX[1]);
-      ctx.font = `bold ${px}px ${fontFamily}`;
-      ctx.textAlign = "center";
-      const padX = 5;
-      const padY = 2;
-      for (const label of countryLabels) {
-        const x = toScreenX(label.x);
-        const y = toScreenY(label.y);
-        if (x < -300 || y < -20 || x > vw + 300 || y > vh + 20) continue;
-        const w = ctx.measureText(label.name).width;
-        ctx.fillStyle = COUNTRY_LABEL_BG;
-        ctx.fillRect(x - w / 2 - padX, y - px / 2 - padY, w + 2 * padX, px + 2 * padY);
-        ctx.fillStyle = label.color;
-        ctx.fillText(label.name, x, y);
+    ctx.globalCompositeOperation = "lighter";
+    useScreenSpace();
+    const drawTexture = (image, x0, y0, x1, y1) => {
+      const [left, top, right, bottom] = [toScreenX(x0), toScreenY(y1), toScreenX(x1), toScreenY(y0)];
+      if (right < 0 || bottom < 0 || left > vw || top > vh) return;
+      ctx.drawImage(image, left, top, right - left, bottom - top);
+    };
+    if (haze) {
+      ctx.globalAlpha = 0.3 - 0.15 * smoothstep(1, 4, d);
+      drawTexture(haze.image, haze.x0, haze.y0, haze.x1, haze.y1);
+    }
+    ctx.globalAlpha = 1;
+    for (const { color, size, points } of dust) {
+      ctx.fillStyle = color;
+      for (let k = 0; k < points.length; k += 2) {
+        const x = toScreenX(points[k]);
+        const y = toScreenY(points[k + 1]);
+        if (isVisible(x, y, 2)) ctx.fillRect(x - size / 2, y - size / 2, size, size);
       }
+    }
+    if (options.nebulae) {
+      ctx.globalAlpha = 0.3 + 0.15 * smoothstep(0.5, 2, d);
+      for (const { image, x, y, radius } of nebulae) {
+        const r = 1.9 * radius;
+        if (image) drawTexture(image, x - r, y - r, x + r, y + r);
+      }
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawVignette() {
+    useUnitSpace();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = VIGNETTE;
+    ctx.fillRect(-1, -1, 2, 2);
+  }
+
+  // The glow inside a border is made of lines of these widths (in units of R), on top of each other. Their
+  // opacity is so low that the steps between them do not show.
+  const GLOW_WIDTHS = [0.5, 0.42, 0.35, 0.28, 0.22, 0.16, 0.11, 0.06];
+  const GLOW_OPACITY = 0.025;
+
+  function drawTerritory() {
+    const s = view.scale;
+    useMapSpace();
+    ctx.globalAlpha = 1;
+    ctx.lineJoin = "round";
+    const visible = [];
+    shapes.forEach((shape, c) => {
+      if (!shape) return;
+      const [x0, y0, x1, y1] = shape.box;
+      const isInView = toScreenX(x1) > 0 && toScreenX(x0) < vw && toScreenY(y0) > 0 && toScreenY(y1) < vh;
+      if (isInView) visible.push([shape.path, countryInfo[c]]);
+    });
+    // half of a line is inside the border, and only that half is drawn
+    const inside = (path, drawLines) => {
+      ctx.save();
+      ctx.clip(path);
+      drawLines();
+      ctx.restore();
+    };
+    for (const [path, { fill, glow }] of visible) {
+      ctx.fillStyle = fill;
+      ctx.fill(path);
+      inside(path, () => {
+        ctx.strokeStyle = glow;
+        for (const width of GLOW_WIDTHS) {
+          ctx.lineWidth = 2 * width * Math.min(R, 70 / s);
+          ctx.stroke(path);
+        }
+      });
+    }
+    // a dark line keeps neighbours apart
+    ctx.lineWidth = 2.6 / s;
+    ctx.strokeStyle = "rgba(4,6,14,0.47)";
+    for (const [path] of visible) ctx.stroke(path);
+    ctx.lineWidth = 2.4 / s;
+    for (const [path, { border }] of visible) {
+      ctx.strokeStyle = border;
+      inside(path, () => ctx.stroke(path));
+    }
+  }
+
+  function drawLanes(d) {
+    useMapSpace();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.35 + 0.5 * smoothstep(0.3, 1.8, d);
+    ctx.lineWidth = px(0.05 * R, 0.7, 1.8) / view.scale;
+    ctx.strokeStyle = LANE_COLOR;
+    ctx.stroke(otherLanes);
+    lanePaths.forEach((path, c) => {
+      ctx.strokeStyle = countryInfo[c].lane;
+      ctx.stroke(path);
+    });
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawPlanets(d, time) {
+    useScreenSpace();
+    const fade = smoothstep(PLANETS_DZOOM, PLANETS_DZOOM + 0.8, d);
+    for (let i = 0; i < n; i++) {
+      const x = toScreenX(sx[i]);
+      const y = toScreenY(sy[i]);
+      const { planets } = systemInfo[i];
+      if (!planets.length || !isVisible(x, y, 0.5 * R * view.scale)) continue;
+      hasMotion = true;
+      ctx.globalAlpha = fade;
+      ctx.strokeStyle = "rgba(150,185,230,0.08)";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      for (const { orbit } of planets) {
+        ctx.moveTo(x + orbit * R * view.scale, y);
+        ctx.arc(x, y, orbit * R * view.scale, 0, 2 * Math.PI);
+      }
+      ctx.stroke();
+      for (const planet of planets) {
+        const angle = planet.phase + (time / 1000) * planet.speed;
+        const orbit = planet.orbit * R * view.scale;
+        const colony = isColony(i, planet);
+        ctx.beginPath();
+        ctx.arc(x + orbit * Math.cos(angle), y - orbit * Math.sin(angle), px(0.011 * R * planet.look.size, 1, 6), 0, 2 * Math.PI);
+        ctx.fillStyle = colony ? countryInfo[ownerIdx[i]].bright : planet.look.color;
+        ctx.fill();
+        if (!colony) continue;
+        ctx.strokeStyle = "rgba(255,255,255,0.8)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+  }
+
+  function drawStars(d, time) {
+    useScreenSpace();
+    const detail = smoothstep(0.8, 2.4, d); // of the special stars, which are dots like all others from afar
+    const dots = new Map(); // color -> [x, y, radius, ...]
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < n; i++) {
+      const cx = toScreenX(sx[i]);
+      const cy = toScreenY(sy[i]);
+      if (!isVisible(cx, cy, 80)) continue;
+      const { stars, bypass } = systemInfo[i];
+      for (const { type, dx, dy, scale } of stars) {
+        const x = cx + dx * R * view.scale;
+        const y = cy - dy * R * view.scale;
+        const star = STARS[type];
+        if (type === "black_hole") {
+          if (detail < 1) {
+            ctx.globalAlpha = 0.6 * (1 - detail);
+            ctx.fillStyle = "rgb(190,165,150)";
+            ctx.fillRect(x - 1, y - 1, 2, 2);
+          }
+          if (detail > 0) {
+            ctx.globalCompositeOperation = "source-over";
+            drawSprite("blackHole", "", x, y, px(0.6 * R, 5, 130), detail);
+            ctx.globalCompositeOperation = "lighter";
+          }
+          continue;
+        }
+        drawSprite("glow", star.color, x, y, px(0.7 * R * scale, 5, 150), 0.59 * (0.25 + 0.55 * detail));
+        if (star.flare && d > 1.4) {
+          drawSprite("flare", star.bright, x, y, px(0.6 * R * scale, 0, 110), 0.35 * smoothstep(1.4, 2.8, d));
+        }
+        if (star.beam && detail > 0) {
+          hasMotion = true;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(-0.5 - time / 2900);
+          drawSprite("beam", star.bright, 0, 0, px(0.8 * R, 0, 150), 0.47 * detail);
+          ctx.restore();
+        }
+        if (star.ring && detail > 0) drawSprite("ring", star.color, x, y, px(0.36 * R, 0, 60), 0.35 * detail);
+        drawSprite("glow", star.bright, x, y, px(0.3 * R * scale, 2, 48), 0.35 + 0.65 * detail);
+        if (!dots.has(star)) dots.set(star, []);
+        dots.get(star).push(x, y, px(0.045 * R * scale, px(0.05 * R, 0.5, 1), 4));
+      }
+      if (bypass && detail > 0) {
+        const sign = bypass.kind === "wormhole" ? "ring" : "gate";
+        const opacity = (bypass.isActive ? 0.9 : 0.45) * 0.7 * detail;
+        drawSprite(sign, GATE_COLORS[bypass.kind] || GATE_COLORS.gateway, cx, cy, px(0.42 * R, 0, 26), opacity);
+      }
+    }
+    ctx.globalAlpha = 0.5 + 0.5 * detail;
+    for (const [star, list] of dots) {
+      ctx.fillStyle = rgb(star.bright);
+      ctx.beginPath();
+      for (let k = 0; k < list.length; k += 3) {
+        ctx.moveTo(list[k] + list[k + 2], list[k + 1]);
+        ctx.arc(list[k], list[k + 1], list[k + 2], 0, 2 * Math.PI);
+      }
+      ctx.fill();
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawMarkers() {
+    useScreenSpace();
+    for (const i of capitals) {
+      const x = toScreenX(sx[i]);
+      const y = toScreenY(sy[i]);
+      if (isVisible(x, y, 20)) drawSprite("capital", countryInfo[ownerIdx[i]].brightRgb, x, y, px(0.32 * R, 5, 16), 0.92);
+    }
+    if (selectedIndex < 0) return;
+    const [x, y] = [toScreenX(sx[selectedIndex]), toScreenY(sy[selectedIndex])];
+    drawSprite("halo", [255, 214, 130], x, y, 30, 0.6);
+    // where the wormhole leads to; all of them at once would criss-cross the map
+    const { bypass } = systemInfo[selectedIndex];
+    if (!bypass || bypass.kind !== "wormhole") return;
+    const other = systemInfo.findIndex((s, i) => i !== selectedIndex && s.bypass && s.bypass.network === bypass.network);
+    if (other < 0) return;
+    const [x2, y2] = [toScreenX(sx[other]), toScreenY(sy[other])];
+    ctx.globalAlpha = 0.6;
+    ctx.strokeStyle = "rgb(190,150,235)";
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo((x + x2) / 2 - 0.18 * (y2 - y), (y + y2) / 2 + 0.18 * (x2 - x), x2, y2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // ---------------------------------------------------------------- names
+  // The names of countries show once they can be read, and give way to the names of the systems.
+  function drawCountryNames(d) {
+    const dim = 1 - 0.55 * smoothstep(0.5, 1.2, d);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = OUTLINE;
+    shapes.forEach((shape, c) => {
+      if (!shape) return;
+      ctx.fillStyle = countryInfo[c].label;
+      let size = 0;
+      let opacity = 0;
+      for (const write of ["strokeText", "fillText"]) {
+        for (const letter of shape.letters) {
+          if (letter.size !== size) {
+            size = letter.size;
+            const height = size * view.scale;
+            opacity = smoothstep(7, 12, height) * (1 - smoothstep(32, 64, height)) * dim;
+            ctx.font = `400 ${height}px ${COUNTRY_FONT}`;
+            ctx.lineWidth = Math.min(3, 0.16 * height);
+          }
+          if (opacity < 0.02) continue;
+          const x = toScreenX(letter.x);
+          const y = toScreenY(letter.y);
+          if (!isVisible(x, y, 70)) continue;
+          const [cos, sin] = [dpr * Math.cos(letter.angle), dpr * Math.sin(letter.angle)];
+          ctx.setTransform(cos, -sin, sin, cos, dpr * x, dpr * y);
+          ctx.globalAlpha = opacity * (write === "strokeText" ? 0.45 : 0.8);
+          ctx[write](letter.ch, 0, 0);
+        }
+        size = 0;
+      }
+    });
+  }
+
+  function drawNebulaNames() {
+    useScreenSpace();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.strokeStyle = OUTLINE;
+    for (const { spacedName, x, y, radius, color } of nebulae) {
+      const height = 0.2 * radius * view.scale;
+      const opacity = smoothstep(8, 13, height) * (1 - smoothstep(26, 45, height));
+      if (opacity < 0.02) continue;
+      const left = toScreenX(x);
+      const top = toScreenY(y + 0.55 * radius);
+      ctx.font = `400 ${height}px ${COUNTRY_FONT}`;
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.6 * opacity;
+      ctx.strokeText(spacedName, left, top);
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.47 * opacity;
+      ctx.fillText(spacedName, left, top);
+    }
+  }
+
+  // Systems with more to them get their names first.
+  function importance(i) {
+    const { bypass, isSpecial } = systemInfo[i];
+    return (
+      (capitals.has(i) ? 1000 : 0) + 40 * colonyCount(i) + (bypass ? 25 : 0) + (isSpecial ? 20 : 0) + (ownerIdx[i] >= 0 ? 10 : 0)
+    );
+  }
+
+  // The names that fit without overlapping, for zoom steps of a quarter: so they do not flicker.
+  const placedNames = { key: null, list: [] };
+  function placeSystemNames(d) {
+    const key = Math.round(4 * d);
+    if (placedNames.key === key) return placedNames.list;
+    const scale = baseScale * Math.pow(2, key / 4);
+    const least = d < 1.9 ? 30 : d < 2.7 ? 10 : 0; // only the important ones from afar
+    const ranked = Array.from({ length: n }, (_, i) => ({ i, score: importance(i) }))
+      .filter(({ score }) => score >= least)
+      .sort((a, b) => b.score - a.score);
+    const CELL = 64;
+    const grid = new Map();
+    const list = [];
+    for (const { i } of ranked) {
+      const size = capitals.has(i) ? 12.5 : 11;
+      const x0 = sx[i] * scale + nameOffset(i, scale);
+      const x1 = x0 + systemNameWidth(map.names[i]) * size + 8;
+      const y0 = -sy[i] * scale - size / 2 - 7;
+      const y1 = y0 + size + 14;
+      const cells = [];
+      for (let gx = Math.floor(x0 / CELL); gx <= Math.floor(x1 / CELL); gx++) {
+        for (let gy = Math.floor(y0 / CELL); gy <= Math.floor(y1 / CELL); gy++) cells.push(`${gx},${gy}`);
+      }
+      const overlaps = cells.some((cell) =>
+        (grid.get(cell) || []).some((b) => b[0] < x1 && x0 < b[2] && b[1] < y1 && y0 < b[3])
+      );
+      if (overlaps) continue;
+      for (const cell of cells) {
+        if (!grid.has(cell)) grid.set(cell, []);
+        grid.get(cell).push([x0, y0, x1, y1]);
+      }
+      list.push({ i, size });
+    }
+    Object.assign(placedNames, { key, list });
+    return list;
+  }
+
+  // The gap between a system and its name, which leaves room for what is drawn there.
+  function nameOffset(i, scale) {
+    const { stars, bypass } = systemInfo[i];
+    let reach = stars.length > 1 ? 0.16 : 0.05;
+    if (STARS[stars[0].type].ring) reach = 0.17;
+    if (stars[0].type === "black_hole") reach = 0.28;
+    if (bypass) reach = Math.max(reach, 0.2);
+    return 6 + Math.min(R * scale * reach, 120) + (capitals.has(i) ? 3 : 0);
+  }
+
+  function drawSystemNames(d) {
+    useScreenSpace();
+    const fade = smoothstep(SYSTEM_NAMES_DZOOM, SYSTEM_NAMES_DZOOM + 0.4, d);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = 3;
+    let fontSize = 0;
+    for (const { i, size } of placeSystemNames(d)) {
+      const x = toScreenX(sx[i]) + nameOffset(i, view.scale);
+      const y = toScreenY(sy[i]);
+      if (!isVisible(x, y, 200)) continue;
+      if (size !== fontSize) {
+        ctx.font = `500 ${size}px ${SYSTEM_FONT}`;
+        fontSize = size;
+      }
+      ctx.globalAlpha = 0.6 * fade;
+      ctx.strokeText(map.names[i], x, y);
+      ctx.globalAlpha = fade;
+      ctx.fillStyle =
+        ownerIdx[i] < 0 ? "rgba(150,168,190,0.55)" : capitals.has(i) ? "rgba(205,214,228,0.92)" : "rgba(205,214,228,0.73)";
+      ctx.fillText(map.names[i], x, y);
     }
   }
 
@@ -370,23 +809,27 @@
     canvas.height = Math.max(1, Math.round(vh * dpr));
     canvas.style.width = vw + "px";
     canvas.style.height = vh + "px";
+    backgroundStars = art.backgroundStars(art.hashText(cfg.gameName), dpr).map((layer) => ({
+      ...layer,
+      pattern: ctx.createPattern(layer.tile, "repeat"),
+    }));
     if (map && vw && vh) {
       if (!fitted || first) {
-        fitView();
-        fitted = true;
+        firstView();
       }
       requestDraw();
     }
   }
 
   // ---------------------------------------------------------------- picking
-  function nearestSystem(px, py) {
+  function nearestSystem(left, top) {
     let best = -1;
-    let bestD = PICK_RADIUS * PICK_RADIUS;
+    const reach = Math.max(PICK_RADIUS, px(0.12 * R, 0, 40));
+    let bestD = reach * reach;
     for (let i = 0; i < n; i++) {
-      const dx = toScreenX(sx[i]) - px;
-      if (dx > PICK_RADIUS || dx < -PICK_RADIUS) continue;
-      const dy = toScreenY(sy[i]) - py;
+      const dx = toScreenX(sx[i]) - left;
+      if (dx > reach || dx < -reach) continue;
+      const dy = toScreenY(sy[i]) - top;
       const d2 = dx * dx + dy * dy;
       if (d2 <= bestD) {
         bestD = d2;
@@ -396,40 +839,60 @@
     return best;
   }
 
-  function ownerName(i) {
-    const c = ownerIdx[i];
-    return c >= 0 ? countryInfo[c].name : labels.unclaimed;
+  // What there is to say about a system, one text per line.
+  function systemFacts(i) {
+    const { bypass } = systemInfo[i];
+    const colonies = colonyCount(i);
+    const facts = [map.classNames[map.stars[i]] || ""];
+    if (bypass) facts.push(map.classNames[bypass.kind]);
+    if (capitals.has(i)) facts.push(format(labels.capital, { country: countryInfo[ownerIdx[i]].name }));
+    if (colonies) facts.push(format(labels.colonies, { num: colonies }));
+    return facts.filter(Boolean);
   }
 
-  let tooltipAt = null; // {px, py} while it is shown
-  function showTooltip(i, px, py) {
-    tooltipAt = i < 0 ? null : { px, py };
-    if (i < 0) {
-      tooltip.style.display = "none";
-      return;
+  let tooltipAt = null; // {left, top} while it is shown
+  // Shows what is at a point: a system, or else the country.
+  function showTooltip(left, top) {
+    const i = nearestSystem(left, top);
+    let lines = null;
+    if (i >= 0) {
+      const owner = ownerIdx[i] >= 0 ? countryInfo[ownerIdx[i]].name : labels.unclaimed;
+      lines = [map.names[i], ...systemFacts(i), owner];
+    } else {
+      const system = territory.systemAt(toMapX(left), toMapY(top));
+      const c = system >= 0 ? ownerIdx[system] : -1;
+      if (c >= 0) lines = [countryInfo[c].name, format(labels.systems, { num: shapes[c].systemCount })];
     }
-    tooltip.textContent = `${map.names[i]}\n${ownerName(i)}`;
+    canvas.style.cursor = i >= 0 ? "pointer" : "grab";
+    if (!lines) return hideTooltip();
+    tooltipAt = { left, top };
+    tooltip.textContent = lines.join("\n");
     tooltip.style.display = "block";
     const w = tooltip.offsetWidth;
     const h = tooltip.offsetHeight;
-    tooltip.style.left = Math.max(0, Math.min(px + 12, vw - w - 4)) + "px";
-    tooltip.style.top = Math.max(0, Math.min(py + 12, vh - h - 4)) + "px";
+    tooltip.style.left = Math.max(0, Math.min(left + 12, vw - w - 4)) + "px";
+    tooltip.style.top = Math.max(0, Math.min(top + 12, vh - h - 4)) + "px";
+  }
+  function hideTooltip() {
+    tooltipAt = null;
+    tooltip.style.display = "none";
   }
 
   function showSelection(i) {
     if (i < 0) return;
     selectedSystem = map.sysids[i];
-    const sysHref = `${cfg.historyUrl}?system=${map.sysids[i]}`;
+    selectedIndex = i;
+    const line = (html) => `<span class="galaxy-sel-line">${html}</span>`;
+    const link = (query, text) => `<a class="textlink" href="${cfg.historyUrl}?${query}">${escapeHtml(text)}</a>`;
     const c = ownerIdx[i];
-    let ownerHtml = escapeHtml(labels.unclaimed);
-    if (c >= 0) {
-      const ownerHref = `${cfg.historyUrl}?country=${countryInfo[c].id}`;
-      ownerHtml = `<a class="textlink" href="${ownerHref}">${escapeHtml(countryInfo[c].name)}</a>`;
-    }
-    selectionEl.innerHTML = format(labels.selectedSystem, {
-      system: `<a class="textlink" href="${sysHref}">${escapeHtml(map.names[i])}</a>`,
-      owner: ownerHtml,
-    });
+    const owner =
+      c >= 0
+        ? `<i style="background: ${countryInfo[c].bright}"></i>${link(`country=${countryInfo[c].id}`, countryInfo[c].name)}`
+        : escapeHtml(labels.unclaimed);
+    selectionEl.innerHTML =
+      `<strong>${link(`system=${map.sysids[i]}`, map.names[i])}</strong>` +
+      line(owner) +
+      systemFacts(i).map((fact) => line(escapeHtml(fact))).join("");
   }
 
   // ---------------------------------------------------------------- input
@@ -478,16 +941,14 @@
       const [a, b] = [...pointers.values()];
       pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
     }
-    showTooltip(-1);
+    hideTooltip();
   });
 
   canvas.addEventListener("pointermove", (e) => {
     const pos = localPos(e);
     if (!pointers.has(e.pointerId)) {
       // plain hover
-      const i = nearestSystem(pos.x, pos.y);
-      canvas.style.cursor = i >= 0 ? "pointer" : "grab";
-      showTooltip(i, pos.x, pos.y);
+      if (map) showTooltip(pos.x, pos.y);
       return;
     }
     const prev = pointers.get(e.pointerId);
@@ -520,7 +981,8 @@
     if (!wasOnly) return;
     if (dragMoved < 4 && e.type === "pointerup") {
       const pos = localPos(e);
-      showSelection(nearestSystem(pos.x, pos.y));
+      if (map) showSelection(nearestSystem(pos.x, pos.y));
+      requestDraw();
     } else if (e.type === "pointerup") {
       const age = performance.now() - velocity.t;
       if (age < 60 && Math.hypot(velocity.x, velocity.y) > 0.1) startInertia(velocity.x, velocity.y);
@@ -529,7 +991,7 @@
   canvas.addEventListener("pointerup", endPointer);
   canvas.addEventListener("pointercancel", endPointer);
   canvas.addEventListener("pointerleave", () => {
-    if (pointers.size === 0) showTooltip(-1);
+    if (pointers.size === 0) hideTooltip();
   });
 
   canvas.addEventListener(
@@ -540,11 +1002,30 @@
       const pos = localPos(e);
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
       zoomAt(pos.x, pos.y, Math.pow(2, (-e.deltaY * unit) / 300));
-      showTooltip(-1);
+      hideTooltip();
       requestDraw();
     },
     { passive: false }
   );
+
+  // ---------------------------------------------------------------- buttons and options
+  const zoomBy = (factor) => animateView({ ...view, scale: clampScale(view.scale * factor) });
+  document.getElementById("galaxy-zoom-in").addEventListener("click", () => zoomBy(1.7));
+  document.getElementById("galaxy-zoom-out").addEventListener("click", () => zoomBy(1 / 1.7));
+  document.getElementById("galaxy-zoom-fit").addEventListener("click", () => {
+    const from = view;
+    fitView();
+    const target = view;
+    view = from;
+    animateView(target);
+  });
+  for (const box of root.querySelectorAll("[data-galaxy-option]")) {
+    box.checked = options[box.dataset.galaxyOption];
+    box.addEventListener("change", () => {
+      options[box.dataset.galaxyOption] = box.checked;
+      requestDraw();
+    });
+  }
 
   // ---------------------------------------------------------------- date slider
   let pendingDays = null;
@@ -558,6 +1039,7 @@
         const days = pendingDays;
         pendingDays = null;
         applyDate(days);
+        showSelection(selectedIndex);
         draw();
       });
     });
@@ -674,16 +1156,14 @@
     const video = document.createElement("canvas");
     Object.assign(video, videoSize());
     const vctx = video.getContext("2d");
-    const background = getComputedStyle(stage).backgroundColor;
     const drawFrame = (i) => {
       applyDate(days[i]);
       slider.value = days[i];
+      videoTime = i * frameMs;
       draw();
-      vctx.fillStyle = background;
-      vctx.fillRect(0, 0, video.width, video.height);
       vctx.drawImage(canvas, 0, 0);
-      vctx.font = `${16 * dpr}px ${fontFamily}`;
-      vctx.fillStyle = SYS_LABEL_COLOR;
+      vctx.font = `${16 * dpr}px ${SYSTEM_FONT}`;
+      vctx.fillStyle = "rgb(205,214,228)";
       vctx.fillText(daysToDate(days[i]), 16 * dpr, video.height - 16 * dpr);
       onProgress((i + 1) / days.length);
     };
@@ -748,6 +1228,8 @@
         message.textContent = labels.notSupported;
       }
       recording = false;
+      videoTime = null;
+      requestDraw();
       progress.hidden = true;
       button.textContent = buttonLabel;
       if (refreshAfterRecording) refresh();
@@ -765,21 +1247,95 @@
       sx[i] = map.xy[2 * i];
       sy[i] = map.xy[2 * i + 1];
     }
+    territory = geometry.buildTerritory(sx, sy, map.lanes);
+    R = territory.radius;
+    shapes = [];
     countryKeys = Object.keys(map.countries).map(Number);
     keyToIndex = new Map(countryKeys.map((k, i) => [k, i]));
     countryInfo = countryKeys.map((k) => {
-      const [name, rgb, id] = map.countries[k];
-      const [r, g, b] = rgb;
+      const [name, flagColor, id] = map.countries[k];
+      const color = mapColor(flagColor);
+      const white = [255, 255, 255];
+      const bright = mix(color, white, 0.25);
       return {
-        name,
+        name: name.replace(/\s\(\d+\)$/, ""), // without the in-game ID
         id,
-        rgb,
-        fill: `rgba(${r},${g},${b},${FILL_ALPHA})`,
-        lane: `rgba(${r},${g},${b},${HYPERLANE_OWNED_ALPHA})`,
-        solid: `rgb(${r},${g},${b})`,
-        bright: brighten(rgb, 0.55),
+        fill: rgb(color, 0.2),
+        glow: rgb(color, GLOW_OPACITY),
+        border: rgb(bright, 0.75),
+        lane: rgb(mix(color, white, 0.3), 0.37),
+        bright: rgb(bright),
+        brightRgb: bright,
+        label: rgb(mix(color, white, 0.7)),
       };
     });
+    systemInfo = Array.from({ length: n }, (_, i) => ({
+      stars: placeStars(i),
+      planets: placePlanets(i),
+      bypass: null,
+      isSpecial: false,
+    }));
+    for (const [i, kind, network, isActive] of map.bypasses) systemInfo[i].bypass = { kind, network, isActive };
+    for (const info of systemInfo) {
+      info.isSpecial = info.stars.length > 1 || ["black_hole", "pulsar", "neutron", "rift"].includes(info.stars[0].type);
+    }
+    selectedIndex = map.sysids.indexOf(selectedSystem);
+  }
+
+  // The stars of a system, at offsets in units of R.
+  function placeStars(i) {
+    const types = starTypes(map.stars[i]);
+    if (types.length === 1) return [{ type: types[0], dx: 0, dy: 0, scale: STARS[types[0]].scale }];
+    const distance = types.length > 2 ? 0.11 : 0.09;
+    return types.map((type, k) => {
+      const angle = (2 * Math.PI * k) / types.length + (i % 7);
+      return { type, dx: distance * Math.cos(angle), dy: distance * Math.sin(angle), scale: 0.8 * STARS[type].scale };
+    });
+  }
+
+  // The planets of a system on circles around it, in units of R. Those that are colonized are never left out.
+  function placePlanets(i) {
+    let planets = [];
+    for (let k = 0; k < map.planets[i].length; k += 2) {
+      planets.push({ kind: map.planetClasses[map.planets[i][k]], colonized: map.planets[i][k + 1] });
+    }
+    let spare = planets.length - MAX_PLANETS;
+    planets = planets.reverse().filter((planet) => planet.colonized !== null || spare-- <= 0).reverse();
+    return planets.map(({ kind, colonized }, k) => {
+      const orbit = 0.13 + 0.034 * k;
+      return {
+        colonized,
+        orbit,
+        look: PLANET_LOOKS.find(({ pattern }) => pattern.test(kind)),
+        phase: 2 * Math.PI * ((0.7549 * i + 0.5698 * k) % 1),
+        speed: 0.045 / Math.pow(orbit, 1.5), // the inner ones are faster
+      };
+    });
+  }
+
+  // Paints the haze, dust and nebulae, one after the other between frames: this takes a while. They
+  // do not change during a game.
+  async function paintTextures() {
+    const seed = art.hashText(cfg.gameName);
+    const nextTask = () => new Promise((resolve) => setTimeout(resolve));
+    nebulae = map.nebulae.map(([name, x, y, radius]) => ({
+      name,
+      spacedName: Array.from(name.toUpperCase()).join("\u2009"),
+      x,
+      y,
+      radius,
+      color: rgb(mix(art.nebulaColor(name), [255, 255, 255], 0.55)),
+      image: null,
+    }));
+    dust = art.dustStars(territory, seed);
+    await nextTask();
+    if (n) haze = art.galacticHaze(territory, seed);
+    requestDraw();
+    for (const nebula of nebulae) {
+      await nextTask();
+      nebula.image = art.nebulaCloud(nebula.name);
+      requestDraw();
+    }
   }
 
   // The slider and the end of the timelapse follow the latest date if they were there.
@@ -810,13 +1366,11 @@
     setLatestDate(payload.date);
     prepare(payload);
     resize();
-    if (!fitted && vw && vh) {
-      fitView();
-      fitted = true;
-    }
+    if (!fitted && vw && vh) firstView();
     applyDate(Number(slider.value));
     draw();
     if (loadingEl) loadingEl.style.display = "none";
+    paintTextures();
   }
 
   // The rail collapse (and any layout change) resizes the stage without a window resize.
@@ -846,8 +1400,8 @@
     setLatestDate(payload.date);
     prepare(payload);
     applyDate(Number(slider.value));
-    showSelection(map.sysids.indexOf(selectedSystem));
-    if (tooltipAt) showTooltip(nearestSystem(tooltipAt.px, tooltipAt.py), tooltipAt.px, tooltipAt.py);
+    showSelection(selectedIndex);
+    if (tooltipAt) showTooltip(tooltipAt.left, tooltipAt.top);
     draw();
   }
 
