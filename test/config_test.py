@@ -163,7 +163,7 @@ def test_empty_values_reset_to_the_default(empty):
     assert result.rejected == []
     assert cfg.threads == config.DEFAULT_SETTINGS["threads"]
     assert cfg.mp_username == ""
-    assert cfg.stellaris_language == "l_english"
+    assert cfg.stellaris_language == "auto"
 
 
 def test_modded_stellaris_language_is_accepted():
@@ -172,9 +172,44 @@ def test_modded_stellaris_language_is_accepted():
     assert cfg.stellaris_language == "l_klingon"
 
 
+@pytest.mark.parametrize(
+    "game_settings,expected",
+    [
+        ('force_pow2_textures=no\nlanguage="l_german"\ngraphics=\n{\n}\n', "l_german"),
+        ('language="l_klingon"\n', "l_klingon"),
+        ("language=\n", "l_english"),
+        ('voice_language="l_german"\n', "l_english"),
+        ("", "l_english"),
+        (None, "l_english"),
+    ],
+)
+def test_the_language_of_the_game_is_used_by_default(tmp_path, game_settings, expected):
+    if game_settings is not None:
+        (tmp_path / "settings.txt").write_text(game_settings, encoding="utf-8")
+    cfg = config.Config(stellaris_user_data_path=tmp_path)
+    assert cfg.game_language == expected
+    cfg.stellaris_language = "l_french"
+    assert cfg.game_language == "l_french"
+
+
+def test_the_interface_follows_the_language_of_the_game(tmp_path, monkeypatch):
+    from stellarisdashboard import i18n
+    from stellarisdashboard.dashboard_app import flask_app, settings
+
+    (tmp_path / "settings.txt").write_text('language="l_german"\n')
+    monkeypatch.setattr(config, "CONFIG", config.Config(stellaris_user_data_path=tmp_path))
+    assert i18n.current_locale() == "de"
+    monkeypatch.setattr(config.CONFIG, "dashboard_language", "en")
+    with flask_app.test_request_context():
+        sections = settings.settings_view()
+    language = next(s for section in sections for s in section["settings"] if s["key"] == "stellaris_language")
+    assert ("auto", "Same as in the game (Deutsch)") in language["choices"]
+    assert language["is_default"]
+
+
 def test_stellaris_language_choices_are_the_game_languages():
     choices = config.SETTINGS["stellaris_language"].get_choices()
-    assert set(choices) == set(config.STELLARIS_LANGUAGES)
+    assert set(choices) == {"auto", *config.STELLARIS_LANGUAGES}
     assert len(config.STELLARIS_LANGUAGES) == 10
     assert choices["l_german"] == "Deutsch"
 

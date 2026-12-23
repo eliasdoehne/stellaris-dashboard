@@ -1,5 +1,6 @@
 import copy
 import dataclasses
+import functools
 import hashlib
 import itertools
 import json
@@ -211,6 +212,27 @@ STELLARIS_LANGUAGES = (
 )
 # Mods can add languages; any key of this form is accepted.
 _STELLARIS_LANGUAGE_PATTERN = re.compile(r"^l_\w+$")
+DEFAULT_STELLARIS_LANGUAGE = "l_english"
+
+
+@functools.lru_cache(maxsize=None)
+def detect_stellaris_language(user_data_path: pathlib.Path) -> str:
+    """The language that is set in the game, from its settings.txt; English if it is not found.
+
+    Only read once: a change in the game applies after a restart, like a change of the setting."""
+    settings_file = user_data_path / "settings.txt"
+    try:
+        text = settings_file.read_text(encoding="utf-8", errors="replace")
+    except OSError as e:
+        logger.info(f"Using {DEFAULT_STELLARIS_LANGUAGE}, the language of the game could not be read: {e}")
+        return DEFAULT_STELLARIS_LANGUAGE
+    match = re.search(r'^\s*language\s*=\s*"?(l_\w+)"?\s*$', text, re.MULTILINE)
+    if match is None:
+        logger.info(f"Using {DEFAULT_STELLARIS_LANGUAGE}, there is no language in {settings_file}")
+        return DEFAULT_STELLARIS_LANGUAGE
+    logger.info(f"The language of the game is {match.group(1)}")
+    return match.group(1)
+
 
 # Settings that were removed. They are ignored (with a warning) when an old config.yml contains them.
 REMOVED_SETTINGS = {
@@ -433,7 +455,7 @@ def _validate_dashboard_language(value):
 
 
 def _validate_stellaris_language(value):
-    if value in STELLARIS_LANGUAGES or _STELLARIS_LANGUAGE_PATTERN.match(value):
+    if value == i18n.AUTO or value in STELLARIS_LANGUAGES or _STELLARIS_LANGUAGE_PATTERN.match(value):
         return value
     raise InvalidSettingValue(
         N_("%(value)s is not a Stellaris language key, such as l_english."), value=_display_value(value)
@@ -453,10 +475,12 @@ def _validate_host(value):
 
 
 def _stellaris_language_choices():
-    return {
-        key: i18n.LANGUAGE_NAMES.get(i18n.STELLARIS_LANGUAGE_TO_LOCALE.get(key), key)
-        for key in STELLARIS_LANGUAGES
-    }
+    # the name of AUTO is translated by the settings page
+    return {i18n.AUTO: i18n.AUTO, **{key: stellaris_language_name(key) for key in STELLARIS_LANGUAGES}}
+
+
+def stellaris_language_name(key: str) -> str:
+    return i18n.LANGUAGE_NAMES.get(i18n.STELLARIS_LANGUAGE_TO_LOCALE.get(key), key)
 
 
 def _dashboard_language_choices():
@@ -596,7 +620,7 @@ SETTINGS: Dict[str, SettingSpec] = _settings(
         category="game_files", must_exist=True, requires_restart=True,
     ),
     SettingSpec(
-        "stellaris_language", CHOICE, default="l_english", category="game_files",
+        "stellaris_language", CHOICE, default=i18n.AUTO, category="game_files",
         choices=_stellaris_language_choices, validate=_validate_stellaris_language,
         requires_restart=True,
     ),
@@ -945,8 +969,16 @@ class Config:
             return [self.stellaris_install_path]
 
     @property
+    def game_language(self) -> str:
+        """The language for text from the game: the stellaris_language setting, or the one set in the game."""
+        if self.stellaris_language == i18n.AUTO:
+            return detect_stellaris_language(self.stellaris_user_data_path)
+        return self.stellaris_language
+
+    @property
     def localization_files(self):
         YAML_SUFFIXES = ("yaml", "yml")
+        language = self.game_language
         files = list(
             path
             for path in itertools.chain(
@@ -956,7 +988,7 @@ class Config:
                     for yaml_suffix in YAML_SUFFIXES
                 )
             )
-            if _localization_file_matches_language(path, self.stellaris_language)
+            if _localization_file_matches_language(path, language)
         )
         logger.info(
             f"Loaded {len(files)} localization files from {self.game_data_dirs}"

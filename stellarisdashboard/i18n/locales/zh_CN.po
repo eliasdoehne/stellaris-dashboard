@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 01:21+0100\n"
+"POT-Creation-Date: 2026-12-23 02:09+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -41,96 +41,96 @@ msgstr "没有可供重新处理的失败存档副本。"
 msgid "An import of %(game_id)s is already running. Wait for it to finish or cancel it."
 msgstr "%(game_id)s 的导入已在运行。请等待其完成或将其取消。"
 
-#: stellarisdashboard/config.py:330
+#: stellarisdashboard/config.py:352
 #, python-format
 msgid "Expected true or false, got %(value)s."
 msgstr "需要 true 或 false，但得到的是 %(value)s。"
 
-#: stellarisdashboard/config.py:340
+#: stellarisdashboard/config.py:362
 #, python-format
 msgid "Must be between %(min)s and %(max)s."
 msgstr "必须介于 %(min)s 和 %(max)s 之间。"
 
-#: stellarisdashboard/config.py:343
+#: stellarisdashboard/config.py:365
 #, python-format
 msgid "Must be at least %(min)s."
 msgstr "必须至少为 %(min)s。"
 
-#: stellarisdashboard/config.py:344
+#: stellarisdashboard/config.py:366
 #, python-format
 msgid "Must be at most %(max)s."
 msgstr "必须至多为 %(max)s。"
 
-#: stellarisdashboard/config.py:359
+#: stellarisdashboard/config.py:381
 #, python-format
 msgid "%(value)s is not a whole number."
 msgstr "%(value)s 不是整数。"
 
-#: stellarisdashboard/config.py:373
+#: stellarisdashboard/config.py:395
 #, python-format
 msgid "%(value)s is not a number."
 msgstr "%(value)s 不是数字。"
 
-#: stellarisdashboard/config.py:382
+#: stellarisdashboard/config.py:404
 #, python-format
 msgid "Expected text, got %(value)s."
 msgstr "需要文本，但得到的是 %(value)s。"
 
-#: stellarisdashboard/config.py:387
+#: stellarisdashboard/config.py:409
 #, python-format
 msgid "Expected a folder path, got %(value)s."
 msgstr "需要文件夹路径，但得到的是 %(value)s。"
 
-#: stellarisdashboard/config.py:394 stellarisdashboard/config.py:397
+#: stellarisdashboard/config.py:416 stellarisdashboard/config.py:419
 #, python-format
 msgid "%(value)s is not a folder."
 msgstr "%(value)s 不是文件夹。"
 
-#: stellarisdashboard/config.py:395
+#: stellarisdashboard/config.py:417
 #, python-format
 msgid "The folder %(value)s does not exist."
 msgstr "文件夹 %(value)s 不存在。"
 
-#: stellarisdashboard/config.py:404 stellarisdashboard/config.py:425
+#: stellarisdashboard/config.py:426 stellarisdashboard/config.py:447
 #, python-format
 msgid "%(value)s is not one of the available options."
 msgstr "%(value)s 不是可用的选项。"
 
-#: stellarisdashboard/config.py:439
+#: stellarisdashboard/config.py:461
 #, python-format
 msgid "%(value)s is not a Stellaris language key, such as l_english."
 msgstr "%(value)s 不是 Stellaris 语言键，例如 l_english。"
 
-#: stellarisdashboard/config.py:451
+#: stellarisdashboard/config.py:473
 #, python-format
 msgid "%(value)s is not a valid host name or address."
 msgstr "%(value)s 不是有效的主机名或地址。"
 
-#: stellarisdashboard/config.py:485
+#: stellarisdashboard/config.py:509
 msgid "Expected a mapping of tab names to lists of graph IDs."
 msgstr "需要标签页名称到图表 ID 列表的映射。"
 
-#: stellarisdashboard/config.py:529 stellarisdashboard/save_backup.py:338
+#: stellarisdashboard/config.py:553 stellarisdashboard/save_backup.py:338
 #, python-format
 msgid "The backup folder %(folder)s is inside of the save files folder. Choose another one."
 msgstr "备份文件夹 %(folder)s 位于存档文件夹内部。请选择其他文件夹。"
 
-#: stellarisdashboard/config.py:541
+#: stellarisdashboard/config.py:565
 msgid "Expected a list of resources."
 msgstr "需要资源列表。"
 
-#: stellarisdashboard/config.py:550
+#: stellarisdashboard/config.py:574
 #, python-format
 msgid ""
 "Every resource needs a name and a base_price (a number, or null if it cannot be traded), got "
 "%(value)s."
 msgstr "每种资源都需要 name 和 base_price（数字；无法交易则为 null），但得到的是 %(value)s。"
 
-#: stellarisdashboard/config.py:561
+#: stellarisdashboard/config.py:585
 msgid "Expected a list of market fees."
 msgstr "需要市场手续费列表。"
 
-#: stellarisdashboard/config.py:569
+#: stellarisdashboard/config.py:593
 #, python-format
 msgid "Every market fee needs a date (like 2200.01.01) and a fee (like 0.3), got %(value)s."
 msgstr "每项市场手续费都需要 date（如 2200.01.01）和 fee（如 0.3），但得到的是 %(value)s。"
@@ -3878,9 +3878,10 @@ msgstr "群星语言"
 
 #: stellarisdashboard/dashboard_app/settings.py:58
 msgid ""
-"The language to use for the names of empires, technologies and other text from the game. Use the "
-"same language as in the game."
-msgstr "用于帝国、科技名称及其他游戏文本的语言。请使用与游戏相同的语言。"
+"The language to use for the names of empires, technologies and other text from the game. By "
+"default, it is the language that is set in the game when the dashboard starts, or English if that"
+" is not found."
+msgstr "用于帝国、科技名称及其他游戏文本的语言。默认使用仪表盘启动时游戏内设置的语言；如果未找到，则使用英语。"
 
 #: stellarisdashboard/dashboard_app/settings.py:61
 msgid "Show information for all countries"
@@ -4128,63 +4129,68 @@ msgstr "每 10 年一个存档"
 msgid "Same as Stellaris language"
 msgstr "与群星语言相同"
 
-#: stellarisdashboard/dashboard_app/settings.py:184
+#: stellarisdashboard/dashboard_app/settings.py:181
+#, python-format
+msgid "Same as in the game (%(language)s)"
+msgstr "与游戏内设置相同（%(language)s）"
+
+#: stellarisdashboard/dashboard_app/settings.py:192
 msgid "Save files found in this folder."
 msgstr "在此文件夹中找到了存档文件。"
 
-#: stellarisdashboard/dashboard_app/settings.py:185
+#: stellarisdashboard/dashboard_app/settings.py:193
 msgid "The Stellaris game files are in this folder."
 msgstr "此文件夹中包含 Stellaris 游戏文件。"
 
-#: stellarisdashboard/dashboard_app/settings.py:186
+#: stellarisdashboard/dashboard_app/settings.py:194
 msgid "The dlc_load.json file is in this folder."
 msgstr "此文件夹中包含 dlc_load.json 文件。"
 
-#: stellarisdashboard/dashboard_app/settings.py:192
+#: stellarisdashboard/dashboard_app/settings.py:200
 msgid ""
 "No save files found. This folder should contain a folder for each game, which each contain .sav "
 "files."
 msgstr "未找到存档文件。此文件夹应包含每局游戏各自的文件夹，且其中应有 .sav 文件。"
 
-#: stellarisdashboard/dashboard_app/settings.py:193
+#: stellarisdashboard/dashboard_app/settings.py:201
 msgid ""
 "The Stellaris game files were not found. This folder should contain the localisation and flags "
 "folders."
 msgstr "未找到 Stellaris 游戏文件。此文件夹应包含 localisation 和 flags 文件夹。"
 
-#: stellarisdashboard/dashboard_app/settings.py:194
+#: stellarisdashboard/dashboard_app/settings.py:202
 msgid "This folder should contain the dlc_load.json file."
 msgstr "此文件夹应包含 dlc_load.json 文件。"
 
-#: stellarisdashboard/dashboard_app/settings.py:214
+#: stellarisdashboard/dashboard_app/settings.py:222
 msgid "This folder does not exist."
 msgstr "此文件夹不存在。"
 
-#: stellarisdashboard/dashboard_app/settings.py:390
+#: stellarisdashboard/dashboard_app/settings.py:398
 #, python-format
 msgid "Only applies when “%(setting)s” is turned on."
 msgstr "仅在“%(setting)s”开启时生效。"
 
-#: stellarisdashboard/dashboard_app/settings.py:392
+#: stellarisdashboard/dashboard_app/settings.py:400
 #, python-format
 msgid "Only applies when “%(setting)s” is filled in."
 msgstr "仅在填写了“%(setting)s”时生效。"
 
-#: stellarisdashboard/dashboard_app/settings.py:451
+#: stellarisdashboard/dashboard_app/settings.py:459
 msgid "Some settings were not applied:"
 msgstr "部分设置未能应用："
 
-#: stellarisdashboard/dashboard_app/settings.py:460
+#: stellarisdashboard/dashboard_app/settings.py:468
 #: stellarisdashboard/dashboard_app/templates/_settings_content.html:109
 #, python-format
 msgid "Restart the dashboard to apply: %(settings)s"
 msgstr "请重启仪表盘以应用：%(settings)s"
 
-#: stellarisdashboard/dashboard_app/settings.py:503
+#: stellarisdashboard/dashboard_app/settings.py:511
 msgid "Settings saved."
 msgstr "设置已保存。"
 
-#: stellarisdashboard/dashboard_app/settings.py:515
+#: stellarisdashboard/dashboard_app/settings.py:523
 msgid "All settings were reset to their defaults."
 msgstr "所有设置已重置为默认值。"
 
@@ -5912,7 +5918,7 @@ msgstr "未知事件"
 msgid "The disk of the backup folder %(folder)s is almost full."
 msgstr "备份文件夹 %(folder)s 所在的磁盘快满了。"
 
-#: stellarisdashboard/save_backup.py:467 stellarisdashboard/save_backup.py:472
+#: stellarisdashboard/save_backup.py:469 stellarisdashboard/save_backup.py:474
 #, python-format
 msgid "Saves could not be copied to %(folder)s: %(error)s"
 msgstr "无法将存档复制到 %(folder)s：%(error)s"

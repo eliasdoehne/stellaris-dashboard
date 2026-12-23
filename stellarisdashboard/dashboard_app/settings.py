@@ -55,7 +55,7 @@ def setting_texts() -> Dict[str, Dict[str, str]]:
         ),
         "stellaris_language": dict(
             label=_("Stellaris language"),
-            description=_("The language to use for the names of empires, technologies and other text from the game. Use the same language as in the game."),
+            description=_("The language to use for the names of empires, technologies and other text from the game. By default, it is the language that is set in the game when the dashboard starts, or English if that is not found."),
         ),
         "show_everything": dict(
             label=_("Show information for all countries"),
@@ -176,6 +176,14 @@ def _choice_labels() -> Dict[str, Dict[str, str]]:
     return {
         "backup_interval": backup_interval_labels(),
         "dashboard_language": {i18n.AUTO: _("Same as Stellaris language")},
+        "stellaris_language": {
+            i18n.AUTO: _(
+                "Same as in the game (%(language)s)",
+                language=config.stellaris_language_name(
+                    config.detect_stellaris_language(config.CONFIG.stellaris_user_data_path)
+                ),
+            )
+        },
     }
 
 

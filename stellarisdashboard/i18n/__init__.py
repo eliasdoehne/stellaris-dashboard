@@ -1,7 +1,7 @@
 """Translation of the dashboard's own interface text.
 
 Names coming from the game (empires, leaders, technologies, ...) are already
-localised by the game's own files, in the language set by ``stellaris_language``.
+localised by the game's own files, in the language of the game or the one set by ``stellaris_language``.
 This module translates the text the dashboard adds around them, so the two match.
 
 Messages are marked in Python with :func:`gettext` (alias ``_``), :func:`ngettext`,
@@ -57,7 +57,7 @@ LANGUAGE_NAMES = {
     "es": "Español",
 }
 
-# Value of the dashboard_language setting that follows stellaris_language.
+# Value of the dashboard_language setting that follows stellaris_language, and of that setting to follow the game.
 AUTO = "auto"
 
 # separates context and message ID in catalog keys, like in compiled gettext catalogs
@@ -79,7 +79,7 @@ def current_locale() -> str:
     cfg = config.CONFIG
     if cfg is None:
         return DEFAULT_LOCALE
-    return resolve_locale(cfg.dashboard_language, cfg.stellaris_language)
+    return resolve_locale(cfg.dashboard_language, cfg.game_language)
 
 
 def normalize_dashboard_language(value) -> Optional[str]:
