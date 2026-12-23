@@ -1,24 +1,21 @@
-"""The card about the save backups on the Activity page: how much space they take, and how that grew.
+"""The card about the save backups on the Activity page: how much space they take, and how that
+grows in the course of a game.
 
 This comes from the files in the backup folder, so unlike the imports it does not start empty with the
-dashboard. The time of a backup is the time at which the game saved it.
+dashboard.
 """
 
-import datetime
 import json
 import pathlib
 import shutil
-import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from stellarisdashboard import config, save_backup
+from stellarisdashboard import config, datamodel, save_backup
 from stellarisdashboard.dashboard_app import import_charts
 
 LOW_SPACE_BYTES = 10 * 2**30  # a warning well before save_backup.MIN_FREE_BYTES, when nothing is copied anymore
-MAX_STEPS = 300  # with more backups, those of about the same time are one step of the line
-_NUM_X_TICKS = 5
-_OLDEST_TIME = datetime.datetime(2016, 5, 9).timestamp()  # the release of Stellaris
-_DAY = 86400
+MAX_STEPS = 1000  # of all lines together; backups of about the same date are one step
+MIN_STEPS = 30  # of each line
 
 
 def _free_space(folder: pathlib.Path) -> Optional[int]:
@@ -41,56 +38,55 @@ def _backups_by_game() -> Dict[str, List[save_backup.Backup]]:
     return result
 
 
-def _time_text(timestamp: float, span: float) -> str:
-    """As exact as it needs to be on an axis of `span` seconds."""
-    pattern = "%Y-%m-%d" if span > 300 * _DAY else "%m-%d" if span > 5 * _DAY else "%m-%d %H:%M"
-    return time.strftime(pattern, time.localtime(timestamp))
-
-
-def growth(backups: List[save_backup.Backup], now: float) -> List[Tuple[float, int]]:
+def growth(backups: List[save_backup.Backup], width: float) -> List[Tuple[int, int]]:
     """
-    (time, total size since then), at most MAX_STEPS of them. Files with an impossible time, for example of
-    1970 after a faulty copy, count from the first backup on.
+    (in-game date, total size up to that date) of a game: the first date, then one for each `width` days with
+    backups. Backups of an unknown date count from the first date on. Empty if no date is known.
     """
-    times = [min(b.mtime_ns / 1e9, now) for b in backups]
-    oldest = min((t for t in times if t >= _OLDEST_TIME), default=now)
-    ordered = sorted((max(t, oldest), b.size) for t, b in zip(times, backups))
-    first = ordered[0][0]
-    width = (now - first) / MAX_STEPS or 1
-    steps: Dict[int, Tuple[float, int]] = {}
+    first = min((b.date for b in backups if b.date is not None), default=None)
+    if first is None:
+        return []
+    steps: Dict[int, Tuple[int, int]] = {}
     total = 0
-    for timestamp, size in ordered:
+    for day, size in sorted((first if b.date is None else b.date, b.size) for b in backups):
         total += size
-        steps[min(int((timestamp - first) / width), MAX_STEPS - 1)] = timestamp, total
+        steps[-1 if day == first else int((day - first) / width)] = day, total
     return list(steps.values())
 
 
-def growth_chart(backups: List[save_backup.Backup], format_bytes: Callable[[Optional[int]], str]) -> Dict[str, Any]:
-    now = time.time()
-    steps = growth(backups, now)
-    start = min(steps[0][0], now - 3600)  # an hour at least
-    span = now - start
-    top, y_ticks = import_charts.y_axis(steps[-1][1], import_charts.BYTES)
-    points = [
-        [
-            round(100 * (timestamp - start) / span, 2),
-            round(100 * (1 - size / top), 2),
-            format_bytes(size),
-            time.strftime("%Y-%m-%d %H:%M", time.localtime(timestamp)),
+def growth_chart(
+    by_game: Dict[str, List[save_backup.Backup]],
+    game_names: Dict[str, str],
+    format_bytes: Callable[[Optional[int]], str],
+) -> Optional[Dict[str, Any]]:
+    """A line per game over the in-game date. None if no date is known."""
+    days = [b.date for backups in by_game.values() for b in backups if b.date is not None]
+    if not days:
+        return None
+    first, last, x_ticks = import_charts.x_axis(min(days), max(days))
+    width = (last - first) / max(MIN_STEPS, MAX_STEPS // len(by_game)) or 1
+    steps_by_game = {game: steps for game, backups in by_game.items() if (steps := growth(backups, width))}
+    top, y_ticks = import_charts.y_axis(max(steps[-1][1] for steps in steps_by_game.values()), import_charts.BYTES)
+
+    def x_of(day: int) -> float:
+        return round(100 * (day - first) / (last - first), 2) if last > first else 50.0
+
+    lines = []
+    for game, steps in sorted(steps_by_game.items(), key=lambda s: s[1][-1][1], reverse=True):
+        points = [
+            [x_of(day), round(100 * (1 - size / top), 2), format_bytes(size), datamodel.days_to_date(day)]
+            for day, size in steps
         ]
-        for timestamp, size in steps
-    ]
-    # steps: the size stays the same until the next backup, and until now
-    line = f"M{points[0][0]} 100" + "".join(f"H{x}V{y}" for x, y, _size, _time in points) + "H100"
+        # a line of no length with round ends is a dot
+        path = "M" + "L".join(f"{p[0]} {p[1]}" for p in points) + ("h0" if len(points) == 1 else "")
+        lines.append(dict(game_id=game, name=game_names.get(game, game), path=path, points=points))
+    only = lines[0]["points"] if len(lines) == 1 else []
     return dict(
-        line=line,
-        area=f"{line}V100Z",
+        lines=lines,
+        area=f"{lines[0]['path']}L{only[-1][0]} 100L{only[0][0]} 100Z" if len(only) > 1 else None,
         y_ticks=y_ticks,
-        x_ticks=[
-            (100 * i / (_NUM_X_TICKS - 1), _time_text(start + span * i / (_NUM_X_TICKS - 1), span))
-            for i in range(_NUM_X_TICKS)
-        ],
-        points=json.dumps(points, separators=(",", ":")),
+        x_ticks=[(x_of(day), text) for day, text in x_ticks],
+        points=json.dumps([[line["game_id"], line["name"], line["points"]] for line in lines], separators=(",", ":")),
     )
 
 
@@ -127,7 +123,7 @@ def backup_card(
         for game, size in sorted(sizes.items(), key=lambda s: s[1], reverse=True)
     ]
     return dict(
-        backups=shown,  # for growth_chart
+        by_game={game_id: shown} if game_id else by_game,  # for growth_chart
         size=format_bytes(sum(b.size for b in shown)),
         num=len(shown),
         all_games=format_bytes(sum(sizes.values())) if game_id else None,

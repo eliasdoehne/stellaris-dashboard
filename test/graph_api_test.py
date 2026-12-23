@@ -67,7 +67,8 @@ def test_names_are_plain_json_strings(client):
     json.loads(body)
 
 
-def test_etag_and_304(client):
+def test_etag_and_304(client, monkeypatch):
+    monkeypatch.setattr(config.CONFIG, "show_everything", True)  # to choose a perspective
     first = client.get(f"/api/graphs/{GAME_ID}/{TAB}")
     etag = first.headers["ETag"]
     calls = graph_data.STATS["compute_calls"]
@@ -108,7 +109,8 @@ def test_setting_change_changes_etag(client, monkeypatch):
     assert client.get(f"/api/graphs/{GAME_ID}/{TAB}").headers["ETag"] != etag
 
 
-def test_perspective_switch_recomputes_only_perspective_plots(client):
+def test_perspective_switch_recomputes_only_perspective_plots(client, monkeypatch):
+    monkeypatch.setattr(config.CONFIG, "show_everything", True)  # to choose a perspective
     client.get(f"/api/graphs/{GAME_ID}/{TAB}")
     graph_data.STATS.clear()
     client.get(f"/api/graphs/{GAME_ID}/{TAB}?perspective=1")

@@ -425,3 +425,11 @@ def test_a_pattern_for_adjectives_replaces_the_default_format():
     assert renderer.render_from_dict(adjective("Quetzan", society)) == "Quetzan-Gesellschaft"  # no pattern for it
     sides = [{"key": "1", "value": adjective("Karkato")}, {"key": "2", "value": adjective("Moltari")}]
     assert renderer.render_from_dict({"key": "war_vs_adjectives", "variables": sides}) == "Karkato - Moltar Krieg"
+
+
+def test_escaped_quotes_are_loaded_as_quotes(tmp_path):
+    file = tmp_path / "test_l_german.yml"
+    file.write_text('\ufeffl_german:\n whale: "Das Wesen heißt \\"Sternenwal\\" (Tier)"\n', encoding="utf-8")
+    renderer = game_info.NameRenderer([file])
+    renderer.load_name_mapping()
+    assert renderer.name_mapping["whale"] == 'Das Wesen heißt "Sternenwal" (Tier)'

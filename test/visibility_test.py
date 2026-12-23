@@ -114,12 +114,35 @@ def test_where_the_pages_differ(tmp_path, monkeypatch):
     with flask_app.test_request_context(), datamodel.get_db_session("visibility") as s:
         builder = history_ledger.EventTemplateDictBuilder(s, "visibility")
         assert ["href" in builder.get_link(s.get(datamodel.Country, i)) for i in (1, 2, 3)] == [True, False, True]
-    perspectives = graph_data.perspective_options("visibility")
-    assert perspectives == [{"value": 1, "label": "Player (1)"}, {"value": 3, "label": "Pact (3)"}]
-    assert json.loads(graphs)["perspectives"] == perspectives
+    assert json.loads(graphs)["perspectives"] == graph_data.perspective_options("visibility") == []
+    monkeypatch.setattr(config.CONFIG, "show_everything", True)
+    perspectives = [{"value": 1, "label": "Player (1)"}, {"value": 3, "label": "Pact (3)"}]
+    assert graph_data.perspective_options("visibility") == perspectives
+    assert json.loads(load_tab("visibility", "Military"))["perspectives"] == perspectives
+    monkeypatch.setattr(config.CONFIG, "show_everything", False)
     monkeypatch.setattr(config.CONFIG, "hide_other_players", False)
     assert "Other" in load_tab("visibility", "Military").decode()
     assert set(galaxy_payload.build_payload("visibility")["countries"]) == {1, 2, 3}
+    datamodel.dispose_engines()
+
+
+@pytest.mark.parametrize("observer, show_everything, can_choose", [
+    (False, False, False), (False, True, True), (True, False, True)])
+def test_details_of_other_empires_are_only_shown_with_spoilers(tmp_path, monkeypatch, observer, show_everything, can_choose):
+    monkeypatch.setattr(config.CONFIG, "base_output_path", tmp_path / "out")
+    monkeypatch.setattr(config.CONFIG, "show_everything", show_everything)
+    monkeypatch.setattr(config.CONFIG, "tab_layout", {"Research": ["research_output_by_category_graph"], config.MARKET_TAB: []})
+    datamodel.dispose_engines()
+    seed_graph_game(observer=observer)
+    client = flask_app.test_client()
+    page = client.get(f"/timeline/?game_name={GAME_ID}&perspective=1").text
+    assert ('id="graphs-perspective-control" hidden' in page) is not can_choose
+    own, other = (client.get(f"/api/graphs/{GAME_ID}/Research{query}").get_json() for query in ("", "?perspective=1"))
+    assert other["perspective"] == (1 if can_choose else None)
+    assert bool(other["perspectives"]) is can_choose
+    assert (other["plots"] != own["plots"]) is can_choose
+    # an empire that nobody can choose
+    assert client.get(f"/api/graphs/{GAME_ID}/Research?perspective=999").get_json()["perspective"] is None
     datamodel.dispose_engines()
 
 

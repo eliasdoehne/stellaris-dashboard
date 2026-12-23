@@ -379,11 +379,15 @@ def test_html_escaping_in_the_charts(client, monkeypatch, tmp_path, engines):
     assert "data-import-charts" in html
     assert "<img src=x" not in html + all_games
     # the data for activity.js stays in its attributes
-    attributes = {}
-    parser = HTMLParser()
-    parser.handle_starttag = lambda tag, attrs: attributes.update(attrs if "data-import-charts" in dict(attrs) else {})
-    parser.feed(html)
-    assert [p[2] for p in json.loads(attributes["data-points"])] == [f"{xss}.sav"]
+    def points(page, chart):
+        attributes = {}
+        parser = HTMLParser()
+        parser.handle_starttag = lambda tag, attrs: attributes.update(attrs if chart in dict(attrs) else {})
+        parser.feed(page)
+        return json.loads(attributes["data-points"])
+
+    assert [p[2] for p in points(html, "data-import-charts")] == [f"{xss}.sav"]
+    assert [(game, name) for game, name, _points in points(all_games, "data-backup-chart")] == [("game1", xss), ("game2", xss)]
 
 
 def test_import_during_the_request_is_new_for_the_next_poll(client, monkeypatch, engines):

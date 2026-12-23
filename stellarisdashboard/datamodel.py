@@ -1264,7 +1264,7 @@ class CountryData(Base):
     """Representation of the state of a single country at a specific time."""
 
     __tablename__ = "country_data"
-    # (country_id, date) serves the Overview's latest-date and sparkline queries; the single-column
+    # (country_id, date) serves the Overview's latest-date and chart queries; the single-column
     # ix_country_data_country_id stays for the other queries. Mirrored in the Rust importer's schema.
     __table_args__ = (sqlalchemy.Index("ix_country_data_country_id_date", "country_id", "date"),)
     country_data_id = Column(Integer, primary_key=True)
@@ -2223,9 +2223,9 @@ def render_espionage_description(text: str) -> str:
 
 
 def render_special_project(text: str) -> str:
-    """Renders a "<project key>[|<outcome>]" description as the project's name."""
+    """Renders a "<project key>[|<outcome>]" description as the project's name, "…" for its unknown targets."""
     key, _ = split_packed_description(text)
-    return game_info.lookup_key_if_known(key) or game_info.convert_id_to_name(key.lower())
+    return game_info.lookup_key_if_known(key, unresolved="…") or game_info.convert_id_to_name(key.lower())
 
 
 class StorylineType(enum.Enum):

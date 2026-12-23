@@ -221,7 +221,7 @@ a.act-flag:hover { border-color: var(--amber-deep); text-decoration: none; }
     .act-kpis--2 { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* ---- Charts of the imported saves (import_charts.py) ----------------------- */
+/* ---- Charts of the imported saves (import_charts.py), also of the backups and the overview ---- */
 
 .act-readout {
     display: flex;
@@ -255,7 +255,7 @@ a.act-flag:hover { border-color: var(--amber-deep); text-decoration: none; }
 
 .act-plot { position: relative; height: 150px; margin: 0 6px 1.5rem 3.4rem; cursor: crosshair; touch-action: pan-y; }
 /* the pointer may also be next to the lines and on the axes */
-[data-chart] .act-plot::after, .act-backups .act-plot::after { content: ""; position: absolute; inset: -0.75rem -6px -1.5rem -3.4rem; }
+[data-chart] .act-plot::after, .act-backups .act-plot::after, .kpi-tile .act-plot::after { content: ""; position: absolute; inset: -0.75rem -6px -1.5rem -3.4rem; }
 .act-plot svg { position: relative; display: block; width: 100%; height: 100%; overflow: visible; }
 .act-plot path { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
 .act-plot .act-area { fill: var(--act-line); fill-opacity: 0.12; stroke: none; }
@@ -303,6 +303,9 @@ a.act-flag:hover { border-color: var(--amber-deep); text-decoration: none; }
 .act-backups-body p { margin: 0; }
 .act-backups-body .act-facts { margin-top: 0.75rem; }
 .act-backups-body .act-readout { min-height: 1.3rem; margin-bottom: 0.5rem; justify-content: flex-end; }
+.act-backups .act-readout .act-ellipsis { min-width: 0; }
+.act-backups .is-current { stroke-opacity: 1; }
+.act-backups.is-reading :is(.act-line, .act-dots):not(.is-current) { stroke-opacity: 0.3; }
 .act-backups-link { font-size: 0.82rem; }
 .act-backups-problem { margin: 0 0 0.75rem; font-size: 0.88rem; }
 .act-backup-games { margin: 1.25rem 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }

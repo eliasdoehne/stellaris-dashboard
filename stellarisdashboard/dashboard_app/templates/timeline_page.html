@@ -14,7 +14,7 @@
         <div class="page-head">
             <h1 class="page-title" id="graph-tab-title">{{ graph_tab_label(graph_tab) }}</h1>
             <div class="page-actions">
-                <div class="tl-control">
+                <div class="tl-control" id="graphs-perspective-control"{% if not graph_meta.perspectives %} hidden{% endif %}>
                     {# Translators: label of the dropdown that selects the country from whose perspective the graphs are shown #}
                     <label class="tl-control-label" for="graphs-perspective">{{ _("Perspective") }}</label>
                     <select id="graphs-perspective" class="tl-select"></select>
