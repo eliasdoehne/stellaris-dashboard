@@ -42,7 +42,7 @@ def endpoints(game: str) -> dict:
         urls[f"graphs {tab}"] = url
         if player:
             urls[f"graphs {tab}, perspective"] = f"{url}?perspective={player[0]}"
-    for level, _label, _tier in ledger_timeline.LEVELS:
+    for level, _label in ledger_timeline.LEVELS:
         urls[f"ledger {level}"] = f"/history/{game}?level={level}"
     for kind, entity_id in entities.items():
         urls[f"ledger of a {kind}"] = f"/history/{game}?{kind}={entity_id}"

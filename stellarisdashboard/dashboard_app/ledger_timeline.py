@@ -1,19 +1,25 @@
 """The event ledger as one filterable timeline: which events to show, paged by year.
 
-Filters come from the URL: a detail level (by event tier), categories, an
-optional focus entity (empire, leader, war, system or planet) and a window of
-years. Without a focus the galaxy-wide view counts other empires' events one
-tier lower than the player's own, so the default view isn't flooded by AI
-diplomacy.
+Filters come from the URL: a detail level, categories, an optional focus entity (empire, leader, war, system
+or planet) and a window of years.
 
-Everything is counted in rows, as shown: a storyline (with both sides of a
-first contact), a run of envoy assignments or a mirrored pair of contact
-events is one row. Each row is listed once, in the year it started, with all
-its events, so paging, the decade list, the category chips and "+ N more"
-agree with the rows on the page.
+The rows of each year are ordered by prominence (see ledger_index.View), and a level is how many of them it
+shows:
+
+- Headlines: only the headlines. Years without one are summed up in a line between the others.
+- Highlights, the default: the headlines, filled up to YEAR_HIGHLIGHTS rows per year. A timeline that fits on
+  one page (PAGE_EVENTS rows) is shown completely.
+- Everything.
+
+Whatever a level leaves out is counted where it is missing, and expands there.
+
+Everything is counted in rows, as shown: a storyline (with both sides of a first contact), a run of envoy
+assignments or a mirrored pair of contact events is one row. Each row is listed once, in the year it started,
+with all its events.
 """
 import collections
 import dataclasses
+import functools
 from typing import Optional
 
 import sqlalchemy
@@ -22,24 +28,28 @@ from sqlalchemy.orm import joinedload, selectinload
 
 from stellarisdashboard import datamodel
 from stellarisdashboard.dashboard_app import ledger_index
-from stellarisdashboard.dashboard_app.event_registry import Category, Tier
+from stellarisdashboard.dashboard_app.event_registry import Category
 from stellarisdashboard.i18n import N_
 
 HE = datamodel.HistoricalEvent
 
-# (key, label, minimum tier); the labels are translated where they are shown
+HEADLINES, HIGHLIGHTS, EVERYTHING = "headlines", "highlights", "everything"
+# (key, label); the labels are translated where they are shown
 LEVELS = [
     # Translators: detail levels of the event ledger, from the fewest events to all of them
-    ("headlines", N_("Headlines"), Tier.HEADLINE),
-    ("notable", N_("Notable"), Tier.MAJOR),
-    ("detailed", N_("Detailed"), Tier.ROUTINE),
-    ("everything", N_("Everything"), Tier.TRIVIA),
+    (HEADLINES, N_("Headlines")),
+    # Translators: detail level of the event ledger: the most important events of every year
+    (HIGHLIGHTS, N_("Highlights")),
+    (EVERYTHING, N_("Everything")),
 ]
-DEFAULT_LEVEL = "notable"
-_LEVEL_TIERS = {key: tier for key, _, tier in LEVELS}
+DEFAULT_LEVEL = HIGHLIGHTS
+_LEVEL_KEYS = [key for key, _ in LEVELS]
+_OLD_LEVELS = {"notable": HIGHLIGHTS, "detailed": EVERYTHING}  # in bookmarks
 
-# a page holds whole years until it has at least this many events
+# a page holds whole years until it has at least this many rows; a timeline of at most this many is not shortened
 PAGE_EVENTS = 120
+# the highlights of a year have at least this many rows, if it has as many
+YEAR_HIGHLIGHTS = 8
 
 # the labels are translated where they are shown
 FOCUS_KINDS = {
@@ -81,8 +91,7 @@ class LedgerParams:
     def from_request(cls, game_id: str) -> "LedgerParams":
         args = request.args
         params = cls(game_id=game_id)
-        if args.get("level") in _LEVEL_TIERS:
-            params.level = args["level"]
+        params.level = _level(args.get("level")) or DEFAULT_LEVEL
         cats = args.getlist("cat")
         if cats:
             by_value = {c.name.lower(): c for c in Category}
@@ -95,7 +104,7 @@ class LedgerParams:
         params.year = _int_arg("year", bits=32)  # SQL compares years in days, which must fit 64 bits
         if args.get("part") in ("year", "page"):
             params.part = args["part"]
-        params.base = args.get("base") if args.get("base") in _LEVEL_TIERS else None
+        params.base = _level(args.get("base"))
         for kind in FOCUS_KINDS:
             focus_id = _int_arg(kind)
             if focus_id is not None:
@@ -110,8 +119,8 @@ class LedgerParams:
         return toggled or self.categories
 
     @property
-    def tier(self) -> Tier:
-        return _LEVEL_TIERS[self.level]
+    def focus(self) -> Optional[tuple]:
+        return (self.focus_kind, self.focus_id) if self.focus_kind else None
 
     @property
     def base_level(self) -> str:
@@ -137,6 +146,11 @@ class LedgerParams:
             if values.get(key) is not None:
                 args[key] = values[key]
         return url_for("history_page", game_id=self.game_id, **args)
+
+
+def _level(key: Optional[str]) -> Optional[str]:
+    key = _OLD_LEVELS.get(key, key)
+    return key if key in _LEVEL_KEYS else None
 
 
 def _int_arg(name, bits: int = 64) -> Optional[int]:
@@ -212,30 +226,52 @@ class LedgerQuery:
             self.focus = session.get(model, params.focus_id)
         self.index = ledger_index.get_index(session, game_id, state)
 
-    def _view(self, level: Optional[str] = None) -> ledger_index.View:
-        focus = (self.params.focus_kind, self.params.focus_id) if self.params.focus_kind else None
-        return self.index.view(focus, _LEVEL_TIERS[level or self.params.level])
+    @functools.cached_property
+    def view(self) -> ledger_index.View:
+        return self.index.view(self.params.focus)
 
-    def rows(self, level: Optional[str] = None) -> ledger_index.Rows:
-        """The rows a level shows in the whole game, in every category."""
-        return self._view(level).rows
+    @functools.cached_property
+    def totals(self) -> dict:
+        """year -> its rows in the selected categories, for the years that have any."""
+        return self._per_year(self.view.totals)
 
-    def year_counts(self) -> dict:
-        """Rows per year in the selected categories."""
-        return self.rows().year_counts(self.params.categories)
+    @functools.cached_property
+    def headlines(self) -> dict:
+        return self._per_year(self.view.headlines)
+
+    def _per_year(self, counts) -> dict:
+        years = collections.Counter()
+        for (year, category), n in counts.items():
+            if category in self.params.categories:
+                years[year] += n
+        return dict(years)
 
     def category_counts(self) -> dict:
         counts = collections.Counter()
-        for (_, category), n in self.rows().counts.items():
+        for (_, category), n in self.view.totals.items():
             counts[category] += n
         return counts
 
-    def window(self, year_counts: dict) -> list:
-        """The years on this page."""
+    def has_levels(self) -> bool:
+        """Whether there is anything to choose from: the default level does not show a short timeline completely."""
+        return sum(self.view.totals.values()) > PAGE_EVENTS or self.params.level == HEADLINES
+
+    def shown_count(self, year: int, level: Optional[str] = None) -> int:
+        """How many rows of a year a level shows: the first ones by prominence."""
+        level = level or self.params.level
+        total, headlines = self.totals.get(year, 0), self.headlines.get(year, 0)
+        if level == HEADLINES:
+            return headlines
+        if level == EVERYTHING or sum(self.totals.values()) <= PAGE_EVENTS:
+            return total
+        return min(total, max(headlines, YEAR_HIGHLIGHTS))
+
+    def window(self) -> list:
+        """The years on this page, also those without a row at this level."""
         p = self.params
         if p.year is not None:
             return [p.year]
-        years = sorted(year_counts, reverse=p.newest_first)
+        years = sorted(self.totals, reverse=p.newest_first)
         if p.newest_first and p.before is not None:
             years = [y for y in years if y < p.before]
         if not p.newest_first and p.after is not None:
@@ -243,22 +279,43 @@ class LedgerQuery:
         page, total = [], 0
         for y in years:
             page.append(y)
-            total += year_counts[y]
+            total += self.shown_count(y)
             if total >= PAGE_EVENTS:
                 break
         return page
 
+    def prominent(self, year: int, level: Optional[str] = None) -> list:
+        """The rows that a level shows of a year in the selected categories, the most prominent first."""
+        rows = [r for r in self.view.years.get(year, ()) if r.category in self.params.categories]
+        return rows[:self.shown_count(year, level)]
+
     def listing(self, years: list) -> dict:
-        """year -> the rows listed in that year in the selected categories, in page order."""
-        view = self._view()
+        """year -> the rows listed in that year, in page order."""
         newest = self.params.newest_first
-        result = {}
-        for year in years:
-            refs = [r for r in view.listing.get(year, ()) if r.category in self.params.categories]
-            if newest:
-                refs.sort(key=lambda r: (-r.start, r.pos))
-            result[year] = refs
-        return result
+        return {
+            year: sorted(self.prominent(year), key=lambda r: (-r.start if newest else r.start, r.pos))
+            for year in years
+        }
+
+    def next_level(self, year: int) -> Optional[str]:
+        """The first level that shows more of a year than this one."""
+        shown = self.shown_count(year)
+        deeper = _LEVEL_KEYS[_LEVEL_KEYS.index(self.params.level) + 1:]
+        return next((level for level in deeper if self.shown_count(year, level) > shown), None)
+
+    def shown_before(self, year: int) -> int:
+        """How many rows of a year were shown before it was expanded in place to this level."""
+        shown = self.shown_count(year)
+        passed = _LEVEL_KEYS[_LEVEL_KEYS.index(self.params.base_level):_LEVEL_KEYS.index(self.params.level)]
+        return max((n for n in (self.shown_count(year, level) for level in passed) if n < shown), default=shown)
+
+    def more(self, year: int) -> Optional[dict]:
+        """What the next level adds to a year: its key, and the rows per category, most first."""
+        level = self.next_level(year)
+        if level is None:
+            return None
+        added = self.prominent(year, level)[self.shown_count(year):]
+        return dict(level=level, count=len(added), categories=collections.Counter(r.category for r in added).most_common())
 
     def events_of(self, refs) -> dict:
         """row -> its events, chronologically; storylines and envoy assignments come with all of their events, also
@@ -276,37 +333,9 @@ class LedgerQuery:
             result[row_of[event.historical_event_id]].append(event)
         return result
 
-    def hidden_counts(self, shown: dict) -> dict:
-        """Per year, how many more rows the next detail level would show."""
-        level = self.next_level()
-        if level is None:
-            return {}
-        more = self.rows(level).year_counts(self.params.categories)
-        return {y: more.get(y, 0) - shown.get(y, 0) for y in more}
-
-    def decades(self, year_counts: dict) -> list:
-        """(decade, row count) pairs in display order, for the jump list."""
+    def decades(self) -> list:
+        """(decade, number of rows at the level of everything) pairs in display order, for the jump list."""
         counts = collections.Counter()
-        for year, n in year_counts.items():
+        for year, n in self.totals.items():
             counts[year // 10 * 10] += n
         return sorted(counts.items(), reverse=self.params.newest_first)
-
-    def row_keys(self, year: int, level: str) -> set:
-        """The keys of the rows the given level shows in this year (see row_key), every side's of a first contact."""
-        focus = (self.params.focus_kind, self.params.focus_id) if self.params.focus_kind else None
-        return self.index.row_keys(
-            focus, _LEVEL_TIERS[level], year, self.params.categories, list(self.rows().storylines.get(year, ()))
-        )
-
-    def next_level(self) -> Optional[str]:
-        return _step_level(self.params.level, 1)
-
-    def previous_level(self) -> Optional[str]:
-        return _step_level(self.params.level, -1)
-
-
-def _step_level(level: str, step: int) -> Optional[str]:
-    keys = [key for key, _, _ in LEVELS]
-    i = keys.index(level) + step
-    return keys[i] if 0 <= i < len(keys) else None
-

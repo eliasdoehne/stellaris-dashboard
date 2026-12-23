@@ -2,13 +2,12 @@
 
 Which rows a ledger page has, and how many, depends on the grouping of the whole game. The index groups
 the visible events once per state of the game (see serving_cache) and keeps, per view (the galaxy or one
-entity, at one level), the row counts and the rows in page order, each with the ids of its events. The
-rows are built and rendered from those events by history_ledger.
+entity), the rows of each year by prominence, each with the ids of its events. Every detail level shows the
+first rows of that order (see ledger_timeline). The rows are built and rendered by history_ledger.
 """
 import collections
-import dataclasses
 import threading
-from typing import Dict, List, NamedTuple, Optional
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
 from stellarisdashboard import activity, config, datamodel, serving_cache, visibility
 from stellarisdashboard.dashboard_app import event_grouping, event_registry
@@ -24,7 +23,10 @@ _ANY_COUNTRY_EVENT_TYPES = (
 
 SINGLE, ENVOY, MIRRORED = 0, 1, 2  # how a type's events form rows
 
-MAX_FOCUS_VIEWS = 96  # focus views (entity, level) kept per game
+# the council seats of a head of research
+_RESEARCH_SEATS = ("councilor_research", "councilor_research_nomadic")
+
+MAX_FOCUS_VIEWS = 96  # views of single entities kept per game
 
 _INDEXES = serving_cache.GameCache(3)  # (game ID, state) -> LedgerIndex
 
@@ -37,21 +39,6 @@ def year_of(days) -> int:
 def row_key(event_id: int, storyline_id: Optional[int]) -> str:
     """Identifies a ledger row across levels: its storyline, or its (first) event."""
     return f"s{storyline_id}" if storyline_id is not None else f"e{event_id}"
-
-
-@dataclasses.dataclass
-class Rows:
-    """The rows one level shows in the whole game: how many per (year, category), and the storylines
-    listed in each year (with the category of their row)."""
-    counts: collections.Counter = dataclasses.field(default_factory=collections.Counter)
-    storylines: dict = dataclasses.field(default_factory=lambda: collections.defaultdict(dict))
-
-    def year_counts(self, categories) -> dict:
-        counts = collections.Counter()
-        for (year, category), n in self.counts.items():
-            if category in categories:
-                counts[year] += n
-        return dict(counts)
 
 
 class _Storyline(NamedTuple):
@@ -87,6 +74,13 @@ class _Ev(NamedTuple):
     rank: int  # position in the order of the events: (start, event type name, id)
     category: Category
     kind: int  # SINGLE, ENVOY or MIRRORED
+    combat_id: Optional[int]
+
+
+class Battle(NamedTuple):
+    """Who won and who lost a combat, as country ids."""
+    winners: frozenset
+    losers: frozenset
 
 
 class RowRef(NamedTuple):
@@ -99,21 +93,31 @@ class RowRef(NamedTuple):
     start: int  # start_date_days of the row, which orders the rows of a year
     pos: int  # rank of the row's first event: orders rows with the same start
     kind: int  # SINGLE (also storylines), ENVOY or MIRRORED: how the events form the row
+    type: str  # name of the event type or the storyline type
 
 
 class View:
-    """The rows of one level of the galaxy or of one entity."""
+    """The rows of the galaxy or of one entity: per year, the most prominent first.
 
-    def __init__(self, rows: Rows, listing: Dict[int, List[RowRef]], seen: "_SeenSource"):
-        self.rows = rows
-        self.listing = listing  # year -> rows by (start, pos)
-        self.seen = seen
+    Headlines come first, then the higher tiers. Within a tier the kinds of events take turns, those that are
+    rare on this page first, so that the top of a year is varied instead of ten policies in a row."""
 
-
-class _SeenSource(NamedTuple):
-    """What row_keys needs of a view: the keys of the events that pass it, by year."""
-    keys_by_year: Dict[int, Dict[Category, list]]  # year -> category -> "e<id>" of events outside storylines
-    storyline_cats: Dict[int, set]  # storyline id -> categories of its events
+    def __init__(self, rows: Dict[int, List[Tuple[RowRef, int]]]):
+        """rows: year -> (row, rank); the rank is the tier in this view, see LedgerIndex._build_view."""
+        kinds = collections.Counter(ref.type for refs in rows.values() for ref, _rank in refs)
+        self.years: Dict[int, List[RowRef]] = {}
+        for year, refs in rows.items():
+            turn = collections.Counter()
+            ranked = []
+            for ref, rank in sorted(refs, key=lambda r: (r[0].start, r[0].pos)):
+                ranked.append(((ref.tier < Tier.HEADLINE, -rank, turn[(rank, ref.type)], kinds[ref.type], ref.pos), ref))
+                turn[(rank, ref.type)] += 1
+            ranked.sort(key=lambda r: r[0])
+            self.years[year] = [ref for _key, ref in ranked]
+        self.totals = collections.Counter(
+            (year, ref.category) for year, refs in self.years.items() for ref in refs)
+        self.headlines = collections.Counter(
+            (year, ref.category) for year, refs in self.years.items() for ref in refs if ref.tier >= Tier.HEADLINE)
 
 
 def get_index(session, game_id: str, state) -> "LedgerIndex":
@@ -138,11 +142,14 @@ def _shown_event_types() -> Dict[str, tuple]:
 
 
 class LedgerIndex:
-    def __init__(self, evs, storylines, players):
+    def __init__(self, evs, storylines, players, battles, research_seats):
         self.evs: List[_Ev] = evs
         self.storylines: Dict[int, _Storyline] = storylines
         self.players = players
-        self._views: "collections.OrderedDict[tuple, View]" = collections.OrderedDict()
+        self.battles: Dict[int, Battle] = battles  # combat id -> its sides
+        self._research_seats: frozenset = research_seats  # their description ids
+        self._by_entity: Dict[str, Dict[int, List[_Ev]]] = {}
+        self._views: "collections.OrderedDict[Optional[tuple], View]" = collections.OrderedDict()
         self._lock = threading.Lock()
 
     # ---- building
@@ -152,7 +159,7 @@ class LedgerIndex:
         run = session.connection().exec_driver_sql
         show_everything = datamodel.effective_show_everything(session)
         c = config.CONFIG
-        leaders = {lid: _Leader(a, ld) for lid, a, ld in run("SELECT leader_id, is_active, last_date FROM leader")}
+        leaders = {lid: _Leader(None if a is None else bool(a), ld) for lid, a, ld in run("SELECT leader_id, is_active, last_date FROM leader")}
         players, hidden, unlisted = set(), set(), set()
         for cid, ctype, is_player, is_other, contact in run(
             "SELECT country_id, country_type, is_player, is_other_player, first_player_contact_date FROM country"
@@ -163,15 +170,22 @@ class LedgerIndex:
                 hidden.add(cid)
             if not visibility.is_ledger_type(ctype, c.show_all_country_types):
                 unlisted.add(cid)
+        sides = collections.defaultdict(lambda: (set(), set()))  # combat id -> (winners, losers)
+        for combat, cid, attacks, attacker_victory in run(
+            "SELECT cp.combat_id, wp.country_id, cp.is_attacker, c.attacker_victory FROM combat_participant cp"
+            " JOIN war_participant wp ON cp.war_participant_id = wp.warparticipant_id"
+            " JOIN combat c ON cp.combat_id = c.combat_id"
+        ):
+            sides[combat][bool(attacks) != bool(attacker_victory)].add(cid)
+        battles = {combat: Battle(frozenset(won), frozenset(lost)) for combat, (won, lost) in sides.items()}
         hidden_combats = set()
         if show_everything and hidden:
-            hidden_combats = {combat for combat, cid in run(
-                "SELECT cp.combat_id, wp.country_id FROM combat_participant cp"
-                " JOIN war_participant wp ON cp.war_participant_id = wp.warparticipant_id"
-                " WHERE cp.combat_id IS NOT NULL") if cid in hidden}
+            hidden_combats = {combat for combat, b in battles.items() if not hidden.isdisjoint(b.winners | b.losers)}
         storylines = {r[0]: _Storyline(r[0], datamodel.StorylineType[r[1]], *r[2:]) for r in run(
             "SELECT storyline_id, storyline_type, start_date_days, end_date_days, country_id, target_country_id"
             " FROM storyline")}
+        research_seats = frozenset(i for i, in run(
+            "SELECT description_id FROM shared_description WHERE text IN (%s)" % ", ".join(map(repr, _RESEARCH_SEATS))))
         info = _shown_event_types()
         any_types = {t.name for t in _ANY_COUNTRY_EVENT_TYPES}
         evs = []
@@ -193,56 +207,76 @@ class LedgerIndex:
             leader = None
             if lid is not None:
                 leader = leaders.get(lid) or _Leader(None, None)
-            evs.append((start, et, hid, ti[0], country, target, did, end, leader, sid, lid, war, system, planet, ti))
+            evs.append((start, et, hid, ti[0], country, target, did, end, leader, sid, lid, war, system, planet, ti, combat))
         evs.sort(key=lambda e: (e[0], e[1], e[2]))
         ordered = [
-            _Ev(hid, t, country, target, did, start, end, leader, sid, lid, war, system, planet, ti[2], rank, ti[1], ti[3])
-            for rank, (start, _, hid, t, country, target, did, end, leader, sid, lid, war, system, planet, ti)
+            _Ev(hid, t, country, target, did, start, end, leader, sid, lid, war, system, planet, ti[2], rank, ti[1], ti[3],
+                combat)
+            for rank, (start, _, hid, t, country, target, did, end, leader, sid, lid, war, system, planet, ti, combat)
             in enumerate(evs)
         ]
-        return cls(ordered, storylines, frozenset(players))
+        return cls(ordered, storylines, frozenset(players), battles, research_seats)
 
-    def _build_view(self, min_tier: int, focus) -> View:
-        """The rows of a level of the galaxy (focus None) or of an entity (focus: (kind, id))."""
-        players = self.players
-        if focus is None:
-            others_tier = min(min_tier + 1, int(Tier.HEADLINE))
+    def events_by(self, kind: str) -> Dict[int, List[_Ev]]:
+        """entity id -> its events, for a kind of ledger_timeline.FOCUS_KINDS. The events of a country are those it
+        does, those done to it and its battles. Those of a leader include the technologies that their empire completed
+        while they were its head of research."""
+        by_entity = self._by_entity.get(kind)
+        if by_entity is None:
+            by_entity = collections.defaultdict(list)
+            for e in self.evs:
+                for entity_id in self._countries_of(e) if kind == "country" else (getattr(e, f"{kind}_id"),):
+                    if entity_id is not None:
+                        by_entity[entity_id].append(e)
+            if kind == "leader":
+                self._add_technologies(by_entity)
+            self._by_entity[kind] = by_entity = dict(by_entity)
+        return by_entity
 
-            def passes(e):
-                return e.tier >= others_tier or (
-                    e.tier >= min_tier and (e.country_id in players or e.target_country_id in players))
-        else:
+    def _add_technologies(self, by_leader) -> None:
+        technologies = collections.defaultdict(list)
+        for e in self.evs:
+            if e.event_type == datamodel.HistoricalEventType.researched_technology and e.end_date_days is not None:
+                technologies[e.country_id].append(e)
+        seats = [e for e in self.evs if e.event_type == datamodel.HistoricalEventType.councilor
+                 and e.description_id in self._research_seats and e.leader_id is not None]
+        for seat in seats:
+            end = float("inf") if seat.end_date_days is None else seat.end_date_days
+            by_leader[seat.leader_id] += [
+                e for e in technologies[seat.country_id] if seat.start_date_days <= e.end_date_days <= end]
+        for leader_id in {seat.leader_id for seat in seats}:
+            by_leader[leader_id].sort(key=lambda e: e.rank)
+
+    def _countries_of(self, e: _Ev) -> set:
+        countries = {e.country_id, e.target_country_id}
+        battle = self.battles.get(e.combat_id)
+        return countries if battle is None else countries | battle.winners | battle.losers
+
+    def _build_view(self, focus) -> View:
+        """The rows of the galaxy (focus None) or of an entity (focus: (kind, id))."""
+        if focus is not None:
             kind, entity_id = focus
-            attr = {"leader": "leader_id", "war": "war_id", "system": "system_id", "planet": "planet_id"}.get(kind)
-            if attr is not None:
-                def passes(e):
-                    return e.tier >= min_tier and getattr(e, attr) == entity_id
-            else:
-                def passes(e):
-                    return e.tier >= min_tier and (e.country_id == entity_id or e.target_country_id == entity_id)
+            evs = self.events_by(kind).get(entity_id, ())
+            others = frozenset()
+        else:
+            # the galaxy ranks the events of other empires one tier lower, and leaves out their trivia
+            others = {e.historical_event_id for e in self.evs if self.players.isdisjoint(self._countries_of(e))}
+            evs = [e for e in self.evs if e.tier > Tier.TRIVIA or e.historical_event_id not in others]
 
-        rows = Rows()
-        listing = collections.defaultdict(list)
-        keys_by_year = collections.defaultdict(lambda: collections.defaultdict(list))
-        story_cats = collections.defaultdict(set)
+        years = collections.defaultdict(list)
         singles = {}
         story_events = {}  # storyline id -> [first start, [event ids], first rank]
         envoys = []
         refs = []  # (year, event ids, first event) of the rows outside storylines
-        for e in self.evs:
-            if not passes(e):
-                continue
-            category = e.category
+        for e in evs:
             if e.storyline_id is not None:
                 entry = story_events.get(e.storyline_id)
                 if entry is None:
                     story_events[e.storyline_id] = [e.start_date_days, [e.historical_event_id], e.rank]
                 else:
                     entry[1].append(e.historical_event_id)
-                story_cats[e.storyline_id].add(category)
                 continue
             year = year_of(e.start_date_days)
-            keys_by_year[year][category].append("e%d" % e.historical_event_id)
             kind = e.kind
             if kind == ENVOY:
                 envoys.append(e)
@@ -260,61 +294,39 @@ class LedgerIndex:
                 refs.append((year, (e.historical_event_id,), e))
         for group in event_grouping.group_envoy_assignments(envoys):
             refs.append((year_of(group[0].start_date_days), [e.historical_event_id for e in group], group[0]))
-        for year, ids, first in refs:
-            listing[year].append(RowRef("e%d" % first.historical_event_id, first.category, first.tier, (), tuple(ids),
-                                        first.start_date_days, first.rank, first.kind))
-            rows.counts[(year, first.category)] += 1
 
+        def add(year, ref):
+            years[year].append((ref, ref.tier - others.issuperset(ref.ids)))
+
+        for year, ids, first in refs:
+            add(year, RowRef("e%d" % first.historical_event_id, first.category, first.tier, (), tuple(ids),
+                             first.start_date_days, first.rank, first.kind, first.event_type.name))
         ordered = [self.storylines[sid] for sid, entry in
                    sorted(story_events.items(), key=lambda r: (r[1][0], r[0])) if sid in self.storylines]
         for sides in event_grouping.group_storylines(ordered):
             start = min(s.start_date_days for s in sides)
-            year = year_of(start)
             descriptor = event_registry.STORYLINE_REGISTRY[str(sides[0].storyline_type)]
-            category = descriptor.category
             ids = sorted(i for s in sides for i in story_events[s.storyline_id][1])
             pos = min(story_events[s.storyline_id][2] for s in sides)
             side_keys = tuple("s%d" % s.storyline_id for s in sides)
-            listing[year].append(RowRef(side_keys[0], category, int(descriptor.tier), side_keys, tuple(ids), start,
-                                        pos, SINGLE))
-            rows.counts[(year, category)] += 1
-            rows.storylines[year].update((s.storyline_id, category) for s in sides)
-
-        for refs_of_year in listing.values():
-            refs_of_year.sort(key=lambda r: (r.start, r.pos))
-        return View(rows, dict(listing), _SeenSource(
-            {y: dict(by_cat) for y, by_cat in keys_by_year.items()}, dict(story_cats)))
+            add(year_of(start), RowRef(side_keys[0], descriptor.category, int(descriptor.tier), side_keys, tuple(ids),
+                                       start, pos, SINGLE, sides[0].storyline_type.name))
+        return View(years)
 
     # ---- views
 
-    def view(self, focus, min_tier: Tier) -> View:
-        """The rows of a level of the galaxy (focus None) or of an entity (focus: (kind, id))."""
-        key = (focus, int(min_tier))
+    def view(self, focus) -> View:
+        """The rows of the galaxy (focus None) or of an entity (focus: (kind, id))."""
         with self._lock:
-            view = self._views.get(key)
+            view = self._views.get(focus)
             if view is not None:
                 if focus is not None:
-                    self._views.move_to_end(key)
+                    self._views.move_to_end(focus)
                 return view
-        view = self._build_view(int(min_tier), focus)
+        view = self._build_view(focus)
         with self._lock:
-            self._views[key] = view
-            focus_keys = [k for k in self._views if k[0] is not None]
-            for old in focus_keys[:-MAX_FOCUS_VIEWS]:
+            self._views[focus] = view
+            entities = [k for k in self._views if k is not None]
+            for old in entities[:-MAX_FOCUS_VIEWS]:
                 del self._views[old]
         return view
-
-    def row_keys(self, focus, min_tier: Tier, year: int, categories, storyline_ids) -> set:
-        """The keys of the rows the level shows in this year in these categories (see
-        LedgerQuery.row_keys): single events dated in the year and the listed storylines."""
-        seen = self.view(focus, min_tier).seen
-        keys = set()
-        for category, ids in seen.keys_by_year.get(year, {}).items():
-            if category in categories:
-                keys.update(ids)
-        for sid in storyline_ids:
-            if seen.storyline_cats.get(sid, ()) and not seen.storyline_cats[sid].isdisjoint(categories):
-                keys.add("s%d" % sid)
-        return keys
-
-

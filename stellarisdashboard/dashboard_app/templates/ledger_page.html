@@ -9,7 +9,7 @@
             <h1 class="page-title">{{ focus.name }}</h1>
             {% else %}
             <h1 class="page-title">{{ _("Event Ledger") }}</h1>
-            <p class="page-subtitle">{{ _("The galaxy's history. Your own empire's events count one level higher.") }}</p>
+            <p class="page-subtitle">{{ _("The galaxy's history, year by year. Events of your own empire count as more important.") }}</p>
             {% endif %}
         </div>
         {% if focus %}
@@ -38,11 +38,13 @@
     {% endif %}
 
     <div class="ledger-toolbar" data-ledger-nav>
+        {% if levels %}
         <nav class="segmented" aria-label="{{ _('Detail level') }}">
-            {% for key, label, tier in levels %}
+            {% for key, label in levels %}
             <a class="segmented-option{% if key == params.level %} is-active{% endif %}" href="{{ params.url(level=key) }}">{{ label }}</a>
             {% endfor %}
         </nav>
+        {% endif %}
         <nav class="ledger-cats" aria-label="{{ _('Categories') }}">
             {% for cat in categories %}
             {% set on = cat in params.categories %}
@@ -59,7 +61,7 @@
 
     <div class="ledger-body">
         <div class="ledger-timeline" tabindex="-1">
-            {% if not by_year %}
+            {% if not sections %}
             <p class="ledger-empty">{{ _("No events match these filters.") }}</p>
             {% endif %}
             {% include "_ledger_years.html" %}

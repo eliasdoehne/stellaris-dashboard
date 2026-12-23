@@ -163,16 +163,16 @@ def _urls(game):
     g = game["game_id"]
     cid = game["countries"]["Alpha"]
     urls = []
-    for level in ("headlines", "notable", "detailed", "everything"):
+    for level in ("headlines", "highlights", "everything"):
         for order in ("", "&order=oldest"):
             urls.append(f"/history/{g}?level={level}{order}")
     urls += [
         f"/history/{g}?focus=player&level=everything",
-        f"/history/{g}?country={game['countries']['Beta']}&level=detailed",
+        f"/history/{g}?country={game['countries']['Beta']}&level=highlights",
         f"/history/{g}?leader={game['leaders'][1]}&level=everything",
         f"/history/{g}?system={game['systems'][0]}&level=everything",
         f"/history/{g}?level=everything&cat=science&cat=expansion",
-        f"/history/{g}?level=detailed&cat=diplomacy&order=oldest",
+        f"/history/{g}?level=highlights&cat=diplomacy&order=oldest",
         f"/history/{g}?level=everything&before=2230",
         f"/history/{g}/preview/country/{cid}",
         f"/history/{g}/preview/leader/{game['leaders'][1]}",
@@ -228,17 +228,79 @@ def test_no_row_falls_back_on_the_synthetic_game(game, caplog):
     assert not caplog.records
 
 
-@pytest.mark.parametrize("level", ["notable", "detailed", "everything"])
-def test_a_page_holds_the_rows_that_the_index_counts(game, level):
-    page = _get(f"/history/{GAME}?level={level}").get_data(as_text=True)
+def _totals():
+    """year -> its rows in the galaxy view, from the index."""
     with datamodel.get_db_session(GAME) as session:
-        index = ledger_index.get_index(session, GAME, serving_cache.game_state(session, GAME))
-    rows = index.view(None, dict((key, tier) for key, _, tier in lt.LEVELS)[level]).rows
-    years = re.findall(r'<section class="ledger-year" id="y(\d+)">(.*?)</section>', page, re.DOTALL)
-    assert years
-    for year, section in years:
-        counted = sum(n for (y, _category), n in rows.counts.items() if y == int(year))
-        assert section.count('<li class="ledger-item') == counted, year
+        view = ledger_index.get_index(session, GAME, serving_cache.game_state(session, GAME)).view(None)
+    return {year: len(refs) for year, refs in view.years.items()}
+
+
+def _sections(page):
+    """year -> the HTML of its section, in page order."""
+    return {int(y): s for y, s in re.findall(r'<section class="ledger-year" id="y(\d+)">(.*?)</section>', page, re.DOTALL)}
+
+
+def _quiet(page):
+    """(years, number of rows) of the lines for years without a row at this level."""
+    result = []
+    for years, n in re.findall(r'ledger-quiet-years">([^<]+)</span>\s*(\d+) smaller', page):
+        first, _, last = years.partition("–")
+        result.append((range(int(first), int(last or first) + 1), int(n)))
+    return result
+
+
+def _hidden(section):
+    more = re.search(r"\+ (\d+) more in", section)
+    return int(more.group(1)) if more else 0
+
+
+@pytest.mark.parametrize("order", ["", "&order=oldest"])
+@pytest.mark.parametrize("level", ["headlines", "highlights", "everything"])
+def test_the_pages_account_for_every_year_and_row(game, level, order):
+    """Following the pager shows each year once: with rows, or summed up in a line."""
+    url, seen = f"/history/{GAME}?level={level}{order}", []
+    totals = _totals()
+    while url:
+        page = _get(url).get_data(as_text=True)
+        for year, section in _sections(page).items():
+            seen.append(year)
+            assert f"{totals[year]} event" in section
+            rows = section.count('<li class="ledger-item')
+            assert 0 < rows <= totals[year]
+            if level == "everything":
+                assert rows == totals[year]
+            if level == "highlights":
+                assert rows >= min(totals[year], lt.YEAR_HIGHLIGHTS)
+                assert rows + _hidden(section) == totals[year]
+        for years, n in _quiet(page):
+            assert level == "headlines"
+            years = [y for y in years if y in totals]
+            seen += years
+            assert n == sum(totals[y] for y in years)
+        pager = re.search(r'id="ledger-pager" href="([^"]+)"', page)
+        url = html.unescape(pager.group(1)) if pager else None
+    assert sorted(seen) == sorted(totals)
+
+
+def test_a_year_expands_and_collapses_in_place(game):
+    page = _get(f"/history/{GAME}").get_data(as_text=True)
+    year, section = next((y, s) for y, s in _sections(page).items() if _hidden(s))
+    more = html.unescape(re.search(r'ledger-more".*?hx-get="([^"]+)"', section, re.DOTALL).group(1))
+    expanded = _get(more).get_data(as_text=True)
+    assert expanded.count('<li class="ledger-item') == _totals()[year] and not _hidden(expanded)
+    assert expanded.count(" is-new") == _hidden(section)
+    fewer = html.unescape(re.search(r'ledger-fewer".*?hx-get="([^"]+)"', expanded, re.DOTALL).group(1))
+    assert _sections(_get(fewer).get_data(as_text=True))[year].split() == section.split()
+    # without JavaScript, the link opens the year as a page
+    link = html.unescape(re.search(r'ledger-more".*?href="([^"]+)"', section, re.DOTALL).group(1))
+    assert _sections(_get(link).get_data(as_text=True))[year].count('<li class="ledger-item') == _totals()[year]
+
+
+def test_a_filter_with_few_rows_shows_them_all(game):
+    page = _get(f"/history/{GAME}?cat=diplomacy").get_data(as_text=True)
+    assert _sections(page) and "ledger-more" not in page
+    assert page.count('<li class="ledger-item') == _get(
+        f"/history/{GAME}?cat=diplomacy&level=everything").get_data(as_text=True).count('<li class="ledger-item')
 
 
 def test_both_sides_of_a_contact_share_a_row(game):
@@ -421,7 +483,7 @@ def test_pages_and_fragments_answer_conditional_requests(game):
 
 
 def test_the_etag_follows_the_database_and_the_settings(game):
-    url = f"/history/{GAME}?level=detailed"
+    url = f"/history/{GAME}?level=highlights"
     etag = _get(url).headers["ETag"]
     old = config.CONFIG.hide_other_players
     config.CONFIG.hide_other_players = not old

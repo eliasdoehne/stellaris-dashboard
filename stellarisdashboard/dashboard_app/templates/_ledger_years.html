@@ -1,6 +1,17 @@
 {# The years of one ledger page and its pager: on the page, and as the htmx fragment the pager appends in place of itself. #}
-{% for year, rows in by_year.items() %}
+{% for section in sections %}
+{% if section.quiet %}
+{% set first, last, count = section.quiet %}
+<p class="ledger-quiet">
+    <a href="{{ (params.url(level='highlights', before=last + 1) if params.newest_first else params.url(level='highlights', after=first - 1)) }}#y{{ last if params.newest_first else first }}">
+        {# Translators: a year or years, like "2204" or "2201–2212", of the event ledger that have no headlines, in front of the number of their other events #}
+        <span class="ledger-quiet-years">{% if first == last %}{{ first }}{% else %}{{ _("%(first)s–%(last)s", first=first, last=last) }}{% endif %}</span>
+        {{ ngettext("%(num)s smaller event", "%(num)s smaller events", count) }}</a>
+</p>
+{% else %}
+{% set year, rows = section.year, section.rows %}
 {% include "_ledger_year.html" %}
+{% endif %}
 {% endfor %}
 
 {% if params.year %}

@@ -238,6 +238,18 @@
     margin: 0.4rem 0 0 4.3rem;
 }
 .ledger-more, .ledger-fewer { font-size: 0.82rem; color: var(--text-dim); }
+.ledger-more { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.7rem; }
+.ledger-more span { font-size: inherit; color: inherit; }
+/* which categories the hidden events have */
+.ledger-more-cat { display: inline-flex; align-items: center; gap: 0.3rem; font-family: var(--font-mono); }
+.ledger-more .ledger-more-cat { font-size: 0.74rem; color: var(--text-faint); }
+.ledger-more .cat-dot { width: 6px; height: 6px; background: var(--cat); }
+
+/* Years without a headline */
+.ledger-quiet { margin: 0 0 1.5rem; }
+.ledger-quiet a { font-size: 0.82rem; color: var(--text-faint); }
+.ledger-quiet a:hover { color: var(--amber-bright); }
+.ledger-quiet-years { margin-right: 0.6rem; font-family: var(--font-mono); font-size: 0.95rem; color: var(--text-dim); }
 .ledger-more.htmx-request, .ledger-fewer.htmx-request, .ledger-pager.htmx-request { opacity: 0.55; cursor: progress; }
 
 /* Rows an in-place expansion added: a highlight that fades out */

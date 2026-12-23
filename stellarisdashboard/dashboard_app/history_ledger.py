@@ -48,7 +48,6 @@ class LedgerRow(NamedTuple):
     category: str
     tier: int
     key: str  # see ledger_index.row_key
-    keys: frozenset  # the keys of all sides of a first contact
     is_fallback: bool  # its details could not be shown
 
 
@@ -93,10 +92,10 @@ def history_page(game_id="", version=None):
                 game_name=game_id,
                 country=game["country_name"],
                 current_date=datamodel.days_to_date(utils.get_most_recent_date(session)),
-                levels=[(key, _(label), tier) for key, label, tier in ledger_timeline.LEVELS],
+                levels=[(key, _(label)) for key, label in ledger_timeline.LEVELS] if query.has_levels() else [],
                 categories=list(event_registry.Category),
                 category_counts=query.category_counts(),
-                decades=query.decades(query.year_counts()),
+                decades=query.decades(),
                 focus=_focus_header(query, builder),
                 rows_hash=utils.make_etag([row.html for rows in timeline["by_year"].values() for row in rows]),
                 show_old_version_notice=version is not None and utils.is_old_version(version),
@@ -109,30 +108,43 @@ def history_page(game_id="", version=None):
 
 def _timeline(query: ledger_timeline.LedgerQuery, builder: "EventTemplateDictBuilder") -> dict:
     """The template variables of the years on a page."""
-    year_counts = query.year_counts()
-    years = query.window(year_counts)
+    years = query.window()
     last_year = years[-1] if years else None
     newest_first = query.params.newest_first
+    by_year = _rows_by_year(query, builder, years)
     return dict(
         params=query.params,
-        by_year=_rows_by_year(query, builder, years),
-        hidden_counts=query.hidden_counts(year_counts),
-        next_level=query.next_level(),
-        remaining=sum(1 for y in year_counts if years and (y < last_year if newest_first else y > last_year)),
+        by_year=by_year,
+        sections=_sections(query, by_year),
+        totals=query.totals,
+        more={year: query.more(year) for year in years},
+        remaining=sum(1 for y in query.totals if years and (y < last_year if newest_first else y > last_year)),
         last_year=last_year,
     )
+
+
+def _sections(query: ledger_timeline.LedgerQuery, by_year: dict) -> list:
+    """The parts of the timeline: the years with rows, and in between runs of quiet years, which have none at this
+    level, as (first year, last year, number of their rows)."""
+    sections = []
+    for year, rows in by_year.items():
+        total = query.totals.get(year, 0)
+        if rows or not total:
+            sections.append(dict(year=year, rows=rows))
+        elif sections and "quiet" in sections[-1]:
+            first, last, n = sections[-1]["quiet"]
+            sections[-1]["quiet"] = (min(first, year), max(last, year), n + total)
+        else:
+            sections.append(dict(quiet=(year, year, total)))
+    return sections
 
 
 def _year_fragment(query: ledger_timeline.LedgerQuery, timeline: dict) -> str:
     """One year, expanded or collapsed in place; marks the rows that its level added to the one before."""
     params = query.params
-    rows = timeline["by_year"][params.year]
-    new_keys = set()
-    previous_level = query.previous_level()
-    if params.level != params.base_level and previous_level is not None:
-        seen = query.row_keys(params.year, previous_level)
-        new_keys = {row.key for row in rows if not row.keys & seen}
-    return render_template("_ledger_year.html", year=params.year, rows=rows, new_keys=new_keys, **timeline)
+    new_keys = {ref.key for ref in query.prominent(params.year)[query.shown_before(params.year):]}
+    return render_template(
+        "_ledger_year.html", year=params.year, rows=timeline["by_year"][params.year], new_keys=new_keys, **timeline)
 
 
 def _focus_header(query: ledger_timeline.LedgerQuery, builder: "EventTemplateDictBuilder") -> Optional[dict]:
@@ -179,7 +191,6 @@ def _render_row(ref: RowRef, events: list, builder: "EventTemplateDictBuilder") 
         category=ref.category.name.lower(),
         tier=ref.tier,
         key=ref.key,
-        keys=frozenset((ref.key, *ref.side_keys)),
         is_fallback=is_fallback,
     )
 

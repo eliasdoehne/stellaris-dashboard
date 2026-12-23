@@ -26,8 +26,6 @@ FACTS = {
     "planet": ["Planet Class", "Districts", "Resource Deposits", "Modifiers"],
 }
 RECENT_EVENTS = 3
-# the level for the latest events, and the one to fall back to if it has none
-RECENT_LEVELS = ("notable", "detailed")
 SPARK_POINTS = 60
 
 # (CountryData column, label, category of the information); the labels are translated where they are shown
@@ -95,23 +93,18 @@ def _render_preview(session, game_id: str, state, kind: str, entity_id: int, ent
 
 
 def _recent(session, game_id, state, builder, kind, entity_id) -> list:
-    """The entity's latest ledger rows, newest first, as (date, item) pairs."""
-    for level in RECENT_LEVELS:
-        params = ledger_timeline.LedgerParams(game_id=game_id, level=level, focus_kind=kind, focus_id=entity_id)
-        query = ledger_timeline.LedgerQuery(session, game_id, params, state)
-        year_counts = query.year_counts()
-        years, total = [], 0
-        for year in sorted(year_counts, reverse=True):
-            years.append(year)
-            total += year_counts[year]
-            if total >= RECENT_EVENTS:
-                break
-        refs = [ref for refs in query.listing(years).values() for ref in refs][:RECENT_EVENTS]
-        if refs:
-            events = query.events_of(refs)
-            items = [builder.build_item(ref, events[ref]) for ref in refs]
-            return [(item["start_date"], item) for item in items]
-    return []
+    """The most prominent rows of the entity's latest years, newest first, as (date, item) pairs."""
+    params = ledger_timeline.LedgerParams(game_id=game_id, focus_kind=kind, focus_id=entity_id)
+    query = ledger_timeline.LedgerQuery(session, game_id, params, state)
+    refs = []
+    for year in sorted(query.totals, reverse=True):
+        refs += query.prominent(year)[:RECENT_EVENTS - len(refs)]
+        if len(refs) >= RECENT_EVENTS:
+            break
+    refs.sort(key=lambda ref: -ref.start)
+    events = query.events_of(refs)
+    items = [builder.build_item(ref, events[ref]) for ref in refs]
+    return [(item["start_date"], item) for item in items]
 
 
 def _sparks(session, country) -> list:
