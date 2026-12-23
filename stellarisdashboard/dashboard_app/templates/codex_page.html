@@ -1,50 +1,52 @@
 {% extends "layout.html" %}
 
 {% block body %}
-<div class="codex page page--narrow">
+<div class="codex page" hx-boost="true">
     <div class="page-head">
         <div>
             <h1 class="page-title">{{ _("Codex") }}</h1>
-            <p class="page-subtitle">{{ _("A browsable index of this game's entities. Select one to open its event ledger.") }}</p>
+            <p class="page-subtitle">{{ _("Find and compare what this game has. Select a name to read its story in the event ledger.") }}</p>
         </div>
     </div>
 
-    <section class="codex-section">
-        <h2 class="codex-heading">{{ _("Empires") }} <span class="codex-count">({{ empires | length }})</span></h2>
-        {% if empires %}
-        <ul class="codex-list">
-            {% for empire in empires %}
-            <li class="codex-item{% if empire.is_player %} codex-item--player{% endif %}">
-                <span class="codex-item-name">{{ empire.link }}</span>
-                <span class="codex-item-meta">
-                    {% if empire.is_player %}<span class="codex-tag">{# Translators: tag marking the empire controlled by the player #}{{ pgettext("codex tag", "You") }}</span>{% endif %}
-                    {{ empire.country_type }}
-                </span>
-            </li>
+    <div class="codex-toolbar">
+        <nav class="segmented" aria-label="{{ _('Codex') }}">
+            {% for label, is_active, url in kinds %}
+            <a class="segmented-option{% if is_active %} is-active{% endif %}" href="{{ url }}"{% if is_active %} aria-current="page"{% endif %}>{{ label }}</a>
             {% endfor %}
-        </ul>
-        {% else %}
-        <p class="codex-empty">{{ _("No empires to show yet.") }}</p>
+        </nav>
+        {% if scopes | length > 1 %}
+        <nav class="segmented" aria-label="{{ _('Empires') }}">
+            {% for label, is_active, url in scopes %}
+            <a class="segmented-option{% if is_active %} is-active{% endif %}" href="{{ url }}"{% if is_active %} aria-current="true"{% endif %}>{{ label }}</a>
+            {% endfor %}
+        </nav>
         {% endif %}
-    </section>
+    </div>
 
-    <section class="codex-section">
-        <h2 class="codex-heading">{{ _("Wars") }} <span class="codex-count">({{ wars | length }})</span></h2>
-        {% if wars %}
-        <ul class="codex-list">
-            {% for war in wars %}
-            <li class="codex-item">
-                <span class="codex-item-name">{{ war.link }}</span>
-                <span class="codex-item-meta">
-                    {# Translators: the period of a war, from its start date to its end date, or to the present if it has not ended #}
-                    {% if war.end_date %}{{ _("%(start)s – %(end)s", start=war.start_date, end=war.end_date) }}{% else %}{{ _("%(start)s – ongoing", start=war.start_date) }}{% endif %}
-                </span>
-            </li>
-            {% endfor %}
-        </ul>
-        {% else %}
-        <p class="codex-empty">{{ _("No wars have been recorded.") }}</p>
-        {% endif %}
-    </section>
+    {% if rows %}
+    <div class="codex-scroll">
+        <table class="codex-table">
+            <thead>
+                <tr>
+                    {% for c in columns %}
+                    <th scope="col"{% if c.column.is_number %} class="is-number"{% endif %}{% if c.sorted %} aria-sort="{{ c.sorted }}"{% endif %}><a href="{{ c.url }}">{{ c.column.label }}</a></th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                <tr{% if row.is_own %} class="is-own"{% endif %}>
+                    {% for c in columns %}
+                    <td{% if c.column.is_number %} class="is-number"{% endif %}>{{ row.cells[c.column.key].html or "–" }}</td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="codex-empty">{{ _("Nothing to show yet.") }}</p>
+    {% endif %}
 </div>
 {% endblock %}

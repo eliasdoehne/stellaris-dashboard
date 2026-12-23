@@ -49,13 +49,6 @@ def test_ui_settings_have_a_simple_kind():
             assert spec.depends_on in config.SETTINGS, key
 
 
-def test_runtime_state_is_separate_from_settings():
-    assert not set(config.RUNTIME_STATE_DEFAULTS) & set(config.SETTINGS)
-    cfg = config.Config()
-    for key, value in config.RUNTIME_STATE_DEFAULTS.items():
-        assert getattr(cfg, key) == value
-
-
 def test_every_ui_setting_has_a_label_and_description():
     from stellarisdashboard.dashboard_app import settings
 

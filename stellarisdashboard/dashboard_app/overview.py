@@ -179,21 +179,26 @@ def _series(session, country, since: int) -> list:
     )
 
 
-def _ranks(session, empire, empires, date: int, values: dict) -> dict:
-    """Per KPI: (rank of the empire, number of empires whose value is known) on the given date."""
+def known_values(session, empires, date: int) -> dict:
+    """country id -> KPI key -> value on the given date, where the player knows it."""
     by_id = {c.country_id: c for c in empires}
-    rows = (
-        session.query(CD.country_id, *_row_columns())
-        .filter(CD.date == date, CD.country_id.in_(list(by_id)))
-        .all()
-    )
-    known = {kpi.key: [] for kpi in KPIS}
+    rows = session.query(CD.country_id, *_row_columns()).filter(CD.date == date, CD.country_id.in_(list(by_id)))
+    result = {}
     for row in rows:
         visible = _visible_keys(row, by_id[row.country_id])
-        for kpi in KPIS:
-            value = getattr(row, kpi.key)
-            if kpi.key in visible and value is not None:
-                known[kpi.key].append(value)
+        result[row.country_id] = {
+            kpi.key: getattr(row, kpi.key) for kpi in KPIS
+            if kpi.key in visible and getattr(row, kpi.key) is not None
+        }
+    return result
+
+
+def _ranks(session, empire, empires, date: int, values: dict) -> dict:
+    """Per KPI: (rank of the empire, number of empires whose value is known) on the given date."""
+    known = {kpi.key: [] for kpi in KPIS}
+    for numbers in known_values(session, empires, date).values():
+        for key, value in numbers.items():
+            known[key].append(value)
     ranks = {}
     for kpi in KPIS:
         value = values.get(kpi.key)

@@ -29,7 +29,6 @@ def settings(tmp_path, monkeypatch):
     monkeypatch.setattr(config.CONFIG, "backup_interval", "all")
     monkeypatch.setattr(config.CONFIG, "backup_path", None)
     monkeypatch.setattr(config.CONFIG, "skip_saves", 0)
-    monkeypatch.setattr(config.CONFIG, "debug_mode", False)
     monkeypatch.setattr(save_backup, "STATUS", save_backup.Status())
     monkeypatch.setattr(save_backup, "COPIED", {})
     monkeypatch.setattr(save_backup, "MIN_FREE_BYTES", 0)

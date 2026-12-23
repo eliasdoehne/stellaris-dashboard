@@ -106,14 +106,6 @@ def test_stored_default_path_is_not_persisted(settings_file):
     assert "save_file_path" not in cfg.get_persisted_dict()
 
 
-def test_runtime_state_is_never_written(settings_file):
-    cfg = config.Config()
-    cfg.debug_mode = True
-    cfg.normalize_stacked_plots = True
-    cfg.write_to_file()
-    assert _read(settings_file) is None
-
-
 def test_write_replaces_the_file_atomically(settings_file):
     settings_file.write_text("port: 1234\n")
     cfg = config.Config(port=4321)

@@ -34,6 +34,26 @@
     color: var(--text-dim);
 }
 
+/* What the events of the focus entity add up to, and a leader's career */
+.ledger-actions { gap: 0.5rem; }
+.ledger-summary { margin: 0 0 1rem; }
+.tallies { display: flex; flex-wrap: wrap; gap: 0.35rem 1.4rem; margin: 0; padding: 0; list-style: none; }
+.tally { font-size: 0.85rem; color: var(--text-dim); white-space: nowrap; }
+.tally b { margin-right: 0.15rem; font-family: var(--font-mono); font-size: 1.15rem; font-weight: 600; color: var(--amber-bright); }
+.ledger-career { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
+.tallies + .ledger-career { margin-top: 0.7rem; }
+.ledger-career li {
+    padding: 0.25rem 0.65rem;
+    font-size: 0.85rem;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--line-soft);
+    border-left: 2px solid var(--cat-leaders);
+    border-radius: var(--radius-sm);
+}
+.ledger-career span { font-size: inherit; color: inherit; }
+.ledger-career time { margin-left: 0.3rem; font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-dim); }
+
 /* Focus entity facts */
 .ledger-facts {
     display: grid;
@@ -238,6 +258,18 @@
     margin: 0.4rem 0 0 4.3rem;
 }
 .ledger-more, .ledger-fewer { font-size: 0.82rem; color: var(--text-dim); }
+.ledger-more { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.7rem; }
+.ledger-more span { font-size: inherit; color: inherit; }
+/* which categories the hidden events have */
+.ledger-more-cat { display: inline-flex; align-items: center; gap: 0.3rem; font-family: var(--font-mono); }
+.ledger-more .ledger-more-cat { font-size: 0.74rem; color: var(--text-faint); }
+.ledger-more .cat-dot { width: 6px; height: 6px; background: var(--cat); }
+
+/* Years without a headline */
+.ledger-quiet { margin: 0 0 1.5rem; }
+.ledger-quiet a { font-size: 0.82rem; color: var(--text-faint); }
+.ledger-quiet a:hover { color: var(--amber-bright); }
+.ledger-quiet-years { margin-right: 0.6rem; font-family: var(--font-mono); font-size: 0.95rem; color: var(--text-dim); }
 .ledger-more.htmx-request, .ledger-fewer.htmx-request, .ledger-pager.htmx-request { opacity: 0.55; cursor: progress; }
 
 /* Rows an in-place expansion added: a highlight that fades out */
@@ -280,6 +312,7 @@
 .scrub.is-in-view .scrub-bar span { background: var(--amber); }
 
 @media (max-width: 860px) {
+    .ledger-facts { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
     .ledger-body { grid-template-columns: minmax(0, 1fr); }
     .ledger-scrubber { display: none; }
     .ledger-toolbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-left: -0.75rem; margin-right: -0.75rem; padding-left: 0.75rem; padding-right: 0.75rem; }

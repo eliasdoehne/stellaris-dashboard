@@ -241,6 +241,7 @@ REMOVED_SETTINGS = {
     "include_id_in_names",  # the ID is always included, it tells apart countries with the same name
     "plot_width",  # graphs fill the available width
     "save_name_filter",  # use skip_saves to import fewer saves
+    "filter_events_by_type",  # the event ledger has levels of detail
 }
 
 
@@ -610,7 +611,6 @@ SETTINGS: Dict[str, SettingSpec] = _settings(
     # --- visibility
     SettingSpec("show_everything", BOOL, default=False, category="visibility"),
     SettingSpec("show_all_country_types", BOOL, default=False, category="visibility"),
-    SettingSpec("filter_events_by_type", BOOL, default=True, category="visibility"),
     # --- multiplayer
     SettingSpec("mp_username", STR, default="", category="multiplayer"),
     SettingSpec("hide_other_players", BOOL, default=True, category="multiplayer", depends_on="mp_username"),
@@ -677,13 +677,6 @@ SETTINGS: Dict[str, SettingSpec] = _settings(
         category="server", in_ui=False, requires_restart=True,
     ),
     SettingSpec("production", BOOL, default=False, category="server", in_ui=False),
-)
-
-# Runtime-only state, which is reset on every start and never written to config.yml.
-RUNTIME_STATE_DEFAULTS = dict(
-    debug_mode=False,
-    # toggled from the graph pages
-    normalize_stacked_plots=False,
 )
 
 # The default of each setting. Detected paths are resolved once, at import.
@@ -790,17 +783,14 @@ def settings_from_form(form: Mapping[str, Any]) -> Dict[str, Any]:
 class Config:
     """Stores the settings for the dashboard.
 
-    Every setting of SETTINGS is a plain attribute, initialized to its default. So is the
-    runtime-only state of RUNTIME_STATE_DEFAULTS, which is never persisted.
+    Every setting of SETTINGS is a plain attribute, initialized to its default.
     """
 
     def __init__(self, **settings):
         for key in SETTINGS:
             setattr(self, key, default_value(key))
-        for key, value in RUNTIME_STATE_DEFAULTS.items():
-            setattr(self, key, value)
         for key, value in settings.items():
-            if key not in SETTINGS and key not in RUNTIME_STATE_DEFAULTS:
+            if key not in SETTINGS:
                 raise TypeError(f"Unknown setting {key}")
             setattr(self, key, value)
 

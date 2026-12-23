@@ -61,10 +61,6 @@ def setting_texts() -> Dict[str, Dict[str, str]]:
             label=_("Show all country types"),
             description=_("Check to include special countries like enclaves, leviathans or the shroud."),
         ),
-        "filter_events_by_type": dict(
-            label=_("Filter history ledger by event type"),
-            description=_("If enabled, only a selection of relevant historical events are shown in the event ledger, depending on the page."),
-        ),
         "mp_username": dict(
             label=_("Your multiplayer username"),
             description=_("By default, data for countries controlled by players with any other username are hidden (see below setting). This setting does not affect single-player games."),

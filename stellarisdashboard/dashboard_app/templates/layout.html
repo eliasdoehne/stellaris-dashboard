@@ -99,12 +99,11 @@
             <button type="button" class="icon-button topbar-menu" data-shell-toggle="drawer" aria-label="{{ _('Open navigation') }}">{{ icon("menu") }}</button>
             <div class="breadcrumb">
                 {% if game_name and country %}<span class="crumb crumb--game">{{ country }}</span><span class="crumb-sep crumb--game">›</span>{% endif %}
-                <span class="crumb{% if not graph_tab and not is_filtered_page %} crumb--current{% endif %}">{{ section_label(active) }}</span>
+                <span class="crumb{% if not graph_tab and not focus %} crumb--current{% endif %}">{{ section_label(active) }}</span>
                 {% if active == "graphs" and graph_tab %}
                 <span class="crumb-sep">›</span><span class="crumb crumb--current" data-graph-crumb>{{ graph_tab_label(graph_tab) }}</span>
-                {% elif active == "ledger" and is_filtered_page %}
-                {# Translators: last part of the breadcrumb on an event ledger page that shows only the events of one empire, leader, war, ... #}
-                <span class="crumb-sep">›</span><span class="crumb crumb--current">{{ pgettext("breadcrumb", "Filtered") }}</span>
+                {% elif active == "ledger" and focus %}
+                <span class="crumb-sep">›</span><span class="crumb crumb--current">{{ focus.name }}</span>
                 {% endif %}
             </div>
             {% if game_name %}

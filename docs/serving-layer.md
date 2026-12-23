@@ -9,8 +9,30 @@ sides' CPU and memory count.
 | Graphs | `graph_data.py`: `GET /api/graphs/<game>/<tab>`, one JSON fragment per plot | `assets/graphs.js` (uPlot) |
 | Galaxy map | `galaxy_payload.py`: `GET /galaxy/<game>/map.json`, the map at every date | `assets/galaxy_map.js` (canvas) |
 | Event ledger | `ledger_index.py` (which rows), `ledger_timeline.py` (the page), `history_ledger.py` (the rows) | Jinja, with htmx fragments |
+| Codex | `codex.py`: a table per kind of entity | Jinja |
 | Search, previews | `ledger_search.py`, `entity_preview.py` | Jinja fragments |
 | Timelapse export | the galaxy map payload | `assets/galaxy_map.js` (encodes the canvas), `assets/webm.js` (the file) |
+
+## The ledger and the Codex
+
+The Codex is the place to find and compare empires, leaders, wars and colonies. The ledger page of an entity tells
+its story, and is the only page about it. What both of them and the hover previews say about an entity comes from
+the same functions: the numbers and a leader's career from `ledger_facts.py`, which counts the events in the ledger
+index, and the other facts from `history_ledger.EventTemplateDictBuilder`.
+
+`ledger_index.View` orders the rows of each year by prominence: headlines, then the higher tiers, and within a tier
+the kinds of events take turns, the rare ones first. In the galaxy view, the events of other empires rank one tier
+lower. A detail level only decides how many rows of that order a year shows (`ledger_timeline.py`):
+
+| Level | Rows of a year |
+|---|---|
+| Headlines | The headlines. Runs of years without one are a line with the number of their events. |
+| Highlights (default) | The headlines, filled up to `YEAR_HIGHLIGHTS` rows. All rows if the whole timeline fits on a page (`PAGE_EVENTS`). |
+| Everything | All |
+
+What a level leaves out is always counted where it is missing. Some events belong to more pages than their columns
+say (`LedgerIndex.events_by`): a battle to all empires that fought in it, and a technology to the leader who was
+head of research when it was completed. Saves do not say who commanded in a battle.
 
 ## One state, one cache
 

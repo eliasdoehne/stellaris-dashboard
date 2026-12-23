@@ -1,22 +1,23 @@
 {# One year of the ledger timeline: on the page, and as the htmx fragment that expands or collapses it in place. #}
 {% set base = params.base_level %}
-{% set hidden = hidden_counts.get(year, 0) %}
+{% set added = more.get(year) %}
 <section class="ledger-year" id="y{{ year }}">
     <h2 class="ledger-year-head"><span class="ledger-year-num">{{ year }}</span>
-        <span class="ledger-year-count">{{ ngettext("%(num)s event", "%(num)s events", rows|length) }}</span></h2>
+        <span class="ledger-year-count">{{ ngettext("%(num)s event", "%(num)s events", totals.get(year, 0)) }}</span></h2>
     <ol class="ledger-list">
         {% for row in rows %}
         {# row.html: the inner HTML of the row, from _ledger_row.html (see history_ledger._render_row) #}
         <li class="ledger-item cat-{{ row.category }} tier-{{ row.tier }}{% if new_keys and row.key in new_keys %} is-new{% endif %}">{{ row.html }}</li>
         {% endfor %}
     </ol>
-    {% if (hidden > 0 and next_level) or params.level != base %}
+    {% if added or params.level != base %}
     {# without htmx the links open that year as its own page #}
     <div class="ledger-year-foot">
-        {% if hidden > 0 and next_level %}
-        <a class="ledger-more" id="y{{ year }}-more" href="{{ params.url(level=next_level, year=year) }}"
-           hx-get="{{ params.url(level=next_level, year=year, part='year', base=base) }}"
-           hx-target="closest .ledger-year" hx-swap="outerHTML">{{ ngettext("+ %(num)s more in %(year)s", "+ %(num)s more in %(year)s", hidden, year=year) }}</a>
+        {% if added %}
+        <a class="ledger-more" id="y{{ year }}-more" href="{{ params.url(level=added.level, year=year) }}"
+           hx-get="{{ params.url(level=added.level, year=year, part='year', base=base) }}"
+           hx-target="closest .ledger-year" hx-swap="outerHTML"><span class="ledger-more-label">{{ ngettext("+ %(num)s more in %(year)s", "+ %(num)s more in %(year)s", added.count, year=year) }}</span>
+            {% for category, n in added.categories %}<span class="ledger-more-cat cat-{{ category.name.lower() }}" title="{{ category.label }}"><span class="cat-dot"></span>{{ n }}</span>{% endfor %}</a>
         {% endif %}
         {% if params.level != base %}
         <a class="ledger-fewer" id="y{{ year }}-fewer" href="{{ params.url(level=base, year=year) }}"

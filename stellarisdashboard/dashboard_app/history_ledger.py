@@ -5,20 +5,21 @@ import logging
 from typing import Dict, Iterable, List, NamedTuple, Optional
 
 import markupsafe
-from flask import abort, render_template, request
+from flask import abort, render_template, request, url_for
 
-from stellarisdashboard import datamodel, game_info, serving_cache
+from stellarisdashboard import config, datamodel, game_info, serving_cache, visibility
 from stellarisdashboard.dashboard_app import (
-    activity_page,
     event_grouping,
     event_registry,
     flask_app,
+    ledger_facts,
     ledger_index,
     ledger_timeline,
+    shell,
     utils,
 )
 from stellarisdashboard.dashboard_app.ledger_index import RowRef, row_key, year_of
-from stellarisdashboard.i18n import gettext as _, pgettext
+from stellarisdashboard.i18n import N_, gettext as _, pgettext
 
 logger = logging.getLogger(__name__)
 
@@ -42,13 +43,17 @@ def join_comma(items: Iterable[str]) -> markupsafe.Markup:
     return markupsafe.Markup(list_separator()).join(items)
 
 
+def percent(value: Optional[float]) -> str:
+    """A share between 0 and 1 as a whole percentage, e.g. war exhaustion."""
+    return f"{max(0, min(100, round(100 * (value or 0))))}%"
+
+
 class LedgerRow(NamedTuple):
     """A rendered row of the timeline."""
     html: markupsafe.Markup  # what is inside its <li>
     category: str
     tier: int
     key: str  # see ledger_index.row_key
-    keys: frozenset  # the keys of all sides of a first contact
     is_fallback: bool  # its details could not be shown
 
 
@@ -69,12 +74,10 @@ def history_page(game_id="", version=None):
         _VIEWED.add(game_id, request.full_path)
     with datamodel.get_db_session(game_id) as session:
         state = serving_cache.game_state(session, game_id)
-        depends_on = [state, game_id, version, request.full_path]
         if params.part is None:
-            # what the layout shows around the ledger
-            games = datamodel.get_available_games_dict()
-            depends_on += [sorted(map(repr, games.values())), sorted(activity_page.run_chip(game_id, None).items())]
-        etag = utils.make_etag(*depends_on)
+            etag = shell.page_etag(game_id, state, version, request.full_path)
+        else:
+            etag = utils.make_etag(state, game_id, version, request.full_path)
         unchanged = utils.not_modified(etag)
         if unchanged:
             return unchanged
@@ -93,10 +96,10 @@ def history_page(game_id="", version=None):
                 game_name=game_id,
                 country=game["country_name"],
                 current_date=datamodel.days_to_date(utils.get_most_recent_date(session)),
-                levels=[(key, _(label), tier) for key, label, tier in ledger_timeline.LEVELS],
+                levels=[(key, _(label)) for key, label in ledger_timeline.LEVELS] if query.has_levels() else [],
                 categories=list(event_registry.Category),
                 category_counts=query.category_counts(),
-                decades=query.decades(query.year_counts()),
+                decades=query.decades(),
                 focus=_focus_header(query, builder),
                 rows_hash=utils.make_etag([row.html for rows in timeline["by_year"].values() for row in rows]),
                 show_old_version_notice=version is not None and utils.is_old_version(version),
@@ -109,30 +112,43 @@ def history_page(game_id="", version=None):
 
 def _timeline(query: ledger_timeline.LedgerQuery, builder: "EventTemplateDictBuilder") -> dict:
     """The template variables of the years on a page."""
-    year_counts = query.year_counts()
-    years = query.window(year_counts)
+    years = query.window()
     last_year = years[-1] if years else None
     newest_first = query.params.newest_first
+    by_year = _rows_by_year(query, builder, years)
     return dict(
         params=query.params,
-        by_year=_rows_by_year(query, builder, years),
-        hidden_counts=query.hidden_counts(year_counts),
-        next_level=query.next_level(),
-        remaining=sum(1 for y in year_counts if years and (y < last_year if newest_first else y > last_year)),
+        by_year=by_year,
+        sections=_sections(query, by_year),
+        totals=query.totals,
+        more={year: query.more(year) for year in years},
+        remaining=sum(1 for y in query.totals if years and (y < last_year if newest_first else y > last_year)),
         last_year=last_year,
     )
+
+
+def _sections(query: ledger_timeline.LedgerQuery, by_year: dict) -> list:
+    """The parts of the timeline: the years with rows, and in between runs of quiet years, which have none at this
+    level, as (first year, last year, number of their rows)."""
+    sections = []
+    for year, rows in by_year.items():
+        total = query.totals.get(year, 0)
+        if rows or not total:
+            sections.append(dict(year=year, rows=rows))
+        elif sections and "quiet" in sections[-1]:
+            first, last, n = sections[-1]["quiet"]
+            sections[-1]["quiet"] = (min(first, year), max(last, year), n + total)
+        else:
+            sections.append(dict(quiet=(year, year, total)))
+    return sections
 
 
 def _year_fragment(query: ledger_timeline.LedgerQuery, timeline: dict) -> str:
     """One year, expanded or collapsed in place; marks the rows that its level added to the one before."""
     params = query.params
-    rows = timeline["by_year"][params.year]
-    new_keys = set()
-    previous_level = query.previous_level()
-    if params.level != params.base_level and previous_level is not None:
-        seen = query.row_keys(params.year, previous_level)
-        new_keys = {row.key for row in rows if not row.keys & seen}
-    return render_template("_ledger_year.html", year=params.year, rows=rows, new_keys=new_keys, **timeline)
+    new_keys = {ref.key for ref in query.prominent(params.year)[query.shown_before(params.year):]}
+    return render_template(
+        "_ledger_year.html", year=params.year, rows=timeline["by_year"][params.year], new_keys=new_keys, **timeline)
 
 
 def _focus_header(query: ledger_timeline.LedgerQuery, builder: "EventTemplateDictBuilder") -> Optional[dict]:
@@ -145,7 +161,28 @@ def _focus_header(query: ledger_timeline.LedgerQuery, builder: "EventTemplateDic
         name=query.focus.rendered_name,
         is_player=getattr(query.focus, "is_player", False),
         details=builder.get_details(query.focus),
+        tallies=builder.get_tallies(query.index, query.focus),
+        career=ledger_facts.careers(query.session, query.index, [params.focus_id]).get(params.focus_id, ())
+        if params.focus_kind == "leader" else (),
+        codex_links=_codex_links(query),
     ))
+
+
+def _codex_links(query: ledger_timeline.LedgerQuery) -> list:
+    """(label, URL) of the tables of the Codex to go on from an entity."""
+    kind = query.params.focus_kind
+
+    def url(table, country_id):
+        return url_for("codex_page", game_id=query.game_id, kind=table, country=country_id)
+
+    if kind == "country":
+        if not visibility.is_listed_type(query.focus.country_type, config.CONFIG.show_all_country_types):
+            return []  # the Codex cannot filter by it
+        # Translators: links from the page of an empire to the lists of its leaders, wars and colonies
+        return [(_(label), url(table, query.focus.country_id)) for label, table in (
+            (N_("Leaders"), "leader"), (N_("Wars"), "war"), (N_("Colonies"), "planet"))]
+    labels = {"leader": N_("All leaders"), "war": N_("All wars"), "planet": N_("All colonies")}
+    return [(_(labels[kind]), url(kind, "all"))] if kind in labels else []
 
 
 def _rows_by_year(query: ledger_timeline.LedgerQuery, builder: "EventTemplateDictBuilder",
@@ -179,7 +216,6 @@ def _render_row(ref: RowRef, events: list, builder: "EventTemplateDictBuilder") 
         category=ref.category.name.lower(),
         tier=ref.tier,
         key=ref.key,
-        keys=frozenset((ref.key, *ref.side_keys)),
         is_fallback=is_fallback,
     )
 
@@ -389,6 +425,13 @@ class EventTemplateDictBuilder:
         """The facts about an entity that has a ledger page, from the method <kind>_details."""
         return getattr(self, f"{ledger_timeline.focus_kind(entity)}_details")(entity)
 
+    @staticmethod
+    def get_tallies(index: ledger_index.LedgerIndex, entity) -> list:
+        """The numbers of an entity that has a ledger page, see ledger_facts."""
+        kind = ledger_timeline.focus_kind(entity)
+        attackers = frozenset(p.country_id for p in entity.attackers) if kind == "war" else frozenset()
+        return ledger_facts.tallies(index, kind, getattr(entity, f"{kind}_id"), attackers)
+
     def _add_event_links(self, event) -> None:
         self._add_links(*event.involved_countries(), event.planet, event.leader, event.system, event.war)
 
@@ -529,15 +572,15 @@ class EventTemplateDictBuilder:
             country=country_url,
         )
         details = {
-            pgettext("ledger detail", "Leader Name"): leader_model.rendered_name,
             pgettext("ledger detail", "Class"): class_and_country,
-            pgettext("ledger detail", "Subclass"): subclass or _("None"),
+            pgettext("ledger detail", "Subclass"): subclass or "",
+            pgettext("ledger detail", "Level"): self.leader_level(leader_model),
             pgettext("ledger detail", "Traits"): join_comma(leader_model.rendered_traits),
             pgettext("ledger detail", "Species"): leader_model.species.rendered_name,
             pgettext("ledger detail", "Gender"): gender_label(leader_model.gender),
             pgettext("ledger detail", "Ethic"): game_info.lookup_key(leader_model.ethic),
             pgettext("ledger detail", "Previous Position"): game_info.lookup_key(f"job_{leader_model.job}")
-            if leader_model.job is not None else _("None"),
+            if leader_model.job is not None else "",
             pgettext("ledger detail", "Home Planet"): self.get_link(leader_model.planet),
             pgettext("ledger detail", "Country of Origin"): self.get_link(leader_model.creator),
             pgettext("ledger detail", "Born"): datamodel.days_to_date(leader_model.date_born),
@@ -550,6 +593,14 @@ class EventTemplateDictBuilder:
             pgettext("ledger detail", "Status"): _("Active") if leader_model.is_active else _("Dead or retired"),
         }
         return details
+
+    @staticmethod
+    def leader_level(leader: datamodel.Leader) -> str:
+        """The last known level of a leader, if the player may know it."""
+        country = leader.country
+        is_visible = country is not None and visibility.is_fully_visible(
+            country.is_player, country.is_hidden_country(), datamodel.effective_show_everything(country=country))
+        return str(leader.last_level) if is_visible and leader.last_level else ""
 
     def country_details(self, country_model: datamodel.Country) -> Dict[str, str]:
         details = {
@@ -611,6 +662,11 @@ class EventTemplateDictBuilder:
             details[pgettext("ledger detail", "Planet Class")] = game_info.lookup_id_name(
                 planet_model.planet_class, remove_prefix="pc"
             )
+        system = planet_model.system
+        if system is not None:
+            details[pgettext("ledger detail", "System")] = self.get_link(system)
+            if system.country is not None and not system.country.is_hidden_country():
+                details[pgettext("ledger detail", "Owner")] = self.get_link(system.country)
         modifiers = []
         for modifier in planet_model.modifiers:
             if modifier.expiry_date is not None:
@@ -676,9 +732,9 @@ class EventTemplateDictBuilder:
             pgettext("ledger detail", "Outcome"): war.outcome,
         }
         if war.attacker_war_exhaustion or war.defender_war_exhaustion:
-            details[pgettext("ledger detail", "Attacker exhaustion")] = war.attacker_war_exhaustion
-            details[pgettext("ledger detail", "Defender exhaustion")] = war.defender_war_exhaustion
-        if war.end_date_days:
+            details[pgettext("ledger detail", "Attacker exhaustion")] = percent(war.attacker_war_exhaustion)
+            details[pgettext("ledger detail", "Defender exhaustion")] = percent(war.defender_war_exhaustion)
+        if war.end_date_days and war.outcome != datamodel.WarOutcome.in_progress:
             details[pgettext("ledger detail", "End date")] = datamodel.days_to_date(war.end_date_days)
 
         return details

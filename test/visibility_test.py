@@ -109,7 +109,7 @@ def test_where_the_pages_differ(tmp_path, monkeypatch):
     assert client.get("/history/visibility?part=page&country=2").status_code == 404
     # the Codex lists the wars that have a page
     assert [client.get(f"/history/visibility?war={i}").status_code for i in (1, 2, 3)] == [200, 404, 200]
-    codex = client.get("/codex/visibility").text
+    codex = client.get("/codex/visibility?kind=war").text
     assert [f"War of {name}" in codex for name in ("Player", "Other", "Pact")] == [True, False, True]
     with flask_app.test_request_context(), datamodel.get_db_session("visibility") as s:
         builder = history_ledger.EventTemplateDictBuilder(s, "visibility")

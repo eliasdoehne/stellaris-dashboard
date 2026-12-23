@@ -70,10 +70,7 @@ class Rebuild:
 
 
 def settings_snapshot() -> Dict[str, Any]:
-    """The settings the import depends on: every setting, plus the debug mode."""
-    snapshot = {key: getattr(config.CONFIG, key) for key in config.SETTINGS}
-    snapshot["debug_mode"] = config.CONFIG.debug_mode
-    return snapshot
+    return {key: getattr(config.CONFIG, key) for key in config.SETTINGS}
 
 
 # ----------------------------------------------------------------------------- worker process

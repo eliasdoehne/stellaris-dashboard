@@ -76,6 +76,10 @@
     overflow: hidden;
 }
 
+.preview .tallies { gap: 0.2rem 0.9rem; margin-top: 0.6rem; }
+.preview .tally { font-size: 0.78rem; }
+.preview .tally b { font-size: 0.95rem; }
+
 .preview-sparks, .preview-meters {
     display: grid;
     grid-template-columns: 1fr 1fr;

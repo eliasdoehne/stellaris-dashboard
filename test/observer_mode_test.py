@@ -112,10 +112,10 @@ def test_pure_observer_game_reveals_data_without_mutating_global_setting():
         # history_ledger includes events even though event_is_known_to_player=False
         state = serving_cache.game_state(session, "obs_game")
         q = ledger_timeline.LedgerQuery(session, "obs_game", ledger_timeline.LedgerParams(), state)
-        assert sum(q.rows().counts.values()) == 2
+        assert sum(q.totals.values()) == 2
         builder = history_ledger.EventTemplateDictBuilder(session, "obs_game")
         with flask_app.test_request_context():
-            rows = history_ledger._rows_by_year(q, builder, list(q.year_counts()))
+            rows = history_ledger._rows_by_year(q, builder, list(q.totals))
         assert sum(map(len, rows.values())) == 2
 
         # entity_preview sparks override visibility

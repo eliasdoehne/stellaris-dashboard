@@ -2,7 +2,7 @@
 import flask
 
 from stellarisdashboard import config, datamodel
-from stellarisdashboard.dashboard_app import flask_app
+from stellarisdashboard.dashboard_app import activity_page, flask_app, utils
 from stellarisdashboard.i18n import N_, gettext as _, pgettext
 
 # (section key, label, icon, keyboard shortcut); the labels are translated in inject_shell_context
@@ -85,6 +85,12 @@ def graph_tab_label(tab: str) -> str:
 
 def shell_games():
     return list(datamodel.get_available_games_dict().values())
+
+
+def page_etag(game_id: str, state, *depends_on) -> str:
+    """The ETag of a page of a game that shows nothing else than its state, the shell around it and depends_on."""
+    games = sorted(map(repr, datamodel.get_available_games_dict().values()))
+    return utils.make_etag(state, game_id, games, sorted(activity_page.run_chip(game_id, None).items()), *depends_on)
 
 
 @flask_app.context_processor
