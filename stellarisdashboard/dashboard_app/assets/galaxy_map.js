@@ -574,7 +574,7 @@
 
   function drawLanes(d) {
     useMapSpace();
-    ctx.globalCompositeOperation = "lighter";
+    // source-over: stroking Path2D with "lighter" demotes Firefox's GPU Canvas2D to software rendering
     ctx.globalAlpha = 0.35 + 0.5 * smoothstep(0.3, 1.8, d);
     ctx.lineWidth = px(0.05 * R, 0.7, 1.8) / view.scale;
     ctx.strokeStyle = LANE_COLOR;
@@ -583,7 +583,6 @@
       ctx.strokeStyle = countryInfo[c].lane;
       ctx.stroke(path);
     });
-    ctx.globalCompositeOperation = "source-over";
   }
 
   // How much of the special stars can be seen, which are dots like all others from afar
