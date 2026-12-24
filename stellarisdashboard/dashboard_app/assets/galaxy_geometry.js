@@ -13,7 +13,7 @@
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
   // ---------------------------------------------------------------- the cells of the systems
-  const ARC_STEP = Math.PI / 18;
+  const ARC_STEP = Math.PI / 12;
   const SNAP = 1e-3; // corners closer than this are the same
   const RASTER_STEPS = 8; // raster cells per radius
 
@@ -266,7 +266,7 @@
       const [x, y] = [verts[2 * corners[i]], verts[2 * corners[i] + 1]];
       const next = corners[(i + 1) % count];
       const [dx, dy] = [verts[2 * next] - x, verts[2 * next + 1] - y];
-      const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (0.2 * radius) - 1e-6));
+      const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (0.35 * radius) - 1e-6));
       for (let k = 0; k < steps; k++) {
         points.push(x + (dx * k) / steps, y + (dy * k) / steps);
         pinned.push(k === 0 && known(sides[(i + count - 1) % count]) !== known(sides[i]));
@@ -274,7 +274,7 @@
     }
     const size = points.length;
     let other = new Array(size);
-    for (let round = 0; round < 12; round++) {
+    for (let round = 0; round < 8; round++) {
       for (let i = 0; i < size; i += 2) {
         const before = (i + size - 2) % size;
         const after = (i + 2) % size;

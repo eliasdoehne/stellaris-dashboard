@@ -502,10 +502,9 @@
     ctx.fillRect(-1, -1, 2, 2);
   }
 
-  // The glow inside a border is made of lines of these widths (in units of R), on top of each other. Their
-  // opacity is so low that the steps between them do not show.
-  const GLOW_WIDTHS = [0.5, 0.42, 0.35, 0.28, 0.22, 0.16, 0.11, 0.06];
-  const GLOW_OPACITY = 0.025;
+  // The glow inside a border is made of lines of these widths (in units of R), on top of each other.
+  const GLOW_WIDTHS = [0.48, 0.34, 0.21, 0.1];
+  const GLOW_OPACITY = 0.05;
 
   // Paints the territories in view, and `margin` pixels around it.
   function paintTerritory(target, margin) {
@@ -529,7 +528,6 @@
       };
       target.lineJoin = "bevel";
       for (const width of GLOW_WIDTHS) line(2 * width * Math.min(R, 70 / s), glow);
-      target.lineJoin = "round";
       line(2.6 / s, "rgba(4,6,14,0.47)"); // keeps neighbours apart
       line(2.4 / s, border);
       target.restore();
