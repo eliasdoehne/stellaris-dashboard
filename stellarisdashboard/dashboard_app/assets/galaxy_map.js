@@ -135,10 +135,17 @@
   const slider = document.getElementById("galaxy-date-slider");
   const panelEl = document.getElementById("galaxy-system");
 
+  const EFFECTS_KEY = "galaxy.effects";
+  let storedEffects = null;
+  try {
+    storedEffects = localStorage.getItem(EFFECTS_KEY);
+  } catch (e) {}
+
   const options = {
     names: true,
     lanes: true,
     nebulae: true,
+    effects: storedEffects !== "0",
   };
 
   // ---------------------------------------------------------------- data
@@ -157,6 +164,7 @@
   let haze = null; // these are painted once
   let dust = [];
   let dustPicture = null; // the dust as one picture, for the view of the whole galaxy
+  let texturesReady = false;
 
   // per date
   let currentDays = 0;
@@ -417,7 +425,7 @@
     if (areNamesBehind) drawCountryNames(d);
     drawStars(d);
     drawMarkers();
-    drawVignette();
+    if (options.effects) drawVignette();
     if (!areNamesBehind) drawCountryNames(d);
     if (options.nebulae) drawNebulaNames();
     drawSystemNames(d);
@@ -450,6 +458,11 @@
   function drawBackground(d) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
+    if (!options.effects) {
+      ctx.fillStyle = "#03050b";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
     ctx.drawImage(sky, 0, 0, canvas.width, canvas.height);
     for (const { tile, pattern, speed } of backgroundStars) {
       const x = Math.round((drift.x * speed * dpr) % tile.width);
@@ -527,7 +540,9 @@
         target.stroke(path);
       };
       target.lineJoin = "bevel";
-      for (const width of GLOW_WIDTHS) line(2 * width * Math.min(R, 70 / s), glow);
+      if (options.effects) {
+        for (const width of GLOW_WIDTHS) line(2 * width * Math.min(R, 70 / s), glow);
+      }
       line(2.6 / s, "rgba(4,6,14,0.47)"); // keeps neighbours apart
       line(2.4 / s, border);
       target.restore();
@@ -672,24 +687,46 @@
       }
       if (bypass && detail > 0) signs.push([bypass, cx, cy]);
     }
-    ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = 1;
-    for (const look of starLooks.values()) {
-      const { places } = look;
-      if (!places.length) continue;
-      const picture = starPicture(look, d);
-      const size = (picture.width / dpr) * (view.scale / look.paintedScale);
-      for (let k = 0; k < places.length; k += 2) {
-        ctx.drawImage(picture, places[k] - size / 2, places[k + 1] - size / 2, size, size);
+    if (!options.effects) {
+      ctx.globalAlpha = 0.85;
+      for (const look of starLooks.values()) {
+        const { places, star, scale } = look;
+        if (!places.length) continue;
+        const r = px(0.055 * R * scale, 1.1, 4.5);
+        ctx.fillStyle = rgb(star.bright);
+        ctx.beginPath();
+        for (let k = 0; k < places.length; k += 2) {
+          ctx.moveTo(places[k] + r, places[k + 1]);
+          ctx.arc(places[k], places[k + 1], r, 0, 2 * Math.PI);
+        }
+        ctx.fill();
+        places.length = 0;
       }
-      places.length = 0;
+      for (const [bypass, x, y] of signs) {
+        const sign = bypass.kind === "wormhole" ? "ring" : "gate";
+        const opacity = (bypass.isActive ? 0.9 : 0.45) * 0.7 * detail;
+        drawSprite(sign, GATE_COLORS[bypass.kind] || GATE_COLORS.gateway, x, y, px(0.42 * R, 0, 26), opacity);
+      }
+    } else {
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 1;
+      for (const look of starLooks.values()) {
+        const { places } = look;
+        if (!places.length) continue;
+        const picture = starPicture(look, d);
+        const size = (picture.width / dpr) * (view.scale / look.paintedScale);
+        for (let k = 0; k < places.length; k += 2) {
+          ctx.drawImage(picture, places[k] - size / 2, places[k + 1] - size / 2, size, size);
+        }
+        places.length = 0;
+      }
+      for (const [bypass, x, y] of signs) {
+        const sign = bypass.kind === "wormhole" ? "ring" : "gate";
+        const opacity = (bypass.isActive ? 0.9 : 0.45) * 0.7 * detail;
+        drawSprite(sign, GATE_COLORS[bypass.kind] || GATE_COLORS.gateway, x, y, px(0.42 * R, 0, 26), opacity);
+      }
+      ctx.globalCompositeOperation = "source-over";
     }
-    for (const [bypass, x, y] of signs) {
-      const sign = bypass.kind === "wormhole" ? "ring" : "gate";
-      const opacity = (bypass.isActive ? 0.9 : 0.45) * 0.7 * detail;
-      drawSprite(sign, GATE_COLORS[bypass.kind] || GATE_COLORS.gateway, x, y, px(0.42 * R, 0, 26), opacity);
-    }
-    ctx.globalCompositeOperation = "source-over";
     for (let k = 0; k < blackHoles.length; k += 2) {
       if (detail < 1) {
         ctx.globalAlpha = 0.6 * (1 - detail);
@@ -905,7 +942,7 @@
     const first = !vw || !vh;
     vw = w;
     vh = h;
-    if (ratio !== dpr || !backgroundStars.length) {
+    if (options.effects && (ratio !== dpr || !backgroundStars.length)) {
       backgroundStars = art.backgroundStars(art.hashText(cfg.gameName), ratio).map((layer) => ({
         ...layer,
         pattern: ctx.createPattern(layer.tile, "repeat"),
@@ -913,12 +950,12 @@
     }
     const hasOtherRatio = ratio !== dpr;
     dpr = ratio;
-    if (hasOtherRatio && haze) paintDust();
+    if (options.effects && hasOtherRatio && haze) paintDust();
     canvas.width = Math.max(1, Math.round(vw * dpr));
     canvas.height = Math.max(1, Math.round(vh * dpr));
     canvas.style.width = vw + "px";
     canvas.style.height = vh + "px";
-    paintSky();
+    if (options.effects) paintSky();
     if (map && vw && vh) {
       if (!fitted || first) {
         firstView();
@@ -1008,6 +1045,7 @@
     format,
     escapeHtml,
     daysToDate,
+    animate: () => options.effects,
     onClose() {
       selectedSystem = null;
       selectedIndex = -1;
@@ -1187,10 +1225,50 @@
     view = from;
     animateView(target);
   });
+  function freeEffects() {
+    art.freeCanvas(sky);
+    for (const { tile } of backgroundStars) art.freeCanvas(tile);
+    backgroundStars = [];
+    if (haze) art.freeCanvas(haze.image);
+    haze = null;
+    art.freeCanvas(dustPicture);
+    dustPicture = null;
+    dust = [];
+    for (const nebula of nebulae) {
+      art.freeCanvas(nebula.image);
+      nebula.image = null;
+    }
+    for (const look of starLooks.values()) {
+      art.freeCanvas(look.picture);
+      look.paintedFor = null;
+    }
+    texturesReady = false;
+  }
+
   for (const box of root.querySelectorAll("[data-galaxy-option]")) {
     box.checked = options[box.dataset.galaxyOption];
     box.addEventListener("change", () => {
-      options[box.dataset.galaxyOption] = box.checked;
+      const key = box.dataset.galaxyOption;
+      options[key] = box.checked;
+      if (key === "effects") {
+        try {
+          localStorage.setItem(EFFECTS_KEY, options.effects ? "1" : "0");
+        } catch (e) {}
+        freeTerritoryPicture();
+        if (options.effects) {
+          if (!backgroundStars.length) {
+            backgroundStars = art.backgroundStars(art.hashText(cfg.gameName), dpr).map((layer) => ({
+              ...layer,
+              pattern: ctx.createPattern(layer.tile, "repeat"),
+            }));
+          }
+          if (vw && vh) paintSky();
+          if (map && !texturesReady) paintTextures();
+        } else {
+          freeEffects();
+        }
+        panel.setAnimated();
+      }
       requestDraw();
     });
   }
@@ -1508,8 +1586,14 @@
       color: rgb(mix(art.nebulaColor(name), [255, 255, 255], 0.55)),
       image: null,
     }));
+    if (!options.effects) {
+      texturesReady = false;
+      return;
+    }
+    texturesReady = true;
     dust = art.dustStars(territory, seed);
     await nextTask();
+    if (!options.effects || territory !== systems) return;
     if (n) {
       haze = art.galacticHaze(territory, seed);
       paintDust();
@@ -1517,7 +1601,7 @@
     requestDraw();
     for (const nebula of nebulae) {
       await nextTask();
-      if (territory !== systems) return; // there is a new map
+      if (!options.effects || territory !== systems) return; // there is a new map
       nebula.image = art.nebulaCloud(nebula.name);
       requestDraw();
     }

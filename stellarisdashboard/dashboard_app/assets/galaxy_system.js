@@ -525,7 +525,13 @@
     }
 
     // Only while the window has the focus: otherwise the game has it most of the time.
-    const isMoving = () => scene && !panel.hidden && !document.hidden && document.hasFocus() && !reducedMotion.matches;
+    const isMoving = () =>
+      scene &&
+      !panel.hidden &&
+      !document.hidden &&
+      document.hasFocus() &&
+      !reducedMotion.matches &&
+      (!options.animate || options.animate());
     function animate() {
       clearTimeout(timer);
       if (!isMoving()) return;
@@ -647,7 +653,16 @@
       if (e.key === "Escape" && !e.defaultPrevented) close();
     });
 
-    return { show, close, reload: () => system && load() };
+    return {
+      show,
+      close,
+      reload: () => system && load(),
+      setAnimated: () => {
+        if (!scene) return;
+        drawFrame();
+        animate();
+      },
+    };
   }
 
   window.galaxySystem = { createPanel };
