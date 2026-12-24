@@ -536,38 +536,75 @@
     });
   }
 
-  // The territories cost more than all the rest. While the map is dragged, they come from a picture of them
-  // that reaches beyond the edges of the screen.
+  // The territories cost more than all the rest. While the map is dragged or zoomed, they come from a picture
+  // that reaches beyond the edges of the screen, scaled during a zoom and repainted sharply once it settles.
   const MARGIN = 180; // px
-  const territoryPicture = { canvas: art.newCanvas(0, 0), key: null, cx: 0, cy: 0, timer: 0 };
-  let lastTerritory = {}; // what the last frame showed: {key, cx, cy}
+  const territoryPicture = {
+    canvas: art.newCanvas(0, 0),
+    ver: null,
+    cx: 0,
+    cy: 0,
+    scale: 0,
+    timer: 0,
+    settle: 0,
+    settled: false,
+  };
+  let lastTerritory = {}; // what the last frame showed: {ver, cx, cy, scale}
   function freeTerritoryPicture() {
+    clearTimeout(territoryPicture.settle);
     art.freeCanvas(territoryPicture.canvas);
-    territoryPicture.key = null;
+    territoryPicture.ver = null;
   }
   function drawTerritory() {
-    const { cx, cy } = view;
-    const key = [view.scale, dpr, vw, vh, shapesVersion].join();
-    const isDragged = lastTerritory.key === key && (lastTerritory.cx !== cx || lastTerritory.cy !== cy);
-    lastTerritory = { key, cx, cy };
+    const { cx, cy, scale } = view;
+    const ver = [dpr, vw, vh, shapesVersion].join();
+    const isMoving =
+      lastTerritory.ver === ver &&
+      (lastTerritory.cx !== cx || lastTerritory.cy !== cy || lastTerritory.scale !== scale);
+    lastTerritory = { ver, cx, cy, scale };
     const picture = territoryPicture;
-    if (recording || (picture.key !== key && !isDragged)) return paintTerritory(ctx, 0);
+    if (recording || (picture.ver !== ver && !isMoving)) return paintTerritory(ctx, 0);
 
-    const s = dpr * view.scale;
-    const isInReach = Math.max(Math.abs(cx - picture.cx), Math.abs(cy - picture.cy)) * view.scale <= MARGIN;
-    if (picture.key !== key || !isInReach) {
+    const q = picture.scale ? scale / picture.scale : 0;
+    const covers =
+      picture.ver === ver &&
+      Math.abs(cx - picture.cx) * picture.scale + (vw / 2) * (picture.scale / scale) <= vw / 2 + MARGIN &&
+      Math.abs(cy - picture.cy) * picture.scale + (vh / 2) * (picture.scale / scale) <= vh / 2 + MARGIN;
+    if (picture.ver !== ver || !covers || q < 0.65 || q > 1.6 || (picture.settled && q !== 1)) {
       picture.canvas.width = canvas.width + 2 * MARGIN * dpr; // clears it
       picture.canvas.height = canvas.height + 2 * MARGIN * dpr;
       paintTerritory(picture.canvas.getContext("2d"), MARGIN);
-      Object.assign(picture, { key, cx, cy });
+      Object.assign(picture, { ver, cx, cy, scale });
     }
+    picture.settled = false;
+    const ratio = scale / picture.scale;
+    const s = dpr * scale;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
-    ctx.drawImage(
-      picture.canvas,
-      Math.round((picture.cx - cx) * s - MARGIN * dpr),
-      Math.round((cy - picture.cy) * s - MARGIN * dpr)
-    );
+    if (ratio === 1) {
+      ctx.drawImage(
+        picture.canvas,
+        Math.round((picture.cx - cx) * s - MARGIN * dpr),
+        Math.round((cy - picture.cy) * s - MARGIN * dpr)
+      );
+    } else {
+      const w = picture.canvas.width * ratio;
+      const h = picture.canvas.height * ratio;
+      ctx.drawImage(
+        picture.canvas,
+        canvas.width / 2 + (picture.cx - cx) * s - w / 2,
+        canvas.height / 2 + (cy - picture.cy) * s - h / 2,
+        w,
+        h
+      );
+    }
+    clearTimeout(picture.settle);
+    if (ratio !== 1) {
+      picture.settle = setTimeout(() => {
+        picture.settled = true;
+        requestDraw();
+      }, 150);
+    }
     clearTimeout(picture.timer);
     picture.timer = setTimeout(freeTerritoryPicture, 2000);
   }
