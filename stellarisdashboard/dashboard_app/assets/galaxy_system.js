@@ -10,7 +10,7 @@
   const art = window.galaxyArt;
   const FONT = "'Segoe UI', system-ui, 'Helvetica Neue', Arial, sans-serif";
   const TILT = 0.62; // the systems are seen from the side, like in the game
-  const FRAME_TIME = 40; // ms
+  const FRAME_TIME = 100; // ms
 
   const isStar = (planetClass) => /_star$|^pc_(pulsar|black_hole)$/.test(planetClass);
   const isAsteroid = (planetClass) => /asteroid/.test(planetClass);

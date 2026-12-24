@@ -29,6 +29,8 @@
 
 .galaxy-tooltip {
   position: absolute;
+  top: 0;
+  left: 0;
   display: none;
   z-index: 2;
   max-width: 260px;

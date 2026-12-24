@@ -324,6 +324,7 @@
 
     // dust makes it streaky
     const smooth = ctx.getImageData(0, 0, WIDTH, height).data;
+    freeCanvas(canvas);
     const dust = noise(seed);
     const image = paintPixels(WIDTH, height, (x, y) => {
       const density = Math.min(1, Math.max(0, (dust((5 * x) / WIDTH, (5 * y) / WIDTH, 5) - 0.3) * 2.2));

@@ -196,7 +196,7 @@
     const hasSameIcons = icons.length === n && icons.every((names, i) => isSame(names, newIcons[i]));
     icons = newIcons;
     if (!hasSameIcons) placedNames.key = null;
-    if (hasSameOwners) return !hasSameIcons;
+    if (hasSameOwners) return !hasSameIcons && options.names && dz() > SYSTEM_NAMES_DZOOM;
 
     // few countries change from one date to the next, the others keep their shape
     shapesVersion++;
@@ -374,9 +374,9 @@
   }
 
   // While another window has the focus, that is the game most of the time, which needs the memory.
+  // Keep country name canvases (~0.7 MB total) so unfocused live imports do not re-rasterize them.
   window.addEventListener("blur", () => {
     freeTerritoryPicture();
-    for (const shape of shapes) if (shape) freeNames(shape);
   });
 
   function useScreenSpace() {
@@ -959,6 +959,10 @@
   }
 
   let tooltipAt = null; // {left, top} while it is shown
+  let tooltipText = null;
+  let tooltipW = 0;
+  let tooltipH = 0;
+  let lastCursor = "";
   // Shows what is at a point: a system, or else the country.
   function showTooltip(left, top) {
     const i = nearestSystem(left, top);
@@ -971,18 +975,29 @@
       const c = system >= 0 ? ownerIdx[system] : -1;
       if (c >= 0) lines = [countryInfo[c].name, format(labels.systems, { num: shapes[c].systems.length })];
     }
-    canvas.style.cursor = i >= 0 ? "pointer" : "grab";
+    const cursor = i >= 0 ? "pointer" : "grab";
+    if (cursor !== lastCursor) {
+      canvas.style.cursor = cursor;
+      lastCursor = cursor;
+    }
     if (!lines) return hideTooltip();
+    const text = lines.join("\n");
     tooltipAt = { left, top };
-    tooltip.textContent = lines.join("\n");
-    tooltip.style.display = "block";
-    const w = tooltip.offsetWidth;
-    const h = tooltip.offsetHeight;
-    tooltip.style.left = Math.max(0, Math.min(left + 12, vw - w - 4)) + "px";
-    tooltip.style.top = Math.max(0, Math.min(top + 12, vh - h - 4)) + "px";
+    if (text !== tooltipText) {
+      tooltipText = text;
+      tooltip.textContent = text;
+      tooltip.style.display = "block";
+      tooltipW = tooltip.offsetWidth;
+      tooltipH = tooltip.offsetHeight;
+    }
+    const tx = Math.max(0, Math.min(left + 12, vw - tooltipW - 4));
+    const ty = Math.max(0, Math.min(top + 12, vh - tooltipH - 4));
+    tooltip.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
   }
   function hideTooltip() {
+    if (!tooltipAt && tooltipText === null) return;
     tooltipAt = null;
+    tooltipText = null;
     tooltip.style.display = "none";
   }
 
@@ -1393,9 +1408,11 @@
   function prepare(payload) {
     // the systems hardly ever change during a game, and most countries keep their shape
     const hasSameSystems = map !== null && isSame(map.xy, payload.xy) && isSame(map.lanes, payload.lanes);
+    const prevCountries = map ? map.countries : null;
+    const oldKeys = countryKeys;
+    const oldOwners = hasSameSystems ? ownerIdx : null;
     const oldShapes = new Map(hasSameSystems ? countryKeys.map((key, c) => [key, shapes[c]]) : []);
     map = payload;
-    ownerIdx = null;
     n = map.names.length;
     sx = new Float64Array(n);
     sy = new Float64Array(n);
@@ -1408,6 +1425,17 @@
     countryKeys = Object.keys(map.countries).map(Number);
     shapes = countryKeys.map((key) => oldShapes.get(key) || null);
     keyToIndex = new Map(countryKeys.map((k, i) => [k, i]));
+    const hasSameCountries =
+      hasSameSystems &&
+      prevCountries !== null &&
+      countryKeys.length === oldKeys.length &&
+      countryKeys.every(
+        (k, i) =>
+          k === oldKeys[i] &&
+          prevCountries[k][0] === payload.countries[k][0] &&
+          isSame(prevCountries[k][1], payload.countries[k][1])
+      );
+    ownerIdx = hasSameCountries ? oldOwners : null;
     countryInfo = countryKeys.map((k) => {
       const [name, flagColor, id] = map.countries[k];
       const color = mapColor(flagColor);
