@@ -623,19 +623,22 @@
   // How much of the special stars can be seen, which are dots like all others from afar
   const starDetail = (d) => smoothstep(0.8, 2.4, d);
 
-  // A star with its glow as one picture for the current zoom, as there can be a thousand on the screen.
+  // A star with its glow as one picture per quarter-octave of zoom, scaled smoothly between steps.
   function starPicture(look, d) {
-    const key = [view.scale, baseScale, dpr, R].join();
+    const qd = Math.round(d * 4) / 4;
+    const key = [qd, baseScale, dpr, R].join();
     if (look.paintedFor === key) return look.picture;
+    const qScale = baseScale * Math.pow(2, qd);
+    const qpx = (length, min, max) => clamp(length * qScale, min, max);
     const { star, scale, picture } = look;
-    const detail = starDetail(d);
+    const detail = starDetail(qd);
     const parts = [
-      ["glow", star.color, px(0.7 * R * scale, 5, 150), 0.59 * (0.25 + 0.55 * detail)],
-      ["glow", star.bright, px(0.3 * R * scale, 2, 48), 0.35 + 0.65 * detail],
+      ["glow", star.color, qpx(0.7 * R * scale, 5, 150), 0.59 * (0.25 + 0.55 * detail)],
+      ["glow", star.bright, qpx(0.3 * R * scale, 2, 48), 0.35 + 0.65 * detail],
     ];
-    if (star.flare && d > 1.4) parts.push(["flare", star.bright, px(0.6 * R * scale, 0, 110), 0.35 * smoothstep(1.4, 2.8, d)]);
-    if (star.ring && detail > 0) parts.push(["ring", star.color, px(0.36 * R, 0, 60), 0.35 * detail]);
-    if (star.beam && detail > 0) parts.push(["beam", star.bright, px(0.8 * R, 0, 150), 0.47 * detail]);
+    if (star.flare && qd > 1.4) parts.push(["flare", star.bright, qpx(0.6 * R * scale, 0, 110), 0.35 * smoothstep(1.4, 2.8, qd)]);
+    if (star.ring && detail > 0) parts.push(["ring", star.color, qpx(0.36 * R, 0, 60), 0.35 * detail]);
+    if (star.beam && detail > 0) parts.push(["beam", star.bright, qpx(0.8 * R, 0, 150), 0.47 * detail]);
     const size = Math.ceil(dpr * Math.max(...parts.map((part) => part[2]))) + 2;
     picture.width = picture.height = size; // clears it
     const paint = picture.getContext("2d");
@@ -647,9 +650,10 @@
     paint.globalAlpha = 0.5 + 0.5 * detail;
     paint.fillStyle = rgb(star.bright);
     paint.beginPath();
-    paint.arc(size / 2, size / 2, dpr * px(0.045 * R * scale, px(0.05 * R, 0.5, 1), 4), 0, 2 * Math.PI);
+    paint.arc(size / 2, size / 2, dpr * qpx(0.045 * R * scale, qpx(0.05 * R, 0.5, 1), 4), 0, 2 * Math.PI);
     paint.fill();
     look.paintedFor = key;
+    look.paintedScale = qScale;
     return picture;
   }
 
@@ -674,7 +678,7 @@
       const { places } = look;
       if (!places.length) continue;
       const picture = starPicture(look, d);
-      const size = picture.width / dpr;
+      const size = (picture.width / dpr) * (view.scale / look.paintedScale);
       for (let k = 0; k < places.length; k += 2) {
         ctx.drawImage(picture, places[k] - size / 2, places[k + 1] - size / 2, size, size);
       }
@@ -749,7 +753,7 @@
 
   // The picture of a name, as drawing outlined letters is slow. Its resolution is right for a range of zooms.
   function namePicture(name, color, height) {
-    const fontSize = Math.round(Math.min(64 * dpr, Math.pow(2, Math.ceil(2 * Math.log2(height * dpr)) / 2)));
+    const fontSize = Math.round(Math.min(48 * dpr, Math.max(16 * dpr, Math.pow(2, Math.ceil(Math.log2(height * dpr))))));
     if (name.picture && name.fontSize === fontSize && name.color === color) return name.picture;
     art.freeCanvas(name.picture);
     const [x0, y0, x1, y1] = name.box;
