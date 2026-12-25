@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 22:03+0100\n"
+"POT-Creation-Date: 2026-12-25 02:51+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -5210,32 +5210,36 @@ msgstr "Hiperrutas"
 msgid "Nebulae"
 msgstr "Nebulosas"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:101
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:116
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:97
+msgid "Visual effects"
+msgstr "Efectos visuales"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:102
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:117
 msgid "Timelapse Export"
 msgstr "Exportación de timelapse"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:103
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:104
 msgid "Start date"
 msgstr "Fecha de inicio"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:106
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:107
 msgid "End date"
 msgstr "Fecha de fin"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:109
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:110
 msgid "Step size (days)"
 msgstr "Tamaño de paso (días)"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:112
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:113
 msgid "Frame time (ms)"
 msgstr "Duración del fotograma (ms)"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:115
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:116
 msgid "Export Timelapse"
 msgstr "Exportar timelapse"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:119
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:120
 msgid ""
 "Saves the map as you see it here as a video in your downloads. Keep this tab open until it is "
 "done."
@@ -5243,7 +5247,7 @@ msgstr ""
 "Guarda el mapa tal como lo ves aquí como vídeo en tus descargas. Mantén esta pestaña abierta "
 "hasta que termine."
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:120
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:121
 msgid ""
 "Plays the map as you see it here and saves it as a video in your downloads. Keep this tab open "
 "and visible until it is done."
@@ -6470,3 +6474,4 @@ msgstr "El disco de la carpeta de copias de seguridad %(folder)s está casi llen
 #, python-format
 msgid "Saves could not be copied to %(folder)s: %(error)s"
 msgstr "No se pudieron copiar los guardados a %(folder)s: %(error)s"
+

@@ -1488,7 +1488,10 @@
     const hasSameSystems = map !== null && isSame(map.xy, payload.xy) && isSame(map.lanes, payload.lanes);
     const prevCountries = map ? map.countries : null;
     const oldKeys = countryKeys;
-    const oldOwners = hasSameSystems ? ownerIdx : null;
+    // without these, applyDate() has nothing new to draw if the owners are the same
+    const hasSameSigns =
+      hasSameSystems && ["stars", "capitals", "bypasses"].every((key) => JSON.stringify(map[key]) === JSON.stringify(payload[key]));
+    const oldOwners = hasSameSigns ? ownerIdx : null;
     const oldShapes = new Map(hasSameSystems ? countryKeys.map((key, c) => [key, shapes[c]]) : []);
     map = payload;
     n = map.names.length;

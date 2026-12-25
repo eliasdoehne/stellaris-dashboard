@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Stellaris Dashboard VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 22:03+0100\n"
+"POT-Creation-Date: 2026-12-25 02:51+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ja\n"
@@ -4994,38 +4994,42 @@ msgstr "ハイパーレーン"
 msgid "Nebulae"
 msgstr "星雲"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:101
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:116
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:97
+msgid "Visual effects"
+msgstr "視覚効果"
+
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:102
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:117
 msgid "Timelapse Export"
 msgstr "タイムラプスのエクスポート"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:103
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:104
 msgid "Start date"
 msgstr "開始日"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:106
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:107
 msgid "End date"
 msgstr "終了日"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:109
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:110
 msgid "Step size (days)"
 msgstr "ステップサイズ（日）"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:112
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:113
 msgid "Frame time (ms)"
 msgstr "フレーム時間（ms）"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:115
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:116
 msgid "Export Timelapse"
 msgstr "タイムラプスをエクスポート"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:119
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:120
 msgid ""
 "Saves the map as you see it here as a video in your downloads. Keep this tab open until it is "
 "done."
 msgstr "ここに表示されているとおりのマップを、動画としてダウンロードフォルダーに保存します。完了するまで、このタブを開いたままにしてください。"
 
-#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:120
+#: stellarisdashboard/dashboard_app/templates/galaxy_map.html:121
 msgid ""
 "Plays the map as you see it here and saves it as a video in your downloads. Keep this tab open "
 "and visible until it is done."
@@ -6187,3 +6191,4 @@ msgstr "バックアップフォルダー %(folder)s のディスクの空きが
 #, python-format
 msgid "Saves could not be copied to %(folder)s: %(error)s"
 msgstr "セーブを %(folder)s にコピーできませんでした: %(error)s"
+
