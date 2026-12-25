@@ -51,6 +51,13 @@ galactic_object={{
         starbases={{ 0 }}
     }}
 }}
+nebula={{
+    coordinate={{ x=29.17 y=-391.71 }}
+    name={{ key="Arija_Patch" }}
+    radius=30
+    galactic_object=0
+}}
+nebula={{ coordinate={{ x=-100 y=50 }} name={{ key="Veil" }} radius=45 }}
 starbase_mgr={{
     starbases={{
         0={{ level="starbase_level_outpost" station=100 }}
@@ -131,6 +138,11 @@ def test_imported_rows_are_read_by_the_orm(tmp_path, monkeypatch):
             assert cds[1].net_energy == pytest.approx(12.5)
             assert cds[1].controlled_systems == 1
             assert session.query(datamodel.Planet).count() == 2
+            nebulae = session.query(datamodel.Nebula).order_by(datamodel.Nebula.nebula_id).all()
+            # not repeated by the second save
+            assert [(n.name, n.coordinate_x, n.coordinate_y, n.radius) for n in nebulae] == [
+                ('{"key": "Arija_Patch"}', 29.17, -391.71, 30), ('{"key": "Veil"}', -100, 50, 45)
+            ]
     finally:
         datamodel.dispose_engines()
 
@@ -384,6 +396,81 @@ def _content(db_file):
     with contextlib.closing(sqlite3.connect(db_file)) as con:
         con.execute("UPDATE game SET db_last_updated = NULL")
         return list(con.iterdump())
+
+
+def _system_with_objects(year, starbase_level, *, megastructure=None, has_station=True, extra_planet=False):
+    """A system with a star, a planet and its moon, a starbase and a mining station."""
+    def place(x, y):
+        return {"x": x, "y": y, "origin": 0}
+
+    planets = {
+        1: {"name": {"key": "Star"}, "planet_class": "pc_g_star", "planet_size": 30, "orbit": 0, "coordinate": place(0, 0)},
+        2: {"name": {"key": "World"}, "planet_class": "pc_barren", "planet_size": 13, "orbit": 40.5,
+            "coordinate": place(40.5, 0), "shipclass_orbital_station": 200 if has_station else None},
+        3: {"name": {"key": "Moon"}, "planet_class": "pc_barren", "planet_size": 5, "orbit": 8,
+            "coordinate": place(40.5, 8), "moon_of": 2},
+    }
+    if extra_planet:
+        planets[4] = {"name": {"key": "Habitat"}, "planet_class": "pc_habitat", "planet_size": 6, "orbit": 12, "coordinate": place(0, 12)}
+    return {
+        "date": f"{year}.01.01",
+        "galactic_object": {0: {
+            "coordinate": {"x": 1, "y": 2}, "star_class": "sc_g", "name": {"key": "Sys"}, "starbases": [0, 1],
+            "planet": list(planets),
+        }},
+        "planets": {"planet": planets},
+        "country": {0: {
+            "name": {"key": "Empire"}, "type": "default",
+            "fleets_manager": {"owned_fleets": [{"fleet": 100}, {"fleet": 200}, {"fleet": 300}]},
+        }},
+        "starbase_mgr": {"starbases": {
+            0: {"level": starbase_level, "type": "sshipyard", "station": 10,
+                "modules": {0: "shipyard", 1: "anchorage"}, "buildings": {0: "crew_quarters"}},
+            1: {"level": "starbase_level_civilian_arkship_1", "station": 30},
+        }},
+        "ships": {
+            10: {"fleet": 100, "coordinate": place(20, -20)},
+            20: {"fleet": 200, "ship_design_implementation": {"design": 5}},
+            30: {"fleet": 300, "coordinate": place(year, 0)},
+        },
+        "ship_design": {5: {"growth_stages": [{"ship_size": "mining_station"}]}},
+        "fleet": {fleet: {"name": {"key": "F"}, "ships": [fleet // 10]} for fleet in (100, 200, 300)},
+        "megastructures": {7: {"type": megastructure, "coordinate": place(0, 60), "owner": 0, "planet": 4294967295}} if megastructure else {},
+    }
+
+
+def test_starbases_stations_and_megastructures_have_a_history(tmp_path):
+    gamestates = [
+        _system_with_objects(2200, "starbase_level_outpost"),
+        _system_with_objects(2201, "starbase_level_outpost", megastructure="dyson_sphere_0"),
+        _system_with_objects(2202, "starbase_level_starport", megastructure="dyson_sphere_1", extra_planet=True),
+        _system_with_objects(2203, "starbase_level_starport", megastructure="dyson_sphere_1", has_station=False),
+    ]
+    import_gamestates(tmp_path / "continuous.db", gamestates)
+    for gs in gamestates:
+        import_gamestate_dict(tmp_path / "continued.db", gs)
+    assert _content(tmp_path / "continuous.db") == _content(tmp_path / "continued.db")
+
+    with contextlib.closing(sqlite3.connect(tmp_path / "continuous.db")) as con:
+        objects = con.execute(
+            "SELECT kind, text, planet_id, coordinate_x, coordinate_y, start_date_days, end_date_days, country_id IS NOT NULL "
+            "FROM system_object JOIN shared_description USING (description_id) ORDER BY system_object_id"
+        ).fetchall()
+        planets = con.execute(
+            "SELECT planet_id_in_game, planet_size, orbit, coordinate_x, coordinate_y, moon_of, created_date FROM planet"
+        ).fetchall()
+    fittings = "sshipyard|shipyard,anchorage|crew_quarters"
+    # what is in the first save has no start, and arkships are not starbases
+    assert objects == [
+        ("starbase", f"starbase_level_outpost|{fittings}", None, 20, -20, None, 720, 1),
+        ("station", "mining_station", 2, 40.5, 0, None, 1080, 1),
+        ("megastructure", "dyson_sphere_0", None, 0, 60, 360, 720, 1),
+        ("megastructure", "dyson_sphere_1", None, 0, 60, 720, None, 1),
+        ("starbase", f"starbase_level_starport|{fittings}", None, 20, -20, 720, None, 1),
+    ]
+    assert planets == [
+        (1, 30, 0, 0, 0, None, None), (2, 13, 40.5, 40.5, 0, None, None), (3, 5, 8, 40.5, 8, 2, None), (4, 6, 12, 0, 12, None, 720),
+    ]
 
 
 def test_an_import_continued_from_the_database_gives_the_same_result(tmp_path):

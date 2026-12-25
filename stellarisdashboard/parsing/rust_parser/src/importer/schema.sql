@@ -338,6 +338,16 @@ CREATE TABLE leader (
 	FOREIGN KEY(species_id) REFERENCES species (species_id),
 	FOREIGN KEY(fleet_id) REFERENCES fleet (fleet_id)
 );
+CREATE TABLE nebula (
+	nebula_id INTEGER NOT NULL,
+	game_id INTEGER,
+	name VARCHAR(80),
+	coordinate_x FLOAT,
+	coordinate_y FLOAT,
+	radius FLOAT,
+	PRIMARY KEY (nebula_id),
+	FOREIGN KEY(game_id) REFERENCES game (game_id)
+);
 CREATE TABLE planet (
 	planet_id INTEGER NOT NULL,
 	planet_name VARCHAR(50),
@@ -345,6 +355,12 @@ CREATE TABLE planet (
 	planet_id_in_game INTEGER,
 	system_id INTEGER,
 	colonized_date INTEGER,
+	created_date INTEGER,
+	planet_size INTEGER,
+	orbit FLOAT NOT NULL,
+	coordinate_x FLOAT NOT NULL,
+	coordinate_y FLOAT NOT NULL,
+	moon_of INTEGER,
 	districts_hash INTEGER,
 	deposits_hash INTEGER,
 	buildings_hash INTEGER,
@@ -561,6 +577,24 @@ CREATE TABLE system (
 	FOREIGN KEY(game_id) REFERENCES game (game_id),
 	FOREIGN KEY(country_id) REFERENCES country (country_id)
 );
+CREATE TABLE system_object (
+	system_object_id INTEGER NOT NULL,
+	system_id INTEGER NOT NULL,
+	planet_id INTEGER,
+	country_id INTEGER,
+	kind VARCHAR(20) NOT NULL,
+	object_id_in_game INTEGER NOT NULL,
+	description_id INTEGER NOT NULL,
+	coordinate_x FLOAT NOT NULL,
+	coordinate_y FLOAT NOT NULL,
+	start_date_days INTEGER,
+	end_date_days INTEGER,
+	PRIMARY KEY (system_object_id),
+	FOREIGN KEY(system_id) REFERENCES system (system_id),
+	FOREIGN KEY(planet_id) REFERENCES planet (planet_id),
+	FOREIGN KEY(country_id) REFERENCES country (country_id),
+	FOREIGN KEY(description_id) REFERENCES shared_description (description_id)
+);
 CREATE TABLE system_ownership (
 	system_ownership_id INTEGER NOT NULL,
 	system_id INTEGER,
@@ -673,6 +707,7 @@ CREATE INDEX ix_storyline_start_date_days ON storyline (start_date_days);
 CREATE INDEX ix_storyline_storyline_id_in_game ON storyline (storyline_id_in_game);
 CREATE INDEX ix_storyline_storyline_type ON storyline (storyline_type);
 CREATE INDEX ix_system_country_id ON system (country_id);
+CREATE INDEX ix_system_object_system_id ON system_object (system_id);
 CREATE INDEX ix_system_ownership_end_date_days ON system_ownership (end_date_days);
 CREATE INDEX ix_system_ownership_start_date_days ON system_ownership (start_date_days);
 CREATE INDEX ix_system_ownership_system_id ON system_ownership (system_id);

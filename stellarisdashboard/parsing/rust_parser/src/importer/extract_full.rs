@@ -8,7 +8,7 @@ use crate::zip_io::{read_zip_entry, PaddedBytes};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 // ===========================================================================
-// Zero-Copy Typed Save Data Model (100% of all 43 tables / 45 processors)
+// Zero-Copy Typed Save Data Model (100% of all 44 tables / 46 processors)
 // ===========================================================================
 
 #[derive(Debug, Default)]
@@ -22,6 +22,7 @@ pub struct SaveData<'a> {
 
     pub systems: Vec<SystemRec<'a>>,
     pub bypasses: FxHashMap<i64, BypassRec<'a>>,
+    pub nebulae: Vec<NebulaRec<'a>>,
     pub countries: Vec<CountryRec<'a>>,
     pub starbases: FxHashMap<i64, StarbaseRec<'a>>,
     pub ships: FxHashMap<i64, ShipRec<'a>>,
@@ -72,6 +73,14 @@ pub struct SystemRec<'a> {
     pub planets: Vec<i64>,
     pub bypasses: Vec<i64>,
     pub previous_owner: Option<i64>,
+}
+
+#[derive(Debug, Default)]
+pub struct NebulaRec<'a> {
+    pub name_raw: &'a str,
+    pub x: f64,
+    pub y: f64,
+    pub radius: f64,
 }
 
 #[derive(Debug, Default)]
@@ -182,6 +191,9 @@ pub const DIPLO_EMBASSY: u16 = 1 << 10;
 pub struct StarbaseRec<'a> {
     pub station: Option<i64>,
     pub level: &'a str,
+    pub focus: &'a str,
+    pub modules: Vec<&'a str>,
+    pub buildings: Vec<&'a str>,
 }
 
 #[derive(Debug, Default)]
@@ -191,6 +203,8 @@ pub struct ShipRec<'a> {
     pub design_id: Option<i64>,
     pub growth_stage: i32,
     pub coord_origin: Option<i64>,
+    pub x: f64,
+    pub y: f64,
     pub colonize_date: Option<&'a str>,
 }
 
@@ -234,10 +248,25 @@ pub struct SpeciesRec<'a> {
     pub traits: Vec<&'a str>,
 }
 
+/// Where a planet or star is in its system, and how large it is.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PlanetPlace {
+    pub size: Option<i64>,
+    /// Radius of the orbit around the star or, for a moon, around its planet.
+    pub orbit: f64,
+    /// Relative to the centre of the system.
+    pub x: f64,
+    pub y: f64,
+    pub moon_of: Option<i64>,
+}
+
 #[derive(Debug, Default)]
 pub struct PlanetRec<'a> {
     pub name_raw: &'a str,
     pub planet_class: Option<&'a str>,
+    pub place: PlanetPlace,
+    /// The fleet of the mining, research or observation station.
+    pub station_fleet: Option<i64>,
     pub colony_id: Option<i64>,
     pub colonize_date: Option<&'a str>,
     pub is_under_colonization: bool,
@@ -422,6 +451,10 @@ pub struct SpyNetworkRec {
 pub struct MegastructureRec<'a> {
     pub mtype: &'a str,
     pub coord_origin: Option<i64>,
+    pub x: f64,
+    pub y: f64,
+    pub owner: Option<i64>,
+    pub planet: Option<i64>,
 }
 
 #[derive(Debug, Default)]
@@ -960,6 +993,21 @@ fn extract_section<'a>(cur: &mut Cursor<'a>, section: &'a str, gs: &mut SaveData
         "galactic_object" => {
             cur.records(|cur, id| extract_one_system(cur, id, gs));
         }
+        // one section per nebula
+        "nebula" => {
+            let mut rec = NebulaRec::default();
+            cur.block(|cur, k| match k {
+                "name" => rec.name_raw = cur.read_raw_value(),
+                "coordinate" => cur.block(|cur, ck| match ck {
+                    "x" => cur.set(&mut rec.x),
+                    "y" => cur.set(&mut rec.y),
+                    _ => cur.skip_value(),
+                }),
+                "radius" => cur.set(&mut rec.radius),
+                _ => cur.skip_value(),
+            });
+            gs.nebulae.push(rec);
+        }
         "bypasses" => {
             cur.records(|cur, id| {
                 let mut rec = BypassRec {
@@ -990,6 +1038,9 @@ fn extract_section<'a>(cur: &mut Cursor<'a>, section: &'a str, gs: &mut SaveData
                     cur.fields(|cur, sk| match sk {
                         "station" => rec.station = cur.read_i64_or_skip(),
                         "level" => cur.set(&mut rec.level),
+                        "type" => cur.set(&mut rec.focus),
+                        "modules" => cur.block(|cur, _| rec.modules.extend(cur.read_str_or_skip())),
+                        "buildings" => cur.block(|cur, _| rec.buildings.extend(cur.read_str_or_skip())),
                         _ => cur.skip_value(),
                     });
                     gs.starbases.insert(id, rec);
@@ -1528,11 +1579,14 @@ fn extract_section<'a>(cur: &mut Cursor<'a>, section: &'a str, gs: &mut SaveData
                 let mut rec = MegastructureRec::default();
                 cur.fields(|cur, k| match k {
                     "type" => cur.set(&mut rec.mtype),
-                    "coordinate" => {
-                        cur.inside("origin", |cur| {
-                            rec.coord_origin = cur.read_i64_or_skip();
-                        });
-                    }
+                    "coordinate" => cur.block(|cur, ck| match ck {
+                        "x" => cur.set(&mut rec.x),
+                        "y" => cur.set(&mut rec.y),
+                        "origin" => rec.coord_origin = cur.read_i64_or_skip(),
+                        _ => cur.skip_value(),
+                    }),
+                    "owner" => rec.owner = cur.read_i64_or_skip(),
+                    "planet" => rec.planet = cur.read_i64_or_skip(),
                     _ => cur.skip_value(),
                 });
                 gs.megastructures.insert(id, rec);
@@ -1957,11 +2011,12 @@ fn extract_one_ship<'a>(cur: &mut Cursor<'a>, id: i64, gs: &mut SaveData<'a>) {
         "fleet" => rec.fleet = cur.read_i64_or_skip(),
         "leader" => rec.leader = cur.read_i64_or_skip(),
         "colonize_date" => rec.colonize_date = cur.read_str_or_skip(),
-        "coordinate" => {
-            cur.inside("origin", |cur| {
-                rec.coord_origin = cur.read_ref_id();
-            });
-        }
+        "coordinate" => cur.block(|cur, ck| match ck {
+            "x" => cur.set(&mut rec.x),
+            "y" => cur.set(&mut rec.y),
+            "origin" => rec.coord_origin = cur.read_ref_id(),
+            _ => cur.skip_value(),
+        }),
         "ship_design_implementation" => {
             cur.block(|cur, dk| match dk {
                 "design" => rec.design_id = cur.read_ref_id(),
@@ -2024,6 +2079,15 @@ fn extract_one_planet<'a>(cur: &mut Cursor<'a>, id_s: &'a str, gs: &mut SaveData
     cur.fields(|cur, k| match k {
         "name" => rec.name_raw = cur.read_raw_value(),
         "planet_class" => rec.planet_class = cur.read_str_or_skip(),
+        "planet_size" => rec.place.size = cur.read_i64_or_skip(),
+        "orbit" => cur.set(&mut rec.place.orbit),
+        "coordinate" => cur.block(|cur, ck| match ck {
+            "x" => cur.set(&mut rec.place.x),
+            "y" => cur.set(&mut rec.place.y),
+            _ => cur.skip_value(),
+        }),
+        "moon_of" => rec.place.moon_of = cur.read_ref_id(),
+        "shipclass_orbital_station" => rec.station_fleet = cur.read_ref_id(),
         "colony" => rec.colony_id = cur.read_ref_id(),
         "colonize_date" => rec.colonize_date = cur.read_str_or_skip(),
         "is_under_colonization" => {

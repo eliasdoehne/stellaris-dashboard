@@ -1,6 +1,6 @@
 //! Imports save files into the SQLite database of a campaign, for Python (via PyO3).
 //!
-//! `extract_full` reads a save into typed records, the processors (`proc_core`, `proc_events`) compare
+//! `extract_full` reads a save into typed records, the processors (`proc_*`) compare
 //! them with the in-memory `CampaignState` and write the changes with the macros of `sql`. `hydrate`
 //! rebuilds the state from an existing database, so an import can continue it.
 
@@ -9,6 +9,7 @@ pub mod extract_full;
 pub mod hydrate;
 pub mod proc_core;
 pub mod proc_events;
+pub mod proc_system_objects;
 pub mod sql;
 pub mod state;
 

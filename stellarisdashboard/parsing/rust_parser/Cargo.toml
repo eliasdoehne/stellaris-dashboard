@@ -21,8 +21,6 @@ simdutf8 = "0.1"
 rustc-hash = "2"
 # Bundled SQLite for direct native save-to-SQLite campaign ingestion.
 rusqlite = { version = "0.37", features = ["bundled"] }
-# Pure-Rust Delaunay triangulation for galaxy Voronoi territory polygons and borders.
-delaunator = "1"
 
 [profile.dev]
 opt-level = 0

@@ -6,18 +6,43 @@
 
 {% block body %}
 {# Texts for galaxy_map.js. Messages with %(placeholders)s are filled in by the script, so the placeholders are passed through unchanged here. #}
+{# Translators: tooltip on the territory of a country on the galaxy map; %(num)s is a number #}
+{% set systems_label = _("Systems: %(num)s", num="%(num)s") %}
+{# Translators: colonized planets in a star system on the galaxy map; %(num)s is a number #}
+{% set colonies_label = _("Colonies: %(num)s", num="%(num)s") %}
+{# Translators: on the galaxy map, a system that has the capital of a country #}
+{% set capital_label = _("Capital of %(country)s", country="%(country)s") %}
+{# Translators: the size of a planet; %(num)s is a number #}
+{% set size_label = _("Size %(num)s", num="%(num)s") %}
+{# Translators: when a planet was colonized #}
+{% set colonized_label = _("Colonized: %(date)s", date="%(date)s") %}
+{# Translators: heading of the planets of a star system that have nothing special; %(num)s is their number #}
+{% set others_label = _("Others: %(num)s", num="%(num)s") %}
 {% set labels = {
-    "selectedSystem": _("Selected system: %(system)s (%(owner)s)", system="%(system)s", owner="%(owner)s"),
+    "systems": systems_label,
+    "colonies": colonies_label,
+    "capital": capital_label,
     "unclaimed": _("Unclaimed"),
     "loadFailed": _("Failed to load galaxy map."),
     "stopRecording": _("Stop and Save"),
     "wrongDates": _("Start date must be before end date."),
     "notSupported": _("This browser cannot record videos."),
+    "systemFailed": _("Failed to load the system."),
+    "starbase": pgettext("galaxy map", "Starbase"),
+    "megastructures": pgettext("galaxy map", "Megastructures"),
+    "colonyList": pgettext("galaxy map", "Colonies"),
+    "resources": pgettext("galaxy map", "Resources"),
+    "districts": pgettext("ledger detail", "Districts"),
+    "buildings": pgettext("ledger detail", "Buildings"),
+    "size": size_label,
+    "colonized": colonized_label,
+    "others": others_label,
 } %}
 {% set date_pattern = "\\d{4}\\.(0[1-9]|1[0-2])\\.(0[1-9]|[12]\\d|30)" %}
 <div class="galaxy-page" data-galaxy-config='{{ {
         "gameName": game_name,
         "mapUrl": url_for("galaxy_map_json", game_id=game_name),
+        "systemUrl": url_for("galaxy_system_json", game_id=game_name, system_id=0),
         "historyUrl": url_for("history_page", game_id=game_name),
         "maxDate": max_date,
         "labels": labels
@@ -27,9 +52,32 @@
         <canvas id="galaxy-canvas" class="galaxy-canvas"></canvas>
         <div id="galaxy-tooltip" class="galaxy-tooltip" role="tooltip"></div>
         <div id="galaxy-loading" class="galaxy-loading">{{ _("Loading galaxy…") }}</div>
+        <section id="galaxy-system" class="galaxy-system" hidden>
+            <header class="galaxy-system-header">
+                <h3 data-part="name"></h3>
+                <button type="button" data-part="enlarge" aria-pressed="false" title="{{ _('Enlarge') }}" aria-label="{{ _('Enlarge') }}">&#x2922;</button>
+                <button type="button" data-part="close" title="{{ _('Close') }}" aria-label="{{ _('Close') }}">&times;</button>
+            </header>
+            <div class="galaxy-system-body" data-part="body">
+                <div class="galaxy-system-view">
+                    <canvas data-part="drawing"></canvas>
+                    <div class="galaxy-tooltip" data-part="tooltip" role="tooltip" hidden></div>
+                </div>
+                <p class="galaxy-system-owner" data-part="owner"></p>
+                <p class="galaxy-system-line" data-part="facts"></p>
+                <p class="galaxy-hint" role="alert" data-part="message" hidden></p>
+                <div class="galaxy-system-list" data-part="list"></div>
+                <p class="galaxy-hint" data-part="note" hidden>{{ _("Districts, buildings and deposits are shown as of the latest save.") }}</p>
+            </div>
+        </section>
         <div class="galaxy-date-readout">
             {# Translators: keep the <strong id="galaxy-date-label"> tag around the date, the map updates it #}
             {% trans trimmed date=current_date %}Galaxy Map at <strong id="galaxy-date-label">{{ date }}</strong>{% endtrans %}
+        </div>
+        <div class="galaxy-zoom">
+            <button type="button" id="galaxy-zoom-in" title="{{ _('Zoom in') }}" aria-label="{{ _('Zoom in') }}">+</button>
+            <button type="button" id="galaxy-zoom-out" title="{{ _('Zoom out') }}" aria-label="{{ _('Zoom out') }}">&minus;</button>
+            <button type="button" id="galaxy-zoom-fit" title="{{ _('Show the whole galaxy') }}" aria-label="{{ _('Show the whole galaxy') }}">&#x2922;</button>
         </div>
     </div>
 
@@ -38,7 +86,15 @@
             <h3 class="galaxy-control-title">{{ _("Date") }}</h3>
             <input type="range" id="galaxy-date-slider" class="galaxy-slider"
                    min="0" max="{{ max_date }}" step="1" value="{{ max_date }}">
-            <p id="galaxy-selection" class="galaxy-selection tl-hint">{{ _("Click the map to select a system") }}</p>
+            <p class="galaxy-selection">{{ _("Click the map to select a system") }}</p>
+        </section>
+
+        <section class="galaxy-control-group">
+            <h3 class="galaxy-control-title">{{ _("Display") }}</h3>
+            <label class="galaxy-check"><input type="checkbox" data-galaxy-option="names"> {{ _("System names") }}</label>
+            <label class="galaxy-check"><input type="checkbox" data-galaxy-option="lanes"> {{ _("Hyperlanes") }}</label>
+            <label class="galaxy-check"><input type="checkbox" data-galaxy-option="nebulae"> {{ _("Nebulae") }}</label>
+            <label class="galaxy-check"><input type="checkbox" data-galaxy-option="effects"> {{ _("Visual effects") }}</label>
         </section>
 
         <section class="galaxy-control-group">
@@ -71,5 +127,8 @@
 
 {# deferred, so that they run after the shared scripts (logic.js) #}
 <script src="{{ asset_url('webm.js') }}" defer></script>
+<script src="{{ asset_url('galaxy_geometry.js') }}" defer></script>
+<script src="{{ asset_url('galaxy_art.js') }}" defer></script>
+<script src="{{ asset_url('galaxy_system.js') }}" defer></script>
 <script src="{{ asset_url('galaxy_map.js') }}" defer></script>
 {% endblock %}

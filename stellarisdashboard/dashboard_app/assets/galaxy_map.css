@@ -13,7 +13,7 @@
 
 .galaxy-stage {
   position: relative;
-  background: var(--inset);
+  background: #03050b; /* space is dark in every theme */
   border: 1px solid var(--line);
   border-radius: var(--radius);
   overflow: hidden;
@@ -29,19 +29,26 @@
 
 .galaxy-tooltip {
   position: absolute;
+  top: 0;
+  left: 0;
   display: none;
   z-index: 2;
   max-width: 260px;
   padding: 4px 8px;
-  background: rgba(20, 25, 25, 0.92);
-  border: 1px solid var(--line);
+  background: rgba(8, 12, 24, 0.92);
+  border: 1px solid rgba(140, 170, 220, 0.25);
   border-radius: var(--radius-sm);
-  color: var(--text);
+  color: rgba(230, 236, 245, 0.75);
   font-family: var(--font-body);
   font-size: 12px;
   line-height: 1.4;
   white-space: pre-line;
   pointer-events: none;
+}
+
+.galaxy-tooltip::first-line {
+  color: #e6ecf5;
+  font-weight: 600;
 }
 
 .galaxy-loading {
@@ -61,10 +68,10 @@
   left: 50%;
   transform: translateX(-50%);
   padding: 4px 12px;
-  background: rgba(20, 25, 25, 0.72);
-  border: 1px solid var(--line);
+  background: rgba(8, 12, 24, 0.72);
+  border: 1px solid rgba(140, 170, 220, 0.18);
   border-radius: var(--radius-sm);
-  color: var(--text);
+  color: #e6ecf5;
   font-family: var(--font-body);
   font-size: 14px;
   pointer-events: none;
@@ -72,6 +79,204 @@
 
 .galaxy-date-readout strong {
   color: var(--amber-bright);
+}
+
+.galaxy-zoom {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(140, 170, 220, 0.22);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: rgba(8, 12, 24, 0.78);
+}
+
+.galaxy-zoom button {
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: #cfd9ea;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.galaxy-zoom button + button {
+  border-top: 1px solid rgba(140, 170, 220, 0.15);
+}
+
+.galaxy-zoom button:hover {
+  background: rgba(120, 160, 230, 0.16);
+  color: #fff;
+}
+
+/* The panel of a system. Like the map, it is dark in every theme. */
+.galaxy-system {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 12px;
+  width: min(380px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: rgba(8, 12, 24, 0.94);
+  border: 1px solid rgba(140, 170, 220, 0.25);
+  border-radius: var(--radius-sm);
+  color: #cfd9ea;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.galaxy-system[hidden] {
+  display: none;
+}
+
+.galaxy-system.is-large {
+  top: 52px; /* below the date */
+  width: min(860px, calc(100% - 24px));
+  max-height: calc(100% - 64px);
+}
+
+.galaxy-system:not([hidden], .is-large) ~ .galaxy-date-readout {
+  left: calc(50% + 196px);
+}
+
+.galaxy-system a {
+  color: inherit;
+}
+
+.galaxy-system-header {
+  display: flex;
+  align-items: center;
+  padding: 6px 6px 6px 12px;
+}
+
+.galaxy-system-header h3 {
+  flex: 1;
+  margin: 0;
+  color: #e6ecf5;
+  font-size: 15px;
+}
+
+.galaxy-system-header button {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: #cfd9ea;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.galaxy-system-header button:hover {
+  background: rgba(120, 160, 230, 0.16);
+  color: #fff;
+}
+
+.galaxy-system-body {
+  overflow-y: auto;
+  padding-bottom: 10px;
+}
+
+.galaxy-system-body > :not(.galaxy-system-view) {
+  margin: 6px 12px 0;
+}
+
+.galaxy-system-view {
+  position: relative;
+  height: 245px;
+}
+
+.is-large .galaxy-system-view {
+  height: min(520px, 55vh);
+}
+
+.galaxy-system-view canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.galaxy-system-view .galaxy-tooltip:not([hidden]) {
+  display: block;
+}
+
+.galaxy-system-owner i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
+.galaxy-system-line {
+  display: block;
+  color: rgba(190, 204, 226, 0.72);
+}
+
+.galaxy-system-list h4,
+.galaxy-system-list summary {
+  margin: 12px 0 4px;
+  color: rgba(190, 204, 226, 0.6);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.galaxy-system-list summary {
+  cursor: pointer;
+}
+
+.galaxy-system-line summary {
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.galaxy-system-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.is-large .galaxy-system-list ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.galaxy-system-list li {
+  padding: 3px 6px;
+  border-radius: var(--radius-sm);
+}
+
+.galaxy-system-list li.is-highlighted,
+.galaxy-system-list li[data-planet]:hover {
+  background: rgba(120, 160, 230, 0.12);
+}
+
+.galaxy-system-list b {
+  color: #dfe6f1;
+  font-weight: 500;
+}
+
+.galaxy-station {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 7px 1px 2px;
+  transform: rotate(45deg);
 }
 
 .galaxy-controls {
@@ -101,6 +306,7 @@
   width: 100%;
   box-sizing: border-box;
   margin: 0;
+  padding: 0;
   accent-color: var(--amber);
 }
 
@@ -109,6 +315,19 @@
   font-size: 13px;
   line-height: 1.5;
   color: var(--text);
+}
+
+.galaxy-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.galaxy-check input {
+  accent-color: var(--amber);
 }
 
 .galaxy-timelapse summary {
@@ -179,5 +398,23 @@
   }
   .galaxy-stage {
     height: 60vh;
+  }
+  .galaxy-system,
+  .galaxy-system.is-large {
+    top: auto;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: 72%;
+  }
+  .galaxy-system-view,
+  .is-large .galaxy-system-view {
+    height: 190px;
+  }
+  .galaxy-system [data-part="enlarge"] {
+    display: none;
+  }
+  .galaxy-system:not([hidden], .is-large) ~ .galaxy-date-readout {
+    left: 50%;
   }
 }

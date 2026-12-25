@@ -6,7 +6,7 @@ import math
 import pytest
 
 from stellarisdashboard import config, datamodel, serving_cache
-from stellarisdashboard.dashboard_app import flask_app, galaxy_payload
+from stellarisdashboard.dashboard_app import flask_app, galaxy_payload, system_payload
 from game_db import write_session
 
 GAME = "galaxy_game"
@@ -115,16 +115,10 @@ def test_payload_structure():
     n = N_SYSTEMS
     with datamodel.get_db_session(GAME) as session:
         assert payload["date"] == max(gs.date for gs in session.query(datamodel.GameState))
-    assert len(payload["names"]) == len(payload["sysids"]) == len(payload["terr"]) == len(payload["owners"]) == n
+    assert len(payload["names"]) == len(payload["sysids"]) == len(payload["stars"]) == len(payload["colonies"]) == len(payload["owners"]) == n
     assert len(payload["xy"]) == 2 * n
     assert payload["names"][0] == "Sys0"
     assert len(payload["lanes"]) == 2 * (N_SYSTEMS + 1) and all(0 <= i < n for i in payload["lanes"])
-    n_verts = len(payload["verts"]) // 2
-    assert all(0 <= v < n_verts for poly in payload["terr"] for v in poly)
-    ridges = payload["ridges"]
-    assert len(ridges) % 4 == 0 and ridges
-    assert all(-1 <= ridges[j] < n and -1 <= ridges[j + 1] < n and 0 <= ridges[j + 2] < n_verts for j in range(0, len(ridges), 4))
-    assert any(r == -1 for r in ridges[0::4]) or any(r == -1 for r in ridges[1::4])  # the outer ring
     # only A and B are shown; C was never met
     assert sorted(payload["countries"]) == [7, 8]
     name, color, country_id = payload["countries"][7]
@@ -208,34 +202,152 @@ def test_the_map_is_built_once_per_state(monkeypatch):
     assert etag() != second and len(builds) == 3
 
 
-def test_no_dead_outer_outer_ridges_and_empty_galaxy():
-    _seed()
-    payload = galaxy_payload.build_payload(GAME)
-    ridges = payload["ridges"]
-    assert ridges and len(ridges) % 4 == 0
-    for j in range(0, len(ridges), 4):
-        assert not (ridges[j] == -1 and ridges[j + 1] == -1)
+@pytest.mark.parametrize("observer", [False, True])
+def test_what_there_is_in_the_systems(observer):
+    _seed(observer=observer)
+    with write_session(GAME) as session:
+        systems = session.query(datamodel.System).order_by(datamodel.System.system_id_in_game).all()
+        countries = session.query(datamodel.Country).order_by(datamodel.Country.country_id_in_game).all()
+        systems[1].star_class = "sc_black_hole"
 
+        def planet(system, planet_class, colonized=None):
+            count = session.query(datamodel.Planet).count()
+            row = datamodel.Planet(
+                planet_name="P", planet_class=planet_class, planet_id_in_game=count, system=system, colonized_date=colonized
+            )
+            session.add(row)
+            session.flush()
+            return row
+
+        planet(systems[1], "pc_black_hole")
+        planet(systems[1], "pc_gas_giant")
+        planet(systems[1], "pc_ice_asteroid")
+        countries[1].capital_planet_id = planet(systems[1], "pc_ocean", 40).planet_id
+        countries[2].capital_planet_id = planet(systems[6], "pc_ocean", 30).planet_id  # C was never met
+        gateway = datamodel.SharedDescription(text="gateway")
+        session.add(gateway)
+        session.flush()
+        session.add(datamodel.Bypass(
+            system_id=systems[2].system_id, bypass_type_description_id=gateway.description_id, network_id=5, is_active=False
+        ))
+        session.add(datamodel.Nebula(name=json.dumps({"key": "Veil"}), coordinate_x=10, coordinate_y=-20.25, radius=30))
+        session.commit()
+
+    payload = galaxy_payload.build_payload(GAME)
+    assert payload["stars"][:2] == [None, "sc_black_hole"]
+    assert payload["colonies"][1] == [40]
+    assert payload["colonies"][6] == ([30] if observer else [])
+    assert payload["capitals"] == ([1, 8, 6, 9] if observer else [1, 8])
+    assert payload["bypasses"] == [[2, "gateway", 5, False]]
+    assert payload["nebulae"] == [["Veil", -10, 20.2, 30]]
+    assert set(payload["classNames"]) == {"sc_black_hole", "gateway"}
+
+
+def _add_objects():
+    """Things in the systems 1 (owned by B), 6 (by C, which was never met), and 7 (by A). Returns the ID of 7."""
+    with write_session(GAME) as session:
+        systems = session.query(datamodel.System).order_by(datamodel.System.system_id_in_game).all()
+        countries = session.query(datamodel.Country).order_by(datamodel.Country.country_id_in_game).all()
+        by_name = dict(zip("ABC", countries))
+        latest = session.query(datamodel.GameState).order_by(datamodel.GameState.date.desc()).first()
+        session.add(datamodel.CountryData(
+            date=latest.date, game_state=latest, country=by_name["B"], attitude_towards_player=datamodel.Attitude.wary
+        ))
+        system = systems[7]
+        star = datamodel.Planet(planet_name='{"key": "Star"}', planet_class="pc_g_star", planet_id_in_game=1, system=system)
+        world = datamodel.Planet(
+            planet_name='{"key": "World"}', planet_class="pc_ocean", planet_id_in_game=2, system=system, planet_size=16,
+            orbit=50, coordinate_x=30, coordinate_y=-40, colonized_date=40,
+        )
+        moon = datamodel.Planet(
+            planet_name='{"key": "Moon"}', planet_class="pc_barren", planet_id_in_game=3, system=system, moon_of=2, created_date=100
+        )
+        gone = datamodel.Planet(planet_name='{"key": "Gone"}', planet_class=None, planet_id_in_game=4, system=system)
+        session.add_all([star, world, moon, gone])
+        session.flush()
+
+        def add(system, kind, text, owner, start, end, planet=None):
+            description = session.query(datamodel.SharedDescription).filter_by(text=text).one_or_none()
+            session.add(datamodel.SystemObject(
+                system_id=system.system_id, kind=kind, db_description=description or datamodel.SharedDescription(text=text),
+                country_id=owner and by_name[owner].country_id, object_id_in_game=1, start_date_days=start, end_date_days=end,
+                coordinate_x=1, coordinate_y=2, planet_id=planet and planet.planet_id,
+            ))
+            session.flush()
+
+        starport = "starbase_level_starport|sshipyard|shipyard,shipyard,anchorage|crew_quarters"
+        add(system, "starbase", "starbase_level_outpost|||", "A", None, 100)
+        add(system, "starbase", starport, "A", 100, 250)
+        add(system, "starbase", "starbase_level_citadel|||", "A", 250, None)
+        add(system, "station", "mining_station", "A", 100, None, planet=moon)
+        add(system, "megastructure", "dyson_sphere_1", "A", 100, 250)
+        add(system, "megastructure", "hyper_relay", "A", 100, None)
+        add(system, "megastructure", "ring_world_ruined", None, None, None)  # nobody's
+        for i, owner in ((1, "B"), (6, "C")):
+            add(systems[i], "starbase", starport, owner, None, 400)
+            add(systems[i], "megastructure", "dyson_sphere_1", owner, None, None)
+        session.commit()
+        return system.system_id
+
+
+@pytest.mark.parametrize("show_everything", [False, True])
+def test_starbases_and_megastructures_on_the_map(show_everything, monkeypatch):
+    monkeypatch.setattr(config.CONFIG, "show_everything", show_everything)
+    _seed()
+    _add_objects()
+    payload = galaxy_payload.build_payload(GAME)
+    assert payload["starbases"][7] == [100, "starport", 250, "citadel"]
+    assert payload["structures"][7] == ["dyson_sphere_1", 100, 250]
+    # the player knows B, but not its military, and does not know C
+    assert payload["starbases"][1] == payload["starbases"][6] == ([0, "starport", 400, None] if show_everything else [])
+    assert payload["structures"][1] == ["dyson_sphere_1", 0, None]
+    assert payload["structures"][6] == (["dyson_sphere_1", 0, None] if show_everything else [])
+    assert {"starport", "citadel", "dyson_sphere_1"} <= set(payload["classNames"])
+
+
+def test_a_system():
+    _seed()
+    system_id = _add_objects()
+    client = flask_app.test_client()
+    url = f"/galaxy/{GAME}/system/{system_id}.json"
+    response = client.get(url)
+    system = response.get_json()
+    assert [(p["name"], p["x"], p["y"], p["moonOf"], p["created"], p["colonized"]) for p in system["planets"]] == [
+        ("Star", 0, 0, None, None, None), ("World", -30, 40, None, None, 40), ("Moon", 0, 0, 1, 100, None),
+    ]
+    assert [(o["kind"], o["planet"], o["start"], o["end"]) for o in system["objects"]] == [
+        ("starbase", None, None, 100), ("starbase", None, 100, 250), ("starbase", None, 250, None),
+        ("station", 2, 100, None), ("megastructure", None, 100, 250), ("megastructure", None, 100, None),
+    ]
+    assert [count for _name, count in system["objects"][1]["modules"]] == [1, 2]
+    assert client.get(url, headers={"If-None-Match": response.headers["ETag"]}).status_code == 304
+    assert client.get(f"/galaxy/{GAME}/system/99999.json").status_code == 404
+
+
+def test_a_system_of_another_empire():
+    _seed()
+    _add_objects()
+    with write_session(GAME) as session:
+        systems = session.query(datamodel.System).order_by(datamodel.System.system_id_in_game).all()
+        countries = session.query(datamodel.Country).order_by(datamodel.Country.country_id_in_game).all()
+        systems[1].country_id, systems[6].country_id = countries[1].country_id, countries[2].country_id
+        for i in (1, 6):
+            session.add(datamodel.Planet(
+                planet_name='{"key": "P"}', planet_class="pc_ocean", planet_id_in_game=10 + i, system=systems[i], colonized_date=30
+            ))
+        session.commit()
+        known, unknown = systems[1].system_id, systems[6].system_id
+
+    system = system_payload.build_payload(GAME, known)
+    assert [o["kind"] for o in system["objects"]] == ["megastructure"]  # the player does not know the military of B
+    assert system["planets"][0]["colonized"] == 30 and "buildings" not in system["planets"][0]
+    system = system_payload.build_payload(GAME, unknown)
+    assert system["objects"] == [] and system["planets"][0]["colonized"] is None
+
+
+def test_empty_galaxy():
     with write_session("empty_galaxy") as session:
         session.add(datamodel.Game(game_name="empty_galaxy", player_country_name="Nobody"))
         session.commit()
     empty = galaxy_payload.build_payload("empty_galaxy")
-    assert empty["names"] == [] and empty["terr"] == [] and empty["ridges"] == []
-
-
-def test_duplicate_system_coordinates_do_not_crash():
-    with write_session("dup_galaxy") as session:
-        game = datamodel.Game(game_name="dup_galaxy", player_country_name="Alpha")
-        session.add(game)
-        session.flush()
-        systems = [
-            datamodel.System(game_id=game.game_id, name="S0", system_id_in_game=0, coordinate_x=10.0, coordinate_y=20.0),
-            datamodel.System(game_id=game.game_id, name="S1", system_id_in_game=1, coordinate_x=10.0, coordinate_y=20.0),
-            datamodel.System(game_id=game.game_id, name="S2", system_id_in_game=2, coordinate_x=-30.0, coordinate_y=15.0),
-            datamodel.System(game_id=game.game_id, name="S3", system_id_in_game=3, coordinate_x=0.0, coordinate_y=-40.0),
-        ]
-        session.add_all(systems)
-        session.commit()
-
-    payload = galaxy_payload.build_payload("dup_galaxy")
-    assert len(payload["names"]) == 4
+    assert empty["names"] == [] and empty["colonies"] == [] and empty["lanes"] == []

@@ -179,6 +179,17 @@
         return best;
     }
 
+    // Returns a function that takes the duration of each frame. It returns true once most of the last `count`
+    // frames took longer than `limit`; a few slow ones among them are normal.
+    function slowFrames(limit, count) {
+        var last = [];
+        return function (duration) {
+            last.push(duration > limit);
+            if (last.length > count) last.shift();
+            return last.length === count && last.filter(Boolean).length > count / 2;
+        };
+    }
+
     var logic = {
         START_YEAR: START_YEAR,
         DAYS_PER_YEAR: DAYS_PER_YEAR,
@@ -195,6 +206,7 @@
         startsWithLatestEvents: startsWithLatestEvents,
         nearestSave: nearestSave,
         nearestBackup: nearestBackup,
+        slowFrames: slowFrames,
     };
     if (typeof module === "object") module.exports = logic;
     else window.dashboardLogic = logic;

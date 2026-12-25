@@ -737,6 +737,19 @@ class System(Base):
         return f'System "{self.name}" @ {self.coordinate_x}, {self.coordinate_y}'
 
 
+class Nebula(Base):
+    """A nebula on the galaxy map. Its coordinates are like those of systems."""
+
+    __tablename__ = "nebula"
+    nebula_id = Column(Integer, primary_key=True)
+    game_id = Column(ForeignKey(Game.game_id))
+
+    name = Column(String(80))
+    coordinate_x = Column(Float)
+    coordinate_y = Column(Float)
+    radius = Column(Float)
+
+
 class SystemOwnership(Base):
     """Represent the timespan during which some empire owned a given system."""
 
@@ -1826,6 +1839,13 @@ class Planet(Base):
     # for arkship colonies, the last known system of the carrying ship (null if never known)
     system_id = Column(ForeignKey(System.system_id), nullable=True, index=True)
     colonized_date = Column(Integer)
+    created_date = Column(Integer)  # null if it was in the first save
+
+    planet_size = Column(Integer)
+    orbit = Column(Float, nullable=False, default=0.0)  # radius around the star, or around the planet of a moon
+    coordinate_x = Column(Float, nullable=False, default=0.0)  # relative to the centre of the system
+    coordinate_y = Column(Float, nullable=False, default=0.0)
+    moon_of = Column(Integer)  # planet_id_in_game
 
     historical_events = relationship(
         "HistoricalEvent", back_populates="planet", cascade="all,delete,delete-orphan"
@@ -1870,6 +1890,32 @@ class PlanetDistrict(Base):
     @property
     def name(self):
         return game_info.lookup_id_name(self.db_description.text, "district")
+
+
+class SystemObject(Base):
+    """
+    A starbase, station or megastructure, during the time in which it was as described here. When it is upgraded
+    or gets another owner, another row begins on the day on which this one ends.
+    """
+
+    __tablename__ = "system_object"
+    system_object_id = Column(Integer, primary_key=True)
+
+    system_id = Column(ForeignKey(System.system_id), nullable=False, index=True)
+    planet_id = Column(ForeignKey(Planet.planet_id))  # that it orbits; null for starbases
+    country_id = Column(ForeignKey("country.country_id"))  # the owner
+
+    kind = Column(String(20), nullable=False)  # starbase, station or megastructure
+    object_id_in_game = Column(Integer, nullable=False)
+    # stations: the ship size. Megastructures: the type. Starbases: level|type|modules|buildings
+    description_id = Column(ForeignKey(SharedDescription.description_id), nullable=False)
+    coordinate_x = Column(Float, nullable=False)  # like those of planets
+    coordinate_y = Column(Float, nullable=False)
+
+    start_date_days = Column(Integer)  # null if it was in the first save
+    end_date_days = Column(Integer)
+
+    db_description = relationship("SharedDescription")
 
 
 _RESOURCE_DEPOSIT_SUFFIXES = frozenset(str(i) for i in range(31))

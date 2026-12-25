@@ -7,6 +7,7 @@ use pyo3::FromPyObject;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::importer::clausewitz_json::fleet_composition_hull_idx;
+use crate::importer::extract_full::PlanetPlace;
 
 #[derive(Default)]
 pub struct IdGen {
@@ -16,6 +17,7 @@ pub struct IdGen {
     pub system: i64,
     pub hyperlane: i64,
     pub bypass: i64,
+    pub nebula: i64,
     pub country: i64,
     pub system_ownership: i64,
     pub country_data: i64,
@@ -30,6 +32,7 @@ pub struct IdGen {
     pub planet_deposit: i64,
     pub planet_district: i64,
     pub planet_modifier: i64,
+    pub system_object: i64,
     pub fleet: i64,
     pub leader: i64,
     pub tradition: i64,
@@ -116,6 +119,7 @@ pub struct PlanetState {
     pub name_raw_hash: u64,
     pub name_json: String,
     pub planet_class: Option<String>,
+    pub place: PlanetPlace,
     pub colonized_date: Option<i64>,
     pub deposits_sig: u64,
     pub districts_hash: Option<i64>,
@@ -127,6 +131,17 @@ pub struct PlanetState {
     pub buildings: FxHashMap<i64, (i64, i64)>,
     pub deposits: FxHashMap<i64, (i64, i64)>,
     pub modifiers: FxHashMap<i64, (i64, Option<i64>)>,
+}
+
+/// What is stored about a starbase, station or megastructure. Another row begins when any of it changes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SystemObject {
+    pub system_db_id: i64,
+    pub planet_db_id: Option<i64>,
+    pub country_db_id: Option<i64>,
+    pub description_id: i64,
+    pub x: f64,
+    pub y: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -380,6 +395,9 @@ pub struct CampaignState {
     /// subject_ingame_id -> (event_id, overlord_db_id, start_date_days)
     pub open_subjects: FxHashMap<i64, (i64, i64, i64)>,
 
+    /// The open rows, by kind and in-game ID: (system_object_id, content)
+    pub system_objects: FxHashMap<(&'static str, i64), (i64, SystemObject)>,
+
     // Wars
     pub wars: FxHashMap<i64, WarState>, // war_ingame_id -> latest WarState
 }
@@ -446,6 +464,7 @@ impl CampaignState {
             known_galaxy_pairs: FxHashSet::default(),
             destroyed_countries: FxHashSet::default(),
             open_subjects: FxHashMap::default(),
+            system_objects: FxHashMap::default(),
             wars: FxHashMap::default(),
         }
     }

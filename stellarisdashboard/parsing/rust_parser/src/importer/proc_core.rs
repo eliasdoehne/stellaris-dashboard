@@ -296,8 +296,9 @@ pub fn run_all_processors(
         system_map,
     };
 
-    // Execute all 45 processors in exact dependency order!
+    // Execute all processors in exact dependency order!
     proc_systems(state, save, &ctx, db)?;
+    proc_nebulae(state, save, &ctx, db)?;
     proc_bypasses(state, save, &ctx, db)?;
     proc_countries(state, save, &mut ctx, db)?;
     proc_fleet_ownership(save, &mut ctx);
@@ -310,6 +311,7 @@ pub fn run_all_processors(
     proc_internal_market(state, save, &ctx, db)?;
     proc_species(state, save, &mut ctx, db)?;
     proc_planets(state, save, &ctx, db)?;
+    crate::importer::proc_system_objects::proc_system_objects(state, save, &ctx, db)?;
     proc_leaders(state, save, &ctx, db)?;
     proc_sectors_colonies(state, save, &ctx, db)?;
     proc_planet_updates(state, save, &ctx, db)?;
@@ -411,6 +413,33 @@ fn proc_systems(
                 },
             );
         }
+    }
+    Ok(())
+}
+
+// ===========================================================================
+// NebulaProcessor
+// ===========================================================================
+fn proc_nebulae(
+    state: &mut CampaignState,
+    save: &SaveData<'_>,
+    ctx: &SaveContext<'_>,
+    db: &Connection,
+) -> SqlResult<()> {
+    // nebulae never change, so those of the first save are enough
+    if state.ids.nebula > 0 {
+        return Ok(());
+    }
+    for rec in &save.nebulae {
+        state.ids.nebula += 1;
+        insert!(db, nebula {
+            nebula_id: state.ids.nebula,
+            game_id: ctx.game_id,
+            name: clausewitz_slice_to_py_json(rec.name_raw, ""),
+            coordinate_x: rec.x,
+            coordinate_y: rec.y,
+            radius: rec.radius,
+        })?;
     }
     Ok(())
 }
@@ -1393,6 +1422,7 @@ fn proc_planets(
             let name_json = clausewitz_slice_to_py_json(name_raw, "");
             let name_raw_hash = hash_bytes(name_raw.as_bytes());
             let col_days = col_date_str.and_then(date_to_days);
+            let place = prec.map(|p| p.place).unwrap_or_default();
             insert!(db, planet {
                 planet_id: db_id,
                 planet_name: &name_json,
@@ -1400,6 +1430,12 @@ fn proc_planets(
                 planet_id_in_game: pid,
                 system_id: sys_db_id,
                 colonized_date: col_days,
+                planet_size: place.size,
+                orbit: place.orbit,
+                coordinate_x: place.x,
+                coordinate_y: place.y,
+                moon_of: place.moon_of,
+                created_date: state.prev_date.and(Some(ctx.today)),
             })?;
             state.planets.insert(
                 pid,
@@ -1409,6 +1445,7 @@ fn proc_planets(
                     name_json,
                     name_raw_hash,
                     planet_class: pclass.map(str::to_string),
+                    place,
                     colonized_date: col_days,
                     districts_hash: None,
                     deposits_hash: None,
@@ -2360,6 +2397,16 @@ fn proc_planet_updates(
             if ps.planet_class.as_deref() != prec.planet_class {
                 ps.planet_class = prec.planet_class.map(str::to_string);
                 chg = true;
+            }
+            if ps.place != prec.place {
+                ps.place = prec.place;
+                update!(db, planet where planet_id = ps.db_id, {
+                    planet_size: ps.place.size,
+                    orbit: ps.place.orbit,
+                    coordinate_x: ps.place.x,
+                    coordinate_y: ps.place.y,
+                    moon_of: ps.place.moon_of,
+                })?;
             }
         } else if !save.none_planets.contains(&pid) && ps.planet_class.is_some() {
             ps.planet_class = None;
