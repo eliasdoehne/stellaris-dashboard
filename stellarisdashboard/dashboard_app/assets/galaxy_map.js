@@ -16,7 +16,7 @@
   if (!root) return;
 
   const cfg = JSON.parse(root.dataset.galaxyConfig);
-  const { daysToDate, dateToDays, ownerAt, timelapseDays } = window.dashboardLogic; // logic.js
+  const { daysToDate, dateToDays, ownerAt, slowFrames, timelapseDays } = window.dashboardLogic; // logic.js
   const geometry = window.galaxyGeometry;
   const art = window.galaxyArt;
   const { STARS, mix } = art;
@@ -138,7 +138,8 @@
   const EFFECTS_KEY = "galaxy.effects";
   let storedEffects = null;
   try {
-    storedEffects = localStorage.getItem(EFFECTS_KEY);
+    // the choice of the user, or else what this tab found out about the computer, see watchFrame
+    storedEffects = localStorage.getItem(EFFECTS_KEY) || sessionStorage.getItem(EFFECTS_KEY);
   } catch (e) {}
 
   const options = {
@@ -375,9 +376,29 @@
   function requestDraw() {
     if (drawQueued) return;
     drawQueued = true;
-    requestFrame(() => {
+    requestFrame((now) => {
       drawQueued = false;
       draw();
+      watchFrame(now);
+    });
+  }
+
+  // The effects are switched off where they make the map slow, for example without a GPU, unless the user has
+  // chosen. What counts is how soon the browser is ready for another frame, not how often there is input.
+  const SLOW_FRAME = 40; // ms
+  const isSlow = slowFrames(SLOW_FRAME, 30);
+  let canSwitchOff = storedEffects === null;
+  function watchFrame(now) {
+    if (!canSwitchOff || recording || !document.hasFocus()) return;
+    requestAnimationFrame((next) => {
+      if (!canSwitchOff || !document.hasFocus() || !isSlow(next - now)) return;
+      canSwitchOff = false;
+      try {
+        sessionStorage.setItem(EFFECTS_KEY, "0");
+      } catch (e) {}
+      root.querySelector('[data-galaxy-option="effects"]').checked = false;
+      setEffects(false);
+      requestDraw();
     });
   }
 
@@ -1110,6 +1131,7 @@
       if (currentStep !== step) return;
       const goesOn = step(now);
       draw();
+      watchFrame(now);
       if (goesOn) requestFrame(next);
     };
     requestFrame(next);
@@ -1245,29 +1267,35 @@
     texturesReady = false;
   }
 
+  function setEffects(isOn) {
+    options.effects = isOn;
+    freeTerritoryPicture();
+    if (isOn) {
+      if (!backgroundStars.length) {
+        backgroundStars = art.backgroundStars(art.hashText(cfg.gameName), dpr).map((layer) => ({
+          ...layer,
+          pattern: ctx.createPattern(layer.tile, "repeat"),
+        }));
+      }
+      if (vw && vh) paintSky();
+      if (map && !texturesReady) paintTextures();
+    } else {
+      freeEffects();
+    }
+    panel.setAnimated();
+  }
+
   for (const box of root.querySelectorAll("[data-galaxy-option]")) {
     box.checked = options[box.dataset.galaxyOption];
     box.addEventListener("change", () => {
       const key = box.dataset.galaxyOption;
       options[key] = box.checked;
       if (key === "effects") {
+        canSwitchOff = false;
         try {
           localStorage.setItem(EFFECTS_KEY, options.effects ? "1" : "0");
         } catch (e) {}
-        freeTerritoryPicture();
-        if (options.effects) {
-          if (!backgroundStars.length) {
-            backgroundStars = art.backgroundStars(art.hashText(cfg.gameName), dpr).map((layer) => ({
-              ...layer,
-              pattern: ctx.createPattern(layer.tile, "repeat"),
-            }));
-          }
-          if (vw && vh) paintSky();
-          if (map && !texturesReady) paintTextures();
-        } else {
-          freeEffects();
-        }
-        panel.setAnimated();
+        setEffects(options.effects);
       }
       requestDraw();
     });

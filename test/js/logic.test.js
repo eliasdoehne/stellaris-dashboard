@@ -161,3 +161,10 @@ test("the pointer in the chart of the backups finds the nearest game and date", 
   assert.deepEqual(logic.nearestBackup([long, short], 100, 55, 200, 100), [0, 1]);
   assert.deepEqual(logic.nearestBackup([long], 190, 100, 200, 100), [0, 2]); // only the date matters
 });
+
+test("frames are slow once most of the last ones took too long", () => {
+  const isSlow = logic.slowFrames(40, 4);
+  assert.deepEqual([90, 90, 90].map(isSlow), [false, false, false]); // too few to tell
+  assert.deepEqual([16, 16, 16, 16].map(isSlow), [true, false, false, false]);
+  assert.deepEqual([90, 16, 90, 90].map(isSlow), [false, false, false, true]);
+});
