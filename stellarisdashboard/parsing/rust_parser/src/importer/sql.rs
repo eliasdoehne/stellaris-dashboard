@@ -91,6 +91,13 @@ pub fn insert_event(db: &Connection, row: &HistoricalEventRow<'_>) -> SqlResult<
     })
 }
 
+/// Ends an event that the player may have found out about since it began.
+pub fn end_disclosed_event(db: &Connection, id: i64, end_date: i64, is_known: bool) -> SqlResult<()> {
+    let sql = "UPDATE historical_event SET end_date_days=?1, \
+               event_is_known_to_player=(event_is_known_to_player OR ?2) WHERE historical_event_id=?3";
+    execute(db, sql, rusqlite::params![end_date, is_known, id])
+}
+
 pub fn end_event(db: &Connection, id: i64, end_date: i64) -> SqlResult<()> {
     update!(db, historical_event where historical_event_id = id, { end_date_days: end_date })
 }

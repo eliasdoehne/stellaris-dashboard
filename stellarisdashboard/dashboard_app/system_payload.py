@@ -10,8 +10,8 @@ megastructures, at any date.
 * ``objects``: starbases, stations and megastructures from the day ``start`` to before the day ``end`` (null if that is
   open). ``planet`` is the index of the planet that one orbits. ``modules`` and ``buildings`` are those of starbases.
 
-Lists of things in it are pairs ``[name, count]``. Objects are left out if the player does not know their owner, and
-starbases if they do not know its military.
+Lists of things in it are pairs ``[name, count]``. Objects are left out if the player's intel on their owner does
+not reveal them.
 """
 import collections
 import json
@@ -46,10 +46,10 @@ def _planet(planet: datamodel.Planet, index_by_id: Dict[int, int], known: frozen
         y=-planet.coordinate_y,
         moonOf=index_by_id.get(planet.moon_of),
         created=planet.created_date,
-        colonized=planet.colonized_date if known else None,
+        colonized=planet.colonized_date if visibility.ECONOMY in known else None,
         deposits=_add_up(d for d in planet.deposits if d.is_resource_deposit),
     )
-    if visibility.ECONOMY in known:
+    if visibility.COLONY_DETAILS in known:
         result.update(districts=_add_up(planet.districts), buildings=_add_up(planet.buildings))
     return result
 
@@ -57,7 +57,8 @@ def _planet(planet: datamodel.Planet, index_by_id: Dict[int, int], known: frozen
 def _object(
     row: datamodel.SystemObject, index_by_db_id: Dict[int, int], known: Dict[int, frozenset], owners: Dict[int, str]
 ) -> Optional[Dict[str, Any]]:
-    if row.country_id not in known:
+    needed = visibility.MILITARY if row.kind == "starbase" else visibility.ECONOMY
+    if needed not in known.get(row.country_id, ()):
         return None
     description = row.db_description.text
     result = dict(
@@ -70,8 +71,6 @@ def _object(
         end=row.end_date_days,
     )
     if row.kind == "starbase":
-        if visibility.MILITARY not in known[row.country_id]:
-            return None
         level, _focus, modules, buildings = description.split("|")
         result.update(
             level=level.removeprefix("starbase_level_"),
@@ -90,7 +89,7 @@ def build_payload(game_id: str, system_id: int) -> Optional[Dict[str, Any]]:
         system = session.get(datamodel.System, system_id)
         if system is None:
             return None
-        known = galaxy_payload.known_categories(session)
+        known = galaxy_payload.known_information(session)
         # those without a class are gone
         planets = sorted((p for p in system.planets if p.planet_class), key=lambda p: p.planet_id)
         objects = (
@@ -108,7 +107,7 @@ def build_payload(game_id: str, system_id: int) -> Optional[Dict[str, Any]]:
         index_by_id = {p.planet_id_in_game: i for i, p in enumerate(planets)}
         index_by_db_id = {p.planet_id: i for i, p in enumerate(planets)}
         if system.country_id is None:
-            known_of_owner = visibility.ALL_CATEGORIES if datamodel.effective_show_everything(session) else frozenset()
+            known_of_owner = visibility.EVERYTHING if datamodel.effective_show_everything(session) else frozenset()
         else:
             known_of_owner = known.get(system.country_id, frozenset())
         shown_objects = (_object(row, index_by_db_id, known, owners) for row in objects)

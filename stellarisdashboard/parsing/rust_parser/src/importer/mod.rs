@@ -5,9 +5,11 @@
 //! rebuilds the state from an existing database, so an import can continue it.
 
 pub mod clausewitz_json;
+pub mod disclosure;
 pub mod extract_full;
 pub mod hydrate;
 pub mod proc_core;
+pub mod proc_espionage;
 pub mod proc_events;
 pub mod proc_system_objects;
 pub mod sql;

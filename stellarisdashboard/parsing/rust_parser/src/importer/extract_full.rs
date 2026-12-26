@@ -52,7 +52,8 @@ pub struct SaveData<'a> {
     pub first_contacts: Vec<FirstContactRec<'a>>,
     pub situations: Vec<SituationRec<'a>>,
     pub espionage_ops: Vec<EspionageOpRec<'a>>,
-    pub spy_networks: FxHashMap<i64, SpyNetworkRec>,
+    pub spy_networks: FxHashMap<i64, SpyNetworkRec<'a>>,
+    pub espionage_assets: FxHashMap<i64, EspionageAssetRec<'a>>,
     pub megastructures: FxHashMap<i64, MegastructureRec<'a>>,
     pub agreements: Vec<AgreementRec<'a>>,
     pub wars: Vec<WarRec<'a>>,
@@ -138,6 +139,23 @@ pub struct CountryRec<'a> {
     pub special_projects: Vec<&'a str>,
     pub last_completed_special_project: Option<&'a str>,
     pub timeline_events: Vec<TimelineEventRec<'a>>,
+    /// Only read for the countries of players
+    pub intel: Vec<IntelRec<'a>>,
+}
+
+/// What a country knows of another one.
+#[derive(Debug, Default)]
+pub struct IntelRec<'a> {
+    pub country: i64,
+    pub intel: f64,
+    pub reports: Vec<IntelReportRec<'a>>,
+}
+
+#[derive(Debug, Default)]
+pub struct IntelReportRec<'a> {
+    pub category: &'a str,
+    pub level: i64,
+    pub end_date: &'a str,
 }
 
 #[derive(Debug, Default)]
@@ -435,16 +453,36 @@ pub struct EspionageOpRec<'a> {
     pub id: i64,
     pub otype: &'a str,
     pub spy_network: Option<i64>,
-    pub target_id: Option<i64>,
-    pub log: Vec<(Option<&'a str>, Option<f64>)>,
-    pub has_completed_key: bool,
+    /// Dates of the monthly rolls in the current chapter
+    pub log_dates: Vec<&'a str>,
+    /// One date per finished chapter
     pub completed_dates: Vec<&'a str>,
+    pub assigned_assets: Vec<i64>,
 }
 
 #[derive(Debug, Default)]
-pub struct SpyNetworkRec {
+pub struct SpyNetworkRec<'a> {
     pub owner: Option<i64>,
+    pub target: Option<i64>,
     pub leader: Option<i64>,
+    pub power: f64,
+    /// When the network had some infiltration for the first time
+    pub formed: Option<&'a str>,
+    pub stored_assets: Vec<i64>,
+}
+
+impl SpyNetworkRec<'_> {
+    /// The game keeps a network for every pair of countries that ever met.
+    pub fn is_in_use(&self) -> bool {
+        self.power > 0.0 || self.leader.is_some_and(|leader| (0..4_294_967_295).contains(&leader))
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct EspionageAssetRec<'a> {
+    pub atype: &'a str,
+    /// None for things, e.g. a hacked machine
+    pub name_raw: Option<&'a str>,
 }
 
 #[derive(Debug, Default)]
@@ -1532,31 +1570,19 @@ fn extract_section<'a>(cur: &mut Cursor<'a>, section: &'a str, gs: &mut SaveData
                     cur.fields(|cur, ek| match ek {
                         "type" => cur.set(&mut rec.otype),
                         "spy_network" => rec.spy_network = cur.read_i64_or_skip(),
-                        "target" => {
-                            cur.inside("id", |cur| {
-                                rec.target_id = cur.read_i64_or_skip();
-                            });
-                        }
                         "log" => {
                             cur.for_each_map_or_list(|c| {
-                                let mut dt = None;
-                                let mut info = None;
-                                c.fields(|c, lk| match lk {
-                                    "date" => dt = c.read_str_or_skip(),
-                                    "info" => info = c.read_f64_or_skip(),
-                                    _ => c.skip_value(),
-                                });
-                                rec.log.push((dt, info));
+                                c.only("date", |c| rec.log_dates.extend(c.read_str_or_skip()));
                             });
                         }
                         "completed" => {
-                            rec.has_completed_key = true;
                             cur.for_each_map_or_list(|c| {
                                 c.only("date", |c| {
                                     rec.completed_dates.extend(c.read_str_or_skip());
                                 });
                             });
                         }
+                        "assigned_assets" => cur.read_i64_list_into(&mut rec.assigned_assets),
                         _ => cur.skip_value(),
                     });
                     gs.espionage_ops.push(rec);
@@ -1568,10 +1594,27 @@ fn extract_section<'a>(cur: &mut Cursor<'a>, section: &'a str, gs: &mut SaveData
                 let mut rec = SpyNetworkRec::default();
                 cur.fields(|cur, k| match k {
                     "owner" => rec.owner = cur.read_i64_or_skip(),
+                    "target" => rec.target = cur.read_i64_or_skip(),
                     "leader" => rec.leader = cur.read_i64_or_skip(),
+                    "power" => cur.set(&mut rec.power),
+                    "formed" => rec.formed = cur.read_str_or_skip(),
+                    "stored_assets" => cur.read_i64_list_into(&mut rec.stored_assets),
                     _ => cur.skip_value(),
                 });
                 gs.spy_networks.insert(id, rec);
+            });
+        }
+        "espionage_assets" => {
+            cur.records(|cur, id| {
+                let mut rec = EspionageAssetRec::default();
+                cur.fields(|cur, k| match k {
+                    "type" => cur.set(&mut rec.atype),
+                    "name" => cur.inside("full_names", |cur| {
+                        rec.name_raw = Some(cur.read_raw_value());
+                    }),
+                    _ => cur.skip_value(),
+                });
+                gs.espionage_assets.insert(id, rec);
             });
         }
         "megastructures" => {
@@ -1709,6 +1752,45 @@ const RELATION_FLAGS: [(&str, u16); 11] = [
 ];
 
 #[inline(never)]
+/// Reads a list of `{ <country id> { intel = .. reports = { { .. } .. } } }`.
+fn extract_intel<'a>(cur: &mut Cursor<'a>, out: &mut Vec<IntelRec<'a>>) {
+    if !cur.expect_lbrace() {
+        return cur.skip_value();
+    }
+    while cur.list_continues() {
+        if !cur.expect_lbrace() {
+            cur.skip_value();
+            continue;
+        }
+        let mut country = None;
+        while cur.list_continues() {
+            if cur.peek() != b'{' {
+                country = cur.read_i64_or_skip();
+                continue;
+            }
+            let mut rec = IntelRec::default();
+            cur.block(|cur, k| match k {
+                "intel" => cur.set(&mut rec.intel),
+                "reports" => cur.for_each_map_or_list(|c| {
+                    let mut report = IntelReportRec::default();
+                    c.fields(|c, rk| match rk {
+                        "category" => c.set(&mut report.category),
+                        "level" => c.set(&mut report.level),
+                        "end_date" => c.set(&mut report.end_date),
+                        _ => c.skip_value(),
+                    });
+                    rec.reports.push(report);
+                }),
+                _ => cur.skip_value(),
+            });
+            if let Some(country) = country.take() {
+                rec.country = country;
+                out.push(rec);
+            }
+        }
+    }
+}
+
 fn extract_one_country<'a>(cur: &mut Cursor<'a>, id: i64, gs: &mut SaveData<'a>) {
     let mut rec = CountryRec {
         id,
@@ -1745,6 +1827,9 @@ fn extract_one_country<'a>(cur: &mut Cursor<'a>, id: i64, gs: &mut SaveData<'a>)
                 }
                 _ => cur.skip_value(),
             });
+        }
+        "intel_manager" if gs.players.iter().any(|&(_, player)| player == id) => {
+            cur.inside("intel", |cur| extract_intel(cur, &mut rec.intel));
         }
         "preftl_age" => rec.pre_ftl_age = cur.read_str_or_skip(),
         "personality" => rec.personality = cur.read_str_or_skip(),

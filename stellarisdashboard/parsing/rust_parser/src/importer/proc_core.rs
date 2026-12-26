@@ -7,7 +7,9 @@ use rusqlite::{params, Connection, Result as SqlResult};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::importer::clausewitz_json::*;
+use crate::importer::disclosure::*;
 use crate::importer::extract_full::*;
+use crate::importer::proc_espionage::infiltration_level;
 use crate::importer::sql::*;
 use crate::importer::state::*;
 
@@ -42,7 +44,8 @@ pub fn get_or_add_desc(
     Ok(id)
 }
 
-/// Emits a historical event, unless it is a routine event of a special country.
+/// Emits a historical event, unless it is a routine event of a special country. `is_known` of the row says
+/// whether the player has met the countries; the event is only known if their intel is also sufficient.
 /// Returns `Some(event_id)` if inserted, or `None` if dropped.
 #[inline]
 pub fn emit_event(
@@ -59,6 +62,7 @@ pub fn emit_event(
     state.ids.historical_event += 1;
     let id = state.ids.historical_event;
     row.id = id;
+    row.is_known = row.is_known && is_disclosed(state, row.event_type, row.country_id, row.target_country_id);
     insert_event(db, &row)?;
     Ok(Some(id))
 }
@@ -99,8 +103,6 @@ pub struct SaveContext<'a> {
     pub truce_countries: FxHashMap<i64, Vec<i64>>,
     /// country_ingame_id -> country_data_db_id for THIS save
     pub country_data_ids: FxHashMap<i64, i64>,
-    /// country_ingame_id -> player_diplo_mask (bits 0..12 including sensor link & market access)
-    pub country_diplo_mask: FxHashMap<i64, u16>,
     /// dissolved federation_db_id -> end_date_days (today - 1) for closing open presidencies
     pub dissolved_fed_ends: FxHashMap<i64, i64>,
     /// country_ingame_id -> ruler_leader_db_id
@@ -286,7 +288,6 @@ pub fn run_all_processors(
         diplo: FxHashMap::default(),
         truce_countries: FxHashMap::default(),
         country_data_ids: FxHashMap::default(),
-        country_diplo_mask: FxHashMap::default(),
         dissolved_fed_ends: FxHashMap::default(),
         rulers: FxHashMap::default(),
         robot_species: FxHashSet::default(),
@@ -337,7 +338,7 @@ pub fn run_all_processors(
     crate::importer::proc_events::proc_relics(state, save, &ctx, db)?;
     crate::importer::proc_events::proc_leviathans(state, save, &ctx, db)?;
     crate::importer::proc_events::proc_megastructures(state, save, &ctx, db)?;
-    crate::importer::proc_events::proc_espionage(state, save, &ctx, db)?;
+    crate::importer::proc_espionage::proc_espionage(state, save, &ctx, db)?;
     crate::importer::proc_events::proc_galaxy_events(state, save, &ctx, db)?;
     crate::importer::proc_events::proc_wars(state, save, &mut ctx, db)?;
     crate::importer::proc_events::proc_truces(state, save, &ctx, db)?;
@@ -576,7 +577,6 @@ fn proc_countries(
                     first_player_contact_date: first_contact,
                     capital_planet_db_id: None,
                     ruler_db_id: None,
-                    last_attitude: if is_player { "is_player" } else { "unknown" },
                     last_seen_date: ctx.today,
                 },
             );
@@ -962,7 +962,7 @@ fn amount(amounts: &Amounts<'_>, resource: &str) -> f64 {
 
 fn proc_country_data(
     state: &mut CampaignState,
-    _save: &SaveData<'_>,
+    save: &SaveData<'_>,
     ctx: &mut SaveContext<'_>,
     sensor_links: &FxHashMap<i64, FxHashSet<i64>>,
     db: &Connection,
@@ -970,6 +970,17 @@ fn proc_country_data(
     let player_links = ctx
         .player_country_id
         .and_then(|pid| sensor_links.get(&pid));
+    let player_rec = ctx.player_country_id.and_then(|pid| ctx.country_rec_map.get(&pid).copied());
+    let player_intel: FxHashMap<i64, &IntelRec<'_>> =
+        player_rec.iter().flat_map(|rec| &rec.intel).map(|rec| (rec.country, rec)).collect();
+    let infiltration: FxHashMap<i64, i64> = save
+        .spy_networks
+        .values()
+        .filter(|network| network.is_in_use() && network.owner == ctx.player_country_id)
+        .filter_map(|network| Some((network.target?, infiltration_level(network.power) as i64)))
+        .collect();
+    state.player_db_id = player_rec.map(|rec| state.countries[&rec.id].db_id);
+    let mut to_disclose = Vec::new(); // countries that were met, or on which the player has more intel
 
     for &cid in &ctx.country_ids_sorted {
         let crec = ctx.country_rec_map[&cid];
@@ -989,20 +1000,28 @@ fn proc_country_data(
         } else {
             "unknown"
         };
-        state.countries.get_mut(&cid).unwrap().last_attitude = attitude;
 
         let diplo_towards_player: u16 = ctx
             .player_country_id
             .and_then(|pid| ctx.diplo.get(&cid)?.get(&pid).copied())
             .unwrap_or(0);
-        let mut mask = diplo_towards_player;
-        if has_sensor {
-            mask |= 1 << 11;
+        if state.countries[&cid].first_player_contact_date.is_none()
+            && (diplo_towards_player & DIPLO_COMMUNICATIONS) != 0
+        {
+            state.countries.get_mut(&cid).unwrap().first_player_contact_date = Some(ctx.today);
+            update!(db, country where country_id = cs_db_id, { first_player_contact_date: ctx.today })?;
+            to_disclose.push(cs_db_id);
         }
-        if crec.has_market_access {
-            mask |= 1 << 12;
+        let intel_rec = player_intel.get(&cid).filter(|_| state.countries[&cid].has_met_player());
+        let levels = match intel_rec {
+            _ if ctx.player_country_id == Some(cid) => FULL_INTEL,
+            Some(rec) => intel_levels(rec, ctx.today),
+            None => NO_INTEL,
+        };
+        let old_levels = state.intel.insert(cs_db_id, levels).unwrap_or(NO_INTEL);
+        if levels.iter().zip(old_levels).any(|(&new, old)| new > old) {
+            to_disclose.push(cs_db_id);
         }
-        ctx.country_diplo_mask.insert(cid, mask);
 
         // Accumulate budget totals and collect BudgetItem rows
         let mut net = Amounts::default();
@@ -1086,6 +1105,14 @@ fn proc_country_data(
             has_commercial_pact_with_player: towards_player(DIPLO_COMMERCIAL),
             is_player_neighbor: towards_player(DIPLO_NEIGHBOR),
             has_galactic_market_access: crec.has_market_access,
+            is_subject_of_player: ctx.player_country_id.is_some() && crec.overlord == ctx.player_country_id,
+            intel: intel_rec.map(|rec| rec.intel),
+            government_intel: levels[GOVERNMENT],
+            diplomacy_intel: levels[DIPLOMACY],
+            economy_intel: levels[ECONOMY],
+            technology_intel: levels[TECHNOLOGY],
+            military_intel: levels[MILITARY],
+            infiltration: infiltration.get(&cid),
         })?;
 
         for (desc_id, vals) in budget_rows {
@@ -1117,13 +1144,9 @@ fn proc_country_data(
                 net_influence: amount(&vals, "influence"),
             })?;
         }
-
-        if state.countries[&cid].first_player_contact_date.is_none()
-            && (diplo_towards_player & DIPLO_COMMUNICATIONS) != 0
-        {
-            state.countries.get_mut(&cid).unwrap().first_player_contact_date = Some(ctx.today);
-            update!(db, country where country_id = cs_db_id, { first_player_contact_date: ctx.today })?;
-        }
+    }
+    for country in to_disclose {
+        disclose_lasting_events(state, db, country)?;
     }
     Ok(())
 }
@@ -1753,7 +1776,7 @@ fn proc_leaders(
             update!(db, leader where leader_id = l_db_id, { is_active: 0, last_date: ctx.today })?;
             let (c_real, known) = c_cid
                 .and_then(|c| state.countries.get(&c))
-                .map(|cs| (Some(cs.is_real(&state.game_meta)), attitude_reveals_economy(cs.last_attitude)))
+                .map(|cs| (Some(cs.is_real(&state.game_meta)), cs.has_met_player()))
                 .unwrap_or((None, false));
             emit_event(
                 state,
@@ -1775,9 +1798,8 @@ fn proc_leaders(
     for &cid in &ctx.country_ids_sorted {
         let crec = ctx.country_rec_map[&cid];
         let c_db_id = state.countries[&cid].db_id;
-        let c_is_player = state.countries[&cid].is_player;
+        let c_met = state.countries[&cid].has_met_player();
         let c_is_real = state.countries[&cid].is_real(&state.game_meta);
-        let c_att = state.countries[&cid].last_attitude;
         for &lid in &crec.owned_leaders {
             let Some(lrec) = save.leaders.get(&lid) else {
                 continue;
@@ -1861,7 +1883,7 @@ fn proc_leaders(
                     event_type: "leader_recruited",
                     start_date_days: date_hired,
                     end_date_days: Some(ctx.today),
-                    is_known: c_is_player || attitude_reveals_economy(c_att),
+                    is_known: c_met,
                     country_id: Some(c_db_id),
                     leader_id: Some(db_id),
                     ..Default::default()
@@ -1930,12 +1952,12 @@ fn update_leader_attrs(
             l.ethic.clone(),
         )
     };
-    let (new_is_player, new_is_real, new_att) = country_cid
+    let (new_met, new_is_real) = country_cid
         .map(|c| {
             let cs = &state.countries[&c];
-            (cs.is_player, Some(cs.is_real(&state.game_meta)), cs.last_attitude)
+            (cs.has_met_player(), Some(cs.is_real(&state.game_meta)))
         })
-        .unwrap_or((false, None, "unknown"));
+        .unwrap_or((false, None));
 
     if old_level != level {
         let desc = get_or_add_desc(state, db, &level.to_string())?;
@@ -1946,7 +1968,7 @@ fn update_leader_attrs(
             HistoricalEventRow {
                 event_type: "level_up",
                 start_date_days: ctx.today,
-                is_known: new_is_player,
+                is_known: new_met,
                 country_id: new_c_db,
                 leader_id: Some(l_db_id),
                 description_id: Some(desc),
@@ -1966,7 +1988,7 @@ fn update_leader_attrs(
                 HistoricalEventRow {
                     event_type: "lost_trait",
                     start_date_days: ctx.today,
-                    is_known: new_is_player,
+                    is_known: new_met,
                     country_id: new_c_db,
                     leader_id: Some(l_db_id),
                     description_id: Some(desc),
@@ -1983,7 +2005,7 @@ fn update_leader_attrs(
                 HistoricalEventRow {
                     event_type: "gained_trait",
                     start_date_days: ctx.today,
-                    is_known: new_is_player,
+                    is_known: new_met,
                     country_id: new_c_db,
                     leader_id: Some(l_db_id),
                     description_id: Some(desc),
@@ -2000,7 +2022,7 @@ fn update_leader_attrs(
                 .map(|cs| {
                     (
                         Some(cs.is_real(&state.game_meta)),
-                        cs.is_player || attitude_reveals_economy(cs.last_attitude),
+                        cs.has_met_player(),
                     )
                 })
                 .unwrap_or((None, false));
@@ -2027,7 +2049,7 @@ fn update_leader_attrs(
                     event_type: "leader_recruited",
                     start_date_days: ctx.today,
                     end_date_days: Some(ctx.today),
-                    is_known: new_is_player || attitude_reveals_economy(new_att),
+                    is_known: new_met,
                     country_id: new_c_db,
                     leader_id: Some(l_db_id),
                     ..Default::default()
@@ -2045,7 +2067,7 @@ fn update_leader_attrs(
             HistoricalEventRow {
                 event_type: "leader_changed_ethic",
                 start_date_days: ctx.today,
-                is_known: new_is_player,
+                is_known: new_met,
                 country_id: new_c_db,
                 leader_id: Some(l_db_id),
                 description_id: Some(desc),
@@ -2156,7 +2178,6 @@ fn process_sector_system(
     let c_db = state.countries[&cid].db_id;
     let c_met = state.countries[&cid].has_met_player();
     let c_real = state.countries[&cid].is_real(&state.game_meta);
-    let c_att = state.countries[&cid].last_attitude;
 
     for &pid in &srec.planets {
         let Some(prec) = save.planets.get(&pid) else {
@@ -2307,10 +2328,9 @@ fn process_sector_system(
             if let Some(&(ev_id, prev_ldr, prev_end, _)) = state.governing_events.get(&gkey) {
                 if prev_ldr == pgov && prev_end > ctx.today - 5 * 360 {
                     let new_end = ctx.today - 1;
-                    update!(db, historical_event where historical_event_id = ev_id, {
-                        end_date_days: new_end,
-                        system_id: p_sys_db,
-                    })?;
+                    update!(db, historical_event where historical_event_id = ev_id, { system_id: p_sys_db })?;
+                    let is_known = c_met && is_disclosed(state, etype, Some(c_db), None);
+                    end_disclosed_event(db, ev_id, new_end, is_known)?;
                     state
                         .governing_events
                         .insert(gkey, (ev_id, pgov, new_end, true));
@@ -2325,7 +2345,7 @@ fn process_sector_system(
                     event_type: etype,
                     start_date_days: ctx.today,
                     end_date_days: Some(ctx.today),
-                    is_known: attitude_reveals_economy(c_att),
+                    is_known: c_met,
                     country_id: Some(c_db),
                     leader_id: Some(pgov),
                     description_id: sector_desc,
@@ -2436,7 +2456,6 @@ fn proc_ruler(
         let c_db = state.countries[&cid].db_id;
         let c_met = state.countries[&cid].has_met_player();
         let c_real = state.countries[&cid].is_real(&state.game_meta);
-        let c_att = state.countries[&cid].last_attitude;
 
         let ruler_db = crec
             .ruler
@@ -2483,10 +2502,8 @@ fn proc_ruler(
                 update!(db, country where country_id = c_db, { ruler_id: Some(rdb) })?;
                 if let Some(pr) = prev_ruler {
                     if let Some(&prev_ev) = state.ruler_events.get(&(c_db, pr)) {
-                        update!(db, historical_event where historical_event_id = prev_ev, {
-                            end_date_days: ctx.today - 1,
-                            event_is_known_to_player: c_met,
-                        })?;
+                        let is_known = c_met && is_disclosed(state, "ruled_empire", Some(c_db), None);
+                        end_disclosed_event(db, prev_ev, ctx.today - 1, is_known)?;
                     }
                 }
                 if let Some(ev_id) = emit_event(
@@ -2535,7 +2552,7 @@ fn proc_ruler(
                     HistoricalEventRow {
                         event_type: "tradition",
                         start_date_days: ctx.today,
-                        is_known: attitude_reveals_economy(c_att),
+                        is_known: c_met,
                         country_id: Some(c_db),
                         leader_id: ruler_db,
                         description_id: Some(desc),
@@ -2601,7 +2618,7 @@ fn proc_ruler(
                         event_type: "edict",
                         start_date_days: ctx.today,
                         end_date_days: expiry,
-                        is_known: attitude_reveals_economy(c_att),
+                        is_known: c_met,
                         country_id: Some(c_db),
                         leader_id: ruler_db,
                         description_id: Some(desc),
@@ -2645,14 +2662,8 @@ fn proc_council(
             let mut add_new = true;
             if let Some(&(prev_ev, prev_ldr)) = state.open_councilor_events.get(&(c_db, desc)) {
                 if prev_ldr != l_db {
-                    update!(db, historical_event where historical_event_id = prev_ev, {
-                        end_date_days: ctx.today - 1,
-                        event_is_known_to_player: c_met,
-                    })?;
+                    end_event(db, prev_ev, ctx.today - 1)?;
                 } else {
-                    update!(db, historical_event where historical_event_id = prev_ev, {
-                        event_is_known_to_player: c_met,
-                    })?;
                     add_new = false;
                 }
             }
@@ -3108,10 +3119,7 @@ fn proc_faction(
                 let l_db = ls.db_id;
                 let key = (c_db, l_db, f_db);
                 if let Some(&ev_id) = state.faction_leader_events.get(&key) {
-                    update!(db, historical_event where historical_event_id = ev_id, {
-                        end_date_days: ctx.today - 1,
-                        event_is_known_to_player: c_met,
-                    })?;
+                    end_event(db, ev_id, ctx.today - 1)?;
                 } else if let Some(eid) = emit_event(
                     state,
                     db,
@@ -3292,17 +3300,13 @@ fn proc_diplomacy_updates(
                 }
             } else {
                 if let Some(&eid) = state.diplo_events.get(&(et, c1_db, c2_db)) {
-                    update!(db, historical_event where historical_event_id = eid, {
-                        end_date_days: ctx.today - 1,
-                        event_is_known_to_player: is_known,
-                    })?;
+                    let is_known = is_known && is_disclosed(state, et, Some(c1_db), Some(c2_db));
+                    end_disclosed_event(db, eid, ctx.today - 1, is_known)?;
                 }
                 if let Some(ret) = rev_et {
                     if let Some(&eid) = state.diplo_events.get(&(ret, c2_db, c1_db)) {
-                        update!(db, historical_event where historical_event_id = eid, {
-                            end_date_days: ctx.today - 1,
-                            event_is_known_to_player: is_known,
-                        })?;
+                        let is_known = is_known && is_disclosed(state, ret, Some(c1_db), Some(c2_db));
+                        end_disclosed_event(db, eid, ctx.today - 1, is_known)?;
                     }
                 }
             }

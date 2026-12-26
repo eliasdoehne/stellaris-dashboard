@@ -769,6 +769,7 @@ class ImporterMetadata:
     """What the Rust importer needs to know from the game files and the settings (GameInfoMetadata in state.rs)."""
 
     dig_site_stages: dict[str, int]
+    operation_chapters: dict[str, int]
     hidden_situations: frozenset[str]
     colonizable_planet_classes: frozenset[str]
     real_country_types: frozenset[str]
@@ -780,16 +781,17 @@ class ImporterMetadata:
     mp_username: Optional[str]
 
 
+def _stage_counts(subdir: str) -> dict[str, int]:
+    return {key: int(stages) for key, stages in _common_block_fields(subdir, "stages").items() if stages.isdigit()}
+
+
 def importer_metadata() -> ImporterMetadata:
     from stellarisdashboard import config
 
     ship_hulls, science_ships = ship_size_metadata()
     return ImporterMetadata(
-        dig_site_stages={
-            site_type: int(stages)
-            for site_type, stages in _common_block_fields("archaeological_site_types", "stages").items()
-            if stages.isdigit()
-        },
+        dig_site_stages=_stage_counts("archaeological_site_types"),
+        operation_chapters=_stage_counts("espionage_operation_types"),
         hidden_situations=HIDDEN_SITUATIONS
         | {key for key, definition in _situation_types().items() if not definition.show_in_outliner},
         colonizable_planet_classes=colonizable_planet_classes(),

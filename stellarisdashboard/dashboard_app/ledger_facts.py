@@ -26,6 +26,8 @@ TALLIES = {
         (N_("Excavations"), ST.dig_site),
         (N_("Astral rifts explored"), ST.astral_rift),
         (N_("First contacts"), ST.first_contact),
+        # Translators: a number about an empire or an envoy: the operations of their spies
+        (N_("Espionage operations"), ST.espionage_operation),
         # Translators: a number about a ruler's reign or an empire: the wars that the empire took part in
         (N_("Wars entered"), ET.war),
         (N_("Peace agreements"), ET.peace),
@@ -39,6 +41,9 @@ TALLIES = {
         (N_("Systems conquered"), ET.conquered_system),
         (N_("Systems lost"), ET.lost_system),
         (N_("Colonies founded"), ET.colonization),
+        (N_("Espionage operations"), ST.espionage_operation),
+        # Translators: a number about an empire: the people and things that helped its spies in other empires
+        (N_("Espionage assets"), ET.espionage_asset),
     ],
 }
 

@@ -488,21 +488,6 @@ pub fn normalize_attitude(att: &str) -> &'static str {
     }
 }
 
-#[inline]
-pub fn attitude_reveals_military(att: &str) -> bool {
-    matches!(att, "friendly" | "loyal" | "disloyal" | "overlord" | "is_player")
-}
-
-#[inline]
-pub fn attitude_reveals_tech(att: &str) -> bool {
-    attitude_reveals_military(att) || matches!(att, "protective")
-}
-
-#[inline]
-pub fn attitude_reveals_economy(att: &str) -> bool {
-    attitude_reveals_tech(att) || matches!(att, "cordial" | "receptive")
-}
-
 /// Fleet composition hull mapping (0=frigate, 1=corvette, 2=destroyer, 3=cruiser, 4=battleship, 5=titan, 6=colossus).
 #[inline]
 pub fn fleet_composition_hull_idx(ship_size: &str) -> Option<usize> {

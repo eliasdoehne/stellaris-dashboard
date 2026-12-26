@@ -5,7 +5,7 @@ import math
 
 import pytest
 
-from stellarisdashboard import config, datamodel, serving_cache
+from stellarisdashboard import config, datamodel, serving_cache, visibility
 from stellarisdashboard.dashboard_app import flask_app, galaxy_payload, system_payload
 from game_db import write_session
 
@@ -206,6 +206,10 @@ def test_the_map_is_built_once_per_state(monkeypatch):
 def test_what_there_is_in_the_systems(observer):
     _seed(observer=observer)
     with write_session(GAME) as session:
+        latest = session.query(datamodel.GameState).order_by(datamodel.GameState.date.desc()).first()
+        known = session.query(datamodel.Country).filter_by(country_id_in_game=8).one()
+        session.add(datamodel.CountryData(
+            date=latest.date, game_state=latest, country=known, government_intel=visibility.LOW, economy_intel=visibility.LOW))
         systems = session.query(datamodel.System).order_by(datamodel.System.system_id_in_game).all()
         countries = session.query(datamodel.Country).order_by(datamodel.Country.country_id_in_game).all()
         systems[1].star_class = "sc_black_hole"
@@ -243,7 +247,7 @@ def test_what_there_is_in_the_systems(observer):
     assert set(payload["classNames"]) == {"sc_black_hole", "gateway"}
 
 
-def _add_objects():
+def _add_objects(economy_of_b=visibility.LOW):
     """Things in the systems 1 (owned by B), 6 (by C, which was never met), and 7 (by A). Returns the ID of 7."""
     with write_session(GAME) as session:
         systems = session.query(datamodel.System).order_by(datamodel.System.system_id_in_game).all()
@@ -251,7 +255,7 @@ def _add_objects():
         by_name = dict(zip("ABC", countries))
         latest = session.query(datamodel.GameState).order_by(datamodel.GameState.date.desc()).first()
         session.add(datamodel.CountryData(
-            date=latest.date, game_state=latest, country=by_name["B"], attitude_towards_player=datamodel.Attitude.wary
+            date=latest.date, game_state=latest, country=by_name["B"], economy_intel=economy_of_b
         ))
         system = systems[7]
         star = datamodel.Planet(planet_name='{"key": "Star"}', planet_class="pc_g_star", planet_id_in_game=1, system=system)
@@ -298,7 +302,7 @@ def test_starbases_and_megastructures_on_the_map(show_everything, monkeypatch):
     payload = galaxy_payload.build_payload(GAME)
     assert payload["starbases"][7] == [100, "starport", 250, "citadel"]
     assert payload["structures"][7] == ["dyson_sphere_1", 100, 250]
-    # the player knows B, but not its military, and does not know C
+    # the player has intel on the economy of B, but not on its military, and does not know C
     assert payload["starbases"][1] == payload["starbases"][6] == ([0, "starport", 400, None] if show_everything else [])
     assert payload["structures"][1] == ["dyson_sphere_1", 0, None]
     assert payload["structures"][6] == (["dyson_sphere_1", 0, None] if show_everything else [])
@@ -324,9 +328,10 @@ def test_a_system():
     assert client.get(f"/galaxy/{GAME}/system/99999.json").status_code == 404
 
 
-def test_a_system_of_another_empire():
+@pytest.mark.parametrize("economy", [visibility.NONE, visibility.LOW, visibility.HIGH])
+def test_a_system_of_another_empire(economy):
     _seed()
-    _add_objects()
+    _add_objects(economy)
     with write_session(GAME) as session:
         systems = session.query(datamodel.System).order_by(datamodel.System.system_id_in_game).all()
         countries = session.query(datamodel.Country).order_by(datamodel.Country.country_id_in_game).all()
@@ -339,8 +344,13 @@ def test_a_system_of_another_empire():
         known, unknown = systems[1].system_id, systems[6].system_id
 
     system = system_payload.build_payload(GAME, known)
-    assert [o["kind"] for o in system["objects"]] == ["megastructure"]  # the player does not know the military of B
-    assert system["planets"][0]["colonized"] == 30 and "buildings" not in system["planets"][0]
+    # the player has no intel on the military of B
+    assert [o["kind"] for o in system["objects"]] == (["megastructure"] if economy else [])
+    assert system["planets"][0]["colonized"] == (30 if economy else None)
+    assert ("buildings" in system["planets"][0]) is (economy == visibility.HIGH)
+    payload = galaxy_payload.build_payload(GAME)
+    assert payload["structures"][1] == (["dyson_sphere_1", 0, None] if economy else [])
+    assert payload["colonies"][1] == ([30] if economy else [])
     system = system_payload.build_payload(GAME, unknown)
     assert system["objects"] == [] and system["planets"][0]["colonized"] is None
 

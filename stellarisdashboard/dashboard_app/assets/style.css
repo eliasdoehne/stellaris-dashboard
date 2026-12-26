@@ -1112,6 +1112,11 @@ a.textlink {
 .codex-table .is-number { text-align: right; font-family: var(--font-mono); font-size: 0.82rem; }
 .codex-table tr.is-own td:first-child { box-shadow: inset 2px 0 0 var(--amber); }
 .codex-table tbody tr:hover { background: var(--panel); }
+/* Levels of intel: the more is known, the brighter */
+.intel-level { font-size: inherit; color: inherit; white-space: nowrap; }
+.intel-level-0 { color: var(--text-faint); }
+.intel-level-2, .intel-level-3, .intel-level-4 { color: var(--text); }
+.intel-level-3, .intel-level-4 { font-weight: 600; }
 .codex-fact { display: block; font-size: 0.82rem; color: var(--text-dim); }
 .codex-fact b { font-weight: 600; color: var(--text); white-space: nowrap; }
 

@@ -29,10 +29,10 @@ TALLIES = 3  # the largest numbers of the entity
 RECENT_EVENTS = 3
 SPARK_POINTS = 60
 
-# (CountryData column, label, category of the information); the labels are translated where they are shown
+# (CountryData column, label, information); the labels are translated where they are shown
 SPARKS = [
     # Translators: label of a small chart in the hover preview of an empire
-    ("victory_score", N_("Victory score"), visibility.GEOGRAPHY),
+    ("victory_score", N_("Victory score"), visibility.CONTACT),
     # Translators: label of a small chart in the hover preview of an empire
     ("military_power", N_("Military power"), visibility.MILITARY),
 ]
@@ -107,7 +107,7 @@ def _recent(session, game_id, state, builder, kind, entity_id) -> list:
 def _sparks(session, country) -> list:
     """Small charts of an empire's strength over time, as far as the player can see it."""
     rows = (
-        session.query(CD.date, *(getattr(CD, column) for column, _label, _category in SPARKS), *datamodel.RELATION_COLUMNS)
+        session.query(CD.date, *(getattr(CD, column) for column, _label, _information in SPARKS), *datamodel.INTEL_COLUMNS)
         .filter(CD.country_id == country.country_id)
         .order_by(CD.date.asc())
         .all()
@@ -116,11 +116,11 @@ def _sparks(session, country) -> list:
         country.is_player, country.is_hidden_country(), datamodel.effective_show_everything(session)
     )
     sparks = []
-    for i, (_column, label, category) in enumerate(SPARKS, 1):
+    for i, (_column, label, information) in enumerate(SPARKS, 1):
         points = [
             (row[0], row[i]) for row in rows
             if row[i] is not None and (
-                fully_visible or category in visibility.revealed_categories(*row[1 + len(SPARKS):]))
+                fully_visible or information in visibility.revealed(*row[1 + len(SPARKS):]))
         ]
         if len(points) < 2:
             continue

@@ -7,6 +7,7 @@ from typing import Dict, Optional
 
 import flask
 from markupsafe import Markup
+from sqlalchemy.orm import object_session
 
 from stellarisdashboard import config, datamodel, visibility
 from stellarisdashboard.version import VERSION
@@ -53,13 +54,20 @@ def find_game(prefix: str) -> Dict[str, str]:
 
 
 def is_hidden_entity(entity) -> bool:
-    """Whether an entity has no ledger page and no preview: a hidden empire, its leaders, and wars only hidden
-    empires fight."""
+    """Whether an entity has no ledger page and no preview: a hidden empire, its leaders, the leaders of others that
+    the player knows nothing of, and wars only hidden empires fight."""
     if isinstance(entity, datamodel.Country):
         return entity.is_hidden_country()
     if isinstance(entity, datamodel.Leader):
         # visibility differs: the creator of a leader without a country does not count, unlike in the search
-        return entity.country is not None and entity.country.is_hidden_country()
+        if entity.country is not None and entity.country.is_hidden_country():
+            return True
+        owner = entity.country or entity.creator
+        if owner is not None and owner.is_player:
+            return False
+        session = object_session(entity)
+        return not (
+            datamodel.effective_show_everything(session) or entity.leader_id in datamodel.known_leader_ids(session))
     if isinstance(entity, datamodel.War):
         # visibility differs: participants without a country do not count, unlike in the search
         return visibility.is_hidden_war(p.country.is_hidden_country() for p in entity.participants if p.country is not None)

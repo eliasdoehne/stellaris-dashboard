@@ -9,6 +9,7 @@ from stellarisdashboard import config
 def _old_tab_layout():
     """The last default that was written to config.yml: with two graphs that were removed since then."""
     layout = copy.deepcopy(config.DEFAULT_TAB_LAYOUT)
+    del layout["Intelligence"]  # added later
     layout["Planets"].insert(1, "planet_migration_graph")
     layout["Science"].insert(1, "survey_progress_graph")
     return layout
