@@ -7,6 +7,7 @@ use pyo3::FromPyObject;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::importer::clausewitz_json::fleet_composition_hull_idx;
+use crate::importer::disclosure::IntelLevels;
 use crate::importer::extract_full::PlanetPlace;
 
 #[derive(Default)]
@@ -45,6 +46,8 @@ pub struct IdGen {
     pub federation_membership: i64,
     pub technology: i64,
     pub storyline: i64,
+    pub spy_network: i64,
+    pub espionage_asset: i64,
     pub war: i64,
     pub war_participant: i64,
     pub combat: i64,
@@ -87,7 +90,6 @@ pub struct CountryState {
     pub first_player_contact_date: Option<i64>,
     pub capital_planet_db_id: Option<i64>,
     pub ruler_db_id: Option<i64>,
-    pub last_attitude: &'static str,
     pub last_seen_date: i64,
 }
 
@@ -221,6 +223,25 @@ pub struct StorylineStateRec {
     pub span_event_id: Option<i64>,
 }
 
+/// A spy network that is in use.
+#[derive(Clone, Debug)]
+pub struct SpyNetworkState {
+    pub db_id: i64,
+    pub event_id: Option<i64>,
+    pub leader_db_id: Option<i64>,
+    pub progress: f64,
+    pub start_date_days: i64,
+}
+
+/// An asset that is not lost.
+#[derive(Clone, Debug)]
+pub struct EspionageAssetState {
+    pub db_id: i64,
+    pub event_id: Option<i64>,
+    pub operation_db_id: Option<i64>,
+    pub start_date_days: i64,
+}
+
 #[derive(Clone, Debug)]
 pub struct WarParticipantState {
     pub db_id: i64,
@@ -270,6 +291,8 @@ pub struct OpenFirstContactEvent {
 pub struct GameInfoMetadata {
     /// Archaeological site type -> number of stages
     pub dig_site_stages: FxHashMap<String, i64>,
+    /// Espionage operation type -> number of chapters
+    pub operation_chapters: FxHashMap<String, i64>,
     pub hidden_situations: FxHashSet<String>,
     pub colonizable_planet_classes: FxHashSet<String>,
     pub real_country_types: FxHashSet<String>,
@@ -314,6 +337,10 @@ pub struct CampaignState {
     // Core entities
     pub systems: FxHashMap<i64, SystemState>,
     pub countries: FxHashMap<i64, CountryState>,
+    /// The player's country, None in an observer game
+    pub player_db_id: Option<i64>,
+    /// country_db_id -> what the player knows of the country they have met, as of the last save
+    pub intel: FxHashMap<i64, IntelLevels>,
     pub species: FxHashMap<i64, i64>, // ingame_id -> db_id
     pub planets: FxHashMap<i64, PlanetState>,
     pub leaders: FxHashMap<i64, LeaderState>,
@@ -382,9 +409,17 @@ pub struct CampaignState {
     // Special projects, Espionage, Relics, Megastructures, Leviathans, Galaxy events, Destroyed, Subjects
     /// (country_ingame_id, project_key) -> Vec<event_id> (oldest first)
     pub open_special_projects: FxHashMap<(i64, String), Vec<i64>>,
-    /// op_id -> (event_id, start_date_days, leader_db_id, closed)
-    pub espionage_running: FxHashMap<i64, (i64, i64, Option<i64>, bool)>,
-    pub espionage_completed: FxHashSet<(i64, i64, String, i64)>,
+    /// network_id -> network in use
+    pub spy_networks: FxHashMap<i64, SpyNetworkState>,
+    /// network_id -> when it was last in use
+    pub faded_spy_networks: FxHashMap<i64, i64>,
+    /// op_id -> storyline, also of the operations that are over
+    pub operations: FxHashMap<i64, StorylineStateRec>,
+    /// storyline_db_id -> number of finished chapters
+    pub operation_chapters: FxHashMap<i64, i64>,
+    pub espionage_assets: FxHashMap<i64, EspionageAssetState>,
+    /// (target_country_db_id, desc_id, end_date)
+    pub known_reports: FxHashSet<(i64, i64, i64)>,
     pub known_relics: FxHashSet<(i64, String)>,
     /// ms_id -> (event_id, family, start_date_days, finished)
     pub megastructures: FxHashMap<i64, (i64, String, i64, bool)>,
@@ -415,6 +450,8 @@ impl CampaignState {
             descriptions: FxHashMap::default(),
             systems: FxHashMap::default(),
             countries: FxHashMap::default(),
+            player_db_id: None,
+            intel: FxHashMap::default(),
             species: FxHashMap::default(),
             planets: FxHashMap::default(),
             leaders: FxHashMap::default(),
@@ -455,8 +492,12 @@ impl CampaignState {
             open_situations: FxHashMap::default(),
             known_situation_stages: FxHashSet::default(),
             open_special_projects: FxHashMap::default(),
-            espionage_running: FxHashMap::default(),
-            espionage_completed: FxHashSet::default(),
+            spy_networks: FxHashMap::default(),
+            faded_spy_networks: FxHashMap::default(),
+            operations: FxHashMap::default(),
+            operation_chapters: FxHashMap::default(),
+            espionage_assets: FxHashMap::default(),
+            known_reports: FxHashSet::default(),
             known_relics: FxHashSet::default(),
             megastructures: FxHashMap::default(),
             known_leviathans: FxHashSet::default(),

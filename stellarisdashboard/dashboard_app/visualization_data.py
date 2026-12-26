@@ -10,7 +10,7 @@ from typing import Any, Dict, Iterable, List, Set, Tuple, Union
 
 from stellarisdashboard import config, datamodel, game_info, serving_cache
 from stellarisdashboard.i18n import gettext as _, N_
-from stellarisdashboard.visibility import ECONOMY, GEOGRAPHY, MILITARY, TECHNOLOGY
+from stellarisdashboard.visibility import CONTACT, ECONOMY, EMPIRE_SIZE, FLEETS, INCOME, INTEL, MILITARY, TECHNOLOGY
 
 logger = logging.getLogger(__name__)
 
@@ -32,11 +32,11 @@ class PlotStyle(enum.Enum):
 
 @dataclasses.dataclass(frozen=True)
 class CountryMetric:
-    """A plot with one trace per country, for the countries whose category of information
+    """A plot with one trace per country, for the countries whose information (see visibility.py)
     is visible to the player. The value is a SQL expression on the country data row "cd"."""
 
     sql: str
-    category: str
+    information: str
 
 
 @dataclasses.dataclass(frozen=True)
@@ -175,14 +175,14 @@ def _random_color(seed: str) -> Tuple[float, float, float]:
     return tuple(255 * (x if x > 0.01 else 0) for x in colorsys.hls_to_rgb(h, l, s))
 
 
-def _per_country(plot_id: str, title: str, sql: str, category: str, **kwargs) -> PlotSpecification:
-    return PlotSpecification(plot_id, title, CountryMetric(sql, category), PlotStyle.line, **kwargs)
+def _per_country(plot_id: str, title: str, sql: str, information: str, **kwargs) -> PlotSpecification:
+    return PlotSpecification(plot_id, title, CountryMetric(sql, information), PlotStyle.line, **kwargs)
 
 
 def _total(plot_id: str, title: str, limit: str, column: str) -> PlotSpecification:
     """The sum of the budget items above (limit "MAX") or below ("MIN") zero, per country."""
     sql = f"(SELECT SUM({limit}(0, {column})) FROM budget_item WHERE country_data_id = cd.country_data_id)"
-    return _per_country(plot_id, title, sql, ECONOMY)
+    return _per_country(plot_id, title, sql, INCOME)
 
 
 def _budget(plot_id: str, title: str, column: str) -> PlotSpecification:
@@ -199,26 +199,26 @@ def _pop_stats(plot_id: str, title: str, table: str, column: str) -> PlotSpecifi
 
 # All graphs except those of the market, by the ID used in the tab layout of the settings.
 PLOT_SPECIFICATIONS = {
-    "planet_count_graph": _per_country("planet-count", N_("Owned Planets"), "cd.owned_planets", GEOGRAPHY),
+    "planet_count_graph": _per_country("planet-count", N_("Owned Planets"), "cd.owned_planets", ECONOMY),
     "system_count_graph": _per_country(
-        "system-count", N_("Controlled Systems"), "cd.controlled_systems", GEOGRAPHY
+        "system-count", N_("Controlled Systems"), "cd.controlled_systems", CONTACT
     ),
     "net_energy_income_graph": _per_country(
-        "net-energy-income", N_("Net Energy Income"), "cd.net_energy", ECONOMY
+        "net-energy-income", N_("Net Energy Income"), "cd.net_energy", INCOME
     ),
     "net_mineral_income_graph": _per_country(
-        "net-mineral-income", N_("Net Mineral Income"), "cd.net_minerals", ECONOMY
+        "net-mineral-income", N_("Net Mineral Income"), "cd.net_minerals", INCOME
     ),
     "net_alloys_income_graph": _per_country(
-        "net-alloys-income", N_("Net Alloys Income"), "cd.net_alloys", ECONOMY
+        "net-alloys-income", N_("Net Alloys Income"), "cd.net_alloys", INCOME
     ),
     "net_consumer_goods_income_graph": _per_country(
-        "net-consumer-goods-income", N_("Net Consumer Goods Income"), "cd.net_consumer_goods", ECONOMY
+        "net-consumer-goods-income", N_("Net Consumer Goods Income"), "cd.net_consumer_goods", INCOME
     ),
-    "net_trade_income_graph": _per_country("net-trade-income", N_("Net Trade Income"), "cd.net_trade", ECONOMY),
-    "net_food_income_graph": _per_country("net-food-income", N_("Net Food Income"), "cd.net_food", ECONOMY),
+    "net_trade_income_graph": _per_country("net-trade-income", N_("Net Trade Income"), "cd.net_trade", INCOME),
+    "net_food_income_graph": _per_country("net-food-income", N_("Net Food Income"), "cd.net_food", INCOME),
     "net_biomass_income_graph": _per_country(
-        "net-biomass-income", N_("Net Biomass Income"), "cd.net_biomass", ECONOMY
+        "net-biomass-income", N_("Net Biomass Income"), "cd.net_biomass", INCOME
     ),
     "total_energy_income_graph": _total("total-energy-income", N_("Total Energy Income"), "MAX", "net_energy"),
     "total_mineral_income_graph": _total(
@@ -238,7 +238,7 @@ PLOT_SPECIFICATIONS = {
         "total-consumer-goods-expense", N_("Total Consumer Goods Expenses"), "MIN", "net_consumer_goods"
     ),
     "total_food_expense_graph": _total("total-food-expense", N_("Total Food Expenses"), "MIN", "net_food"),
-    "empire_size_graph": _per_country("empire-size", N_("Empire Size"), "cd.empire_size", ECONOMY),
+    "empire_size_graph": _per_country("empire-size", N_("Empire Size"), "cd.empire_size", EMPIRE_SIZE),
     "energy_budget": _budget("empire-energy-budget", N_("Energy Budget"), "net_energy"),
     "mineral_budget": _budget("empire-mineral-budget", N_("Mineral Budget"), "net_minerals"),
     "consumer_goods_budget": _budget(
@@ -332,22 +332,25 @@ PLOT_SPECIFICATIONS = {
         "tech-count", N_("Researched Technologies"), "cd.tech_count", TECHNOLOGY
     ),
     "research_output_graph": _per_country(
-        "empire-research-output-comparison", N_("Total Research Output"), "(cd.net_physics_research + cd.net_society_research + cd.net_engineering_research)", TECHNOLOGY
+        "empire-research-output-comparison", N_("Total Research Output"), "(cd.net_physics_research + cd.net_society_research + cd.net_engineering_research)", INCOME
     ),
     "research_output_by_category_graph": PlotSpecification(
         "empire-research-output", N_("Research Output"), ScienceByField(), PlotStyle.stacked
     ),
-    "fleet_size_graph": _per_country("fleet-size", N_("Fleet Size"), "cd.fleet_size", MILITARY),
+    "fleet_size_graph": _per_country("fleet-size", N_("Fleet Size"), "cd.fleet_size", FLEETS),
     "military_power_graph": _per_country("military-power", N_("Military Strength"), "cd.military_power", MILITARY),
     "fleet_composition_graph": PlotSpecification(
         "empire-fleet-composition", N_("Fleet Composition"), FleetComposition(), PlotStyle.stacked
     ),
+    "intel_graph": _per_country("intel", N_("Intel on Other Empires"), "cd.intel", INTEL),
+    # Translators: title of a graph: how far the player's spy networks have infiltrated other empires
+    "infiltration_graph": _per_country("infiltration", N_("Infiltration of Other Empires"), "cd.infiltration", INTEL),
     "victory_rank_graph": _per_country(
-        "victory-rank", N_("Victory Rank"), "cd.victory_rank", GEOGRAPHY, y_axis_reversed=True
+        "victory-rank", N_("Victory Rank"), "cd.victory_rank", CONTACT, y_axis_reversed=True
     ),
-    "victory_score_graph": _per_country("victory-score", N_("Victory Score"), "cd.victory_score", GEOGRAPHY),
+    "victory_score_graph": _per_country("victory-score", N_("Victory Score"), "cd.victory_score", CONTACT),
     "victory_economy_score_graph": _per_country(
-        "victory-economy-score", N_("Victory Economic Score"), "cd.economy_power", GEOGRAPHY
+        "victory-economy-score", N_("Victory Economic Score"), "cd.economy_power", ECONOMY
     ),
 }
 

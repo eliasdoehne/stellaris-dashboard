@@ -2,10 +2,11 @@
 //! Python SQLAlchemy ORM or by this native Rust importer) so incremental live saves and
 //! resumed bulk imports produce identical results with zero per-save SELECT queries.
 
+use std::collections::BTreeMap;
+
 use rusqlite::{Connection, Result as SqlResult};
 use rustc_hash::FxHashMap;
 
-use crate::importer::clausewitz_json::*;
 use crate::importer::extract_full::*;
 use crate::importer::proc_system_objects;
 use crate::importer::state::*;
@@ -21,6 +22,7 @@ fn static_storyline_state(s: &str) -> &'static str {
         "paused" => "paused",
         "completed" => "completed",
         "abandoned" => "abandoned",
+        "ended" => "ended",
         _ => "active",
     }
 }
@@ -149,6 +151,8 @@ pub fn hydrate_from_db(
         )?,
         technology: max_id(conn, "technology", "technology_id")?,
         storyline: max_id(conn, "storyline", "storyline_id")?,
+        spy_network: max_id(conn, "spy_network", "spy_network_id")?,
+        espionage_asset: max_id(conn, "espionage_asset", "espionage_asset_id")?,
         war: max_id(conn, "war", "war_id")?,
         war_participant: max_id(conn, "war_participant", "warparticipant_id")?,
         combat: max_id(conn, "combat", "combat_id")?,
@@ -236,29 +240,26 @@ pub fn hydrate_from_db(
                     first_player_contact_date,
                     capital_planet_db_id,
                     ruler_db_id,
-                    last_attitude: if is_player { "is_player" } else { "unknown" },
                     last_seen_date: 0,
                 },
             );
         }
     }
 
-    // Populate last_seen_date, last_attitude, and prev_save_country_ingame_ids from country_data
+    // Populate last_seen_date, intel, and prev_save_country_ingame_ids from country_data
     {
         let mut st = conn.prepare(
-            "SELECT country_id, date, attitude_towards_player FROM country_data ORDER BY date ASC",
+            "SELECT country_id, date, government_intel, diplomacy_intel, economy_intel, technology_intel, \
+                    military_intel FROM country_data ORDER BY date ASC",
         )?;
         let mut rows = st.query([])?;
         while let Some(r) = rows.next()? {
             let c_db: i64 = r.get(0)?;
             let d: i64 = r.get(1)?;
-            let att: Option<String> = r.get(2)?;
             if let Some(&cid) = country_db_to_ingame.get(&c_db) {
                 if let Some(cs) = state.countries.get_mut(&cid) {
                     cs.last_seen_date = d;
-                    if let Some(a) = att.as_deref() {
-                        cs.last_attitude = normalize_attitude(a);
-                    }
+                    state.intel.insert(c_db, [r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?]);
                 }
                 if Some(d) == max_date {
                     state.prev_save_country_ingame_ids.push(cid);
@@ -741,7 +742,8 @@ pub fn hydrate_from_db(
         }
     }
 
-    // 14. Storylines (dig_site, astral_rift, first_contact, situation)
+    // 14. Storylines (dig_site, astral_rift, first_contact, situation, espionage_operation)
+    let mut op_db_to_ingame: FxHashMap<i64, i64> = FxHashMap::default();
     let mut sit_db_to_ingame: FxHashMap<i64, i64> = FxHashMap::default();
     {
         let mut st = conn.prepare(
@@ -798,7 +800,74 @@ pub fn hydrate_from_db(
                         state.open_situations.insert(ingame_id, rec);
                     }
                 }
+                "espionage_operation" => {
+                    op_db_to_ingame.insert(db_id, ingame_id);
+                    state.operations.insert(ingame_id, rec);
+                }
                 _ => {}
+            }
+        }
+    }
+
+    // Spy networks and assets, their events follow below
+    let mut open_networks: FxHashMap<(i64, i64), i64> = FxHashMap::default(); // countries -> ingame_id
+    {
+        let mut st = conn.prepare(
+            "SELECT spy_network_id, spy_network_id_in_game, country_id, target_country_id, leader_id, progress, \
+                    start_date_days, end_date_days \
+             FROM spy_network ORDER BY spy_network_id ASC",
+        )?;
+        let mut rows = st.query([])?;
+        while let Some(r) = rows.next()? {
+            let ingame_id: i64 = r.get(1)?;
+            if let Some(end) = r.get(7)? {
+                state.faded_spy_networks.insert(ingame_id, end);
+                continue;
+            }
+            open_networks.insert((r.get(2)?, r.get(3)?), ingame_id);
+            state.spy_networks.insert(
+                ingame_id,
+                SpyNetworkState {
+                    db_id: r.get(0)?,
+                    event_id: None,
+                    leader_db_id: r.get(4)?,
+                    progress: r.get(5)?,
+                    start_date_days: r.get(6)?,
+                },
+            );
+        }
+    }
+    let mut open_assets: BTreeMap<i64, i64> = BTreeMap::new(); // db_id -> ingame_id
+    {
+        let mut st = conn.prepare(
+            "SELECT espionage_asset_id, espionage_asset_id_in_game, operation_id, start_date_days \
+             FROM espionage_asset WHERE end_date_days IS NULL",
+        )?;
+        let mut rows = st.query([])?;
+        while let Some(r) = rows.next()? {
+            open_assets.insert(r.get(0)?, r.get(1)?);
+            state.espionage_assets.insert(
+                r.get(1)?,
+                EspionageAssetState {
+                    db_id: r.get(0)?,
+                    event_id: None,
+                    operation_db_id: r.get(2)?,
+                    start_date_days: r.get(3)?,
+                },
+            );
+        }
+    }
+    // Every asset has an event, and both are created in the same order.
+    {
+        let mut st = conn.prepare(
+            "SELECT historical_event_id FROM historical_event WHERE event_type = 'espionage_asset' \
+             AND end_date_days IS NULL ORDER BY historical_event_id ASC",
+        )?;
+        let mut rows = st.query([])?;
+        let mut assets = open_assets.values();
+        while let (Some(r), Some(id)) = (rows.next()?, assets.next()) {
+            if let Some(asset) = state.espionage_assets.get_mut(id) {
+                asset.event_id = Some(r.get(0)?);
             }
         }
     }
@@ -1158,26 +1227,30 @@ pub fn hydrate_from_db(
                     }
                 }
                 "espionage_operation" => {
-                    if let Some(txt) = desc_text {
-                        if let Some((_, oid_s)) = txt.rsplit_once('|') {
-                            if let Ok(op_id) = oid_s.parse::<i64>() {
-                                state
-                                    .espionage_running
-                                    .insert(op_id, (eid, sday, l_db, eday.is_some()));
-                            }
+                    let operation = sl_db
+                        .and_then(|sl| op_db_to_ingame.get(&sl))
+                        .and_then(|id| state.operations.get_mut(id));
+                    if let Some(operation) = operation {
+                        operation.span_event_id = Some(eid);
+                    }
+                }
+                "espionage_operation_chapter" => {
+                    if let (Some(sl), Some(idx)) = (sl_db, stage_idx) {
+                        let last = state.operation_chapters.entry(sl).or_default();
+                        *last = idx.max(*last);
+                    }
+                }
+                "spy_network" => {
+                    if let (Some(c), Some(tc), None) = (c_db, tc_db, eday) {
+                        let network = open_networks.get(&(c, tc)).and_then(|id| state.spy_networks.get_mut(id));
+                        if let Some(network) = network {
+                            network.event_id = Some(eid);
                         }
                     }
                 }
-                "completed_espionage_operation" => {
-                    if let (Some(c), Some(tc), Some(txt)) = (c_db, tc_db, desc_text) {
-                        if let (Some(&oid), Some(&tid)) = (
-                            country_db_to_ingame.get(&c),
-                            country_db_to_ingame.get(&tc),
-                        ) {
-                            state
-                                .espionage_completed
-                                .insert((oid, tid, txt.to_string(), sday));
-                        }
+                "intel_report" => {
+                    if let (Some(tc), Some(d), Some(e)) = (tc_db, d_id, eday) {
+                        state.known_reports.insert((tc, d, e));
                     }
                 }
                 "acquired_relic" => {

@@ -27,7 +27,7 @@ def _seed(game_id: str):
             for i, c in enumerate(countries):
                 session.add(datamodel.CountryData(
                     country_id=c.country_id, game_state_id=gs.gamestate_id, date=date,
-                    owned_planets=10 * (i + 1), attitude_towards_player=datamodel.Attitude.friendly,
+                    owned_planets=10 * (i + 1), economy_intel=1,
                 ))
         session.commit()
 

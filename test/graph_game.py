@@ -1,15 +1,15 @@
 """A small synthetic game database for the tests of the graphs page.
 
 It covers what decides which values the graphs show: countries with every kind of visibility
-(player, known by attitude, only through a treaty, never met, other player, fallen empire, no
-attitude at all), budgets with items that come and go, pop statistics of every kind and the
+(player, intel that rises during the game, little or no intel, a subject, never met, other player,
+fallen empire), budgets with items that come and go, pop statistics of every kind and the
 market rows. Everything is derived from the date and country index, so the same database can
 be rebuilt to compare against stored expectations (test/data/graph_golden.json).
 """
 import datetime
 import math
 
-from stellarisdashboard import datamodel, serving_cache
+from stellarisdashboard import datamodel, serving_cache, visibility
 from stellarisdashboard.dashboard_app import graph_data
 from game_db import write_session
 
@@ -67,12 +67,29 @@ def _attitude(cid: int, k: int):
     }[cid]
 
 
-def _flags(cid: int, k: int) -> dict:
+def intel_levels(cid: int, k: int) -> tuple:
+    """The levels of the player's intel on a country: government, diplomacy, economy, technology, military."""
+    return {
+        1: (min(k // 2, 4),) * 5,
+        2: (3, 2, 1, 0, 1 if k >= 8 else 0),
+        4: (4, 4, 4, 4, 4),
+        5: (4, 4, 4, 4, 4),
+        6: (1, 0, 0, 0, 0),
+        7: (0, 0, 0, 1, 2) if k >= 6 else (0, 0, 0, 0, 0),
+        8: (2, 1, 1, 1, 1),
+        9: (1, 1, 1, 0, 0),
+    }.get(cid, (0, 0, 0, 0, 0))
+
+
+def is_subject(cid: int, k: int) -> bool:
+    return cid == 9 and k >= 3
+
+
+def _intel(cid: int, k: int) -> dict:
     return dict(
-        has_sensor_link_with_player=(cid == 1 and k >= 4) or (cid == 7 and k >= 6),
-        has_research_agreement_with_player=cid == 3 and k >= 5,
-        has_defensive_pact_with_player=cid == 9 and k >= 3,
-        has_federation_with_player=cid == 2 and k >= 8,
+        zip(visibility.INTEL_COLUMNS, (*intel_levels(cid, k), is_subject(cid, k))),
+        intel=None if cid in (0, 4) else 10.0 * k,
+        infiltration=2 * k if cid == 1 and k >= 3 else None,
     )
 
 
@@ -183,7 +200,7 @@ def seed_graph_game(game_id: str = GAME_ID, observer: bool = False):
                     ship_count_battleship=k // 4,
                     ship_count_titan=0,
                     ship_count_colossus=1 if k == 11 else 0,
-                    **_flags(cid, k),
+                    **_intel(cid, k),
                 )
                 session.add(cd)
                 session.flush()

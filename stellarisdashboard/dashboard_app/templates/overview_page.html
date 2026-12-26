@@ -1,6 +1,6 @@
 {% extends "layout.html" %}
 {% from "_icons.html" import icon %}
-{% from "_activity_macros.html" import axes %}
+{% from "_kpi_tile.html" import kpi_tile %}
 
 {% block body %}
 <div class="overview page">
@@ -40,39 +40,7 @@
         <h2 class="kpi-group-title">{{ group_label }}</h2>
         <div class="kpi-grid">
             {% for t in tiles %}
-            <{{ "a" if t.href else "div" }} class="kpi-tile"{% if t.href %} href="{{ t.href }}" title="{{ _('Open the graph') }}"{% endif %}>
-                <span class="kpi-head">
-                    <span class="kpi-label">{{ t.label }}</span>
-                    <span class="kpi-readout"></span>
-                    {% if t.href %}<span class="kpi-open" aria-hidden="true">⤢</span>{% endif %}
-                </span>
-                {% if t.value is none %}
-                <span class="kpi-figures"><span class="kpi-value kpi-value--unknown">–</span></span>
-                <span class="kpi-meta">{{ _("Not known to you") }}</span>
-                {% else %}
-                <span class="kpi-figures">
-                    <span class="kpi-value">{{ t.value }}</span>
-                    {# Translators: in an overview tile whose value the player no longer knows #}
-                    <span class="kpi-rank">{% if t.stale %}{{ _("Last known %(date)s", date=t.stale) }}{% else %}{{ t.rank or "" }}{% endif %}</span>
-                </span>
-                <span class="kpi-meta">
-                    {% if t.delta %}
-                    <span class="kpi-delta kpi-delta--{{ t.delta.tone }}">{% if t.delta.arrow %}<svg class="kpi-arrow kpi-arrow--{{ t.delta.arrow }}" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.5L9 8.5H1z"/></svg>{% endif %}{{ t.delta.text }}</span>
-                    {# Translators: after the change of a value in the overview, e.g. "+12% since 2340" #}
-                    <span class="kpi-since">{{ _("since %(year)s", year=t.delta.since) }}</span>
-                    {% endif %}
-                </span>
-                {% if t.chart %}
-                <span class="act-plot" data-points="{{ t.chart.points }}" aria-hidden="true">
-                    {{ axes(t.chart.y_ticks, t.chart.x_ticks) }}
-                    {% if t.chart.zero is not none %}<span class="act-gridline kpi-zero" style="top: {{ '%.2f'|format(t.chart.zero) }}%"></span>{% endif %}
-                    <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="act-line" d="{{ t.chart.path }}"/></svg>
-                    <span class="act-cursor" hidden></span>
-                    <span class="act-point" style="left: {{ t.chart.end[0] }}%; top: {{ t.chart.end[1] }}%"></span>
-                </span>
-                {% endif %}
-                {% endif %}
-            </{{ "a" if t.href else "div" }}>
+            {{ kpi_tile(t) }}
             {% endfor %}
         </div>
     </section>

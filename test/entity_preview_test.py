@@ -15,9 +15,9 @@ CD = datamodel.CountryData
 
 @pytest.fixture(scope="module")
 def countries():
-    """The player and an empire whose relation to the player takes every combination that matters."""
+    """The player and an empire on which the player has every combination of the levels of intel that matter."""
     datamodel.dispose_engines()
-    relations = list(itertools.product(datamodel.Attitude, (None, False, True), (False, True), (False, True)))
+    levels = list(itertools.product(range(visibility.FULL + 1), repeat=2))
     with write_session(GAME) as s:
         game = datamodel.Game(
             game_name=GAME, player_country_name="Alpha", db_galaxy_template="medium", db_galaxy_shape="elliptical",
@@ -32,7 +32,7 @@ def countries():
             s.add(country)
             s.flush()
             ids.append(country.country_id)
-        for day, (attitude, sensor_link, pact, federation) in enumerate(relations):
+        for day, (government, military) in enumerate(levels):
             state = datamodel.GameState(game_id=game.game_id, date=day * 30)
             s.add(state)
             s.flush()
@@ -40,8 +40,7 @@ def countries():
                 s.add(CD(
                     country_id=country_id, game_state_id=state.gamestate_id, date=state.date,
                     victory_score=day, military_power=None if day % 7 == 0 else day * 10,
-                    attitude_towards_player=attitude, has_sensor_link_with_player=sensor_link,
-                    has_defensive_pact_with_player=pact, has_federation_with_player=federation,
+                    government_intel=government, military_intel=military,
                 ))
         s.commit()
     yield ids
@@ -66,10 +65,10 @@ def test_the_charts_follow_the_visibility_rules(countries, monkeypatch, who):
         expected = [
             [
                 (cd.date, getattr(cd, column)) for cd in rows
-                if getattr(cd, column) is not None and (who == 0 or category in visibility.revealed_categories(
-                    cd.attitude_towards_player.name, *(getattr(cd, c) for c in visibility.RELATION_COLUMNS[1:])))
+                if getattr(cd, column) is not None and (
+                    who == 0 or information in visibility.revealed(*(getattr(cd, c) for c in visibility.INTEL_COLUMNS)))
             ]
-            for column, _label, category in entity_preview.SPARKS
+            for column, _label, information in entity_preview.SPARKS
         ]
     assert shown == expected
     assert (len(expected[0]) == len(rows)) == (who == 0)  # the player sees all of their own data

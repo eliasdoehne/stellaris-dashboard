@@ -15,7 +15,8 @@ Payload layout (JSON; ``i`` is the index into the sorted-by-in-game-ID systems):
 * ``owners[i]``: flat pairs ``(day, countryKey)`` sorted by day: who owns the system from that day
   on. The key is null if it is unclaimed, as it is before the first pair.
 * ``countries``: ``{countryKey: [name, [r, g, b], database country_id]}``. The space of a country
-  that is hidden (see visibility.py) is unclaimed, and its colonies and capital are left out.
+  that is hidden (see visibility.py) is unclaimed. Capitals, colonies, starbases and megastructures are left out if the
+  player's intel does not reveal them.
 * ``capitals``: flat pairs ``(system index, countryKey)``, as of the latest date
 * ``bypasses``: ``[system index, type, network, is active]``, as of the latest date
 * ``nebulae``: ``[name, x, y, radius]``
@@ -48,14 +49,14 @@ def starbase_name(level: str) -> str:
     return game_info.lookup_id_name(level.replace("starbase_level_", "starbase_"), remove_prefix="starbase")
 
 
-def known_categories(session) -> Dict[int, frozenset]:
+def known_information(session) -> Dict[int, frozenset]:
     """What the player knows of the countries that they know of, at the latest date: database country_id ->
-    categories of visibility.py."""
+    pieces of information of visibility.py."""
     show_everything = bool(datamodel.effective_show_everything(session))
-    relations = {
+    intel = {
         row[0]: row[1:]
         for row in session.connection().exec_driver_sql(
-            f"SELECT country_id, {', '.join(visibility.RELATION_COLUMNS)} FROM country_data WHERE game_state_id = "
+            f"SELECT country_id, {', '.join(visibility.INTEL_COLUMNS)} FROM country_data WHERE game_state_id = "
             "(SELECT gamestate_id FROM gamestate ORDER BY date DESC LIMIT 1)"
         )
     }
@@ -69,9 +70,9 @@ def known_categories(session) -> Dict[int, frozenset]:
         if hidden:
             continue
         if visibility.is_fully_visible(is_player, hidden, show_everything):
-            known[country_id] = visibility.ALL_CATEGORIES
-        elif country_id in relations:
-            known[country_id] = visibility.revealed_categories(*relations[country_id])
+            known[country_id] = visibility.EVERYTHING
+        elif country_id in intel:
+            known[country_id] = visibility.revealed(*intel[country_id])
         else:
             known[country_id] = frozenset()
     return known
@@ -117,7 +118,7 @@ def build_payload(game_id: str) -> Dict[str, Any]:
             "FROM system_object o JOIN shared_description d ON d.description_id = o.description_id "
             "WHERE o.kind IN ('starbase', 'megastructure') ORDER BY o.system_object_id ASC"
         ).fetchall()
-        known = known_categories(session)
+        known = known_information(session)
 
     sys_idx_by_db_id: Dict[int, int] = {}
     raw_names: List[str] = []
@@ -153,6 +154,7 @@ def build_payload(game_id: str) -> Dict[str, Any]:
         own[i].append((start_d, end_d, key))
 
     shown = {key_by_db_id[db_id] for db_id in known}
+    with_colonies = {key_by_db_id[db_id] for db_id, information in known.items() if visibility.ECONOMY in information}
     owners = [
         _owner_changes(own[i], key_by_db_id.get(system[-1]), shown) for i, system in enumerate(systems)
     ]
@@ -173,12 +175,12 @@ def build_payload(game_id: str) -> Dict[str, Any]:
     colonies: List[List[int]] = [[] for _ in systems]
     for sys_id, day in colonized:
         i = sys_idx_by_db_id.get(sys_id)
-        if i is not None and any(key is not None for key in owners[i][1::2]):
+        if i is not None and not with_colonies.isdisjoint(owners[i][1::2]):
             colonies[i].append(day)
 
     capital_entries: List[int] = []
     for sys_id, country_db_id in capitals:
-        if sys_id in sys_idx_by_db_id and key_by_db_id[country_db_id] in shown:
+        if sys_id in sys_idx_by_db_id and visibility.CONTACT in known.get(country_db_id, ()):
             capital_entries += [sys_idx_by_db_id[sys_id], key_by_db_id[country_db_id]]
 
     starbases: List[List[Any]] = [[] for _ in systems]
@@ -189,7 +191,7 @@ def build_payload(game_id: str) -> Dict[str, Any]:
         if i is None or country_db_id not in known:
             continue
         if kind == "megastructure":
-            if not description.startswith(_COMMON_STRUCTURES):
+            if visibility.ECONOMY in known[country_db_id] and not description.startswith(_COMMON_STRUCTURES):
                 structures[i] += [description, start, end]
                 object_names[description] = game_info.lookup_id_name(description)
             continue

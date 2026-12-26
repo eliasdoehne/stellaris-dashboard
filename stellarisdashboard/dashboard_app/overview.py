@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from stellarisdashboard import datamodel, visibility
 from stellarisdashboard.dashboard_app import flask_app, import_charts, shell, utils, visualization_data
 from stellarisdashboard.i18n import N_, gettext as _, ngettext
-from stellarisdashboard.visibility import DEMOGRAPHICS, ECONOMY, GEOGRAPHY, MILITARY, TECHNOLOGY
+from stellarisdashboard.visibility import COLONY_DETAILS, CONTACT, ECONOMY, EMPIRE_SIZE, INCOME, MILITARY, TECHNOLOGY
 
 logger = logging.getLogger(__name__)
 
@@ -36,9 +36,9 @@ class Kpi:
     key: str
     label: str
     column: object  # SQL expression over CountryData
-    category: str  # of the information, see visibility.py
+    information: str  # what the player has to see for it, see visibility.py
     plot_id: str  # the graph the tile links to
-    style: str = "count"  # count, income or rank
+    style: str = "count"  # count, income, rank or points (whose change is not given in percent)
     higher_is_better: Optional[bool] = True
 
 
@@ -54,8 +54,8 @@ GROUPS = [
     (
         N_("Standing"),
         [
-            Kpi("victory_rank", N_("Victory rank"), CD.victory_rank, GEOGRAPHY, "victory-rank", "rank", False),
-            Kpi("economy", N_("Economic power"), CD.economy_power, GEOGRAPHY, "victory-economy-score"),
+            Kpi("victory_rank", N_("Victory rank"), CD.victory_rank, CONTACT, "victory-rank", "rank", False),
+            Kpi("economy", N_("Economic power"), CD.economy_power, ECONOMY, "victory-economy-score"),
             Kpi("military", N_("Military strength"), CD.military_power, MILITARY, "military-power"),
             Kpi("techs", N_("Technologies"), CD.tech_count, TECHNOLOGY, "tech-count"),
         ],
@@ -63,19 +63,19 @@ GROUPS = [
     (
         N_("Monthly income"),
         [
-            Kpi("energy", N_("Energy"), CD.net_energy, ECONOMY, "net-energy-income", "income"),
-            Kpi("minerals", N_("Minerals"), CD.net_minerals, ECONOMY, "net-mineral-income", "income"),
-            Kpi("alloys", N_("Alloys"), CD.net_alloys, ECONOMY, "net-alloys-income", "income"),
-            Kpi("research", N_("Research"), _RESEARCH, TECHNOLOGY, "empire-research-output-comparison", "income"),
+            Kpi("energy", N_("Energy"), CD.net_energy, INCOME, "net-energy-income", "income"),
+            Kpi("minerals", N_("Minerals"), CD.net_minerals, INCOME, "net-mineral-income", "income"),
+            Kpi("alloys", N_("Alloys"), CD.net_alloys, INCOME, "net-alloys-income", "income"),
+            Kpi("research", N_("Research"), _RESEARCH, INCOME, "empire-research-output-comparison", "income"),
         ],
     ),
     (
         N_("Realm"),
         [
-            Kpi("pops", N_("Pops"), _POPS, DEMOGRAPHICS, "empire-species-distribution"),
-            Kpi("systems", N_("Systems"), CD.controlled_systems, GEOGRAPHY, "system-count"),
-            Kpi("planets", N_("Planets"), CD.owned_planets, GEOGRAPHY, "planet-count"),
-            Kpi("empire_size", N_("Empire size"), CD.empire_size, ECONOMY, "empire-size", higher_is_better=None),
+            Kpi("pops", N_("Pops"), _POPS, COLONY_DETAILS, "empire-species-distribution"),
+            Kpi("systems", N_("Systems"), CD.controlled_systems, CONTACT, "system-count"),
+            Kpi("planets", N_("Planets"), CD.owned_planets, ECONOMY, "planet-count"),
+            Kpi("empire_size", N_("Empire size"), CD.empire_size, EMPIRE_SIZE, "empire-size", higher_is_better=None),
         ],
     ),
 ]
@@ -100,35 +100,35 @@ def overview_page(game_id=""):
         empire = _selected_empire(empires)
         groups, last_date = _build_tiles(session, empire, empires, span, game_id)
 
-    def url_args(**changes):
-        return {"game_id": game_id, "span": span, "country": None if empire.is_player else empire.country_id, **changes}
+        def url_args(**changes):
+            return {"game_id": game_id, "span": span, "country": None if empire.is_player else empire.country_id, **changes}
 
-    return render_template(
-        "overview_page.html",
-        game_name=game_id,
-        country=game["country_name"],
-        current_date=game["game_date"],
-        empire=dict(
-            name=empire.rendered_name,
-            is_player=bool(empire.is_player),
-            ledger_url=flask.url_for("history_page", game_id=game_id, country=empire.country_id),
-            last_date=datamodel.days_to_date(last_date) if last_date is not None else None,
-        ),
-        empires=[
-            dict(
-                name=c.rendered_name,
-                is_player=bool(c.is_player),
-                is_active=c is empire,
-                url=flask.url_for("overview_page", **url_args(country=None if c.is_player else c.country_id)),
-            )
-            for c in empires
-        ],
-        spans=[
-            (_(label), key == span, flask.url_for("overview_page", **url_args(span=key)))
-            for key, _years, label in SPANS
-        ],
-        groups=[(_(label), tiles) for (label, _kpis), tiles in zip(GROUPS, groups)],
-    )
+        return render_template(
+            "overview_page.html",
+            game_name=game_id,
+            country=game["country_name"],
+            current_date=game["game_date"],
+            empire=dict(
+                name=empire.rendered_name,
+                is_player=bool(empire.is_player),
+                ledger_url=flask.url_for("history_page", game_id=game_id, country=empire.country_id),
+                last_date=datamodel.days_to_date(last_date) if last_date is not None else None,
+            ),
+            empires=[
+                dict(
+                    name=c.rendered_name,
+                    is_player=bool(c.is_player),
+                    is_active=c is empire,
+                    url=flask.url_for("overview_page", **url_args(country=None if c.is_player else c.country_id)),
+                )
+                for c in empires
+            ],
+            spans=[
+                (_(label), key == span, flask.url_for("overview_page", **url_args(span=key)))
+                for key, _years, label in SPANS
+            ],
+            groups=[(_(label), tiles) for (label, _kpis), tiles in zip(GROUPS, groups)],
+        )
 
 
 def _selected_empire(empires):
@@ -138,7 +138,7 @@ def _selected_empire(empires):
 
 
 def _row_columns():
-    return [kpi.column.label(kpi.key) for kpi in KPIS] + datamodel.RELATION_COLUMNS
+    return [kpi.column.label(kpi.key) for kpi in KPIS] + datamodel.INTEL_COLUMNS
 
 
 def _visible_keys(row, country) -> set:
@@ -146,10 +146,10 @@ def _visible_keys(row, country) -> set:
     if visibility.is_fully_visible(
         country.is_player, country.is_hidden_country(), datamodel.effective_show_everything(country=country)
     ):
-        visible = visibility.ALL_CATEGORIES
+        visible = visibility.EVERYTHING
     else:
-        visible = visibility.revealed_categories(*row[-len(datamodel.RELATION_COLUMNS):])
-    return {kpi.key for kpi in KPIS if kpi.category in visible}
+        visible = visibility.revealed(*row[-len(datamodel.INTEL_COLUMNS):])
+    return {kpi.key for kpi in KPIS if kpi.information in visible}
 
 
 def _series(session, country, since: int) -> list:
@@ -215,6 +215,7 @@ def _build_tiles(session, empire, empires, span, game_id) -> Tuple[list, Optiona
     rows = _series(session, empire, since) if latest is not None else []
 
     points = {kpi.key: [] for kpi in KPIS}
+    visible = frozenset()
     for row in rows:
         visible = _visible_keys(row, empire)
         for kpi in KPIS:
@@ -226,27 +227,38 @@ def _build_tiles(session, empire, empires, span, game_id) -> Tuple[list, Optiona
     # ranks only for values known on the latest date, so they compare like with like
     current = {key: series[-1][1] for key, series in points.items() if series and series[-1][1] is not None}
     ranks = _ranks(session, empire, empires, latest, current) if latest is not None else {}
-    graph_tabs = _graph_tab_of_plots()
+    graph_tabs = graph_tab_of_plots()
     groups = []
     for _label, kpis in GROUPS:
         tiles = []
         for kpi in kpis:
             series = points[kpi.key]
             tab = graph_tabs.get(kpi.plot_id)
-            tiles.append(
-                _tile(kpi, series, ranks.get(kpi.key), shell.section_url("graphs", game_id, tab) if tab else None)
-            )
+            url = shell.section_url("graphs", game_id, tab) if tab else None
+            needs = _needed_intel(kpi.information) if kpi.key not in visible else None  # on the latest date
+            tiles.append(dict(tile(kpi, series, ranks.get(kpi.key), url), needs=needs))
         groups.append(tiles)
     return groups, latest
 
 
-def _graph_tab_of_plots() -> dict:
+def graph_tab_of_plots() -> dict:
     tabs = {}
     for tab, specs in visualization_data.get_plot_specifications_for_tab_layout().items():
         for spec in specs:
             if spec:
                 tabs.setdefault(spec.plot_id, tab)
     return tabs
+
+
+def _needed_intel(information: str) -> Optional[str]:
+    """What the player has to know of an empire to see the information, None if no intel reveals it."""
+    if information not in visibility.REQUIRED_INTEL:
+        return None
+    category, level = visibility.REQUIRED_INTEL[information]
+    # Translators: in an overview tile without a value: the intel on the empire that would reveal it, e.g.
+    # "Needs intel: Economy, High"
+    return _("Needs intel: %(category)s, %(level)s",
+             category=datamodel.intel_category_name(category), level=datamodel.intel_level_name(level))
 
 
 def _last_value(series):
@@ -257,23 +269,24 @@ def _first_value(series):
     return next(((d, v) for d, v in series if v is not None), None)
 
 
-def _tile(kpi: Kpi, series, rank, href) -> dict:
+def tile(kpi: Kpi, series, rank=None, href=None) -> dict:
+    """:param series: (date, value) pairs, None where the player does not know the value"""
     last = _last_value(series)
     first = _first_value(series)
-    tile = dict(key=kpi.key, label=_(kpi.label), href=href, value=None, delta=None, rank=None, chart=None, stale=None)
+    result = dict(key=kpi.key, label=_(kpi.label), href=href, value=None, delta=None, rank=None, chart=None, stale=None)
     if last is None:
-        return tile
-    tile["value"] = format_value(last[1], kpi.style)
+        return result
+    result["value"] = format_value(last[1], kpi.style)
     if first is not None and first[0] < last[0]:
-        tile["delta"] = format_delta(kpi, first[1], last[1])
-        tile["delta"]["since"] = datamodel.days_to_date(first[0])[:4]
+        result["delta"] = format_delta(kpi, first[1], last[1])
+        result["delta"]["since"] = datamodel.days_to_date(first[0])[:4]
     if last[0] < series[-1][0]:
-        tile["stale"] = datamodel.days_to_date(last[0])
+        result["stale"] = datamodel.days_to_date(last[0])
     if rank:
         # Translators: an empire's place among the empires whose value the player knows, e.g. "#3 of 12"
-        tile["rank"] = _("#%(rank)s of %(total)s", rank=rank[0], total=rank[1])
-    tile["chart"] = tile_chart(series, kpi.style)
-    return tile
+        result["rank"] = _("#%(rank)s of %(total)s", rank=rank[0], total=rank[1])
+    result["chart"] = tile_chart(series, kpi.style)
+    return result
 
 
 def _compact(value: float) -> str:
@@ -309,7 +322,7 @@ def format_delta(kpi: Kpi, old: float, new: float) -> dict:
         change = old - new  # a smaller rank is better
         # Translators: change of the victory rank in the overview, shown after an up or down arrow
         text = ngettext("%(num)s place", "%(num)s places", int(abs(change)))
-    elif kpi.style == "income" or old <= 0:
+    elif kpi.style in ("income", "points") or old <= 0:
         change = new - old
         text = _compact(change)
     else:

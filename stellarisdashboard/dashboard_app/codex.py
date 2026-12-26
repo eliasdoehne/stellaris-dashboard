@@ -13,20 +13,22 @@ from sqlalchemy.orm import joinedload, selectinload
 
 from stellarisdashboard import config, datamodel, game_info, serving_cache, visibility
 from stellarisdashboard.dashboard_app import (
-    event_registry, flask_app, history_ledger, ledger_facts, ledger_index, overview, shell, utils,
+    event_registry, flask_app, history_ledger, intelligence, ledger_facts, ledger_index, overview, shell, utils,
 )
 from stellarisdashboard.i18n import N_, gettext as _, pgettext
 
 logger = logging.getLogger(__name__)
 
-# (kind, label), as in ledger_timeline.FOCUS_KINDS. Systems are found on the galaxy map and with the search.
+# (kind, label); the first ones as in ledger_timeline.FOCUS_KINDS. Systems are found on the galaxy map and with the search.
 KINDS = [
     ("country", N_("Empires")),
     ("leader", N_("Leaders")),
     ("war", N_("Wars")),
     ("planet", N_("Colonies")),
+    ("intel", N_("Intelligence")),  # only with a player: what they know of the other empires
 ]
 _NUMBERS = ("systems", "planets", "pops", "techs", "military")  # the overview's numbers in the table of empires
+_WITHOUT_FILTER = ("country", "intel")  # tables with a row per empire
 _SHOWN_FACTS = 3  # positions and tallies in the row of a leader
 
 
@@ -70,7 +72,7 @@ def codex_page(game_id=""):
         empires = {c.country_id: c for c in utils.known_empires(session)}
         player = next((c for c in empires.values() if c.is_player), None)
         requested = request.args.get("country")
-        if kind == "country":
+        if kind in _WITHOUT_FILTER:
             empire = None
         elif kind == "leader" and requested is None:  # there are too many leaders to start with all of them
             empire = player
@@ -87,7 +89,7 @@ def codex_page(game_id=""):
             args.update(changes)
             return url_for("codex_page", game_id=game_id, **{k: v for k, v in args.items() if v is not None})
 
-        scopes = [(_("All empires"), None)] if kind != "country" else []
+        scopes = [(_("All empires"), None)] if kind not in _WITHOUT_FILTER else []
         if scopes and player is not None:
             scopes.append((pgettext("ledger scope", "Your empire"), player))
         if empire is not None and empire is not player:
@@ -97,8 +99,8 @@ def codex_page(game_id=""):
             game_name=game_id,
             country=game["country_name"],
             current_date=game["game_date"],
-            kinds=[(_(label), key == kind, url(kind=key, sort=None, country=None if key == "country" else requested))
-                   for key, label in KINDS],
+            kinds=[(_(label), key == kind, url(kind=key, sort=None, country=None if key in _WITHOUT_FILTER else requested))
+                   for key, label in KINDS if key != "intel" or player is not None],
             scopes=[(label, scope is empire, url(country=scope.country_id if scope else "all")) for label, scope in scopes],
             columns=[
                 dict(column=c, sorted=("descending" if descending else "ascending") if c.key == sort else None,
@@ -287,4 +289,47 @@ def _colonies(session, game_id: str, state):
     return columns, rows
 
 
-_BUILDERS = {"country": _empires, "leader": _leaders, "war": _wars, "planet": _colonies}
+def _level(category: str, known: intelligence.Knowledge) -> Cell:
+    """A level of intel, and whether it is due to a report."""
+    level = known.levels[category]
+    title = ""
+    if category in known.report_ends:
+        title = _("Report until %(date)s", date=datamodel.days_to_date(known.report_ends[category]))
+    return Cell(level, markupsafe.Markup('<span class="intel-level intel-level-{}" title="{}">{}{}</span>').format(
+        level, title, datamodel.intel_level_name(level), "*" if title else ""))
+
+
+def _intelligence(session, game_id: str, state):
+    """What the player knows of the other empires, and what their spies do there."""
+    empires = [c for c in utils.known_empires(session) if not c.is_player]
+    known = intelligence.knowledge(session, [c.country_id for c in empires])
+    columns = [
+        Column("name", _("Empire")),
+        Column("intel", _("Intel"), True, True),
+        *(Column(c, datamodel.intel_category_name(c), largest_first=True) for c in visibility.INTEL_CATEGORIES),
+        Column("infiltration", _("Infiltration"), True, True),
+        Column("envoy", _("Spymaster")),
+        Column("assets", _("Assets"), True, True),
+        Column("operations", _("Operations"), True, True),
+    ]
+    rows = []
+    for c in empires:
+        k = known.get(c.country_id)
+        if k is None or k.intel is None:
+            continue
+        current = k.active_operation
+        rows.append(Row(dict(
+            name=_link(c, game_id, "country"),
+            intel=Cell(k.intel, str(int(k.intel))),
+            **{category: _level(category, k) for category in visibility.INTEL_CATEGORIES},
+            infiltration=Cell(k.infiltration, "" if k.infiltration is None else str(k.infiltration)),
+            envoy=_link(k.envoy, game_id, "leader") if k.envoy is not None else _text(None),
+            assets=_number(len(k.assets)),
+            operations=Cell(len(k.operations), markupsafe.Markup('{}<span class="codex-fact">{}</span>').format(
+                len(k.operations), current.rendered_title)) if current is not None else _number(len(k.operations)),
+        ), False, frozenset({c.country_id})))
+    rows.sort(key=lambda r: -r.cells["intel"].sort)
+    return columns, rows
+
+
+_BUILDERS = {"country": _empires, "leader": _leaders, "war": _wars, "planet": _colonies, "intel": _intelligence}

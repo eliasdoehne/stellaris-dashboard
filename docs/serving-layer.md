@@ -20,6 +20,8 @@ The Codex is the place to find and compare empires, leaders, wars and colonies. 
 its story, and is the only page about it. What both of them and the hover previews say about an entity comes from
 the same functions: the numbers and a leader's career from `ledger_facts.py`, which counts the events in the ledger
 index, and the other facts from `history_ledger.EventTemplateDictBuilder`.
+What the player's spies know and do comes from `intelligence.py`: the dossier on an empire's page, and the
+table of the Codex.
 
 `ledger_index.View` orders the rows of each year by prominence: headlines, then the higher tiers, and within a tier
 the kinds of events take turns, the rare ones first. In the galaxy view, the events of other empires rank one tier
@@ -106,7 +108,10 @@ listens for it and asks for its own data:
 - **Read columns, not objects.** Queries over all gamestates or events use SQL through the SQLAlchemy connection.
   ORM objects are only loaded for the rows that are shown.
 - **`visibility.py` decides what the player may see**: which countries are hidden or listed, and which data of a
-  country its relation to the player reveals. Where a page deviates, a comment says "visibility differs".
+  country the player's intel on it reveals. The importer stores the levels of intel per country and date
+  (`country_data`). Where a page deviates, a comment says "visibility differs".
+- **The importer decides which events the player knows of** (`importer/disclosure.rs`), when they happen, with the
+  same levels. Pacts and other lasting states become known later if the intel rises while they last.
 - **The ledger index decides which events are visible** and which of them share a row. `build_item` makes
   one row of the events that it is given.
 - **The payloads do not depend on the date or the view.** The browser resolves owners, stacks and normalizes

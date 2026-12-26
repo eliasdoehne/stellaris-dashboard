@@ -43,6 +43,7 @@ class Category(enum.Enum):
     STATECRAFT = "Statecraft"
     LEADERS = "Leaders"
     EXPLORATION = "Exploration"
+    ESPIONAGE = "Espionage"
 
     @property
     def label(self) -> str:
@@ -56,6 +57,7 @@ class Category(enum.Enum):
             "STATECRAFT": pgettext("event category", "Statecraft"),
             "LEADERS": pgettext("event category", "Leaders"),
             "EXPLORATION": pgettext("event category", "Exploration"),
+            "ESPIONAGE": pgettext("event category", "Espionage"),
         }[self.name]
 
 
@@ -758,14 +760,6 @@ REGISTRY: dict[str, EventDescriptor] = {
         Category.DIPLOMACY, Tier.MAJOR, "handshake", SPAN,
         _first_contact_process_sentence(),
     ),
-    "espionage_operation": EventDescriptor(
-        Category.DIPLOMACY, Tier.ROUTINE, "eye", SPAN,
-        _leader_of_country('The %(country)s ran the "%(operation)s" operation against the %(target)s.', operation=D),
-    ),
-    "completed_espionage_operation": EventDescriptor(
-        Category.DIPLOMACY, Tier.MAJOR, "key", POINT,
-        _leader_of_country('The %(country)s completed the "%(operation)s" operation against the %(target)s.', operation=D),
-    ),
     "formed_federation": EventDescriptor(
         Category.DIPLOMACY, Tier.HEADLINE, "federation", SPAN,
         _ruled('The %(country)s allied with the %(target)s in the "%(federation)s" federation.', federation=D),
@@ -884,6 +878,45 @@ REGISTRY: dict[str, EventDescriptor] = {
     "envoy_harming_relations": EventDescriptor(
         Category.DIPLOMACY, Tier.ROUTINE, "envoy", SPAN,
         _envoy_sentence("The %(country)s sent %(envoys)s to harm relations with the %(target)s."),
+    ),
+    # ---- Espionage ------------------------------------------------------
+    "espionage_operation": EventDescriptor(
+        Category.ESPIONAGE, Tier.MAJOR, "eye", SPAN,
+        _leader_of_country('The %(country)s ran the "%(operation)s" operation against the %(target)s.', operation=D),
+    ),
+    # as major as the operation itself, so that its card lists every chapter
+    "espionage_operation_chapter": EventDescriptor(
+        Category.ESPIONAGE, Tier.MAJOR, "eye", POINT,
+        _t('The %(country)s finished a chapter of the "%(operation)s" operation against the %(target)s.', operation=D),
+    ),
+    "spy_network": EventDescriptor(
+        Category.ESPIONAGE, Tier.ROUTINE, "network", SPAN,
+        _leader_of_country("The %(country)s built a spy network in the %(target)s."),
+    ),
+    "espionage_asset": EventDescriptor(
+        Category.ESPIONAGE, Tier.MAJOR, "key", SPAN,
+        _if(
+            'event["asset"] == event["asset_type"]',
+            _a_an(
+                'event["asset_type"]',
+                "The %(country)s gained {a} %(asset_type)s as an asset in the %(target)s.",
+                '%(asset_type)s: a kind of espionage asset, e.g. "Hacker"',
+                asset_type='event["asset_type"]',
+            ),
+            _t(
+                "The %(country)s gained an asset in the %(target)s: %(asset)s (%(asset_type)s).",
+                '%(asset)s: the name of a person who helps the spies. %(asset_type)s: what they are, e.g. "Hacker"',
+                asset='event["asset"]', asset_type='event["asset_type"]',
+            ),
+        ),
+    ),
+    "intel_report": EventDescriptor(
+        Category.ESPIONAGE, Tier.ROUTINE, "report", SPAN,
+        _t(
+            "The %(country)s obtained a report on the %(target)s (%(category)s: %(level)s).",
+            '%(category)s: a category of intel, e.g. "Military". %(level)s: a level of intel, e.g. "Medium"',
+            category='event["intel_category"]', level='event["intel_level"]',
+        ),
     ),
     # ---- Galaxy ---------------------------------------------------------
     "joined_galactic_community": EventDescriptor(
@@ -1323,6 +1356,24 @@ STORYLINE_REGISTRY: dict[str, StorylineDescriptor] = {
         # Translators: how a harmful situation (a deficit, a revolt) ended: at its worst, or dropped to nothing
         {"completed": N_("escalated"), "failed": N_("averted")},
     ),
+    "espionage_operation": StorylineDescriptor(
+        Category.ESPIONAGE, Tier.MAJOR, "eye",
+        _t('Operation "%(operation)s" of the %(country)s against the %(target)s', operation='event["title"]')
+        + _STORYLINE_LEADER,
+        {
+            "active": N_("in progress"), "completed": N_("succeeded"),
+            # Translators: the state of an espionage operation that was stopped before it was finished
+            "abandoned": N_("called off"),
+            # Translators: the state of an espionage operation that is over, when the dashboard cannot tell how it ended
+            "ended": N_("outcome unknown"),
+        },
+        {
+            (): N_("Chapter %(index)s"),
+            ("detail",): N_("Chapter %(index)s: %(detail)s"),
+            ("country",): N_("Chapter %(index)s by the %(country)s"),
+            ("detail", "country"): N_("Chapter %(index)s: %(detail)s by the %(country)s"),
+        },
+    ),
 }
 
 
@@ -1344,7 +1395,7 @@ def state_label(item) -> str:
 def stage_count_label(item) -> str:
     """How many stages a storyline item reached, e.g. "3 chapters"."""
     count = item["stage_count"]
-    if item["storyline_type"] == "dig_site":
+    if item["storyline_type"] in ("dig_site", "espionage_operation"):
         return ngettext("%(num)s chapter", "%(num)s chapters", count)
     if item["storyline_type"] == "astral_rift":
         return ngettext("%(num)s step", "%(num)s steps", count)

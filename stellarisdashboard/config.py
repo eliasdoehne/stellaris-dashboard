@@ -158,6 +158,7 @@ DEFAULT_TAB_LAYOUT = {
         "research_output_by_category_graph",
     ],
     "Military": ["fleet_size_graph", "military_power_graph", "fleet_composition_graph"],
+    "Intelligence": ["intel_graph", "infiltration_graph"],
     "Victory": [
         "victory_rank_graph",
         "victory_score_graph",
