@@ -1,0 +1,33 @@
+{% from "_kpi_tile.html" import kpi_tile %}
+{# what the player knows of an empire, see intelligence.dossier #}
+<section class="dossier cat-espionage" aria-labelledby="dossier-title">
+    {# Translators: heading: what the player's intelligence service knows about another empire #}
+    <h2 class="kpi-group-title" id="dossier-title">{{ _("Your intelligence") }}</h2>
+    <ul class="dossier-levels">
+        {% for l in dossier.levels %}
+        <li>
+            <span class="dossier-category">{{ l.category }}</span>
+            <span class="intel-pips" aria-hidden="true">{% for i in range(4) %}<i{% if i < l.level %} class="is-on"{% endif %}></i>{% endfor %}</span>
+            <b>{{ l.name }}</b>
+            {# Translators: a temporary report on an empire ends on this date #}
+            {% if l.report_end %}<small>{{ _("Report until %(date)s", date=l.report_end) }}</small>{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    <div class="dossier-body">
+    {% if dossier.facts %}
+    <dl class="ledger-facts">
+        {% for label, value in dossier.facts %}
+        <div class="ledger-fact"><dt>{{ label }}</dt><dd>{% if value is string %}{{ value }}{% else %}{{ value | join(list_separator()) }}{% endif %}</dd></div>
+        {% endfor %}
+    </dl>
+    {% endif %}
+    {% if dossier.tiles %}
+    <div class="kpi-grid">
+        {% for tile in dossier.tiles %}
+        {{ kpi_tile(tile) }}
+        {% endfor %}
+    </div>
+    {% endif %}
+    </div>
+</section>

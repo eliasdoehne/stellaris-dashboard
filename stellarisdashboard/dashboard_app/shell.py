@@ -72,6 +72,7 @@ def _get_tab_labels() -> dict:
         "Planets": pgettext("graph tab", "Planets"),
         "Science": pgettext("graph tab", "Science"),
         "Military": pgettext("graph tab", "Military"),
+        "Intelligence": pgettext("graph tab", "Intelligence"),
         "Victory": pgettext("graph tab", "Victory"),
     }
 

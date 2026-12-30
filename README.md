@@ -123,13 +123,20 @@ Names from the game (empires, leaders, systems, technologies, ...) are shown in 
 
 ## Visibility Settings
 
-For balance and immersion, only some information about other empires is shown by default. You can enable some settings to show everything:
+By default, the dashboard only shows what you can know in the game. What you see of another empire depends on your intel on it, per category and date: its economic power needs Low economy intel, for example, and its pops need High. Reports of your spies count while they are valid. The same intel decides which events of the empire the ledger has. An empire that you have not met is called "Unknown empire" where it takes part in something that you know of. What the game shows at no level of intel, such as the budget and research of another empire or its espionage against you, stays hidden. You can enable some settings to show more:
 - `Show spoilers`: This will show countries you have never met, and all information about every country, essentially a cheat. It also lets you choose any empire as the **Perspective** of the graphs; otherwise, detailed graphs such as budgets are only shown for your own empire. In multiplayer, other player empires will not be revealed.
 - `Show non-standard countries`: This will include "pseudo-countries" such as enclaves, marauders, pre-FTL civilizations, caravaneers and space fauna. For these special countries only territory, wars and diplomacy are tracked; routine events (leaders, policies, technologies, etc.) and detailed economy and population statistics are not stored. The ledger always shows galaxy-wide crises (the end-game crises, the Great Khan, the Voidworm Plague) and the systems they take, even when this setting is off.
 
 ## Galaxy Map
 
-Move the slider to see the galaxy at any date of your game. Icons next to the name of a system stand for colonies, the level of its starbase (one to four arrows, from starport to citadel) and megastructures. Click a system to open a panel with its stars, planets, stations, starbase and colonies at that date. Of other empires, it only shows what your relation to them reveals.
+Move the slider to see the galaxy at any date of your game. Icons next to the name of a system stand for colonies, the level of its starbase (one to four arrows, from starport to citadel) and megastructures. Click a system to open a panel with its stars, planets, stations, starbase and colonies at that date. Of other empires, it only shows what your intel on them reveals.
+
+## Espionage
+
+- The ledger page of an empire has your dossier on it: your intel per category, the reports that are still valid, your spymaster, your assets, and how your intel and your infiltration developed.
+- The **Intelligence** table of the Codex compares all empires that you know.
+- The ledger has your operations with their chapters and their outcome, your spy networks, assets and reports. The saves do not contain the outcome of an operation; the dashboard infers it from the infiltration that a success costs. If saves are missing in between, it can be unknown.
+- The **Intelligence** tab of the graphs shows your intel on and infiltration of every empire.
 
 ## Timelapse Export
 

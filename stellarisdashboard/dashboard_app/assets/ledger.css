@@ -11,6 +11,7 @@
     --cat-statecraft: #B98AD9;
     --cat-leaders: #3FBFB0;
     --cat-exploration: #D98AB5;
+    --cat-espionage: #9AA5E8;
     --cat-other: var(--text-faint);
 }
 .cat-warfare { --cat: var(--cat-warfare); }
@@ -21,6 +22,7 @@
 .cat-statecraft { --cat: var(--cat-statecraft); }
 .cat-leaders { --cat: var(--cat-leaders); }
 .cat-exploration { --cat: var(--cat-exploration); }
+.cat-espionage { --cat: var(--cat-espionage); }
 .cat-other { --cat: var(--cat-other); }
 
 .ledger { max-width: 76rem; margin: 0 auto; }
@@ -53,6 +55,38 @@
 }
 .ledger-career span { font-size: inherit; color: inherit; }
 .ledger-career time { margin-left: 0.3rem; font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-dim); }
+
+/* What the player knows of an empire (_dossier.html) */
+.dossier { container-type: inline-size; margin: 0 0 1.5rem; }
+.dossier-levels {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 0.5rem;
+    margin: 0 0 0.5rem;
+    padding: 0;
+    list-style: none;
+}
+.dossier-levels li {
+    display: grid;
+    gap: 0.25rem;
+    align-content: start;
+    padding: 0.55rem 0.7rem;
+    background: var(--panel);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius);
+}
+.dossier-category { font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-dim); }
+.dossier-levels b { font-size: 0.9rem; font-weight: 600; color: var(--text); }
+.dossier-levels small { font-size: 0.75rem; color: var(--text-dim); }
+.intel-pips { display: flex; gap: 0.2rem; }
+.intel-pips i { flex: 1; max-width: 2rem; height: 0.3rem; border-radius: 1px; background: var(--line); }
+.intel-pips i.is-on { background: var(--cat-espionage); }
+.dossier-body { display: grid; gap: 0.5rem; }
+.dossier .ledger-facts { margin: 0; align-content: start; }
+.dossier .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.dossier .kpi-tile .act-plot { height: 6rem; }
+@container (min-width: 60rem) { .dossier-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); } }
+@container (max-width: 30rem) { .dossier .kpi-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* Focus entity facts */
 .ledger-facts {

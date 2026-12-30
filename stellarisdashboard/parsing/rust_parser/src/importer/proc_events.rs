@@ -1,6 +1,6 @@
 //! Processors 23–45: First contact, federations, galactic community, crisis progress,
 //! scientist/tech, envoys, fleets, anomalies, archaeology, astral rifts, situations,
-//! special projects, relics, leviathans, megastructures, espionage, galaxy events,
+//! special projects, relics, leviathans, megastructures, galaxy events,
 //! wars, truces, country destroyed, subjects, and pop stats!
 
 use rusqlite::{Connection, Result as SqlResult};
@@ -15,7 +15,7 @@ use crate::importer::state::*;
 // ===========================================================================
 // FirstContactProcessor
 // ===========================================================================
-fn update_storyline(db: &Connection, sl: &StorylineStateRec) -> SqlResult<()> {
+pub fn update_storyline(db: &Connection, sl: &StorylineStateRec) -> SqlResult<()> {
     update!(db, storyline where storyline_id = sl.db_id, {
         state: sl.state,
         outcome: sl.outcome,
@@ -29,7 +29,7 @@ fn update_storyline(db: &Connection, sl: &StorylineStateRec) -> SqlResult<()> {
     })
 }
 
-fn insert_storyline(
+pub fn insert_storyline(
     db: &Connection,
     storyline_type: &str,
     ingame_id: i64,
@@ -968,10 +968,7 @@ fn apply_galcom_member(
         }
     }
     if let Some((prev_eid, _)) = prev {
-        update!(db, historical_event where historical_event_id = prev_eid, {
-            end_date_days: ctx.today,
-            event_is_known_to_player: c_met,
-        })?;
+        end_disclosed_event(db, prev_eid, ctx.today, c_met)?;
     }
     if let Some(eid) = emit_event(
         state,
@@ -1297,25 +1294,11 @@ pub fn proc_fleet_info(
             end_event(db, prev_eid, ctx.today - 1)?;
         }
         if let Some((fdb, is_civ)) = new_fl {
-            let (is_player, is_real, att) = c_cid
+            let (is_player, is_met, is_real) = c_cid
                 .and_then(|c| state.countries.get(&c))
-                .map(|c| (c.is_player, Some(c.is_real(&state.game_meta)), c.last_attitude))
-                .unwrap_or((false, None, "unknown"));
-            let has_cd = c_cid
-                .map(|c| ctx.country_diplo_mask.contains_key(&c))
-                .unwrap_or(false);
-            let mask = c_cid
-                .and_then(|c| ctx.country_diplo_mask.get(&c).copied())
-                .unwrap_or(0);
-            let show_tech = is_player
-                || (mask & DIPLO_RESEARCH) != 0
-                || attitude_reveals_tech(att);
-            let show_mil = is_player
-                || (mask & (1 << 11)) != 0
-                || (mask & DIPLO_DEFENSIVE_PACT) != 0
-                || (mask & DIPLO_FEDERATION) != 0
-                || attitude_reveals_military(att);
-            let known = is_player || (has_cd && ((is_civ && show_tech) || (!is_civ && show_mil)));
+                .map(|c| (c.is_player, c.has_met_player(), Some(c.is_real(&state.game_meta))))
+                .unwrap_or((false, false, None));
+            let known = is_player || (is_met && !is_civ);
             if let Some(eid) = emit_event(
                 state,
                 db,
@@ -1882,7 +1865,7 @@ pub fn proc_situations(
 }
 
 // ===========================================================================
-// SpecialProject, Relic, Leviathan, Megastructure, Espionage, GalaxyEvents
+// SpecialProject, Relic, Leviathan, Megastructure, GalaxyEvents
 // ===========================================================================
 pub fn proc_special_projects(
     state: &mut CampaignState,
@@ -2159,141 +2142,6 @@ pub fn proc_megastructures(
             end_event(db, eid, ctx.today.max(sday))?;
             state.megastructures.get_mut(&msid).unwrap().3 = true;
         }
-    }
-    Ok(())
-}
-
-pub fn proc_espionage(
-    state: &mut CampaignState,
-    save: &SaveData<'_>,
-    ctx: &SaveContext<'_>,
-    db: &Connection,
-) -> SqlResult<()> {
-    if save.espionage_ops.is_empty() && state.espionage_running.is_empty() {
-        return Ok(());
-    }
-    let mut ops: Vec<&EspionageOpRec<'_>> = save.espionage_ops.iter().collect();
-    ops.sort_unstable_by_key(|o| o.id);
-    let mut live_ids: FxHashSet<i64> = FxHashSet::default();
-
-    for op in ops {
-        let Some(net) = op.spy_network.and_then(|n| save.spy_networks.get(&n)) else {
-            continue;
-        };
-        let (Some(oid), Some(tid)) = (as_game_id(net.owner), as_game_id(op.target_id)) else {
-            continue;
-        };
-        if op.otype.is_empty() {
-            continue;
-        }
-        if !ctx.country_rec_map.contains_key(&oid) || !ctx.country_rec_map.contains_key(&tid) {
-            continue;
-        }
-        let (Some(oc), Some(tc)) = (state.countries.get(&oid), state.countries.get(&tid)) else {
-            continue;
-        };
-        let o_db = oc.db_id;
-        let o_met = oc.has_met_player();
-        let o_real = oc.is_real(&state.game_meta);
-        let t_db = tc.db_id;
-        let leader_db = as_game_id(net.leader)
-            .and_then(|l| state.leaders.get(&l))
-            .map(|l| l.db_id);
-        live_ids.insert(op.id);
-
-        if let Some(running) = state.espionage_running.get_mut(&op.id) {
-            if running.2.is_none() && leader_db.is_some() {
-                running.2 = leader_db;
-                update!(db, historical_event where historical_event_id = running.0, {
-                    leader_id: leader_db.unwrap(),
-                })?;
-            }
-        } else {
-            let sday = op
-                .log
-                .iter()
-                .find_map(|&(dt, _)| dt.and_then(date_to_days))
-                .unwrap_or(ctx.today);
-            let desc = get_or_add_desc(state, db, &format!("{}|{}", op.otype, op.id))?;
-            if let Some(eid) = emit_event(
-                state,
-                db,
-                Some(o_real),
-                HistoricalEventRow {
-                    event_type: "espionage_operation",
-                    start_date_days: sday,
-                    is_known: o_met,
-                    country_id: Some(o_db),
-                    target_country_id: Some(t_db),
-                    leader_id: leader_db,
-                    description_id: Some(desc),
-                    ..Default::default()
-                },
-            )? {
-                state
-                    .espionage_running
-                    .insert(op.id, (eid, sday, leader_db, false));
-            }
-        }
-
-        // Completion days
-        let repeatable = matches!(
-            op.otype,
-            "operation_acquire_asset" | "operation_extort_favors" | "operation_steal_technology"
-        );
-        let comp_days: Vec<i64> = if op.has_completed_key || repeatable {
-            op.completed_dates
-                .iter()
-                .filter_map(|&d| date_to_days(d))
-                .collect()
-        } else {
-            op.log
-                .iter()
-                .find_map(|&(dt, info)| {
-                    if info.unwrap_or(0.0) >= 10.0 {
-                        dt.and_then(date_to_days)
-                    } else {
-                        None
-                    }
-                })
-                .into_iter()
-                .collect()
-        };
-        for cday in comp_days {
-            let ckey = (oid, tid, op.otype.to_string(), cday);
-            if state.espionage_completed.contains(&ckey) {
-                continue;
-            }
-            state.espionage_completed.insert(ckey);
-            let desc = get_or_add_desc(state, db, op.otype)?;
-            emit_event(
-                state,
-                db,
-                Some(o_real),
-                HistoricalEventRow {
-                    event_type: "completed_espionage_operation",
-                    start_date_days: cday,
-                    is_known: o_met,
-                    country_id: Some(o_db),
-                    target_country_id: Some(t_db),
-                    leader_id: leader_db,
-                    description_id: Some(desc),
-                    ..Default::default()
-                },
-            )?;
-        }
-    }
-
-    let to_close: Vec<i64> = state
-        .espionage_running
-        .iter()
-        .filter(|(&oid, v)| !live_ids.contains(&oid) && !v.3)
-        .map(|(&k, _)| k)
-        .collect();
-    for oid in to_close {
-        let entry = state.espionage_running.get_mut(&oid).unwrap();
-        end_event(db, entry.0, (ctx.today - 1).max(entry.1))?;
-        entry.3 = true;
     }
     Ok(())
 }

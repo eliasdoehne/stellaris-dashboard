@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from stellarisdashboard import config, datamodel, serving_cache
+from stellarisdashboard import config, datamodel, serving_cache, visibility
 from stellarisdashboard.dashboard_app import codex, flask_app, ledger_facts, ledger_index
 from game_db import write_session
 
@@ -50,7 +50,7 @@ def game():
         texts = ["councilor_research", "councilor_state", "tech_a", "tech_b", "tech_c", "primary"]
         s.add_all(datamodel.SharedDescription(description_id=i, text=t) for i, t in enumerate(texts, 1))
         s.add_all(datamodel.CountryData(country_id=i, game_state_id=1, date=50 * 360, controlled_systems=10 * i, tech_count=i,
-                                        attitude_towards_player=datamodel.Attitude.neutral) for i in (YOU, ALLY, STRANGER))
+                                        government_intel=visibility.LOW) for i in (YOU, ALLY, STRANGER))
         s.add(datamodel.War(war_id=WAR, game_id=1, name="The War", start_date_days=10 * 360, end_date_days=12 * 360,
                             outcome=datamodel.WarOutcome.truce))
         s.flush()

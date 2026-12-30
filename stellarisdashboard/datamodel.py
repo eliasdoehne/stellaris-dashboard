@@ -44,6 +44,7 @@ Base = declarative_base()
 _ENGINES: Dict[str, sqlalchemy.Engine] = {}
 _ENGINES_LOCK = threading.Lock()
 _IS_OBSERVER_GAME = "is_observer_game"  # cached per session by is_observer_game
+_KNOWN_LEADERS = "known_leader_ids"  # by known_leader_ids
 
 
 class OutdatedDatabaseError(Exception):
@@ -144,6 +145,15 @@ def effective_show_everything(session=None, country: Optional["Country"] = None)
     if session is not None:
         return is_observer_game(session)
     return False
+
+
+def known_leader_ids(session) -> frozenset:
+    """The leaders in the events that the player knows of. They know no other leaders of other empires."""
+    known = session.info.get(_KNOWN_LEADERS)
+    if known is None:
+        query = session.query(HistoricalEvent.leader_id).filter(HistoricalEvent.event_is_known_to_player).distinct()
+        known = session.info[_KNOWN_LEADERS] = frozenset(leader_id for leader_id, in query)
+    return known
 
 
 @enum.unique
@@ -316,8 +326,11 @@ class HistoricalEventType(enum.Enum):
     acquired_relic = enum.auto()
     destroyed_leviathan = enum.auto()
     first_contact_process = enum.auto()
-    espionage_operation = enum.auto()
-    completed_espionage_operation = enum.auto()
+    espionage_operation = enum.auto()  # span of an operation; its storyline has the outcome
+    espionage_operation_chapter = enum.auto()  # description: "<operation type>|<chapter>"
+    spy_network = enum.auto()  # span in which a country has infiltrated the target
+    espionage_asset = enum.auto()  # span in which an asset serves; description: "<asset type>|<name>"
+    intel_report = enum.auto()  # span in which the player's report is valid; description: "<category>|<level>"
     pre_ftl_age_change = enum.auto()
     first_contact_stage = enum.auto()
     founded_federation = enum.auto()
@@ -423,7 +436,10 @@ class HistoricalEventType(enum.Enum):
             HistoricalEventType.destroyed_leviathan,
             HistoricalEventType.first_contact_process,
             HistoricalEventType.espionage_operation,
-            HistoricalEventType.completed_espionage_operation,
+            HistoricalEventType.espionage_operation_chapter,
+            HistoricalEventType.spy_network,
+            HistoricalEventType.espionage_asset,
+            HistoricalEventType.intel_report,
             HistoricalEventType.first_contact_stage,
             HistoricalEventType.crisis_level_up,
             HistoricalEventType.situation,
@@ -964,6 +980,9 @@ class Country(Base):
     @property
     def rendered_name(self):
         # the ID tells apart countries with the same name
+        if self.is_unknown_empire():
+            # Translators: stands for the name of an empire that the player has not met
+            return _("Unknown empire")
         return f"{game_info.render_name_or_prettify(self.country_name)} ({self.country_id_in_game})"
 
     @property
@@ -1005,6 +1024,26 @@ class Country(Base):
             self.is_player, self.is_other_player, self.first_player_contact_date,
             effective_show_everything(country=self), config.CONFIG.hide_other_players,
         )
+
+    def is_unknown_empire(self) -> bool:
+        return visibility.is_unknown_empire(
+            self.is_real_country(), self.is_player, self.first_player_contact_date,
+            effective_show_everything(country=self),
+        )
+
+    def revealed(self) -> frozenset:
+        """What the player sees of the country's data at present, see visibility.py."""
+        if self.is_hidden_country():
+            return frozenset()
+        if visibility.is_fully_visible(
+            self.is_player, self.is_hidden_country(), effective_show_everything(country=self)
+        ):
+            return visibility.EVERYTHING
+        row = (
+            sqlalchemy.orm.object_session(self).query(*INTEL_COLUMNS).filter(CountryData.country_id == self.country_id)
+            .order_by(CountryData.date.desc()).first()
+        )
+        return visibility.revealed(*row) if row is not None else frozenset()
 
     def diplo_relation_details(self):
         countries_by_relation = {}
@@ -1335,6 +1374,17 @@ class CountryData(Base):
     has_communications_with_player = Column(Boolean)
     has_commercial_pact_with_player = Column(Boolean)
     is_player_neighbor = Column(Boolean)
+    is_subject_of_player = Column(Boolean)
+
+    # What the player knows of the country: the intel (0 to 100, None without contact or a player), and per category the
+    # level (visibility.NONE to FULL) that follows from it and from the reports that are valid on the date
+    intel = Column(Float)
+    government_intel = Column(Integer, nullable=False, default=0)
+    diplomacy_intel = Column(Integer, nullable=False, default=0)
+    economy_intel = Column(Integer, nullable=False, default=0)
+    technology_intel = Column(Integer, nullable=False, default=0)
+    military_intel = Column(Integer, nullable=False, default=0)
+    infiltration = Column(Integer)  # level of the player's spy network in the country, None without one
 
     has_galactic_market_access = Column(Boolean, default=False)
 
@@ -1379,11 +1429,8 @@ class CountryData(Base):
     )
 
 
-# What visibility.revealed_categories() takes, for queries; the attitude as its name
-RELATION_COLUMNS = [
-    sqlalchemy.type_coerce(CountryData.attitude_towards_player, String),
-    *(getattr(CountryData, column) for column in visibility.RELATION_COLUMNS[1:]),
-]
+# What visibility.revealed() takes, for queries
+INTEL_COLUMNS = [getattr(CountryData, column) for column in visibility.INTEL_COLUMNS]
 
 
 class GalacticMarketResource(Base):
@@ -1573,12 +1620,17 @@ class War(Base):
 
     @property
     def ingame_name(self) -> Optional[str]:
-        """The war's name as shown in the game, or None if it is unknown."""
+        """The war's name as shown in the game, or None if it is unknown, or can name an empire that the player has
+        not met."""
         if not self.name:
             return None
         rendered = game_info.render_name(self.name)
         if not rendered or rendered == game_info.NameRenderer.default_name:
             return None
+        if not self.name_is_shared:
+            main_parties = (self._main_party(attackers) for attackers in (True, False))
+            if any(p is not None and p.country.is_unknown_empire() for p in main_parties):
+                return None
         return rendered
 
     @property
@@ -1609,13 +1661,17 @@ class War(Base):
         except (TypeError, ValueError, AttributeError):
             return False
 
-    def _main_party_name(self, attackers: bool) -> str:
+    def _main_party(self, attackers: bool) -> Optional["WarParticipant"]:
         """The primary participant of a side (the first one if none is marked primary)."""
         side = sorted(
             (p for p in self.participants if bool(p.is_attacker) == attackers),
             key=lambda p: (p.call_type != "primary", p.warparticipant_id or 0),
         )
-        return side[0].country.rendered_name if side else "?"
+        return side[0] if side else None
+
+    def _main_party_name(self, attackers: bool) -> str:
+        party = self._main_party(attackers)
+        return party.country.rendered_name if party is not None else "?"
 
     @property
     def attackers(self) -> Iterable["WarParticipant"]:
@@ -2268,6 +2324,37 @@ def render_espionage_description(text: str) -> str:
     )
 
 
+def render_asset_type(asset_type: str) -> str:
+    """The kind of an espionage asset, e.g. "asset_junior_officer" -> "Junior Officer"."""
+    return game_info.lookup_key_if_known(asset_type) or game_info.convert_id_to_name(asset_type, remove_prefix="asset")
+
+
+def render_asset_name(asset_type: str, name: Optional[str]) -> str:
+    """The name of an espionage asset; its kind if it has none."""
+    return game_info.render_name(name) if name else render_asset_type(asset_type)
+
+
+def intel_category_name(category: str) -> str:
+    """The name of a category of intel (visibility.INTEL_CATEGORIES)."""
+    names = {
+        # Translators: the five categories of intel on another empire in the game
+        "government": pgettext("intel category", "Government"),
+        "diplomacy": pgettext("intel category", "Diplomacy"),
+        "economy": pgettext("intel category", "Economy"),
+        "technology": pgettext("intel category", "Technology"),
+        "military": pgettext("intel category", "Military"),
+    }
+    return names.get(category) or game_info.convert_id_to_name(category)
+
+
+def intel_level_name(level: int) -> str:
+    """The name of a level of intel (visibility.NONE to FULL)."""
+    # Translators: the levels of intel on another empire in the game, from the lowest to the highest
+    names = [pgettext("intel level", "None"), pgettext("intel level", "Low"), pgettext("intel level", "Medium"),
+             pgettext("intel level", "High"), pgettext("intel level", "Full")]
+    return names[max(0, min(level, len(names) - 1))]
+
+
 def render_special_project(text: str) -> str:
     """Renders a "<project key>[|<outcome>]" description as the project's name, "…" for its unknown targets."""
     key, _ = split_packed_description(text)
@@ -2279,6 +2366,7 @@ class StorylineType(enum.Enum):
     astral_rift = enum.auto()
     first_contact = enum.auto()
     situation = enum.auto()
+    espionage_operation = enum.auto()
 
     def __str__(self):
         return self.name
@@ -2290,6 +2378,7 @@ class StorylineState(enum.Enum):
     completed = enum.auto()
     failed = enum.auto()
     abandoned = enum.auto()
+    ended = enum.auto()  # it is over, but the saves don't tell how
 
     def __str__(self):
         return self.name
@@ -2297,7 +2386,8 @@ class StorylineState(enum.Enum):
 
 class Storyline(Base):
     """
-    A multi-stage arc (a dig site, an astral rift, a first contact, a situation) that groups historical events.
+    A multi-stage arc (a dig site, an astral rift, a first contact, a situation, an espionage operation) that groups
+    historical events.
 
     Its events link back through HistoricalEvent.storyline_id: events with a stage_index are the
     arc's stages (chapters, steps), an event without one is an arc-level record that the
@@ -2308,8 +2398,8 @@ class Storyline(Base):
     storyline_id = Column(Integer, primary_key=True)
 
     storyline_type = Column(Enum(StorylineType), nullable=False, index=True)
-    storyline_id_in_game = Column(Integer, index=True)  # dig site, rift, contact or situation id in the save
-    title = Column(String(80))  # raw key: site, rift or situation type; rendered by rendered_title
+    storyline_id_in_game = Column(Integer, index=True)  # dig site, rift, contact, situation or operation id in the save
+    title = Column(String(80))  # raw key: site, rift, situation or operation type; rendered by rendered_title
     state = Column(Enum(StorylineState), nullable=False)
     outcome = Column(String(80))  # raw key of the final stage, if known
     start_date_days = Column(Integer, nullable=False, index=True)
@@ -2344,6 +2434,8 @@ class Storyline(Base):
             return render_astral_rift_description(self.title or "")
         elif self.storyline_type == StorylineType.situation:
             return game_info.situation_name(self.title or "")
+        elif self.storyline_type == StorylineType.espionage_operation:
+            return render_espionage_description(self.title or "")
         elif self.storyline_type == StorylineType.first_contact and self.target_country is not None:
             return self.target_country.rendered_name
         return game_info.convert_id_to_name(self.title or str(self.storyline_type))
@@ -2351,6 +2443,56 @@ class Storyline(Base):
     @property
     def stages(self) -> List["HistoricalEvent"]:
         return [e for e in self.events if e.stage_index is not None]
+
+
+class SpyNetwork(Base):
+    """
+    The infiltration of one country by another, from its first progress until it has faded completely.
+
+    The history of the player's networks is in CountryData.infiltration of the target.
+    """
+
+    __tablename__ = "spy_network"
+    spy_network_id = Column(Integer, primary_key=True)
+    spy_network_id_in_game = Column(Integer, index=True)
+    country_id = Column(ForeignKey(Country.country_id), nullable=False, index=True)
+    target_country_id = Column(ForeignKey(Country.country_id), nullable=False)
+    leader_id = Column(ForeignKey(Leader.leader_id))  # the envoy who builds it at present, None without one
+    progress = Column(Float, nullable=False)  # points from the save, which give the infiltration level
+    infiltration = Column(Integer, nullable=False)  # level, 0 to 100, in the latest save
+    start_date_days = Column(Integer, nullable=False)
+    end_date_days = Column(Integer)  # None while it exists
+
+    country = relationship(Country, foreign_keys=[country_id])
+    target_country = relationship(Country, foreign_keys=[target_country_id])
+    leader = relationship(Leader)
+
+
+class EspionageAsset(Base):
+    """An asset that a country has in another one. It can outlast the spy network."""
+
+    __tablename__ = "espionage_asset"
+    espionage_asset_id = Column(Integer, primary_key=True)
+    espionage_asset_id_in_game = Column(Integer, index=True)
+    country_id = Column(ForeignKey(Country.country_id), nullable=False, index=True)
+    target_country_id = Column(ForeignKey(Country.country_id), nullable=False)
+    asset_type = Column(String(80), nullable=False)  # raw key, e.g. "asset_junior_officer"
+    name = Column(String(500))  # dump_name() of the save's name, None for assets without one
+    start_date_days = Column(Integer, nullable=False)
+    end_date_days = Column(Integer)  # when it was lost, None while it serves
+    operation_id = Column(ForeignKey(Storyline.storyline_id))  # the operation it is assigned to at present
+
+    country = relationship(Country, foreign_keys=[country_id])
+    target_country = relationship(Country, foreign_keys=[target_country_id])
+    operation = relationship(Storyline)
+
+    @property
+    def rendered_type(self) -> str:
+        return render_asset_type(self.asset_type)
+
+    @property
+    def rendered_name(self) -> str:
+        return render_asset_name(self.asset_type, self.name)
 
 
 class Federation(Base):
@@ -2532,9 +2674,16 @@ class HistoricalEvent(Base):
             return render_astral_rift_description(self.db_description.text)
         elif self.event_type in (
             HistoricalEventType.espionage_operation,
-            HistoricalEventType.completed_espionage_operation,
+            HistoricalEventType.espionage_operation_chapter,
         ):
             return render_espionage_description(self.db_description.text)
+        elif self.event_type == HistoricalEventType.spy_network:
+            return ""
+        elif self.event_type == HistoricalEventType.espionage_asset:
+            return self.description_fields["asset"]
+        elif self.event_type == HistoricalEventType.intel_report:
+            fields = self.description_fields
+            return f"{fields['intel_category']}: {fields['intel_level']}"
         elif self.event_type == HistoricalEventType.pre_ftl_age_change:
             old_age, new_age, _regressed = describe_pre_ftl_age_change(self.db_description.text)
             return f"{old_age} -> {new_age}"
@@ -2615,6 +2764,13 @@ class HistoricalEvent(Base):
             return dict(project_outcome=split_packed_description(text)[1])
         elif self.event_type == HistoricalEventType.situation_stage:
             return dict(stage_number=self.stage_index, stage_name=self.stage_detail)
+        elif self.event_type == HistoricalEventType.espionage_asset:
+            asset_type, name = split_packed_description(text)
+            type_name = render_asset_type(asset_type)
+            return dict(asset=render_asset_name(asset_type, name), asset_type=type_name)
+        elif self.event_type == HistoricalEventType.intel_report:
+            category, level = split_packed_description(text)
+            return dict(intel_category=intel_category_name(category), intel_level=intel_level_name(int(level)))
         return {}
 
     @property
@@ -2635,7 +2791,10 @@ class HistoricalEvent(Base):
         """What the game's first contact texts ask about this event."""
         values = {}
         if self.target_country is not None:
-            values["This.ContactCountry.GetName"] = game_info.render_name_or_prettify(self.target_country.country_name)
+            country = self.target_country
+            values["This.ContactCountry.GetName"] = (
+                country.rendered_name if country.is_unknown_empire()
+                else game_info.render_name_or_prettify(country.country_name))
         if self.system is not None:
             values["This.System.GetName"] = self.system.rendered_name
         return values

@@ -2,14 +2,13 @@
 import datetime
 import itertools
 import json
-import sqlite3
 
 import pytest
 
 from stellarisdashboard import config, datamodel, visibility
-from stellarisdashboard.dashboard_app import entity_preview, flask_app, galaxy_payload, graph_data, history_ledger, utils, visualization_data
+from stellarisdashboard.dashboard_app import entity_preview, flask_app, galaxy_payload, graph_data, history_ledger, utils
 from game_db import write_session
-from graph_game import DATES, GAME_ID, load_tab, seed_graph_game
+from graph_game import GAME_ID, load_tab, seed_graph_game
 
 FLAG = (None, False, True)  # of a column that may be missing
 SETTING = (False, True)
@@ -39,29 +38,39 @@ def test_country_types(country_type, listed, plotted, in_ledger):
     assert [rule(country_type, True) for rule in rules] == [True, True, True]
 
 
+def test_unknown_empires():
+    for real, player, contact, everything in itertools.product(SETTING, FLAG, (None, 0, 9), SETTING):
+        expected = real and not player and contact is None and not everything
+        assert visibility.is_unknown_empire(real, player, contact, everything) is expected
+
+
+@pytest.mark.parametrize("intel, levels", [
+    (9.9, [0, 0, 0, 0, 0]), (10, [1, 0, 0, 0, 0]), (50, [2, 2, 1, 1, 1]), (98, [3, 3, 3, 3, 3]), (99, [4, 4, 4, 4, 4])])
+def test_levels_without_reports(intel, levels):  # the importer has a test with the same numbers
+    assert [visibility.level_without_reports(category, intel) for category in visibility.INTEL_CATEGORIES] == levels
+
+
 def test_hidden_wars():
     assert visibility.is_hidden_war([True, True])
     assert not visibility.is_hidden_war([True, False])
     assert not visibility.is_hidden_war([])
 
 
-def test_revealed_categories():
-    geography, technology, economy, demographics, military = (
-        visibility.GEOGRAPHY, visibility.TECHNOLOGY, visibility.ECONOMY, visibility.DEMOGRAPHICS, visibility.MILITARY)
-    by_attitude = {
-        None: set(),
-        "unknown": set(),
-        **dict.fromkeys(("neutral", "wary"), {geography, demographics}),
-        **dict.fromkeys(("cordial", "receptive"), {geography, demographics, economy}),
-        "protective": {geography, demographics, economy, technology},
-        **dict.fromkeys(("friendly", "loyal", "disloyal", "overlord", "is_player"), visibility.ALL_CATEGORIES),
-    }
-    by_treaty = [{technology}, {economy, demographics, military}, {demographics}, {military}, {military}]
-    for attitude in (None, *(a.name for a in datamodel.Attitude)):
-        for treaties in itertools.product(FLAG, repeat=len(by_treaty)):
-            expected = set(by_attitude.get(attitude, {geography}))
-            expected.update(*(revealed for treaty, revealed in zip(treaties, by_treaty) if treaty))
-            assert visibility.revealed_categories(attitude, *treaties) == expected
+def test_revealed_information():
+    v = visibility
+    # what the levels from low to high add, per category
+    steps = [
+        ({v.CONTACT}, {v.ORIGIN}, {v.EMPIRE_SIZE}, set()),
+        ({v.RIVALRIES}, {v.PACTS}, set(), set()),
+        ({v.ECONOMY}, set(), {v.COLONY_DETAILS}, set()),
+        ({v.TECHNOLOGY}, set(), set(), set()),
+        ({v.MILITARY}, {v.FLEETS}, set(), set()),
+    ]
+    for levels in itertools.product(range(v.NONE, v.FULL + 1), repeat=len(steps)):
+        expected = {v.INTEL}.union(*(added for level, category in zip(levels, steps) for added in category[:level]))
+        assert v.revealed(*levels, False) == v.revealed(*levels, None) == expected
+        assert v.revealed(*levels, True) == expected | {v.INCOME}  # which no intel reveals
+    assert v.revealed(*[v.FULL] * len(steps), True) == v.EVERYTHING
 
 
 def test_fully_visible_countries():
@@ -71,58 +80,60 @@ def test_fully_visible_countries():
 
 
 def test_where_the_pages_differ(tmp_path, monkeypatch):
-    """The present behaviour of the pages that do not follow the common rule."""
+    """The pages follow the common rules, except where the comments in the code say so."""
     monkeypatch.setattr(config.CONFIG, "base_output_path", tmp_path / "out")
     datamodel.dispose_engines()
-    friendly = datamodel.Attitude.friendly
     with write_session("visibility") as s:
         game = datamodel.Game(game_name="visibility", player_country_name="Player", db_galaxy_template="medium",
                               db_galaxy_shape="elliptical", db_difficulty="ensign", db_last_updated=datetime.datetime(2300, 1, 1))
         s.add(game)
         s.flush()
         s.add_all(datamodel.GameState(gamestate_id=i, game_id=game.game_id, date=30 * i) for i in (1, 2))
-        for i, (name, other, attitude) in enumerate([("Player", False, None), ("Other", True, friendly), ("Pact", False, None)], 1):
+        for i, (name, other, intel) in enumerate([("Player", False, 0), ("Other", True, 4), ("Known", False, 1), ("Vague", False, 0)], 1):
             s.add(datamodel.Country(
                 country_id=i, game_id=game.game_id, country_name=name, country_id_in_game=i, country_type="default",
                 is_player=i == 1, is_other_player=other, first_player_contact_date=0))
             s.add(datamodel.System(system_id=i, system_id_in_game=i, name=f"S{i}", coordinate_x=i * i, coordinate_y=i, country_id=i))
             s.flush()
             s.add_all(datamodel.CountryData(
-                country_id=i, game_state_id=k, date=30 * k, military_power=5.0 * k, attitude_towards_player=attitude,
-                has_defensive_pact_with_player=True) for k in (1, 2))
+                country_id=i, game_state_id=k, date=30 * k, military_power=5.0 * k, military_intel=intel) for k in (1, 2))
             s.add(datamodel.SystemOwnership(system_id=i, start_date_days=0, end_date_days=60, owner_country_id=i))
             s.add(datamodel.War(war_id=i, game_id=game.game_id, name=f"War of {name}", start_date_days=30, participants=[
                 datamodel.WarParticipant(country_id=i, is_attacker=True)]))
         s.commit()
 
     with datamodel.get_db_session("visibility") as s:
-        assert [c.country_name for c in utils.known_empires(s)] == ["Player", "Pact"]
-        # a pact reveals the military strength, but in the graphs not without an attitude
-        assert [spark["label"] for spark in entity_preview._sparks(s, s.get(datamodel.Country, 3))] == ["Military power"]
+        assert [c.country_name for c in utils.known_empires(s)] == ["Player", "Known", "Vague"]
+        sparks = [entity_preview._sparks(s, s.get(datamodel.Country, i)) for i in (3, 4)]
+        assert [[spark["label"] for spark in of_country] for of_country in sparks] == [["Military power"], []]
     graphs = load_tab("visibility", "Military").decode()
-    assert "Pact" not in json.dumps(json.loads(graphs)["plots"])
+    lines = {trace["name"] for plot in json.loads(graphs)["plots"] for trace in plot["traces"]}
+    assert lines == {"Player (1)", "Known (3)"}
     # other players are hidden everywhere
     assert "Other" not in graphs
-    assert set(galaxy_payload.build_payload("visibility")["countries"]) == {1, 3}
+    assert set(galaxy_payload.build_payload("visibility")["countries"]) == {1, 3, 4}
     client = flask_app.test_client()
     assert [client.get(f"/history/visibility?country={i}").status_code for i in (1, 2, 3)] == [200, 404, 200]
     assert client.get("/history/visibility?part=page&country=2").status_code == 404
     # the Codex lists the wars that have a page
     assert [client.get(f"/history/visibility?war={i}").status_code for i in (1, 2, 3)] == [200, 404, 200]
     codex = client.get("/codex/visibility?kind=war").text
-    assert [f"War of {name}" in codex for name in ("Player", "Other", "Pact")] == [True, False, True]
+    assert [f"War of {name}" in codex for name in ("Player", "Other", "Known")] == [True, False, True]
     with flask_app.test_request_context(), datamodel.get_db_session("visibility") as s:
         builder = history_ledger.EventTemplateDictBuilder(s, "visibility")
         assert ["href" in builder.get_link(s.get(datamodel.Country, i)) for i in (1, 2, 3)] == [True, False, True]
+        # whatever the intel on another player
+        assert s.get(datamodel.Country, 2).revealed() == frozenset()
+        assert s.get(datamodel.Country, 3).revealed() == {visibility.INTEL, visibility.MILITARY}
     assert json.loads(graphs)["perspectives"] == graph_data.perspective_options("visibility") == []
     monkeypatch.setattr(config.CONFIG, "show_everything", True)
-    perspectives = [{"value": 1, "label": "Player (1)"}, {"value": 3, "label": "Pact (3)"}]
+    perspectives = [{"value": 1, "label": "Player (1)"}, {"value": 3, "label": "Known (3)"}, {"value": 4, "label": "Vague (4)"}]
     assert graph_data.perspective_options("visibility") == perspectives
     assert json.loads(load_tab("visibility", "Military"))["perspectives"] == perspectives
     monkeypatch.setattr(config.CONFIG, "show_everything", False)
     monkeypatch.setattr(config.CONFIG, "hide_other_players", False)
     assert "Other" in load_tab("visibility", "Military").decode()
-    assert set(galaxy_payload.build_payload("visibility")["countries"]) == {1, 2, 3}
+    assert set(galaxy_payload.build_payload("visibility")["countries"]) == {1, 2, 3, 4}
     datamodel.dispose_engines()
 
 
@@ -143,40 +154,4 @@ def test_details_of_other_empires_are_only_shown_with_spoilers(tmp_path, monkeyp
     assert (other["plots"] != own["plots"]) is can_choose
     # an empire that nobody can choose
     assert client.get(f"/api/graphs/{GAME_ID}/Research?perspective=999").get_json()["perspective"] is None
-    datamodel.dispose_engines()
-
-
-def test_the_perspective_shows_what_the_relation_reveals(tmp_path, monkeypatch):
-    """Per date: the relation of the Friendly Federation to the player gets better during the game."""
-    monkeypatch.setattr(config.CONFIG, "base_output_path", tmp_path / "out")
-    monkeypatch.setattr(config.CONFIG, "show_everything", False)
-    monkeypatch.setattr(config.CONFIG, "tab_layout", {"All": list(visualization_data.PLOT_SPECIFICATIONS), config.MARKET_TAB: []})
-    datamodel.dispose_engines()
-    seed_graph_game()
-
-    attitudes = [None, "unknown", "neutral", "neutral", "cordial", "cordial", "protective", "protective", *["friendly"] * 4]
-    db = sqlite3.connect(config.CONFIG.db_path / f"{GAME_ID}.db")
-    for date, attitude in zip(DATES, attitudes):
-        db.execute(
-            "UPDATE country_data SET attitude_towards_player = ?, has_sensor_link_with_player = 0 WHERE date = ?"
-            " AND country_id = (SELECT country_id FROM country WHERE country_id_in_game = 1)", (attitude, date))
-    db.commit()
-    db.close()
-
-    def first_dates(perspective):
-        plots = {}
-        for tab in ("All", config.MARKET_TAB):
-            plots.update({p["id"]: p["x"][0] for p in json.loads(load_tab(GAME_ID, tab, perspective))["plots"]})
-        kinds = {vd_type: set() for vd_type in ("PopStatsPlot", "BudgetByItem", "MarketPrice", "ScienceByField", "FleetComposition")}
-        for tab in ("All", config.MARKET_TAB):
-            for spec in graph_data.tab_specs(tab):
-                if graph_data.is_perspective_plot(spec) and spec.plot_id in plots:
-                    kinds[type(spec.source).__name__].add(plots[spec.plot_id])
-        return {kind: min(dates) for kind, dates in kinds.items()}
-
-    expected = dict(PopStatsPlot=2, BudgetByItem=4, MarketPrice=4, ScienceByField=6, FleetComposition=8)
-    assert first_dates(1) == {kind: DATES[k] for kind, k in expected.items()}
-    assert set(first_dates(None).values()) == {0}  # the player
-    monkeypatch.setattr(config.CONFIG, "show_everything", True)
-    assert set(first_dates(1).values()) == {0}
     datamodel.dispose_engines()

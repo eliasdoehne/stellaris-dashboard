@@ -101,6 +101,8 @@ Graphs that are enabled by default:
 - `nanites_budget`
 - `influence_budget`
 - `unity_budget`
+- `intel_graph`
+- `infiltration_graph`
 - `victory_rank_graph`
 - `victory_score_graph`
 - `victory_economy_score_graph`

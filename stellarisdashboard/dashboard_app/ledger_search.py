@@ -193,9 +193,13 @@ def _build_index(session) -> List[Entry]:
         datamodel.Leader.leader_class, datamodel.Leader.country_id, datamodel.Leader.creator_id,
         datamodel.Leader.is_active,
     ))
+    known_leaders = datamodel.known_leader_ids(session)
+    show_everything = datamodel.effective_show_everything(session)
     for leader in leaders:
         owner = leader.country_id if leader.country_id is not None else leader.creator_id
         if owner in hidden:  # visibility differs: also by the creator, unlike in the previews
+            continue
+        if not (show_everything or owner in player or leader.leader_id in known_leaders):
             continue
         meta = [event_registry.leader_class_label(leader.leader_class) or _("Leader")]
         if owner_name(owner):

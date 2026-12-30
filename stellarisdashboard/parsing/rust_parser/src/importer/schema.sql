@@ -151,6 +151,14 @@ CREATE TABLE country_data (
 	has_communications_with_player BOOLEAN,
 	has_commercial_pact_with_player BOOLEAN,
 	is_player_neighbor BOOLEAN,
+	is_subject_of_player BOOLEAN,
+	intel FLOAT,
+	government_intel INTEGER NOT NULL,
+	diplomacy_intel INTEGER NOT NULL,
+	economy_intel INTEGER NOT NULL,
+	technology_intel INTEGER NOT NULL,
+	military_intel INTEGER NOT NULL,
+	infiltration INTEGER,
 	has_galactic_market_access BOOLEAN,
 	PRIMARY KEY (country_data_id),
 	FOREIGN KEY(country_id) REFERENCES country (country_id),
@@ -174,6 +182,21 @@ CREATE TABLE diplomatic_relation (
 	PRIMARY KEY (diplo_relation_id),
 	FOREIGN KEY(country_id) REFERENCES country (country_id),
 	FOREIGN KEY(target_country_id) REFERENCES country (country_id)
+);
+CREATE TABLE espionage_asset (
+	espionage_asset_id INTEGER NOT NULL,
+	espionage_asset_id_in_game INTEGER,
+	country_id INTEGER NOT NULL,
+	target_country_id INTEGER NOT NULL,
+	asset_type VARCHAR(80) NOT NULL,
+	name VARCHAR(500),
+	start_date_days INTEGER NOT NULL,
+	end_date_days INTEGER,
+	operation_id INTEGER,
+	PRIMARY KEY (espionage_asset_id),
+	FOREIGN KEY(country_id) REFERENCES country (country_id),
+	FOREIGN KEY(target_country_id) REFERENCES country (country_id),
+	FOREIGN KEY(operation_id) REFERENCES storyline (storyline_id)
 );
 CREATE TABLE federation (
 	federation_id INTEGER NOT NULL,
@@ -541,9 +564,24 @@ CREATE TABLE species_trait (
 	FOREIGN KEY(description_id) REFERENCES shared_description (description_id),
 	FOREIGN KEY(species_id) REFERENCES species (species_id)
 );
+CREATE TABLE spy_network (
+	spy_network_id INTEGER NOT NULL,
+	spy_network_id_in_game INTEGER,
+	country_id INTEGER NOT NULL,
+	target_country_id INTEGER NOT NULL,
+	leader_id INTEGER,
+	progress FLOAT NOT NULL,
+	infiltration INTEGER NOT NULL,
+	start_date_days INTEGER NOT NULL,
+	end_date_days INTEGER,
+	PRIMARY KEY (spy_network_id),
+	FOREIGN KEY(country_id) REFERENCES country (country_id),
+	FOREIGN KEY(target_country_id) REFERENCES country (country_id),
+	FOREIGN KEY(leader_id) REFERENCES leader (leader_id)
+);
 CREATE TABLE storyline (
 	storyline_id INTEGER NOT NULL,
-	storyline_type VARCHAR(13) NOT NULL,
+	storyline_type VARCHAR(19) NOT NULL,
 	storyline_id_in_game INTEGER,
 	title VARCHAR(80),
 	state VARCHAR(9) NOT NULL,
@@ -663,6 +701,8 @@ CREATE INDEX ix_country_data_date ON country_data (date);
 CREATE INDEX ix_country_data_game_state_id ON country_data (game_state_id);
 CREATE INDEX ix_diplomatic_relation_country_id ON diplomatic_relation (country_id);
 CREATE INDEX ix_diplomatic_relation_target_country_id ON diplomatic_relation (target_country_id);
+CREATE INDEX ix_espionage_asset_country_id ON espionage_asset (country_id);
+CREATE INDEX ix_espionage_asset_espionage_asset_id_in_game ON espionage_asset (espionage_asset_id_in_game);
 CREATE INDEX ix_federation_federation_id_in_game ON federation (federation_id_in_game);
 CREATE INDEX ix_federation_membership_country_id ON federation_membership (country_id);
 CREATE INDEX ix_federation_membership_federation_id ON federation_membership (federation_id);
@@ -701,6 +741,8 @@ CREATE INDEX ix_popstats_species_country_data_id ON popstats_species (country_da
 CREATE INDEX ix_popstats_stratum_country_data_id ON popstats_stratum (country_data_id);
 CREATE INDEX ix_shared_description_text ON shared_description (text);
 CREATE INDEX ix_species_trait_species_id ON species_trait (species_id);
+CREATE INDEX ix_spy_network_country_id ON spy_network (country_id);
+CREATE INDEX ix_spy_network_spy_network_id_in_game ON spy_network (spy_network_id_in_game);
 CREATE INDEX ix_storyline_country_id ON storyline (country_id);
 CREATE INDEX ix_storyline_leader_id ON storyline (leader_id);
 CREATE INDEX ix_storyline_start_date_days ON storyline (start_date_days);

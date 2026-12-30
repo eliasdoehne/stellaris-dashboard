@@ -12,6 +12,7 @@ from stellarisdashboard.dashboard_app import (
     event_grouping,
     event_registry,
     flask_app,
+    intelligence,
     ledger_facts,
     ledger_index,
     ledger_timeline,
@@ -165,6 +166,8 @@ def _focus_header(query: ledger_timeline.LedgerQuery, builder: "EventTemplateDic
         career=ledger_facts.careers(query.session, query.index, [params.focus_id]).get(params.focus_id, ())
         if params.focus_kind == "leader" else (),
         codex_links=_codex_links(query),
+        dossier=intelligence.dossier(query.session, query.game_id, query.focus, builder.get_link)
+        if params.focus_kind == "country" else None,
     ))
 
 
@@ -323,6 +326,12 @@ class EventTemplateDictBuilder:
         self._session = db_session
         self._contacts = None  # see _contact_storylines
         self._most_recent_date = utils.get_most_recent_date(db_session)
+        self._revealed = {}  # country -> what the player sees of it at present, see visibility.py
+
+    def _sees(self, country: datamodel.Country, information: str) -> bool:
+        if country not in self._revealed:
+            self._revealed[country] = country.revealed()
+        return information in self._revealed[country]
 
     def build_item(self, ref: RowRef, events: list) -> dict:
         """The item of a row of the ledger index, from its events (see LedgerQuery.events_of)."""
@@ -376,7 +385,7 @@ class EventTemplateDictBuilder:
 
     def _contact_storylines(self, storyline: datamodel.Storyline) -> list:
         """The state and dates of the first contact storylines of both countries that overlap this one, also those
-        hidden from this view."""
+        hidden from this view, but not those of an unknown empire."""
         if self._contacts is None:
             S = datamodel.Storyline
             self._contacts = collections.defaultdict(list)
@@ -388,7 +397,9 @@ class EventTemplateDictBuilder:
             ):
                 self._contacts[event_grouping.contact_pair(row)].append(row)
         contacts = self._contacts.get(event_grouping.contact_pair(storyline), ())
-        return [s for s in contacts if event_grouping.spans_overlap(s, storyline)]
+        unknown = {
+            c.country_id for c in (storyline.country, storyline.target_country) if c is not None and c.is_unknown_empire()}
+        return [s for s in contacts if event_grouping.spans_overlap(s, storyline) and s.country_id not in unknown]
 
     def _combine_contact_sides(self, item, sides):
         """One first contact card for both sides: the state and end of the contact as a whole, both envoys,
@@ -607,7 +618,7 @@ class EventTemplateDictBuilder:
             pgettext("ledger detail", "Country Type"): country_model.rendered_type,
         }
         gov = country_model.get_current_government()
-        if gov is not None:
+        if gov is not None and self._sees(country_model, visibility.CONTACT):
             details.update(
                 {
                     pgettext("ledger detail", "Personality"): _known_or_unknown(gov.personality, "personality_"),
@@ -619,7 +630,8 @@ class EventTemplateDictBuilder:
                     pgettext("ledger detail", "Civics"): join_comma(
                         [game_info.lookup_key(c) for c in sorted(gov.civics)]
                     ),
-                    pgettext("ledger detail", "Origin"): game_info.lookup_key(country_model.origin or "UNKNOWN"),
+                    pgettext("ledger detail", "Origin"): game_info.lookup_key(country_model.origin or "UNKNOWN")
+                    if self._sees(country_model, visibility.ORIGIN) else "",
                     pgettext("ledger detail", "Ruler"): self.get_link(country_model.ruler),
                 }
             )
@@ -627,6 +639,11 @@ class EventTemplateDictBuilder:
             self._session.query(datamodel.HistoricalEvent)
             .filter_by(country=country_model, event_type=datamodel.HistoricalEventType.councilor, end_date_days=None)
         )
+        if not visibility.is_fully_visible(
+            country_model.is_player, country_model.is_hidden_country(),
+            datamodel.effective_show_everything(country=country_model),
+        ):
+            active_councilor_events = ()  # no window of the game shows the council of another empire
         details[pgettext("ledger detail", "Council")] = join_comma(
             # if leader name is the same as council position, only show the link
             # this is the case in hive minds, which have eg leader "Growth Node" serving as council position "Growth Node"
@@ -643,10 +660,12 @@ class EventTemplateDictBuilder:
         )
         for key, countries in country_model.diplo_relation_details().items():
             relation_type = diplo_relation_label(key)
+            information = visibility.RIVALRIES if key in ("rivalries", "federations") else visibility.PACTS
             relations_to_display = [
                 self.get_link(c)
                 for c in sorted(countries, key=lambda c: c.country_name)
                 if not c.is_hidden_country()
+                and (self._sees(country_model, information) or self._sees(c, information))
             ]
             if relations_to_display:
                 details[relation_type] = join_comma(relations_to_display)
@@ -694,6 +713,10 @@ class EventTemplateDictBuilder:
             details[pgettext("ledger detail", "Resource Deposits")] = join_comma(sorted(resource_deposits))
         if other_deposits:
             details[pgettext("ledger detail", "Blockers and Features")] = join_comma(sorted(other_deposits))
+
+        owner = system.country if system is not None else None
+        if owner is not None and not self._sees(owner, visibility.COLONY_DETAILS):
+            return details
 
         districts = collections.Counter()
         for district in planet_model.districts:
